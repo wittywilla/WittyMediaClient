@@ -248,7 +248,9 @@ mod tests {
     fn out_is_dark_at_once_and_light_comes_back_slowly() {
         let mut held = super::Held::new(1);
         let bright = [super::Vec3::splat(0.5)];
-        (0..600).for_each(|_| drop(held.step(&bright, 0.1, 1.0 / 72.0)));
+        (0..600).for_each(|_| {
+            let _ = held.step(&bright, 0.1, 1.0 / 72.0);
+        });
         let before = held.shown()[0].x;
         held.out(1.0 / 72.0);
         assert_eq!(held.shown()[0].x, 0.0);

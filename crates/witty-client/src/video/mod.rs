@@ -5,6 +5,7 @@
 //! a few commands; what an engine can't do yet it says in `Engine::features`, and the choices are kept to apply when it
 //! can. See "Video controls" in docs/RUST-REBUILD.md.
 
+pub mod around;
 pub mod equalizer;
 pub mod filters;
 pub mod info;
@@ -172,6 +173,8 @@ pub struct Session {
     pub trouble: Option<Trouble>,
     /// Waiting for data now, and since when.
     pub waiting: Option<Instant>,
+    /// Whether a picture has come.
+    pub blank: mend::Blank,
     /// It came to its end, and stays on the screen with what to watch next.
     pub over: Option<Over>,
     /// Something else to watch, offered near the end of a title with nothing after it, and whether it was asked for.
@@ -230,7 +233,7 @@ pub struct Offered {
 }
 
 /// What a playing is asked for from the server, and so what a change of means asking again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Request {
     pub quality: Quality,
     pub flatten: bool,
@@ -278,6 +281,7 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            blank: mend::Blank::default(),
             over: None,
             suggest: None,
             suggested: false,
@@ -463,6 +467,7 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            blank: mend::Blank::default(),
             over: None,
             suggest: None,
             suggested: false,

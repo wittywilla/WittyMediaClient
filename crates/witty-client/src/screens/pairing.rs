@@ -68,7 +68,11 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     let colour = if view.left == Left::Over { theme.danger } else { theme.text };
     form.line("title", title, TextStyle::new(size * 1.7, colour).bold().centered().lines(3), role);
     form.y += size * 1.2;
-    let how = "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device.";
+    let how = if crate::host::in_headset() {
+        "On a phone or computer that's signed in, open Settings, then Sign in another device, and type this code."
+    } else {
+        "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device."
+    };
     let words = view.ended.map_or(how, |(_, words)| words);
     let top = form.y;
     // Beside each other: the code on the left, what to do with it and the other ways on the right.
@@ -80,8 +84,7 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
         form.y = top;
     }
     if let Some((left, second, each)) = two {
-        (form.x, form.width) =
-            if view.ended.is_none() { (second, each) } else { (left + (second - left) / 2.0, each) };
+        (form.x, form.width) = if view.ended.is_none() { (second, each) } else { (left + (second - left) / 2.0, each) };
     }
     form.line("how", words, TextStyle::new(size, theme.text_secondary).centered().lines(6), Role::Text);
     form.y += size * 1.5;
@@ -115,11 +118,14 @@ fn spoken(form: &mut Form<'_>, words: String) {
 /// The QR code, with the code, how long it works and the PIN under it.
 fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>) {
     let (size, x, width) = (form.size, form.x, form.width);
-    let side = (size * 11.0).min(width);
-    let square = Rect::new(x + (width - side) / 2.0, form.y, side, side);
-    let node = form.scene.push("pair-code", square, None, Paint::Code { text: view.link.to_owned() });
-    node.access = Some(Access::new(Role::Image, "A QR code that opens the page to approve this device"));
-    form.y += side + size;
+    // No phone can see into a headset, so there the code alone is shown.
+    if !crate::host::in_headset() {
+        let side = (size * 11.0).min(width);
+        let square = Rect::new(x + (width - side) / 2.0, form.y, side, side);
+        let node = form.scene.push("pair-code", square, None, Paint::Code { text: view.link.to_owned() });
+        node.access = Some(Access::new(Role::Image, "A QR code that opens the page to approve this device"));
+        form.y += side + size;
+    }
     let quiet = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
     let mut large = TextStyle::new(size * 3.2, theme.text).bold().centered();
     let wide = form.text.measure(view.code, &large, f32::MAX).width;

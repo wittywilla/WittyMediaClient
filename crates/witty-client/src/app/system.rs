@@ -267,7 +267,9 @@ impl Client {
             self.system_said(heard, ask);
             ask.refresh();
         }
+        // A link the app was started with waits for the first page too: some places open only from one.
         if self.api.is_some()
+            && !matches!(self.screen, Screen::Loading)
             && let Some(link) = self.own.waiting.take()
         {
             self.follow(link, ask);
@@ -278,7 +280,7 @@ impl Client {
             self.hold_on(false);
         }
         self.tell_system();
-        self.own.system.fetching(self.downloads.busy());
+        self.own.system.fetching(self.downloads.current());
         self.fill_shelf();
     }
 
@@ -312,6 +314,7 @@ impl Client {
     }
 
     fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
+        self.someone_there();
         if self.game_heard(&heard, ask) || self.live_heard(&heard) || self.disc_heard(&heard, ask) {
             return ask.refresh();
         }
@@ -380,7 +383,7 @@ impl Client {
     }
 
     /// Goes where a link from outside says. What needs a server waits until someone is signed in.
-    fn follow(&mut self, link: Link, ask: &mut Ask) {
+    pub(super) fn follow(&mut self, link: Link, ask: &mut Ask) {
         match link {
             Link::Pair(text) => {
                 if let Some(link) = crate::connect::scan::parse(&text) {

@@ -14,6 +14,7 @@ const JUMP: f64 = 2.5;
 pub const NOTHING: &str = "Nothing is playing there.";
 pub const CANT: &str = "This device can't do that.";
 pub const NO_TRACK: &str = "That track isn't here.";
+pub const NO_LINE: &str = "Nothing there is waiting for words.";
 pub const END: &str = "That is the last one.";
 pub const START: &str = "That is the first one.";
 pub const LATE: &str = "It didn't open in time.";
@@ -23,7 +24,7 @@ pub fn capabilities() -> Capabilities {
     let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
     Capabilities {
         media_kinds: words(&["video", "audio", "dvd-iso", "dvd-folder", "bluray-iso", "bluray-folder"]),
-        features: words(&["seek", "volume", "queue", "audio", "subtitles", "navigate", "rate"]),
+        features: words(&["seek", "volume", "queue", "audio", "subtitles", "navigate", "rate", "type"]),
     }
 }
 
@@ -39,6 +40,7 @@ pub struct Controls {
     pub subtitles: bool,
     pub rate: bool,
     pub keys: bool,
+    pub typing: bool,
 }
 
 pub fn controls(device: &Device) -> Controls {
@@ -55,6 +57,7 @@ pub fn controls(device: &Device) -> Controls {
         subtitles: seen && has("subtitles") && !state.subtitle_tracks.is_empty(),
         rate: seen && has("rate"),
         keys: has("navigate"),
+        typing: has("type"),
     }
 }
 

@@ -745,7 +745,6 @@ mod tests {
                 crf: 0,
                 video_max_kbps: 0,
                 audio_kbps: 0,
-                sound_codec: witty_client_api::types::SoundCodec::Aac,
                 video_args: String::new(),
                 output_args: String::new(),
                 gpu_paths_off: Vec::new(),

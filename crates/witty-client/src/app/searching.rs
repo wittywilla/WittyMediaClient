@@ -5,7 +5,7 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
-use crate::api::Kinds;
+use crate::api::{Kinds, Window};
 use crate::screens::search as drawn;
 use crate::search::{Found, Search, Wanted};
 use witty_shell::speech::{self, Spoken};
@@ -26,6 +26,9 @@ pub(super) struct State {
     drawn: Option<u64>,
     /// Counts the sign-ins, so that an answer for one never lands in the next.
     session: u64,
+    /// Whether the server takes wishes from this person, and whether that has to be asked. Not until it has said so.
+    wishes: bool,
+    wishes_stale: bool,
     /// The server's legal notice for results, once it came.
     notice: Option<String>,
     /// Listening to somebody, and the number of this time, so that an earlier one is no longer heeded.
@@ -49,6 +52,8 @@ pub(super) enum Arrived {
     Forgotten(u64, Result<(), String>),
     /// The legal notice for results.
     Notice(u64, Result<String, String>),
+    /// Whether a title that isn't here can be asked for.
+    Wishes(u64, bool),
     /// What the system heard somebody say, for this time of listening.
     Spoke(u64, Spoken),
 }
@@ -78,6 +83,7 @@ impl Client {
         search.set(&words, Instant::now());
         self.search.open.push((place, search));
         (self.search.recent_stale, self.search.note) = (true, None);
+        (self.search.wishes, self.search.wishes_stale) = (false, true);
         if matches!(self.screen, Screen::Page | Screen::Loading | Screen::Failed | Screen::Search) {
             self.screen = Screen::Search;
         }
@@ -107,8 +113,14 @@ impl Client {
         self.search.open.iter_mut().find(|(at, _)| *at == place).map(|(_, search)| search)
     }
 
+    /// The same, to read.
+    pub(super) fn search_at_top(&self) -> Option<&Search> {
+        let place = self.trail.iter().rev().find(|entry| entry.is_search())?.id;
+        self.search.open.iter().find(|(at, _)| *at == place).map(|(_, search)| search)
+    }
+
     /// The same, only while it is on the screen.
-    fn search_shown(&mut self) -> Option<&mut Search> {
+    pub(super) fn search_shown(&mut self) -> Option<&mut Search> {
         if matches!(self.screen, Screen::Search) { self.searching() } else { None }
     }
 
@@ -375,6 +387,8 @@ impl Client {
                 }
             }
             Arrived::Recent(of, _) | Arrived::Forgotten(of, _) if of != session => return,
+            Arrived::Wishes(of, _) if of != session => return,
+            Arrived::Wishes(_, takes) => self.search.wishes = takes,
             Arrived::Recent(_, Ok(recent)) => self.search.recent = recent,
             Arrived::Recent(_, Err(problem)) => {
                 self.search.note = Some(format!("Your recent searches aren't here. {problem}"));
@@ -439,6 +453,23 @@ impl Client {
             let session = self.search.session;
             self.work.start(move || Done::Search(Box::new(Arrived::Recent(session, api.recent_searches()))));
         }
+        // The server's own search page ends with a button for it while wishes are taken from this person.
+        if std::mem::take(&mut self.search.wishes_stale)
+            && let Some(api) = self.api.clone()
+            && let Some(target) = router::resolve(&self.routes, "/search")
+        {
+            let session = self.search.session;
+            let window = Window {
+                form: form_for(viewport),
+                size: viewport.size,
+                scale: viewport.scale,
+                views: false,
+            };
+            self.work.start(move || {
+                let takes = api.screen(&target, window).is_ok_and(|page| drawn::takes_wishes(&page));
+                Done::Search(Box::new(Arrived::Wishes(session, takes)))
+            });
+        }
         if self.search.notice.is_none()
             && let Some(api) = self.api.clone()
         {
@@ -452,13 +483,14 @@ impl Client {
         let (recent, note) = (self.search.recent.clone(), self.search.note.clone());
         let notice = self.search.notice.clone().filter(|notice| !notice.is_empty());
         let voice = speech::system().map(|_| self.search.listening);
+        let wishes = self.search.wishes;
         self.search.drawn = self.trail.iter().rev().find(|entry| entry.is_search()).map(|entry| entry.id);
         let Some(search) = self.searching() else {
             unreachable!("Search is on the screen only while it is in the trail");
         };
         search.fresh = false;
-        let page =
-            drawn::Page { search, recent: &recent, note: note.as_deref(), rtl, voice, notice: notice.as_deref() };
+        let notice = notice.as_deref();
+        let page = drawn::Page { search, recent: &recent, note: note.as_deref(), rtl, voice, notice, wishes };
         screens::own(&viewport.comfort, &theme, text, |theme, text| drawn::scene(viewport, theme, text, &page))
     }
 }

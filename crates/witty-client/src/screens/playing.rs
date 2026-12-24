@@ -33,6 +33,11 @@ pub const ROTATE: &str = "video/rotate";
 pub const SMALL: &str = "video/small";
 /// The field for words to look for, in the tracks and in the subtitles.
 pub const FIND: &str = "video/find";
+/// Back a little, with subtitles.
+pub const SAID: &str = "video/said";
+/// The answers to "Are you still watching?".
+pub const KEEP_WATCHING: &str = "video/still/yes";
+pub const STOP_HERE: &str = "video/still/no";
 
 /// What the remote has, in the order it is reached.
 pub const PAD: [(Command, &str, &str); 14] = [
@@ -99,6 +104,10 @@ pub struct Stopped<'a> {
     pub detail: Option<&'a str>,
     /// It is being started again without anyone asking.
     pub trying: bool,
+    /// No picture ever came.
+    pub never: bool,
+    /// Another size of it can be asked for.
+    pub quality: bool,
 }
 
 /// The words in the middle while the picture waits for data.
@@ -116,10 +125,14 @@ pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32) {
 pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, stopped: &Stopped<'_>) {
     let (width, height) = viewport.size;
     let wide = (size * 30.0).min(width - size * 2.0);
-    let high = size * if stopped.trying { 7.6 } else { 12.4 };
+    let high = size * if stopped.trying { 7.6 } else if stopped.quality { 16.0 } else { 12.4 };
     let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
-    let head = if stopped.trying { "Starting it again…" } else { "This title stopped" };
+    let head = match (stopped.trying, stopped.never) {
+        (true, _) => "Starting it again…",
+        (false, true) => "This video can’t play",
+        (false, false) => "This title stopped",
+    };
     scene.push("video/stopped", card, None, paint).access =
         Some(Access::new(if stopped.trying { Role::Status } else { Role::Alert }, format!("{head} {}", stopped.why)));
     let (x, w) = (card.x + size, card.w - size * 2.0);
@@ -136,66 +149,128 @@ pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, siz
         line("video/stopped/detail", size * 5.9, size * 2.2, detail, style);
     }
     let each = (w - size) / 2.0;
-    let y = card.bottom() - size * 3.8;
-    let buttons = [
-        (TRY_AGAIN, "Try again", Action::App(TRY_AGAIN), theme.accent, theme.on_accent),
-        ("video/stopped/back", "Back", Action::Back, theme.background, theme.text),
-    ];
-    for (at, (key, words, action, fill, color)) in buttons.into_iter().enumerate() {
-        let rect = Rect::new(x + at as f32 * (each + size), y, each, size * 2.8);
+    let y = card.bottom() - size * if stopped.quality { 7.4 } else { 3.8 };
+    let half = |at: f32| Rect::new(x + at * (each + size), y, each, size * 2.8);
+    let under = Rect::new(x, y + size * 3.6, w, size * 2.8);
+    let other = (OPEN_QUALITY, "Other quality", "Try another quality", Action::App(OPEN_QUALITY));
+    let back = ("video/stopped/back", "Back", "Back", Action::Back);
+    let mut buttons = vec![(TRY_AGAIN, "Try again", "Try again", Action::App(TRY_AGAIN))];
+    let mut places = vec![half(0.0)];
+    if stopped.quality {
+        buttons.extend([other, back]);
+        places.extend([half(1.0), under]);
+    } else {
+        buttons.push(back);
+        places.push(half(1.0));
+    }
+    for (at, ((key, words, spoken, action), rect)) in buttons.into_iter().zip(places).enumerate() {
+        let (fill, color) = if at == 0 { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let focus = Some(Focus { order: at as u32 + 1, group: Some("video/stopped".into()) });
-        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+        pill(scene, size, Pill { off: false, key, words, spoken, rect, action, fill, color, focus });
     }
     scene.default_focus = Some(NodeId::of(TRY_AGAIN));
 }
 
-/// What to watch next, over the picture the title ended with.
+/// Whether anyone is still there, asked before autoplay goes on.
+pub(super) fn still_watching(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32) {
+    let (width, height) = viewport.size;
+    let wide = (size * 24.0).min(width - size * 2.0);
+    let high = size * 8.4;
+    let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let asked = "Are you still watching?";
+    scene.push("video/still", card, None, paint).access = Some(Access::new(Role::Alert, asked));
+    let (x, w) = (card.x + size, card.w - size * 2.0);
+    let style = TextStyle::new(size * 1.2, theme.text).bold().centered();
+    let at = Rect::new(x, card.y + size * 1.4, w, size * 1.6);
+    scene.push("video/still/head", at, None, Paint::Text { text: asked.into(), style });
+    let each = (w - size) / 2.0;
+    let buttons = [
+        (KEEP_WATCHING, "Keep watching", theme.accent, theme.on_accent),
+        (STOP_HERE, "Stop here", theme.background, theme.text),
+    ];
+    for (at, (key, words, fill, color)) in buttons.into_iter().enumerate() {
+        let rect = Rect::new(x + at as f32 * (each + size), card.bottom() - size * 3.8, each, size * 2.8);
+        let focus = Some(Focus { order: at as u32 + 1, group: Some("video/still".into()) });
+        let action = Action::App(key);
+        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+    }
+    scene.default_focus = Some(NodeId::of(KEEP_WATCHING));
+}
+
+/// What to watch next, over the picture the title ended with: in the middle, and as large as there is room for.
 pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, title: &str, over: &Over) {
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let dim = Paint::Box { fill: Fill::Solid(black(190)), radius: 0.0, border: None };
     scene.push("video/over", Rect::new(0.0, 0.0, width, height), None, dim);
     let (left, right) = (inset.left + size * 2.0, width - inset.right - size * 2.0);
-    let top = inset.top + size * 2.0;
+    let (top, bottom) = (inset.top + size, height - inset.bottom - size);
+    // Half as large again as the rest, where the window has the room for that.
+    let large = (size * 1.5).min((right - left) / 32.0).min((bottom - top) / 24.0).max(size);
+    let row_high = large * 2.8;
+    let ask = large * 3.4 + row_high;
+    // What comes next takes its own height below, and the whole stands in the middle.
+    let wide = cards(large, right - left, over.next.len()).1;
+    let shown = if over.next.is_empty() { 0.0 } else { large * 5.4 + wide * 9.0 / 16.0 + large * 3.2 };
+    let start = top + ((bottom - top - ask - shown) / 2.0).max(0.0);
     let head = format!("{title} is over");
-    let style = TextStyle::new(size * 1.6, WHITE).bold();
+    let style = TextStyle::new(large * 1.8, WHITE).bold().centered();
     scene
-        .push("video/over/head", Rect::new(left, top, right - left, size * 2.2), None, Paint::Text { text: head.clone(), style })
+        .push(
+            "video/over/head",
+            Rect::new(left, start, right - left, large * 2.4),
+            None,
+            Paint::Text { text: head.clone(), style },
+        )
         .access = Some(Access::new(Role::Heading, &head));
-    let each = ((right - left - size) / 2.0).min(size * 12.0);
-    let row = top + size * 3.2;
+    let each = ((right - left - large) / 2.0).min(large * 12.0);
+    let (row, first) = (start + large * 3.4, (left + right - each * 2.0 - large) / 2.0);
     let buttons = [
         (WATCH_AGAIN, "Watch again", Action::App(WATCH_AGAIN), black(150), WHITE),
         ("video/over/back", "Back", Action::Back, theme.accent, theme.on_accent),
     ];
     for (at, (key, words, action, fill, color)) in buttons.into_iter().enumerate() {
-        let rect = Rect::new(left + at as f32 * (each + size), row, each, size * 2.8);
+        let rect = Rect::new(first + at as f32 * (each + large), row, each, row_high);
         let focus = Some(Focus { order: at as u32 + 1, group: Some("video/over/row".into()) });
-        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+        pill(scene, large, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
     }
     scene.default_focus = Some(NodeId::of("video/over/back"));
     if over.next.is_empty() {
         return;
     }
-    let y = row + size * 4.6;
+    let y = row + row_high + large * 1.8;
     let because = if over.because.is_empty() { "Watch next" } else { over.because.as_str() };
-    let style = TextStyle::new(size * 1.1, WHITE).bold();
+    let style = TextStyle::new(large * 1.2, WHITE).bold().centered();
     scene
-        .push("video/over/because", Rect::new(left, y, right - left, size * 1.5), None, Paint::Text { text: because.into(), style })
+        .push(
+            "video/over/because",
+            Rect::new(left, y, right - left, large * 1.6),
+            None,
+            Paint::Text { text: because.into(), style },
+        )
         .access = Some(Access::new(Role::Heading, because));
-    offered(scene, size, Rect::new(left, y + size * 2.2, right - left, height - inset.bottom - size - y - size * 2.2), theme, &over.next);
+    let under = y + large * 2.4;
+    offered(scene, large, Rect::new(left, under, right - left, bottom - under), theme, &over.next);
 }
 
-/// As many of the titles as fit beside each other, with a picture, a name and a year each.
+/// How many of the titles fit beside each other, and how wide each is.
+fn cards(size: f32, room: f32, have: usize) -> (usize, f32) {
+    let fit = ((room + size) / (size * 14.0)).floor().max(2.0) as usize;
+    let count = fit.min(have);
+    let wide = ((room - size * (count.max(2) - 1) as f32) / count.max(2) as f32).min(size * 20.0);
+    (count, wide)
+}
+
+/// As many of the titles as fit beside each other, in the middle, with a picture, a name and a year each.
 fn offered(scene: &mut Scene, size: f32, area: Rect, theme: &Theme, next: &[Offered]) {
     let gap = size;
-    let fit = ((area.w + gap) / (size * 13.0 + gap)).floor().max(2.0) as usize;
-    let count = fit.min(next.len());
-    let wide = ((area.w - gap * (count.max(2) - 1) as f32) / count.max(2) as f32).min(size * 20.0);
+    let (count, wide) = cards(size, area.w, next.len());
     let picture_h = (wide * 9.0 / 16.0).min((area.h - size * 3.4).max(size * 2.0));
+    let left = area.x + (area.w - wide * count as f32 - gap * count.saturating_sub(1) as f32) / 2.0;
     for (at, one) in next.iter().take(count).enumerate() {
         let Some(name) = offered_names().get(at).copied() else { break };
-        let rect = Rect::new(area.x + at as f32 * (wide + gap), area.y, wide, picture_h + size * 3.2);
+        let rect = Rect::new(left + at as f32 * (wide + gap), area.y, wide, picture_h + size * 3.2);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((1.0, theme.border)) };
         let node = scene.push(name, rect, None, paint);
         node.focus = Some(Focus { order: 10 + at as u32, group: Some("video/over/titles".into()) });
@@ -242,7 +317,8 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
         1 => (120, 170),
         _ => (40, 90),
     };
-    let paint = Paint::Box { fill: Fill::Solid(black(card_ink)), radius: unit * 1.4, border: Some((1.0, theme.border)) };
+    let paint =
+        Paint::Box { fill: Fill::Solid(black(card_ink)), radius: unit * 1.4, border: Some((1.0, theme.border)) };
     let node = scene.push(PAD_CARD, Rect::new(x, y, wide, high), None, paint);
     node.action = Some(Action::App(PAD_CARD));
     node.access = Some(Access::new(Role::Group, "Remote"));
@@ -333,4 +409,35 @@ pub fn no_title(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
     let inside = Rect::new(rect.x, rect.y + size * 0.65, rect.w, size * 1.3);
     scene.push("library/label", inside, None, Paint::Text { text: "Back to library".into(), style });
     scene
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_stands_at_a_title_s_end_is_in_the_middle_and_large() {
+        let viewport = Viewport {
+            size: (1254.0, 705.0),
+            scale: 1.0,
+            insets: witty_scene::Insets::default(),
+            tv: false,
+            comfort: witty_shell::Comfort::USUAL,
+        };
+        let theme = Theme::default();
+        let next = (0..3)
+            .map(|at| Offered { item: at.to_string(), title: "Sample".into(), line: None, picture: None })
+            .collect();
+        let size = crate::screens::base(&viewport);
+        let mut scene = Scene::new("Player", viewport.size, &theme);
+        super::over(&mut scene, &viewport, &theme, size, "A title", &Over { because: String::new(), next });
+        let rect = |key: &str| scene.nodes.iter().find(|node| node.id == NodeId::of(key)).unwrap().rect;
+        let middle = viewport.size.0 / 2.0;
+        let (again, back) = (rect(WATCH_AGAIN), rect("video/over/back"));
+        assert!(((again.x + back.x + back.w) / 2.0 - middle).abs() < 1.0);
+        let (first, last) = (rect(offered_names()[0]), rect(offered_names()[2]));
+        assert!(((first.x + last.x + last.w) / 2.0 - middle).abs() < 1.0);
+        assert!(back.h >= size * 4.0, "{back:?} {size}");
+        assert!(rect("video/over/head").y > size * 2.0 && first.y + first.h <= viewport.size.1);
+    }
 }

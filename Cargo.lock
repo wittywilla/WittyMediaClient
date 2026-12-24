@@ -2308,7 +2308,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=6a9b14cddf9b9a70bf52b588673d4be3d36fc482#6a9b14cddf9b9a70bf52b588673d4be3d36fc482"
 dependencies = [
  "bindgen",
  "cc",
@@ -10970,7 +10970,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=9cd7abc7a85985a7db740ac7e7f45df808ad3609#9cd7abc7a85985a7db740ac7e7f45df808ad3609"
 dependencies = [
  "bytes",
  "http",
@@ -11185,7 +11185,7 @@ dependencies = [
 [[package]]
 name = "witty-voice"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=9cd7abc7a85985a7db740ac7e7f45df808ad3609#9cd7abc7a85985a7db740ac7e7f45df808ad3609"
 dependencies = [
  "realfft",
 ]
@@ -11241,6 +11241,7 @@ dependencies = [
  "flate2",
  "glam",
  "image",
+ "jni 0.22.5",
  "log",
  "openxr",
  "pollster",
@@ -11262,7 +11263,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=9cd7abc7a85985a7db740ac7e7f45df808ad3609#9cd7abc7a85985a7db740ac7e7f45df808ad3609"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -11309,7 +11310,7 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=6a9b14cddf9b9a70bf52b588673d4be3d36fc482#6a9b14cddf9b9a70bf52b588673d4be3d36fc482"
 dependencies = [
  "chardetng",
  "dirs 6.0.0",
@@ -11325,7 +11326,7 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=6a9b14cddf9b9a70bf52b588673d4be3d36fc482#6a9b14cddf9b9a70bf52b588673d4be3d36fc482"
 dependencies = [
  "biquad",
  "cpal",
@@ -11340,7 +11341,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=9cd7abc7a85985a7db740ac7e7f45df808ad3609#9cd7abc7a85985a7db740ac7e7f45df808ad3609"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -11352,7 +11353,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=9cd7abc7a85985a7db740ac7e7f45df808ad3609#9cd7abc7a85985a7db740ac7e7f45df808ad3609"
 dependencies = [
  "argon2",
  "base64 0.23.1",

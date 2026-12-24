@@ -6,18 +6,25 @@
 use witty_paint::Text;
 use witty_scene::{Access, Action, Fill, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
 
-use crate::plate::{Button, Look, SMALL, Ui, middle, outline};
+use crate::plate::{Button, Look, Ui, middle, outline};
 
 /// The picture's size in points.
-pub const SIZE: (f32, f32) = (1200.0, 470.0);
+pub const SIZE: (f32, f32) = (1200.0, 650.0);
+/// How wide it is and how far from the eyes, in metres, and so how much of the view a point of it takes.
+pub const WIDTH: f32 = 0.86;
+pub const AWAY: f32 = 0.95;
+pub const DEGREES: f32 = WIDTH / AWAY * 57.29578 / SIZE.0;
 
 const EDGE: f32 = 16.0;
-const GAP: f32 = 8.0;
-const STRIP: (f32, f32) = (12.0, 62.0);
-const TOP: f32 = 84.0;
-const HIGH: f32 = 68.0;
+/// 16 mm at a metre between keys, and 64 to a key.
+const GAP: f32 = 22.0;
+const STRIP: (f32, f32) = (12.0, 86.0);
+const TOP: f32 = 120.0;
+const HIGH: f32 = 86.0;
 const WIDE: f32 = SIZE.0 - EDGE * 2.0;
-const LETTER: f32 = 30.0;
+const LETTER: f32 = 32.0;
+/// The quieter words: a key's unit is smaller to the eye than a card's.
+const SECONDARY: f32 = 27.0;
 
 /// Where the letters are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -391,7 +398,7 @@ impl Keyboard {
         ];
         if self.purpose == Purpose::Password {
             let spoken = if self.revealed { "Hide password" } else { "Show password" };
-            tools.push(("eye", "", spoken, Some(outline::EYE), 72.0));
+            tools.push(("eye", "", spoken, Some(outline::EYE), 86.0));
         }
         let mut drawn = Vec::new();
         for (item, words, spoken, icon, wide) in tools {
@@ -401,7 +408,7 @@ impl Keyboard {
         }
         let field = Rect::new(EDGE, y, right - EDGE - GAP, high);
         ui.boxed("strip", field, theme.card.with_opacity(0.55), 14.0, Some((1.0, theme.border)));
-        let quiet = TextStyle::new(SMALL, theme.text_secondary);
+        let quiet = TextStyle::new(SECONDARY, theme.text_secondary);
         let named = text.measure(&self.label, &quiet, 10_000.0).width.ceil().min(300.0) + 2.0;
         ui.line("strip/label", Rect::new(field.x + 20.0, y, named, high), &self.label, quiet);
         let start = field.x + 20.0 + named + 20.0;
@@ -523,7 +530,7 @@ impl Keyboard {
             item: "type: ".into(),
             words: "space".into(),
             spoken: "Space".into(),
-            size: SMALL,
+            size: SECONDARY,
             ..sign("r4/space".into(), none, ' ')
         };
         let mut x = EDGE;
@@ -613,7 +620,7 @@ fn word(name: &str, rect: Rect, words: &str, spoken: &str, item: &str) -> Key {
         words: words.into(),
         spoken: spoken.into(),
         icon: None,
-        size: SMALL,
+        size: SECONDARY,
         look: Look::Plain,
         item: item.into(),
     }
@@ -626,7 +633,7 @@ fn tool(name: &str, rect: Rect, item: &str, spoken: &'static str, icon: &'static
         words: String::new(),
         spoken: spoken.into(),
         icon: Some(icon),
-        size: SMALL,
+        size: SECONDARY,
         look,
         item: item.into(),
     }

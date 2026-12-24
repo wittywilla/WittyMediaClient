@@ -2,7 +2,14 @@
 //! timeline, Options and Full screen) and the Options sheet from the bottom edge. What a tap on the picture does is
 //! `skip_mark::TapRun`'s, as for every size.
 
+use super::music::{
+    BACK_SHAPE as TURN_BACK_SHAPE, FULL_SHAPE, MORE_SHAPE, ON_SHAPE as TURN_ON_SHAPE, PAUSE_SHAPE, PLAY_SHAPE,
+    WINDOW_SHAPE, jump, round,
+};
 use super::*;
+
+/// The arrow of the way back.
+const BACK_SHAPE: &str = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z";
 
 /// Opens the Options sheet.
 pub const OPTIONS: &str = "video/options";
@@ -11,8 +18,6 @@ pub const OPTIONS_CLOSE: &str = "video/options/close";
 pub const OPTIONS_CARD: &str = "video/options/card";
 /// The least a finger can be asked to hit, in points.
 const TOUCH: f32 = 48.0;
-/// The smallest the buttons over the picture are drawn.
-const SMALLEST: f32 = 44.0;
 
 /// The simple bar over the picture.
 pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, playing: &Playing<'_>) {
@@ -20,7 +25,6 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     let inset = viewport.insets;
     let left = inset.left + size;
     let right = width - inset.right - size;
-    let tall = (size * 2.8).max(TOUCH);
     let gap = size * 0.8;
     let glass = black(150);
     let focus = |order: u32, group: &str| Some(Focus { order, group: Some(group.to_owned()) });
@@ -33,45 +37,39 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
 
     // Back, and the title between it and as much room on the other side.
     let top = inset.top + size;
-    let back_w = (size * 4.5).max(TOUCH);
-    let back = Pill {
+    let square = |key: &'static str, spoken: &'static str, x: f32, y: f32, order: u32, group: &str| Pill {
         off: false,
-        key: "player/back",
-        words: "Back",
-        spoken: "Back",
-        rect: Rect::new(left, top, back_w, tall),
-        action: Action::Back,
+        key,
+        words: "",
+        spoken,
+        rect: Rect::new(x, y, TOUCH, TOUCH),
+        action: if key == "player/back" { Action::Back } else { Action::App(key) },
         fill: glass,
         color: WHITE,
-        focus: focus(1, "player/top"),
+        focus: focus(order, group),
     };
-    pill(scene, size, back);
-    let title_x = left + back_w + gap;
-    top_title(scene, size, Rect::new(title_x, top, (right - back_w - gap - title_x).max(0.0), tall), playing);
+    round(scene, square("player/back", "Back", left, top, 1, "player/top"), BACK_SHAPE);
+    let title_x = left + TOUCH + gap;
+    top_title(scene, size, Rect::new(title_x, top, (right - TOUCH - gap - title_x).max(0.0), TOUCH), playing);
 
-    // -10, play and +30, large and round, in the middle half: the sides are for the double tap.
-    let room = width * 0.5;
-    let (step, big, apart) = ((size * 4.4).max(68.0), (size * 5.5).max(88.0), size * 1.5);
-    let scale = (room / (big + step * 2.0 + apart * 2.0)).min(1.0);
-    let step = (step * scale).max(SMALLEST);
-    let big = (big * scale).max(SMALLEST);
-    let apart = (apart * scale).max(size * 0.5);
+    // -10, play and +30, round, in the middle: the sides are for the double tap.
+    let (step, big, apart) = (48.0, 72.0, 32.0);
     let middle = height / 2.0;
     let play_x = (width - big) / 2.0;
-    let play = if playing.paused { "Play" } else { "Pause" };
-    let (back_words, back_spoken) = (format!("−{}", playing.back), format!("Back {} seconds", playing.back));
-    let (on_words, on_spoken) = (format!("+{}", playing.forward), format!("Forward {} seconds", playing.forward));
+    let (play_shape, play) = if playing.paused { (PLAY_SHAPE, "Play") } else { (PAUSE_SHAPE, "Pause") };
+    let (back, on) = (playing.back.to_string(), playing.forward.to_string());
+    let (back_spoken, on_spoken) = (format!("Back {back} seconds"), format!("Forward {on} seconds"));
     let buttons = [
-        (REWIND, back_words.as_str(), back_spoken.as_str(), play_x - apart - step, step, 4),
-        (PLAY_PAUSE, play, play, play_x, big, 5),
-        (FORWARD, on_words.as_str(), on_spoken.as_str(), play_x + big + apart, step, 6),
+        (REWIND, TURN_BACK_SHAPE, Some(back.as_str()), back_spoken.as_str(), play_x - apart - step, step, 4),
+        (PLAY_PAUSE, play_shape, None, play, play_x, big, 5),
+        (FORWARD, TURN_ON_SHAPE, Some(on.as_str()), on_spoken.as_str(), play_x + big + apart, step, 6),
     ];
-    for (key, words, spoken, x, across, order) in buttons {
+    for (key, shape, seconds, spoken, x, across, order) in buttons {
         let main = key == PLAY_PAUSE;
         let button = Pill {
             off: false,
             key,
-            words,
+            words: "",
             spoken,
             rect: Rect::new(x, middle - across / 2.0, across, across),
             action: Action::App(key),
@@ -79,36 +77,28 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
             color: if main { theme.on_accent } else { WHITE },
             focus: focus(order, "player/row"),
         };
-        pill(scene, size.min(across * 0.26), button);
+        match seconds {
+            Some(seconds) => jump(scene, button, shape, seconds),
+            None => round(scene, button, shape),
+        }
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
     // At the foot: Options and Full screen, the timeline over them, and the times over that.
-    let foot = height - inset.bottom - size * 0.6 - tall;
+    let foot = height - inset.bottom - size * 0.6 - TOUCH;
     let mut edge = right;
-    let full = if playing.view.full { ("Window", "Leave the full screen") } else { ("Full screen", "Full screen") };
+    let full =
+        if playing.view.full { (WINDOW_SHAPE, "Leave the full screen") } else { (FULL_SHAPE, "Full screen") };
     let ends = [
-        (playing::FULL, full, 7.5, 9, playing.view.can_full),
-        (OPTIONS, ("Options", "Options: audio, subtitles, quality and more"), 6.0, 8, true),
+        (playing::FULL, full, 9, playing.view.can_full),
+        (OPTIONS, (MORE_SHAPE, "Options: audio, subtitles, quality and more"), 8, true),
     ];
-    for (key, (words, spoken), wide, order, there) in ends {
+    for (key, (shape, spoken), order, there) in ends {
         if !there {
             continue;
         }
-        let wide = (size * wide).max(TOUCH);
-        edge -= wide;
-        let button = Pill {
-            off: false,
-            key,
-            words,
-            spoken,
-            rect: Rect::new(edge, foot, wide, tall),
-            action: Action::App(key),
-            fill: glass,
-            color: WHITE,
-            focus: focus(order, "player/foot"),
-        };
-        pill(scene, size, button);
+        edge -= TOUCH;
+        round(scene, square(key, spoken, edge, foot, order, "player/foot"), shape);
         edge -= gap;
     }
     let line = foot - TOUCH - size * 1.3;
@@ -171,6 +161,7 @@ pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
     let sound = if view.hushed { "Sound on" } else { "Mute" };
     let chapter = view.scene.map(str::to_owned);
     let all = [
+        (playing::SAID, "What did they say?", None, view.said),
         (playing::OPEN_AUDIO, "Audio & language", playing.heard.clone(), film),
         (playing::OPEN_SUBTITLES, "Subtitles", playing.read.clone(), film),
         (playing::OPEN_QUALITY, "Quality", Some(quality.to_owned()), film && view.served),

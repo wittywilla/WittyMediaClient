@@ -385,7 +385,7 @@ Everything the viewer sees and presses over a film that is not the picture itsel
 
 **Keys** are one table (`shortcuts.rs`): the keys read it and the Keys page lists it, so they can't differ, and each line of the page can be pressed too. Space or K, J and L, 0 to 9, M, C, A, [ and ], `\`, S, comma and full stop, N and P, Z, X, V, W, F, I and ? or H; Up and Down are volume and Left and Right the steps, as the shell gives them.
 
-**The corner.** Mini (or W) keeps the film playing in a card over the foot of the page: the picture, and Play or Pause, Open and Stop. With "Back keeps a film playing in the corner" on (off by default, so Back still stops a film) Back does the same. *Not the module-view corner of the frame:* that one is the frame's, for a module's own view; this one is the film, so it is in the bar's place and draws no frame buttons.
+**The corner.** Mini (or U) keeps the film playing in a card over the foot of the page: the picture, and Play or Pause, Open and Stop. With "Back keeps a film playing in the corner" on (off by default, so Back still stops a film) Back does the same. *Not the module-view corner of the frame:* that one is the frame's, for a module's own view; this one is the film, so it is in the bar's place and draws no frame buttons.
 
 **The remote** is a card of the keys of a disc's menu (Top, Menu, Return, the four arrows, OK, Angle); while it is up the arrow keys go to the disc. It is offered only where the engine says `Features.disc_menu`.
 

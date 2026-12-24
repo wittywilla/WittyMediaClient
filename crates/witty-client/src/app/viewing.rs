@@ -260,7 +260,13 @@ impl Client {
         if film.audio_only || film.local.is_some() {
             return;
         }
-        let at = (film.status.position * 1000.0) as i64;
+        // What stopped has no place of its own any more: it goes on from where it was last seen.
+        let place = if film.view.trouble.is_some() { film.view.place } else { film.status.position };
+        let at = (place * 1000.0) as i64;
+        if let Some(trouble) = &mut film.view.trouble {
+            trouble.trying = true;
+            film.sheet = None;
+        }
         let item = film.item.clone();
         let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
         film.view.asked = want;
@@ -323,6 +329,10 @@ impl Client {
             Ok((playback, named)) => self.start(item, playback, named, false),
             Err(problem) => {
                 self.replaying = None;
+                if let Some(words) = self.api.as_ref().and_then(Api::episodes_used_up) {
+                    self.stop_film();
+                    return self.episodes_over(words);
+                }
                 if !self.not_replayed(&problem) {
                     ask.announce(problem);
                 }
@@ -590,6 +600,7 @@ impl Client {
             | Command::Stop
             | Command::Small
             | Command::Leaving
+            | Command::Said
             | Command::Turn => return false,
             Command::Fit | Command::Zoom | Command::ThreeD if music => return false,
             Command::Fit => {

@@ -173,6 +173,8 @@ pub enum Do {
     Module(String),
     KeptOnDevice(bool),
     Allowance(Day, i32),
+    /// How many different episodes may be started a day.
+    Episodes(i32),
     Move(Clock, i32),
     NoClock(Clock),
     SaveLimits,
@@ -639,6 +641,7 @@ impl Room {
             }
             Do::KeptOnDevice(on) => return changes(self, &mut |draft| draft.now.kept_on_device = Some(on)),
             Do::Allowance(day, minutes) => return changes(self, &mut |draft| draft.set_allowance(day, minutes)),
+            Do::Episodes(most) => return changes(self, &mut |draft| draft.set_episodes(most)),
             Do::Move(clock, steps) => return changes(self, &mut |draft| draft.move_clock(clock, steps)),
             Do::NoClock(clock) => return changes(self, &mut |draft| draft.no_clock(clock)),
             Do::SaveLimits => return self.save_limits(),

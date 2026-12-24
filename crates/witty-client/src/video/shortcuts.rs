@@ -50,6 +50,8 @@ pub enum Command {
     Leaving,
     /// On its side, or as the phone is held.
     Turn,
+    /// "What did they say?"
+    Said,
 }
 
 /// One line of the sheet: the keys, and what they do.
@@ -67,7 +69,7 @@ const fn line(keys: &'static str, does: &'static str, command: Command) -> Line 
 /// seek bar when nothing else takes them), and they are on the sheet too.
 pub const LINES: &[Line] = &[
     line("Space or K", "Play or pause", Command::PlayPause),
-    Line { keys: "← and →", does: "Back 10 seconds, forward 10 seconds", command: None },
+    Line { keys: "← and →", does: "Back 10 seconds, forward 30 seconds", command: None },
     line("Page Up and Page Down", "Forward or back a minute", Command::MinuteBack),
     line("Home and End", "The start or the end", Command::Start),
     Line { keys: "↑ and ↓", does: "Volume up or down", command: None },
@@ -95,7 +97,8 @@ pub const LINES: &[Line] = &[
     line("Z", "Picture: fit, fill or stretch", Command::Fit),
     line("X", "Picture: zoom in steps", Command::Zoom),
     line("V", "3D: the next way of showing it", Command::ThreeD),
-    line("W", "Keep it playing in the corner", Command::Mini),
+    line("W", "What did they say?", Command::Said),
+    line("U", "Keep it playing in the corner", Command::Mini),
     line("O", "A small window over the others", Command::Small),
 ];
 
@@ -136,7 +139,8 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
             'z' => Command::Fit,
             'x' => Command::Zoom,
             'v' => Command::ThreeD,
-            'w' => Command::Mini,
+            'w' => Command::Said,
+            'u' => Command::Mini,
             'f' => Command::Fullscreen,
             'i' => Command::Info,
             'q' => Command::Quality,
@@ -172,7 +176,7 @@ mod tests {
             assert!(!line.keys.is_empty() && !line.does.is_empty());
         }
         // The first letter of each single-key line does something.
-        for (key, does) in [('j', "Back"), ('f', "Full"), ('i', "Details"), ('w', "Keep"), ('v', "3D")] {
+        for (key, does) in [('j', "Back"), ('f', "Full"), ('i', "Details"), ('u', "Keep"), ('w', "What"), ('v', "3D")] {
             let found = command(&Key::Char(key), false).is_some();
             assert!(found && LINES.iter().any(|line| line.does.starts_with(does)), "{key}");
         }

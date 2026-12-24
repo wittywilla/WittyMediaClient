@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, FormFactor, LookChoice, NameMarkKind, Network, PersonalFor, PortSetBy, Settings, SettingsChange,
-    SignInScreen, TwoFactor, TwoFactorSetup,
+    Account, FormFactor, LookChoice, NameMarkKind, Network, PersonalFor, PortSetBy, Preferences, PreferencesChange,
+    Settings, SettingsChange, SignInScreen, SpoilerChoice, TwoFactor, TwoFactorSetup,
 };
 use witty_scene::{Range, Scene};
 use witty_screens::ServerName;
@@ -130,6 +130,8 @@ pub enum Field {
     PartyCode,
     /// What a watch party is called.
     PartyName,
+    /// Words for the line in focus on the device a remote steers.
+    RemoteText,
     /// The password again, a code of two-step sign-in, and a television's code, on the private connection's screen.
     AwayPassword,
     AwaySecond,
@@ -168,6 +170,7 @@ impl Field {
             Self::Pin => 12,
             Self::PartyCode => crate::party::pages::LONGEST_LINK,
             Self::PartyName => crate::party::pages::LONGEST_NAME,
+            Self::RemoteText => crate::remote::pages::MOST_TYPED,
             Self::AwayPassword => MOST_PASSWORD,
             Self::AwaySecond => 32,
             Self::AwayCode => crate::away::pages::CODE + 1,
@@ -299,6 +302,11 @@ pub enum Press {
     Style(style::Do),
     /// Something every film on this device goes by.
     Watching(watching::Set),
+    // The account's, kept on the server.
+    Spoilers(SpoilerChoice),
+    /// After how many episodes played by themselves to ask whether anyone is still watching.
+    StillWatching(i32),
+    Together(bool),
     Wipe,
     Notes(notes::Do),
 }
@@ -665,6 +673,8 @@ pub struct View {
     networking: Networking,
     /// The server's settings the household page shows.
     household: Option<Settings>,
+    /// The account's choices about watching, once the server said them.
+    preferences: Option<Preferences>,
     appearance: Option<Appearance>,
     /// Whom a look is being chosen for, and on what.
     look_for: PersonalFor,
@@ -707,6 +717,7 @@ impl View {
             naming: Naming { base: None, draft: None, picked: BTreeSet::new(), angle: 90 },
             networking: Networking::default(),
             household: None,
+            preferences: None,
             appearance: None,
             look_for: PersonalFor::Me,
             look_on: None,
@@ -867,6 +878,10 @@ impl View {
                 (self.appearance, self.look_for, self.look_on) = (None, PersonalFor::Me, None);
                 self.trying = None;
                 Some(Op::Looks)
+            }
+            Page::Playing => {
+                self.preferences = None;
+                Some(Op::Preferences)
             }
             Page::People(page) => self.people.enter(page).map(Op::People),
             Page::Style(page) => self.style.enter(page).map(Op::Style),
@@ -1488,6 +1503,34 @@ impl View {
             Item::Chips(sound),
         ];
         items.extend(watching::items(cx.viewing));
+        if let Some(kept) = &self.preferences {
+            let chip = |words: &str, choice| {
+                let chip = Chip::new(words, Press::Spoilers(choice)).chosen(kept.spoilers == choice);
+                chip.works(self.busy == 0)
+            };
+            items.push(Item::Heading("Ask \"Are you still watching?\"".into()));
+            let asks = crate::video::around::ASKS.map(|most| {
+                let words = if most == 0 { "Off".to_owned() } else { format!("After {most} episodes") };
+                let chip = Chip::new(words, Press::StillWatching(most)).chosen(kept.still_watching == most);
+                chip.works(self.busy == 0)
+            });
+            items.push(Item::Chips(asks.to_vec()));
+            items.push(Item::Heading("Episodes you haven't seen".into()));
+            items.push(Item::Chips(vec![
+                chip("Shown", SpoilerChoice::Shown),
+                chip("No picture or summary", SpoilerChoice::Hidden),
+                chip("No name either", SpoilerChoice::NamesToo),
+            ]));
+            items.push(Item::Switch {
+                label: "Watching with others".into(),
+                on: kept.together,
+                press: Press::Together(!kept.together),
+                works: self.busy == 0,
+            });
+            let words = "Others here may count you in when they look for something to watch, and mark what you watched \
+                together. These two are your account's, on every device.";
+            items.push(Item::Text(words.into(), Tone::Quiet));
+        }
         items
     }
 
@@ -1709,6 +1752,18 @@ impl View {
                 let Page::Style(page) = self.page else { return Effect::None };
                 let turn = self.style.press(page, what);
                 return self.styled(turn);
+            }
+            Press::Spoilers(spoilers) => {
+                let change = PreferencesChange { spoilers: Some(spoilers), ..PreferencesChange::default() };
+                return self.run(Op::ChangePreferences(Box::new(change)));
+            }
+            Press::StillWatching(most) => {
+                let change = PreferencesChange { still_watching: Some(most), ..PreferencesChange::default() };
+                return self.run(Op::ChangePreferences(Box::new(change)));
+            }
+            Press::Together(together) => {
+                let change = PreferencesChange { together: Some(together), ..PreferencesChange::default() };
+                return self.run(Op::ChangePreferences(Box::new(change)));
             }
             Press::Watching(set) => return Effect::Viewing(Box::new(watching::with(cx.viewing, set))),
             Press::Wipe => return Effect::Wipe,
@@ -2093,7 +2148,12 @@ impl View {
             Field::Pin => self.press(Press::SetPin, cx),
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
             // These lines are on the party's own screen, which hears of them itself.
-            Field::PartyCode | Field::PartyName | Field::AwayPassword | Field::AwaySecond | Field::AwayCode => {
+            Field::PartyCode
+            | Field::PartyName
+            | Field::RemoteText
+            | Field::AwayPassword
+            | Field::AwaySecond
+            | Field::AwayCode => {
                 Effect::Next
             }
             Field::People(line) => {
@@ -2292,6 +2352,9 @@ impl View {
                 return self.say("Saved.", false);
             }
             (Op::Network, Answer::Network(network)) => self.networking.network = Some(network),
+            (Op::Preferences | Op::ChangePreferences(_), Answer::Preferences(kept)) => {
+                self.preferences = kept.map(|kept| *kept);
+            }
             (Op::Looks, Answer::Looks(there)) => self.appearance = Some(*there),
             (Op::Sample(trial), Answer::Sample(sample)) => {
                 // One that is no longer tried on came too late.

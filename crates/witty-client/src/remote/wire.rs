@@ -135,6 +135,9 @@ pub struct Command {
     pub rate: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// `type`: the whole new value of the line in focus there. It may be a password: never logged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// The device to take over from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,

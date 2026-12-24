@@ -146,7 +146,8 @@ pub fn downloads(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     ) + size * 0.6;
 
     if let Some(why) = view.offline {
-        let said = format!("{why} What is kept on this device is below.");
+        let kept = if view.snapshot.used > 0 { " What is kept on this device is below." } else { "" };
+        let said = format!("{why}{kept}");
         y += words(
             &mut scene,
             text,
