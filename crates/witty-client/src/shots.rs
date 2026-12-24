@@ -8,6 +8,7 @@ use witty_scene::{Insets, Paint, Scene, Theme};
 use witty_screens::themes;
 use witty_shell::{Comfort, Viewport};
 
+use crate::screens::reaching;
 use crate::people::avatar::Avatar;
 use crate::prefs::ArtLook;
 use crate::queue::Steps;
@@ -96,6 +97,7 @@ fn all(
         person("Kim", None, true, false),
         person("Kit", Some("Kids"), false, false),
         person("Gus", Some("Guest"), false, false),
+        person("Alexandra Quillfeather", None, true, false),
     ];
     let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false };
     let card = |name: &str, line: &str, found| Card {
@@ -106,9 +108,8 @@ fn all(
         who: (!found).then(|| "Signed in as Sam".into()),
         line: line.into(),
         tags: Vec::new(),
-        found,
         asked: None,
-        reach: screens::Reach::Unknown,
+        reach: if found { screens::Reach::AtHome } else { screens::Reach::Unknown },
     };
     let saved = [card("Den", "Reached today", false), card("Cabin", "Reached 40 days ago", false)];
     let found = [card("Attic", "Found on your network · attic.local", true)];
@@ -188,6 +189,18 @@ fn all(
         ),
         ("player", own(text, &|theme, _| screens::player(viewport, theme, &playing))),
     ];
+    let den = screens::face::Face::new("Den".into(), None, None, names);
+    let reason = "The server didn't answer in time. Check that it is switched on and that this device is online.";
+    for (name, way, failed) in [
+        ("away-finding", reaching::Way::Finding, None),
+        ("away-direct", reaching::Way::Direct, None),
+        ("away-relay", reaching::Way::Connected { relayed: true }, None),
+        ("away-connected", reaching::Way::Connected { relayed: false }, None),
+        ("away-failed", reaching::Way::Direct, Some(reason)),
+    ] {
+        let view = reaching::FromAway { brand: &den, way, failed };
+        out.push((name, own(text, &|theme, text| reaching::from_away(viewport, theme, text, &view))));
+    }
     for state in [0, 1] {
         let items = crate::design::items(state);
         let show = Show {
@@ -207,6 +220,8 @@ fn all(
     let more = entering(viewport, theme, names, text, &servers, &people);
     out.extend(more.into_iter().map(|(name, scene)| (name.to_owned(), scene)));
     out.extend(players(viewport, theme, text));
+    out.push(("search".into(), found_nothing(viewport, theme, text)));
+    out.extend([("party".into(), party(viewport, theme, names, text))]);
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
     out.extend(listening(viewport, theme, text, false));
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
@@ -229,6 +244,45 @@ fn all(
     out.push(("music-bar-rtl".into(), own(text, &|theme, _| bar_over(viewport, theme, true))));
     crate::words::speak(Some("en"));
     out
+}
+
+fn found_nothing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Scene {
+    let search = crate::search::Search::new(viewport.tv);
+    let recent = ["lantern".to_owned(), "quiet harbour".to_owned()];
+    let page = screens::search::Page {
+        search: &search,
+        recent: &recent,
+        note: None,
+        rtl: false,
+        voice: Some(false),
+        notice: None,
+    };
+    screens::own(&viewport.comfort, theme, text, |theme, text| screens::search::scene(viewport, theme, text, &page))
+}
+
+/// The watch party's page as it is outside a party, with made-up words.
+fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme, text: &mut Text) -> Scene {
+    use crate::settings::{Field, Item, Tone};
+    let items = [
+        Item::Text("Watch or listen to the same thing at the same moment, each on your own screen.".into(), Tone::Quiet),
+        Item::Heading("Join with a code or a link".into()),
+        Item::Field { field: Field::PartyCode, label: "Code or link".into(), value: String::new() },
+        Item::Chips(vec![]),
+        Item::Heading("Start a watch party".into()),
+        Item::Text("It starts with Film 1, from where it is now.".into(), Tone::Quiet),
+        Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: String::new() },
+    ];
+    let show = Show {
+        title: "Watch party",
+        items: &items,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names,
+        leaving: "Back",
+    };
+    screens::own(&viewport.comfort, theme, text, |theme, text| settings_screens::page(viewport, theme, text, &show))
 }
 
 /// The screens before and around signing in, and the first page of the settings.
@@ -320,6 +374,7 @@ fn entering(
         arranged: None,
         shows: Default::default(),
         fingerprint: None,
+        reach: Reach::AtHome,
         unread: 0,
     };
     let home = crate::settings_home::Home {
@@ -358,6 +413,18 @@ fn entering(
         (name, own(text, &|t| settings_screens::page(v, theme, t, &show)))
     })
     .collect();
+    let items = Pages::sample_notes().items(&cx);
+    let news = Show { title: "Notifications", items: &items, ..show };
+    pages.push(("notices-list", own(text, &|t| settings_screens::page(v, theme, t, &news))));
+    pages.push((
+        "notices-card",
+        own(text, &|t| {
+            let mut scene = screens::servers(v, theme, t, &back);
+            let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+            screens::notices::card(&mut scene, v, theme, t, &card, 0.0);
+            scene
+        }),
+    ));
     pages.extend([
         ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
         ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),
@@ -464,17 +531,20 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         who: Some("Signed in as Sam".into()),
         line: line.into(),
         tags,
-        found: false,
         asked: None,
         reach,
     };
+    let straight = card("Lake house", "Reached today", Reach::Direct, Vec::new());
+    let relayed = card("Workshop", "Reached today", Reach::Relayed, Vec::new());
     let mut off = card("Cabin", "Reached 40 days ago", Reach::Offline, vec![Tag::Stale]);
     off.help = Some("It didn't answer. Check that it is switched on.".into());
     let mut labelled = card("Grandma's", "Reached today", Reach::AtHome, Vec::new());
     labelled.own = Some(screens::face::Face::new("Server 4".to_owned(), None, None, names));
     let saved = [
         card("Den", "Reached today", Reach::AtHome, vec![Tag::InUse]),
-        card("Office", "Reached yesterday", Reach::Away, vec![Tag::Private]),
+        card("Office", "Reached yesterday", Reach::Private, Vec::new()),
+        straight,
+        relayed,
         off,
         labelled,
     ];

@@ -10,6 +10,7 @@ use witty_scene::{NodeId, Scene};
 use witty_screens::{Menu, PersonalInfo};
 use witty_shell::{Ask, Key, Viewport};
 
+use crate::servers::Reach;
 use super::leaving::Then;
 use super::{Client, Done, Screen};
 use crate::modroutes::Routes;
@@ -131,6 +132,7 @@ impl Client {
 
     /// Something on the settings was pressed. `false` when it isn't from there.
     pub(super) fn preferring(&mut self, name: &str, ask: &mut Ask) -> bool {
+        let reach = self.api.as_ref().map_or(Reach::Unknown, |api| self.reach_now(api.server()));
         let Screen::Preferences(view) = &mut self.screen else { return false };
         if name == settings_screens::BACK {
             self.back();
@@ -145,7 +147,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
         );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
@@ -181,7 +183,7 @@ impl Client {
         api: Option<&'a Api>,
         server: &'a witty_screens::ServerName,
         (look, form, arranged): (&'a str, FormFactor, Option<&'a PersonalInfo>),
-        (shows, unread, fingerprint): (crate::notes::Shows, i64, Option<&'a str>),
+        (shows, unread, fingerprint, reach): (crate::notes::Shows, i64, Option<&'a str>, Reach),
     ) -> Context<'a> {
         Context {
             look,
@@ -190,6 +192,7 @@ impl Client {
             shows,
             unread,
             fingerprint,
+            reach,
             prefs,
             habits,
             viewing,
@@ -203,6 +206,7 @@ impl Client {
 
     /// Typed into a line of the settings, or the last letter of it taken away. `false` when it isn't a line.
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
+        let reach = self.api.as_ref().map_or(Reach::Unknown, |api| self.reach_now(api.server()));
         let Screen::Preferences(view) = &mut self.screen else { return false };
         let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
@@ -212,7 +216,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
         );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
@@ -287,7 +291,14 @@ impl Client {
                     ask.announce(view.note.as_ref().map(|note| note.words.clone()).unwrap_or_default());
                 }
             }
-            Effect::OpenLink(link) => ask.open_link(link),
+            Effect::Authenticator(link) => {
+                if let (Err(words), Screen::Preferences(view)) =
+                    (crate::authenticator::open(&link), &mut self.screen)
+                {
+                    view.told(&words, true);
+                    ask.announce(words);
+                }
+            }
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
@@ -493,6 +504,10 @@ impl Client {
 
     /// What the server answered to something the settings asked.
     pub(super) fn settled(&mut self, settled: Settled, ask: &mut Ask) {
+        // Read or removed there: the bell and the cards follow.
+        if matches!(&settled, Settled::Op(Op::Notes(_), Ok(_))) {
+            self.notes.look();
+        }
         // A name that was kept is on every screen at once: the frame is asked for again.
         if matches!(&settled, Settled::Op(Op::SaveSettings(_), Ok(_))) {
             self.frame_stale = true;
@@ -518,6 +533,7 @@ impl Client {
         before: Option<&Scene>,
         text: &mut witty_paint::Text,
     ) -> Scene {
+        let reach = self.api.as_ref().map_or(Reach::Unknown, |api| self.reach_now(api.server()));
         let Screen::Preferences(view) = &mut self.screen else {
             unreachable!("only asked for while the settings are open")
         };
@@ -548,7 +564,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
         );
         let items = view.items(&cx);
         let show = Show {

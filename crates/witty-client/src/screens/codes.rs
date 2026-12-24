@@ -54,7 +54,9 @@ pub(super) fn boxes(form: &mut Form<'_>, theme: &Theme, view: &Boxes<'_>) {
     let node = form.scene.push(view.key, field, None, paint);
     node.focus = focus;
     node.action = Some(Action::App(view.key));
-    node.access = Some(Access::new(Role::TextField, view.label).value(view.spoken));
+    let keyboard = if view.key == CODE { witty_scene::Keyboard::Number } else { witty_scene::Keyboard::Plain };
+    node.access =
+        Some(Access::new(Role::TextField, view.label).value(view.spoken).typing(keyboard, witty_scene::Enter::default()));
     for (at, letter) in view.filled.iter().enumerate() {
         let before = at / view.group.max(1);
         let x = left + (at as f32 + before as f32 * 0.5) * across;

@@ -40,8 +40,11 @@ done
 
 # The classes the library calls into (the module views' web views), as the one dex the app has.
 mkdir -p "$out/classes"
+# The on-screen keyboard's Java is WittyMediaSDK's, beside its shell.
+shell=$(cargo metadata --format-version 1 |
+	python3 -c 'import json,sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "witty-shell"))')
 javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
-	$(find packaging/android/java -name '*.java')
+	$(find packaging/android/java "$(dirname "$shell")/android/java" -name '*.java')
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 # The version's numbers, as the build of the library wrote them.
 . "$target_dir/$target/release/witty-version.env"

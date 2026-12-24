@@ -176,6 +176,8 @@ pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
         (playing::OPEN_QUALITY, "Quality", Some(quality.to_owned()), film && view.served),
         (playing::OPEN_SPEED, "Speed", Some(speed), film),
         (playing::OPEN_SCENES, "Chapters", chapter, film && view.scenes),
+        (playing::FRAME_BACK, "Back one frame", None, film && playing.paused),
+        (playing::FRAME_ON, "On one frame", None, film && playing.paused),
         (PREVIOUS, "Previous", None, queued),
         (NEXT, "Next", None, queued && steps.next),
         (UP_NEXT, "Up next", None, queued && !view.no_queue),

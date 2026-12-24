@@ -25,6 +25,153 @@ pub fn show(title: &str, body: &str, route: Option<&str>) {
     }
 }
 
+/// What can be done from a notice without opening the app first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Open,
+    Play,
+    Later,
+    Accept,
+    Dismiss,
+}
+
+/// One button of a notice, with the server's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Button {
+    pub action: Action,
+    pub label: String,
+    /// What `Play` starts.
+    pub item: Option<String>,
+}
+
+/// One notice, the same on every device. A device's part shows as much of it as its system has room for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notice {
+    /// The server's id: the same on every device, so it can be taken away again ([`withdraw`]).
+    pub id: i64,
+    /// The kind (`episodes`, `recordings`…): a channel or category where the system lets a person switch them off.
+    pub category: String,
+    pub title: String,
+    pub body: String,
+    /// The server's page it opens. Never another place's address.
+    pub route: Option<String>,
+    /// Up to three, the main one first.
+    pub actions: Vec<Button>,
+    /// A picture already on this device.
+    pub picture: Option<std::path::PathBuf>,
+    /// May be shown over a film (TV and VR cards).
+    pub urgent: bool,
+    /// What a locked screen shows instead. `None`: everything may be shown. Empty: nothing.
+    pub lock_title: Option<String>,
+    /// With the system's sound, where nothing plays.
+    pub sound: bool,
+    /// How many things it stands for.
+    pub count: u32,
+    /// Take it away then (RFC 3339).
+    pub expires: Option<String>,
+    /// The saved server's id and the account's: a press opens the page there. Empty when not known.
+    pub server: String,
+    pub profile: String,
+}
+
+impl Notice {
+    /// The page it opens, saying whose it is.
+    fn whose_route(&self) -> String {
+        let route = self.route.as_deref().unwrap_or("/notifications");
+        let plain = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let mut out = route.to_owned();
+        for (name, id) in [("server", &self.server), ("profile", &self.profile)] {
+            if plain(id) {
+                out.push(if out.contains('?') { '&' } else { '?' });
+                out.push_str(&format!("{name}={id}"));
+            }
+        }
+        out
+    }
+}
+
+/// The person swiped one away: it is read on the server, at the next connection where there is none now. A device's
+/// part may call this from any thread.
+pub fn dismissed(id: i64) {
+    if !cfg!(test) {
+        super::outbox::did(id, super::outbox::Did::Dismiss);
+    }
+}
+
+/// What the system has this app's notices as: `notAsked`, `allowed` or `denied`; `None` where it doesn't say.
+pub fn permission() -> Option<&'static str> {
+    if cfg!(test) { None } else { imp::permission() }
+}
+
+/// What a person did with a notice, in the system's own list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acted {
+    Open,
+    Play,
+    Accept,
+    Later,
+    Dismiss,
+}
+
+/// A device's part says so, from any thread. The server hears of it now or at the next connection.
+pub fn acted(id: i64, what: Acted, link: String) {
+    if cfg!(test) {
+        return;
+    }
+    match what {
+        Acted::Open | Acted::Play | Acted::Accept => {
+            super::outbox::did(id, super::outbox::Did::Read);
+            pressed(link);
+        }
+        Acted::Later => super::outbox::did(id, super::outbox::Did::Later),
+        Acted::Dismiss => dismissed(id),
+    }
+}
+
+/// Shows one. No sound, and nothing takes the focus.
+pub fn post(notice: &Notice) {
+    if !cfg!(test) {
+        imp::post(notice, &link(&notice.whose_route()));
+    }
+}
+
+/// Takes one away: it was read, opened or dismissed on another device.
+pub fn withdraw(id: i64) {
+    if !cfg!(test) {
+        imp::withdraw(id);
+    }
+}
+
+/// How many are unread, on the app's icon.
+pub fn badge(unread: i64) {
+    if !cfg!(test) {
+        imp::badge(unread.max(0));
+    }
+}
+
+/// What a system without its own part does: the plain notice, nothing to take back and no count. A device's part
+/// replaces the `use` of this in its `imp` with its own three functions.
+mod plain {
+    pub fn post(notice: &super::Notice, link: &str) {
+        // These systems may show it on a locked screen and can't say so, so the locked screen's words are kept to.
+        let title = match notice.lock_title.as_deref() {
+            None => notice.title.as_str(),
+            Some("") => "Something new",
+            Some(words) => words,
+        };
+        let body = if notice.lock_title.is_some() { "" } else { notice.body.as_str() };
+        super::imp::show(title, body, link);
+    }
+
+    pub fn withdraw(_id: i64) {}
+
+    pub fn badge(_unread: i64) {}
+
+    pub fn permission() -> Option<&'static str> {
+        None
+    }
+}
+
 /// A route as a link the app may be opened with: it is looked at as any other link is, and no more is done with it.
 fn link(route: &str) -> String {
     if route.is_empty() {
@@ -58,6 +205,8 @@ mod tests {
 
 #[cfg(windows)]
 mod imp {
+    pub use super::plain::{badge, permission, post, withdraw};
+
     use tauri_winrt_notification::Toast;
 
     pub fn ask() {}
@@ -77,6 +226,8 @@ mod imp {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod imp {
+    pub use super::plain::{badge, permission, post, withdraw};
+
     pub fn ask() {}
 
     pub fn show(title: &str, body: &str, link: &str) {
@@ -108,6 +259,8 @@ mod imp {
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod imp {
+    pub use super::plain::{badge, permission, post, withdraw};
+
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, ProtocolObject};
@@ -199,12 +352,87 @@ mod imp {
 
 #[cfg(target_os = "android")]
 mod imp {
+    pub use super::plain::permission;
+
+    use jni::objects::{JValue};
+    use jni::{jni_sig, jni_str};
+
+    use super::{Action, Notice};
+    use crate::system::android::with_class;
+
+    const CLASS: &str = "com.wittywilla.wittymediaclient.next.Notices";
+
     pub fn ask() {
         witty_webview::android::ask_to_notify();
     }
 
     pub fn show(title: &str, body: &str, link: &str) {
         witty_webview::android::notify(title, body, link);
+    }
+
+    pub fn post(notice: &Notice, link: &str) {
+        let mut actions = 0;
+        for action in &notice.actions {
+            actions |= match action.action {
+                Action::Play => 1,
+                Action::Later => 2,
+                Action::Accept => 4,
+                // Pressing the notice opens it, and a swipe dismisses it.
+                Action::Open | Action::Dismiss => 0,
+            };
+        }
+        // Play goes straight to playing when the notice is about a title.
+        let play = notice
+            .route
+            .as_deref()
+            .and_then(|route| route.strip_prefix("/item/"))
+            .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
+            .unwrap_or_default();
+        let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        with_class(CLASS, |env, activity, class| {
+            let category = env.new_string(&notice.category)?;
+            let title = env.new_string(&notice.title)?;
+            let body = env.new_string(&notice.body)?;
+            let link = env.new_string(link)?;
+            let play = env.new_string(&play)?;
+            let picture = env.new_string(&picture)?;
+            env.call_static_method(
+                class,
+                jni_str!("post"),
+                jni_sig!("(Landroid/app/Activity;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
+                &[
+                    JValue::Object(activity),
+                    JValue::Long(notice.id),
+                    JValue::Object(&category),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                    JValue::Object(&link),
+                    JValue::Object(&play),
+                    JValue::Int(actions),
+                    JValue::Object(&picture),
+                    JValue::Bool(notice.urgent),
+                    JValue::Bool(notice.lock_title.is_some()),
+                ],
+            )
+            .map(drop)
+        });
+    }
+
+    pub fn withdraw(id: i64) {
+        number("withdraw", id);
+    }
+
+    pub fn badge(unread: i64) {
+        number("badge", unread);
+    }
+
+    fn number(method: &str, value: i64) {
+        with_class(CLASS, |env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Long(value)];
+            let sig = jni_sig!("(Landroid/app/Activity;J)V");
+            let method = if method == "badge" { jni_str!("badge") } else { jni_str!("withdraw") };
+            env.call_static_method(class, method, sig, &args).map(drop)
+        });
     }
 }
 
@@ -217,6 +445,8 @@ mod imp {
     target_os = "android"
 )))]
 mod imp {
+    pub use super::plain::{badge, permission, post, withdraw};
+
     pub fn ask() {}
     pub fn show(_: &str, _: &str, _: &str) {}
 }

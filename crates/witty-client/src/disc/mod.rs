@@ -182,6 +182,8 @@ pub struct Deck {
     three_d: Option<&'static str>,
     /// It plays in the corner of a page.
     pub corner: bool,
+    /// It is in the system's small window, which has room for the picture and its subtitles alone.
+    pub small: bool,
     /// It is over: the app lets go of it.
     pub leaving: bool,
     /// The full screen key was pressed.
@@ -264,6 +266,7 @@ impl Deck {
             viewport: None,
             three_d: None,
             corner: false,
+            small: false,
             leaving: false,
             fullscreen: false,
             keep: false,
@@ -344,7 +347,7 @@ impl Deck {
     }
 
     /// What plays now, under the heading.
-    fn line(&self) -> String {
+    pub fn line(&self) -> String {
         if let Some(title) = self.show.title() {
             let name = plan::title_name(title, self.show.info.as_ref());
             let scenes = match title.chapters.len() {
@@ -1586,6 +1589,11 @@ impl Deck {
             ];
             draw::notice(&mut scene, viewport, theme, words.unwrap_or("Playback stopped."), false, &presses);
             return (scene, Vec::new());
+        }
+
+        if self.small {
+            self.draw_subtitles(&mut scene, picture, everything.h, &choices);
+            return (scene, ahead);
         }
 
         // The panel is over everything, and a press beside it puts it away.

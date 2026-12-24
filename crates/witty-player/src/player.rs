@@ -25,6 +25,28 @@ fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Files the system handed the app with no path (Android's content addresses), kept open and named by a number only, so
+/// that no address from outside can reach a file that wasn't given.
+static HANDED: Mutex<Vec<(std::fs::File, String)>> = Mutex::new(Vec::new());
+
+/// Keeps a file the system handed over, and says the address it plays by.
+pub fn hand(file: std::fs::File, name: &str) -> String {
+    let mut handed = lock(&HANDED);
+    handed.push((file, name.replace(['/', '\\'], " ")));
+    format!("handed:{}/{}", handed.len() - 1, handed[handed.len() - 1].1)
+}
+
+/// The handed file an address names, rewound, and its name.
+fn handed(url: &str) -> Option<(std::fs::File, String)> {
+    use std::io::Seek;
+    let number: usize = url.strip_prefix("handed:")?.split('/').next()?.parse().ok()?;
+    let held = lock(&HANDED);
+    let (file, name) = held.get(number)?;
+    let mut copy = file.try_clone().ok()?;
+    copy.rewind().ok()?;
+    Some((copy, name.clone()))
+}
+
 /// What was opened, as far as the client's side of it goes.
 #[derive(Default)]
 struct Opened {
@@ -190,6 +212,11 @@ impl Player {
             *opened = Opened { generation: opened.generation + 1, ..Opened::default() };
             opened.generation
         };
+        if url.starts_with("handed:") {
+            let (file, name) = handed(url).ok_or("The file that was handed over can't be read.")?;
+            engine.open_with(stream(file, name), options(start));
+            return Ok(());
+        }
         if url.starts_with("file:") {
             let path = url::Url::parse(url)
                 .ok()
@@ -359,6 +386,13 @@ impl Player {
         let base = opened.base;
         drop(opened);
         engine.open_with(stream(hls, "film.mp4".into()), options(seconds - base));
+    }
+
+    /// Pauses, and moves one picture on, or back.
+    pub fn step_frame(&mut self, forward: bool) {
+        if let Some(engine) = &self.engine {
+            engine.step_frame(forward);
+        }
     }
 
     pub fn mute(&mut self, muted: bool) {

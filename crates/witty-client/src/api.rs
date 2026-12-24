@@ -27,10 +27,19 @@ use crate::command::Answer;
 use crate::connect::guard::AtHome;
 use crate::connect::reach;
 use crate::device;
+use crate::system::conditions::{self, Conditions as _};
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 pub(crate) mod away;
+/// Kilobits a second asked for at most on a connection that is counted, or saves data.
+const METERED_KBPS: i32 = 8000;
+
+/// What the connection allows. Asks the system, so only from a thread of work.
+fn metered_most() -> Option<i32> {
+    (conditions::here().read().metered == Some(true)).then_some(METERED_KBPS)
+}
+
 mod connect;
 pub(crate) mod games;
 pub mod music;
@@ -47,6 +56,8 @@ mod style;
 mod photos;
 mod playing;
 mod queue;
+mod streams;
+pub use streams::PlayAsk;
 mod reading;
 mod search;
 mod tasks;
@@ -676,9 +687,9 @@ impl Api {
             body.position_ms = Some(at.max(0));
         }
         self.wanting(&mut body, want);
-        // From away it starts small. Whoever chose a quality gets that one.
+        // From away, or on a counted connection, it starts small. Whoever chose a quality gets that one.
         if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
-            body.max_bitrate_kbps = witty_player::way::most(self.server());
+            body.max_bitrate_kbps = [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
         }
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
@@ -714,6 +725,10 @@ impl Api {
 
     /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
     pub fn picture_url(&self, id: &str) -> Option<String> {
+        // What a module plays gives its picture as an address already.
+        if id.starts_with("/api/v2/") {
+            return Some(id.to_owned());
+        }
         let query = GetPictureQuery { w: Some(160), h: Some(160), strict: None };
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }
@@ -748,6 +763,7 @@ impl Api {
                 _ => failed.words,
             },
             status: failed.status,
+            code: failed.code,
             control: failed
                 .field
                 .as_deref()
@@ -755,7 +771,7 @@ impl Api {
                 .map(str::to_owned),
         };
         let bytes = sent.map_err(refused)?;
-        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, control: None })
+        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, code: String::new(), control: None })
     }
 
     /// What is at an address the server's page gives: a picture, or more of the page.
@@ -880,6 +896,8 @@ pub struct Refused {
     /// Words that can be shown as they are.
     pub words: String,
     pub status: i32,
+    /// The server's own name for what was wrong.
+    pub code: String,
     /// The control it names, for a 422 that does: the last part of the field.
     pub control: Option<String>,
 }

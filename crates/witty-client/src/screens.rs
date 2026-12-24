@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use witty_client_api::types::PersonalFor;
 use witty_scene::{
-    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
+    Access, Action, Align, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextSize, TextStyle, Theme,
 };
 use witty_shell::{Comfort, Viewport};
@@ -18,7 +18,7 @@ mod video;
 mod player_bar;
 pub(crate) use video::marks;
 pub use playing::{
-    VOLUME, VOLUME_STEPS, FIND, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
+    VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
     PAD_CARD, ROTATE, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command, seek_part,
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
@@ -27,6 +27,7 @@ pub mod player_menus;
 pub mod face;
 pub mod games;
 pub mod music;
+pub mod notices;
 pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
@@ -35,6 +36,7 @@ pub mod skip_mark;
 mod start;
 pub mod television;
 pub mod trouble;
+pub mod sure;
 pub mod player_sheet;
 pub mod visualizer;
 
@@ -268,6 +270,17 @@ fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str
     }
 }
 
+/// Which on-screen keyboard a field asks for. An address is read back from `value`, so it is never a secret one.
+fn keyboard_of(field: &Field<'_>) -> Keyboard {
+    match field.secrecy {
+        _ if field.key.ends_with("address") => Keyboard::Url,
+        Secrecy::Open if field.key.ends_with("two") => Keyboard::Number,
+        Secrecy::Open => Keyboard::Plain,
+        _ if field.key.ends_with("pin") => Keyboard::Pin,
+        _ => Keyboard::Password,
+    }
+}
+
 /// Labelled fields, one under the other in the form's column.
 fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
     let size = form.size;
@@ -298,7 +311,7 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
         node.action = Some(Action::App(field.key));
         // A secret field never says what it holds, only how much.
         let spoken = if hidden { format!("{} characters", shown.chars().count()) } else { shown.clone() };
-        node.access = Some(Access::new(Role::TextField, field.label).value(spoken));
+        node.access = Some(Access::new(Role::TextField, field.label).value(spoken).typing(keyboard_of(field), Enter::default()));
         let inside = Rect::new(form.x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
         let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
         form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
@@ -421,23 +434,25 @@ pub fn who(
         form.line("problem", problem, style, Role::Alert);
         form.y += size * 0.6;
     }
-    // The tiles: as many in a row as fit, centred, each a picture with its name and a mark under it. Smaller when
-    // there are so many that they wouldn't fit the window.
-    let (grid_x, grid_width) = column(viewport, size * 44.0);
+    // The tiles: even columns, as many in a row as fit, centred, each a picture with its name (two lines at most) and a
+    // mark under it. Smaller when there are so many that they wouldn't fit the window.
+    let widest = if viewport.tv { 1680.0 * viewport.size.0 / 1920.0 } else { size * 44.0 };
+    let (grid_x, grid_width) = column(viewport, widest);
     let buttons = if switching { 1.0 + f32::from(u8::from(sign_out)) } else { 4.0 };
     let room = (viewport.size.1 - form.y - viewport.insets.bottom - size * (2.0 + buttons * 3.6)).max(size * 8.0);
-    let mut avatar = (size * 6.5).clamp(96.0, 200.0);
-    let (mut columns, mut rows);
+    let phone = !viewport.tv && viewport.size.0 < 600.0;
+    let mut across = if phone { grid_width / 3.0 } else { (grid_width * 0.17).clamp(size * 5.5, size * 8.75) };
+    let (mut avatar, mut columns, mut rows);
     loop {
-        let across = avatar + size * 1.5;
-        columns = ((grid_width / across).floor() as usize).max(1).min(profiles.len().max(1));
+        avatar = (across - size).max(56.0);
+        columns = ((grid_width / across + 0.01).floor() as usize).max(1);
         rows = profiles.len().div_ceil(columns);
-        if rows as f32 * (avatar + size * 4.4) <= room || avatar <= 56.0 {
+        if rows as f32 * (avatar + size * 5.7) <= room || avatar <= 56.0 {
             break;
         }
-        avatar -= 8.0;
+        across -= 8.0;
     }
-    let cell = Rect::new(0.0, 0.0, avatar + size * 1.5, avatar + size * 4.4);
+    let cell = Rect::new(0.0, 0.0, across, avatar + size * 5.7);
     let left = grid_x + (grid_width - columns.min(profiles.len().max(1)) as f32 * cell.w) / 2.0;
     for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
         let key = format!("{PROFILE}{at}");
@@ -467,8 +482,9 @@ pub fn who(
         // The one who is signed in now has a ring round the picture.
         let ring = profile.current.then_some((3.0, theme.accent));
         profile.avatar.draw(&mut form.scene, &format!("{key}/picture"), disc, None, ring);
-        let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, size * 1.3);
-        let style = TextStyle::new(size, theme.text).bold().centered();
+        let style = TextStyle::new(size, theme.text).bold().centered().lines(2);
+        let tall = form.text.measure(profile.name, &style, tile.w).height.clamp(size * 1.3, size * 2.6);
+        let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, tall);
         form.scene.push(&format!("{key}/name"), name, None, Paint::Text { text: profile.name.to_owned(), style });
         let under = Rect::new(tile.x, name.bottom() + size * 0.15, tile.w, size * 1.2);
         if profile.current {
@@ -3266,7 +3282,6 @@ pub use crate::servers::Reach;
 pub enum Tag {
     InUse,
     LastUsed,
-    Private,
     Stale,
 }
 
@@ -3275,7 +3290,6 @@ impl Tag {
         match self {
             Self::InUse => "This server",
             Self::LastUsed => "Last used",
-            Self::Private => "Private connection",
             Self::Stale => "Not reached lately",
         }
     }
@@ -3293,8 +3307,6 @@ pub struct Card {
     pub who: Option<String>,
     pub line: String,
     pub tags: Vec<Tag>,
-    /// It was heard on the network, and not used before.
-    pub found: bool,
     /// It is being asked whether it is there, and which dot of the ring is lit then.
     pub asked: Option<usize>,
     /// Where it is from here.

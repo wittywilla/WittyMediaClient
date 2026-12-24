@@ -8,6 +8,7 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod authenticator;
 mod away;
 mod brand;
 mod built;
@@ -29,6 +30,7 @@ mod first;
 mod frame;
 mod gallery;
 mod games;
+mod given;
 mod habits;
 pub mod host;
 mod here;
@@ -43,7 +45,7 @@ mod modview;
 mod music;
 mod ops;
 mod party;
-mod notes;
+pub mod notes;
 mod people;
 mod photo;
 mod picker;
@@ -228,6 +230,13 @@ pub fn start() -> Result<(), String> {
 #[cfg(all(target_os = "android", feature = "android-main"))]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
+    // The library that starts the app leaves the Application as "the context", and every call into the app's Java classes
+    // (and the web views') needs the Activity, so that is put in its place.
+    // SAFETY: the VM, and the activity's global reference, which live as long as this function runs.
+    unsafe {
+        ndk_context::release_android_context();
+        ndk_context::initialize_android_context(android.vm_as_ptr(), android.activity_as_ptr());
+    }
     // The app's own folder, which no other app can read.
     let folder = android.internal_data_path();
     diagnostics::start(folder.as_deref());
@@ -308,6 +317,25 @@ mod views_java {
     }
 
     /// The link the app was opened with.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Playing_handed<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        fd: jni::sys::jint,
+        name: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let name = name.try_to_string(env)?;
+            if fd >= 0 {
+                // SAFETY: `Main.java` detached this descriptor for us; nothing else holds or closes it.
+                let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+                crate::system::android::opened(witty_player::hand(file, &name));
+            }
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Playing_opened<'local>(
         mut env: EnvUnowned<'local>,

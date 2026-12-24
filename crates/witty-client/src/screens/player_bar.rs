@@ -142,6 +142,11 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
     if film && view.scenes {
         ends.push(Control::chip(playing::OPEN_SCENES, Some(CHAPTERS), said("Chapters"), "Choose a scene", u));
     }
+    // A picture at a time, while it stands still.
+    if film && playing.paused {
+        ends.push(Control::chip(playing::FRAME_BACK, None, Some("‹ Frame"), "Back one frame", u));
+        ends.push(Control::chip(playing::FRAME_ON, None, Some("Frame ›"), "On one frame", u));
+    }
     if view.can_remote {
         let mut remote =
             Control::chip(REMOTE_OPEN, Some(REMOTE_ICON), said("WittyRemote"), "Remote on the screen", u);

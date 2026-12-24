@@ -151,6 +151,13 @@ impl Pending {
         })
     }
 
+    /// What is posted with the password that was just typed, for this one request.
+    pub fn request_with(&self, given: &crate::given::Given) -> witty_client_api::types::CommandRequest {
+        let mut request = self.request(false);
+        request.params.get_or_insert_default().insert(crate::given::CONFIRM.into(), given.param());
+        request
+    }
+
     /// What is posted. A question that was asked and answered yes rides in `params.confirm`.
     pub fn request(&self, confirmed: bool) -> witty_client_api::types::CommandRequest {
         let mut params = self.params.clone();
@@ -213,6 +220,10 @@ mod tests {
         );
         let params = sent.params.unwrap();
         assert_eq!((params["all"].clone(), params["confirm"].clone()), (Value::Bool(true), Value::Bool(true)));
+        let given = crate::given::Given::new("made up".into(), "");
+        let with = pending.request_with(&given).params.unwrap();
+        assert_eq!((&with["all"], &with["confirm"]), (&Value::Bool(true), &serde_json::json!({"password": "made up"})));
+        assert!(!format!("{pending:?}").contains("made up"), "it isn't kept with the command");
         let bare = Pending::of(("library.rescan", "", ""), ("", ""), "home").unwrap().request(false);
         assert!(bare.section.is_none() && bare.item.is_none() && bare.params.is_none());
     }

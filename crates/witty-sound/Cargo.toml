@@ -16,6 +16,8 @@ ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", 
 freeverb = "0.2"
 log.workspace = true
 url = "2"
+# Takes the voice out of a song that has no separate parts.
+witty-voice.workspace = true
 witty-player.workspace = true
 wmp-media.workspace = true
 

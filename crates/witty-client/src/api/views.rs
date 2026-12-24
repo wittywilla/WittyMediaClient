@@ -15,6 +15,7 @@ use witty_client_api::types::{
 use witty_webview::{Problem, Reply, is_binary_type};
 
 use super::{Api, Failed, encode};
+use crate::given::Given;
 
 /// A view's settings are the person's own.
 const PERSON: ModuleSettingsScope = ModuleSettingsScope::Person;
@@ -192,7 +193,7 @@ impl Api {
 
     /// One call of the view bridge that the server answers, made for the person looking, on the contract's own routes:
     /// the module's route for `call`, a signed address for `socket`, `media` and `image`, the person's storage and
-    /// settings.
+    /// settings. `given` is the password, for a `call` of a route that asks for it.
     pub fn view_ask(
         &self,
         module: &str,
@@ -200,6 +201,7 @@ impl Api {
         operations: &[Operation],
         method: &str,
         params: &Map<String, Value>,
+        given: Option<&Given>,
     ) -> Result<Reply, Problem> {
         let json_of = |bytes: &[u8]| -> Result<Value, Problem> {
             if bytes.is_empty() {
@@ -224,6 +226,14 @@ impl Api {
                     }
                     Some(body) => (builder.header("Content-Type", "application/json"), Bytes::from(body.to_string())),
                 };
+                // The password goes in this request's headers and nowhere else.
+                let mut builder = builder;
+                if let Some(given) = given {
+                    let unfit = || Problem::new(403, "WM2011", "That can't be a password.");
+                    for (name, value) in given.headers().ok_or_else(unfit)? {
+                        builder = builder.header(name, value);
+                    }
+                }
                 let (bytes, kind) = self.exchange_typed(builder, body).map_err(problem)?;
                 let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
                 if is_binary_type(&kind) {
@@ -385,7 +395,7 @@ mod tests {
     }
 
     fn ask(api: &Api, info: &ViewInfo, method: &str, params: Value) -> Result<Reply, Problem> {
-        api.view_ask(MODULE, "shelf", &info.operations, method, params.as_object().unwrap())
+        api.view_ask(MODULE, "shelf", &info.operations, method, params.as_object().unwrap(), None)
     }
 
     fn json_of(reply: Result<Reply, Problem>) -> Value {
