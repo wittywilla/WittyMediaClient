@@ -544,7 +544,8 @@ pub enum Effect {
     /// Put words on the clipboard.
     Copy(String),
     /// Hand an address to whatever on this device takes it.
-    OpenLink(String),
+    /// The setup of two-step sign-in, for an authenticator app on this device.
+    Authenticator(String),
     /// Settings are done with: back to the page under them.
     Leave,
     /// Open the open-source credits, over the settings.
@@ -593,6 +594,8 @@ pub struct Context<'a> {
     pub unread: i64,
     /// The server's fingerprint, to compare with the one it shows.
     pub fingerprint: Option<&'a str>,
+    /// How that server is connected.
+    pub reach: crate::servers::Reach,
     /// What this device shows in the system's notifications.
     pub shows: notes::Shows,
 }
@@ -1753,7 +1756,7 @@ impl View {
             Press::TwoLink(open) => {
                 if let Two::Setup(setup) = &self.two {
                     let uri = setup.uri.clone();
-                    return if open { Effect::OpenLink(uri) } else { Effect::Copy(uri) };
+                    return if open { Effect::Authenticator(uri) } else { Effect::Copy(uri) };
                 }
             }
             Press::TwoCopy => {

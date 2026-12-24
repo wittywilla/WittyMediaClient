@@ -26,6 +26,11 @@ impl State {
         if self.shows_secret { Secrecy::Shown } else { Secrecy::Hidden }
     }
 
+    /// What is typed next starts out as dots.
+    pub(in crate::app) fn hide_secret(&mut self) {
+        self.shows_secret = false;
+    }
+
     /// The list of servers was just opened.
     pub(in crate::app) fn list_opened(&mut self) {
         (self.looking, self.said_none, self.over) = (Some(Instant::now()), false, None);

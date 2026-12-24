@@ -763,6 +763,7 @@ impl Api {
                 _ => failed.words,
             },
             status: failed.status,
+            code: failed.code,
             control: failed
                 .field
                 .as_deref()
@@ -770,7 +771,7 @@ impl Api {
                 .map(str::to_owned),
         };
         let bytes = sent.map_err(refused)?;
-        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, control: None })
+        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, code: String::new(), control: None })
     }
 
     /// What is at an address the server's page gives: a picture, or more of the page.
@@ -895,6 +896,8 @@ pub struct Refused {
     /// Words that can be shown as they are.
     pub words: String,
     pub status: i32,
+    /// The server's own name for what was wrong.
+    pub code: String,
     /// The control it names, for a 422 that does: the last part of the field.
     pub control: Option<String>,
 }

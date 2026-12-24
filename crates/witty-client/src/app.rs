@@ -87,6 +87,7 @@ mod sharing;
 mod streams;
 mod reach;
 mod remote;
+pub(crate) mod sure;
 mod system;
 pub mod television;
 mod noting;
@@ -148,6 +149,8 @@ enum Done {
     Television(Box<television::Arrived>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
+    /// One that was sent with the password, by the dialog that asked for it.
+    Sure(u64, Box<Pending>, Box<sure::Came>),
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
     /// Moving to another one also says whether leaving the account takes the parents' PIN.
@@ -328,6 +331,8 @@ enum Screen {
     },
     /// The password a profile asks for, or the parents' PIN to leave the one that is being left.
     Secret(Box<Asking>),
+    /// The password asked for again, over the page or view that needs it.
+    Sure(Box<sure::Sure>),
     /// A question a button asks before its command is sent.
     Ask(Box<Pending>),
     Loading,
@@ -1760,7 +1765,7 @@ impl Client {
         let answer = match result {
             Ok(answer) => answer,
             // A field that is wrong is said with the control it belongs to.
-            Err(Refused { words, status: 422, control: Some(control) }) => {
+            Err(Refused { words, status: 422, control: Some(control), .. }) => {
                 for (control, words) in self.wrong(vec![(control, words)], ask) {
                     self.screen = Screen::Message(format!("{control}: {words}"));
                 }
@@ -1971,6 +1976,9 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if self.sure_back() {
+            return true;
+        }
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
         }
@@ -3238,7 +3246,8 @@ impl Client {
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),
             Done::Away(turn, arrived) => return self.away_arrived(turn, *arrived, ask),
-            Done::Command(pending, result) => self.commanded(*pending, result, ask),
+            Done::Command(pending, result) => self.command_came(*pending, result, ask),
+            Done::Sure(turn, pending, came) => self.sure_came(turn, *pending, *came, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playing(got) => self.got_playing(got, ask),
@@ -3662,7 +3671,9 @@ impl App for Client {
             return over;
         }
         let signing = self.signing();
-        let at = signing.as_ref().map(|(face, print)| At { face, fingerprint: print.as_deref() });
+        let at = signing
+            .as_ref()
+            .map(|(face, print, reach)| At { face, fingerprint: print.as_deref(), reach: *reach });
         let logs = self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder();
         let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
@@ -3736,6 +3747,7 @@ impl App for Client {
                 {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
+                let (manage, scrolled) = (choosing.manage, choosing.scrolled);
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -3746,7 +3758,6 @@ impl App for Client {
                     let tags = [
                         (used, screens::Tag::InUse),
                         (!used && self.book.used_last(saved), screens::Tag::LastUsed),
-                        (away::is_private(&self.here, &saved.url), screens::Tag::Private),
                         (Book::stale(saved, now), screens::Tag::Stale),
                     ];
                     screens::Card {
@@ -3762,14 +3773,8 @@ impl App for Client {
                         }),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
-                        found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        reach: servers::reach_of(
-                            saved,
-                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
-                            away::has_way(&self.here, &saved.url),
-                            self.connect.is_down(&saved.url),
-                        ),
+                        reach: self.reach_now(&saved.url),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
@@ -3787,7 +3792,6 @@ impl App for Client {
                         who: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
-                        found: true,
                         asked: None,
                         reach: screens::Reach::AtHome,
                     })
@@ -3800,10 +3804,10 @@ impl App for Client {
                 let page = screens::Servers {
                     saved: &used,
                     found: &found,
-                    manage: choosing.manage,
+                    manage,
                     old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
-                    scrolled: choosing.scrolled,
+                    scrolled,
                     undo: undo.as_deref(),
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
@@ -3880,6 +3884,7 @@ impl App for Client {
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, words, true, false)
             }),
+            Screen::Sure(_) => self.sure_scene(viewport, text),
             Screen::Ask(pending) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::question(viewport, theme, text, &pending.confirm)
             }),
@@ -4272,6 +4277,9 @@ impl App for Client {
         if self.corner_event(&event, ask) || self.party_banner_key(&event, ask) {
             return true;
         }
+        if self.sure_typed(&event, ask) {
+            return true;
+        }
         let over = self.tv_over();
         // A programme of a guide has its own page of everything that can be done; the page's menu would come first.
         if !over && !self.page_asks() && matches!(event, Event::Context(_)) && self.live_event(&event, ask) {
@@ -4421,7 +4429,7 @@ impl App for Client {
             | Screen::Pair(_)
             | Screen::Failed
             | Screen::Code { .. } => true,
-            Screen::Who { .. } | Screen::Secret(_) | Screen::Connect { .. } => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Sure(_) | Screen::Connect { .. } => true,
             Screen::Servers(_) => self.api.is_some() || self.connect.is_over(),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
@@ -4689,6 +4697,7 @@ impl Client {
                 self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.sure_act(name, ask) => {}
             Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name) if self.game_act(name, ask) => {}
             Action::App(name) if self.live_act(name, ask) => {}

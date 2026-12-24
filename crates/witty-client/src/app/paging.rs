@@ -9,6 +9,7 @@ use witty_screens::PropsExt;
 
 use super::*;
 use crate::api::{encode, filter_of};
+use crate::given::{Given, Way};
 
 /// The page's own menu, at its foot.
 pub(super) const MENU: &str = "page/menu";
@@ -50,7 +51,7 @@ pub(super) enum Arrived {
     /// How a section is shown was kept, or not.
     Shown(Result<(), String>),
     /// A file was sent for this command.
-    Sent(Box<Deed>, Result<String, String>),
+    Sent(Box<Deed>, Option<Given>, Result<String, String>),
     /// A file of the server's was kept on this device.
     Kept(Result<PathBuf, String>),
     Views(Result<Vec<SavedView>, String>),
@@ -184,7 +185,13 @@ impl Client {
     }
 
     /// Carries out an action of the server's, all of what it says.
-    pub(super) fn run(&mut self, deed: Deed, ask: &mut Ask) {
+    pub(super) fn run(&mut self, mut deed: Deed, ask: &mut Ask) {
+        let given = Given::taken(&mut deed.action.params);
+        self.run_given(deed, given, ask);
+    }
+
+    /// The same, with the password the page's own question took for it.
+    fn run_given(&mut self, deed: Deed, given: Option<Given>, ask: &mut Ask) {
         let action = &deed.action;
         // What has to be asked first is asked by the page it is on.
         if !action.reauth.is_empty() || !action.phrase.is_empty() || !action.confirm.is_empty() {
@@ -213,7 +220,13 @@ impl Client {
                     control: deed.control,
                     form: deed.form,
                 };
-                self.send(pending, false);
+                match given {
+                    Some(given) => {
+                        let way = Way::of(&pending.op);
+                        self.send_given(pending, given, way, sure::BY_PAGE);
+                    }
+                    None => self.send(pending, false),
+                }
             }
             "navigate" if action.present == "layer" => {
                 let to = action.to.clone();
@@ -238,7 +251,7 @@ impl Client {
                 let (url, name) = (action.url.clone(), action.params.text("filename").to_owned());
                 self.keep_file(url, name, ask);
             }
-            "upload" => self.send_file(deed, ask),
+            "upload" => self.send_file(deed, given, ask),
             _ => {
                 if let Some(action) = witty_page::action(action, &deed.section) {
                     self.act(action, ask);
@@ -272,7 +285,7 @@ impl Client {
     }
 
     /// Has a file chosen, sends it, and then runs the command it is for.
-    fn send_file(&mut self, deed: Deed, ask: &mut Ask) {
+    fn send_file(&mut self, deed: Deed, given: Option<Given>, ask: &mut Ask) {
         let Some(api) = self.api.clone() else { return };
         let params = &deed.action.params;
         let accept = params.texts("accept").unwrap_or_else(|| {
@@ -294,7 +307,7 @@ impl Client {
                     Ok(Some(data)) => api.upload(&action, &taken, data),
                     Err(problem) => Err(problem),
                 };
-                _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), sent))));
+                _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), given, sent))));
                 waker.wake();
             });
         };
@@ -328,12 +341,12 @@ impl Client {
                 self.say(problem, true, ask);
                 self.page_again();
             }
-            Arrived::Sent(mut deed, Ok(id)) => {
+            Arrived::Sent(mut deed, given, Ok(id)) => {
                 let action = &mut deed.action;
                 action.kind = "command".into();
                 action.params.retain(|name, _| !matches!(name.as_str(), "name" | "accept" | "maxMb"));
                 action.params.insert("upload".into(), id.into());
-                self.run(*deed, ask);
+                self.run_given(*deed, given, ask);
             }
             Arrived::Kept(Ok(path)) => {
                 let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -358,7 +371,7 @@ impl Client {
                 // Home shows the pinned ones.
                 self.changed();
             }
-            Arrived::Sent(_, Err(problem))
+            Arrived::Sent(.., Err(problem))
             | Arrived::Kept(Err(problem))
             | Arrived::Views(Err(problem))
             | Arrived::Changed(Err(problem)) => self.say(problem, true, ask),

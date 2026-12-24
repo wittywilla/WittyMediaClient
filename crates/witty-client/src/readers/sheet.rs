@@ -281,7 +281,8 @@ pub fn draw(
                 let node = scene.push(id, Rect::new(left, y, room, high), list, paint);
                 node.focus = Some(Focus { order, group: Some(format!("reader/{group}")) });
                 node.action = Some(does(*part));
-                node.access = Some(Access::new(Role::TextField, *label).value(value.clone()));
+                let access = Access::new(Role::TextField, *label).value(value.clone());
+                node.access = Some(access.typing(witty_scene::Keyboard::Words, witty_scene::Enter::default()));
                 first.get_or_insert(NodeId::of(id));
                 let color = if value.is_empty() { theme.text_secondary } else { theme.text };
                 let words = if value.is_empty() { (*label).to_owned() } else { format!("{value}▏") };

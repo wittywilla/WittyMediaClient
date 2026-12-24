@@ -58,7 +58,6 @@ enum Face {
 #[serde(rename_all = "lowercase")]
 enum Backdrop {
     Cover,
-    Clip,
     #[default]
     Visualizer,
 }
@@ -69,6 +68,8 @@ struct Kept {
     sound: tone::Sound,
     face: Face,
     backdrop: Backdrop,
+    /// A song's moving artwork was turned off.
+    still: bool,
     levels: Levels,
     voice: Vec<f32>,
 }
@@ -98,6 +99,8 @@ enum Panel {
 /// What a level in a panel moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Knob {
+    /// How much of the voice this device takes out.
+    Cut,
     Volume,
     Band(usize),
     Preamp,
@@ -139,7 +142,8 @@ enum Do {
     Behind(Backdrop),
     /// The visualizer alone, filling the screen, until something is pressed.
     Alone,
-    Cut(usize),
+    /// Moving artwork on or off.
+    Moving,
     Way(usize),
     Sing,
     Guide,
@@ -210,11 +214,9 @@ struct About {
     /// The parts the engine was given, by the version of them.
     parts: Option<String>,
     poll: Option<Instant>,
-    /// Without separate parts: how much of the voice is taken out of the middle.
-    cut: usize,
+    /// Without separate parts: how much of the voice this device takes out, from 0 to 1.
+    cut: f32,
     key: i32,
-    clip: Reply<Option<tempfile::TempPath>>,
-    clip_plays: bool,
     versions: Reply<Vec<Match>>,
     /// It was asked for again after it failed.
     again: bool,
@@ -224,7 +226,15 @@ struct About {
     asked: Option<String>,
 }
 
+/// The moving artwork of what plays. It outlives a song: the next one may show the same clip.
+struct Moving {
+    id: String,
+    file: Reply<Option<tempfile::TempPath>>,
+    plays: bool,
+}
+
 pub(super) struct State {
+    moving: Option<Moving>,
     sound: Option<Sound>,
     /// The engine that isn't in use: the one with pictures while music plays, and the other way round.
     spare: Option<Box<dyn Engine>>,
@@ -312,6 +322,7 @@ impl State {
             .unwrap_or_default();
         kept.sound = kept.sound.sane();
         Self {
+            moving: None,
             sound: None,
             spare: None,
             on: false,
@@ -365,7 +376,7 @@ impl State {
 
     /// The engine that shows the moving picture, while it does.
     pub(super) fn clip(&mut self) -> Option<&mut Box<dyn Engine>> {
-        self.spare.as_mut().filter(|_| self.about.clip_plays)
+        self.spare.as_mut().filter(|_| self.moving.as_ref().is_some_and(|moving| moving.plays))
     }
 
     fn volume(&self) -> f64 {
@@ -426,6 +437,7 @@ impl Client {
         self.hear_forget_ahead();
         self.hear_engine(false);
         self.listening.about = About::default();
+        self.listening.moving = None;
         self.listening.panels.clear();
         (self.listening.look, self.listening.sleep) = (None, Sleep::Off);
         self.listening.alone = false;
@@ -453,7 +465,7 @@ impl Client {
             Reply::Here(status) if karaoke && status.is_ready() => status.gains(&state.levels),
             _ => Default::default(),
         };
-        let cut = if karaoke && !playing { karaoke::CUTS[state.about.cut.min(2)].0 } else { 0.0 };
+        let cut = if karaoke && !playing { state.about.cut } else { 0.0 };
         let voice = if karaoke { voice::wanted(&state.voice) } else { witty_sound::Voice::default() };
         sound.change(|settings| {
             settings.equalizer = state.kept.sound.equalizer();
@@ -541,7 +553,6 @@ impl Client {
     /// Another title is heard from now on.
     fn hear_new(&mut self, item: String) {
         let again = self.listening.about.item == item && self.listening.about.again;
-        self.hear_clip_off();
         self.hear_measured();
         if let Some(turn) = self.listening.sound.as_ref().map(Sound::turn) {
             self.listening.turns.retain(|(one, _)| *one != turn);
@@ -578,7 +589,6 @@ impl Client {
         }
         self.hear_words();
         self.hear_karaoke(false);
-        self.hear_clip_fetch();
     }
 
     /// How fast it plays from now on.
@@ -739,23 +749,31 @@ impl Client {
         }
     }
 
+    /// Puts away the last song's clip when this one has another, and asks for this one's. Until it is known what this
+    /// song has, the last one's goes on.
     fn hear_clip_fetch(&mut self) {
-        let wanted = self.listening.kept.backdrop == Backdrop::Clip && self.hear_clip_not().is_none();
-        let about = &mut self.listening.about;
-        if !wanted || !matches!(about.clip, Reply::No) || about.item.is_empty() {
+        let Some(known) = &self.listening.about.known else { return };
+        let canvas = known.canvas.clone();
+        let same = |moving: &Moving| canvas.as_ref().is_some_and(|canvas| canvas.id == moving.id);
+        if self.listening.moving.as_ref().is_some_and(|moving| !same(moving)) {
+            self.hear_clip_off();
+            self.listening.moving = None;
+        }
+        if self.listening.kept.still || self.listening.moving.is_some() || self.hear_clip_not().is_some() {
             return;
         }
+        let Some((id, Some(url))) = canvas.map(|canvas| (canvas.id, canvas.url)) else { return };
         let Some(api) = self.api.clone() else { return };
-        about.clip = Reply::Asked;
-        let item = about.item.clone();
+        self.listening.moving = Some(Moving { id: id.clone(), file: Reply::Asked, plays: false });
         self.work.start(move || {
-            let clip = api.canvas(&item, CLIP).and_then(|bytes| bytes.map(|bytes| on_disk(&bytes)).transpose());
-            Done::Listening(Box::new(Arrived::Clip(item, clip)))
+            let clip = api.moving(&url, CLIP).and_then(|bytes| on_disk(&bytes).map(Some));
+            Done::Listening(Box::new(Arrived::Clip(id, clip)))
         });
     }
 
     fn hear_clip_off(&mut self) {
-        if std::mem::take(&mut self.listening.about.clip_plays)
+        if let Some(moving) = &mut self.listening.moving
+            && std::mem::take(&mut moving.plays)
             && let Some(engine) = &mut self.listening.spare
         {
             engine.stop();
@@ -766,26 +784,27 @@ impl Client {
     fn hear_clip_run(&mut self) -> bool {
         let shown = matches!(self.screen, Screen::Player)
             && self.listening.on
-            && self.listening.kept.backdrop == Backdrop::Clip
+            && !self.listening.kept.still
             && self.hear_clip_not().is_none();
         if !shown {
             self.hear_clip_off();
             return false;
         }
         let state = &mut self.listening;
-        let (Reply::Here(Some(path)), Some(engine)) = (&state.about.clip, &mut state.spare) else { return false };
-        if !state.about.clip_plays {
+        let (Some(moving), Some(engine)) = (&mut state.moving, &mut state.spare) else { return false };
+        let Reply::Here(Some(path)) = &moving.file else { return false };
+        if !moving.plays {
             let Some(url) = file_url(path) else { return false };
-            // It has no sound to be heard: the song is what is listened to.
+            // The server's copy has no sound at all; muted as well, since only the song is listened to.
             engine.mute(true);
             engine.set_speed(1.0);
             if let Err(why) = engine.open(&url, 0.0) {
                 log::warn!("The moving picture couldn't be shown: {why}");
-                state.about.clip = Reply::Here(None);
+                moving.file = Reply::Here(None);
                 return false;
             }
             engine.mute(true);
-            state.about.clip_plays = true;
+            moving.plays = true;
             return true;
         }
         match engine.status().state {
@@ -795,7 +814,7 @@ impl Client {
             }
             Going::Failed => {
                 engine.stop();
-                (state.about.clip, state.about.clip_plays) = (Reply::Here(None), false);
+                (moving.file, moving.plays) = (Reply::Here(None), false);
                 return true;
             }
             _ => {}
@@ -963,7 +982,13 @@ impl Client {
         let now = self.listening.about.item.clone();
         match arrived {
             Arrived::Known(item, Ok(known)) if item == now => self.hear_known(known, ask),
-            Arrived::Known(_, Err(why)) => log::info!("Nothing more is known of what plays: {why}"),
+            Arrived::Known(item, Err(why)) => {
+                if item == now {
+                    self.hear_clip_off();
+                    self.listening.moving = None;
+                }
+                log::info!("Nothing more is known of what plays: {why}");
+            }
             Arrived::Lyrics(item, result) if item == now => {
                 self.listening.about.lyrics = answered(result);
                 self.listening.look = Some(Instant::now());
@@ -987,8 +1012,9 @@ impl Client {
                 self.listening.about.versions = found;
             }
             Arrived::Karaoke(item, result) if item == now => self.hear_karaoke_here(result),
-            Arrived::Clip(item, result) if item == now => {
-                self.listening.about.clip = match result {
+            Arrived::Clip(id, result) => {
+                let Some(moving) = self.listening.moving.as_mut().filter(|moving| moving.id == id) else { return };
+                moving.file = match result {
                     Ok(clip) => Reply::Here(clip),
                     Err(why) => {
                         log::info!("No moving picture: {why}");
@@ -1097,6 +1123,7 @@ impl Client {
         let (spoken, place) = (known.spoken, known.place);
         let finished = known.finished.clone();
         self.listening.about.known = Some(known);
+        self.hear_clip_fetch();
         // A kept speed may be over what this server allows.
         let fastest = self.hear_fastest();
         if self.film.as_ref().is_some_and(|film| film.speed > fastest) {
@@ -1171,7 +1198,8 @@ impl Client {
             ask.redraw();
         }
         self.hear_measured();
-        if self.listening.about.clip_plays && self.listening.asked_conditions.is_none_or(|at| at.elapsed() >= CONDITIONS)
+        if self.listening.moving.as_ref().is_some_and(|moving| moving.plays)
+            && self.listening.asked_conditions.is_none_or(|at| at.elapsed() >= CONDITIONS)
         {
             self.hear_conditions();
         }
@@ -1574,6 +1602,7 @@ impl Client {
             Knob::Voice => {
                 (state.levels.voice, state.levels.sing) = (karaoke::stepped(state.levels.voice, by), false);
             }
+            Knob::Cut => state.about.cut = karaoke::stepped(state.about.cut, by),
             Knob::Music => state.levels.music = karaoke::stepped(state.levels.music, by),
             Knob::Track => state.levels.track = karaoke::stepped(state.levels.track, by),
             Knob::Effect(at) => {
@@ -1743,11 +1772,11 @@ impl Client {
                 } else {
                     self.show = None;
                 }
-                self.hear_clip_fetch();
             }
-            Do::Cut(at) => {
-                state.about.cut = at;
-                self.hear_apply();
+            Do::Moving => {
+                state.kept.still = !state.kept.still;
+                self.hear_keep();
+                self.hear_clip_fetch();
             }
             Do::Way(at) => {
                 let Reply::Here(status) = &state.about.karaoke else { return };
@@ -1774,7 +1803,7 @@ impl Client {
                         state.levels.voice = 1.0;
                     }
                 } else {
-                    state.about.cut = if state.about.cut == 0 { 2 } else { 0 };
+                    state.about.cut = if state.about.cut > 0.0 { 0.0 } else { 1.0 };
                 }
                 ask.announce(if state.levels.sing { "You sing" } else { "With the singer" });
                 self.hear_apply();
@@ -2175,12 +2204,7 @@ impl Client {
         add(out, Look::Choice(now == Backdrop::Cover), "Album art", Do::Behind(Backdrop::Cover));
         match self.hear_clip_not() {
             Some(why) => with(out, Look::Words, format!("Moving artwork. {why}."), "", Do::Nothing),
-            None => {
-                let none = now == Backdrop::Clip && matches!(self.listening.about.clip, Reply::Here(None));
-                let mut line = Item::new(Look::Choice(now == Backdrop::Clip), "Moving artwork");
-                line.detail = none.then(|| "This song has none, so its cover shows".to_owned());
-                out.push((line, Do::Behind(Backdrop::Clip)));
-            }
+            None => add(out, Look::Switch(!self.listening.kept.still), "Moving artwork, where a song has it", Do::Moving),
         }
         if self.pack.is_none() {
             add(out, Look::Words, "The visualizer isn't on this server.", Do::Nothing);
@@ -2272,10 +2296,9 @@ impl Client {
             }
             with(out, Look::Button, "Voice", voice::preset_name(&state.voice), Do::Open(Panel::Voice));
         } else {
-            for (at, (_, words)) in karaoke::CUTS.iter().enumerate() {
-                add(out, Look::Choice(about.cut == at), *words, Do::Cut(at));
-            }
-            if about.cut > 0 && state.sound.as_ref().and_then(Sound::is_mono) == Some(true) {
+            let look = Look::Level(about.cut);
+            with(out, look, "Take out the voice", karaoke::percent(about.cut), Do::Knob(Knob::Cut));
+            if about.cut > 0.0 && state.sound.as_ref().and_then(Sound::is_mono) == Some(true) {
                 add(out, Look::Words, karaoke::MONO, Do::Nothing);
             }
         }
@@ -2360,7 +2383,7 @@ impl Client {
         }
         if state.face == Face::Karaoke {
             let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
-            let on = if ready { state.levels.sing } else { state.about.cut > 0 };
+            let on = if ready { state.levels.sing } else { state.about.cut > 0.0 };
             let spoken = Some("Sing: take the singer out, or put them back".to_owned());
             chips.push(Chip { name: drawn::SING, words: "Sing".into(), spoken, on: Some(on) });
             chips.push(chip(drawn::MIX, "Mix", None));
@@ -2443,7 +2466,7 @@ impl Client {
         let small = || film.picture.as_deref().and_then(|id| self.api.as_ref()?.picture_url(id));
         let cover = state.about.known.as_ref().and_then(|known| known.cover.clone()).or_else(small);
         let slot = self.show.as_ref().map(|_| visualizer::SLOT.to_owned());
-        let behind = match (state.about.clip_plays, &slot) {
+        let behind = match (state.moving.as_ref().is_some_and(|moving| moving.plays), &slot) {
             (true, _) => Behind::Video,
             (_, Some(slot)) => Behind::View(slot.clone()),
             _ => Behind::Cover,

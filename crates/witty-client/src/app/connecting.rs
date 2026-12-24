@@ -1710,7 +1710,7 @@ impl Client {
     }
 
     /// How a server looks on the screens of connecting: as it was called here, or as it says itself, or where it is.
-    fn face_of(&self, server: &str) -> Face {
+    pub(super) fn face_of(&self, server: &str) -> Face {
         let saved = self.book.list().iter().find(|saved| saved.url == server);
         let look = self.connect.looks.get(server).or_else(|| saved?.look.as_ref());
         let name = match saved {
@@ -1724,7 +1724,7 @@ impl Client {
     }
 
     /// The server a sign-in screen is about, once this device knows it, with the fingerprint it was trusted with.
-    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>)> {
+    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>, servers::Reach)> {
         let (server, print) = match &self.screen {
             Screen::Connect { .. } => {
                 let typed = address::normalise(&self.address).ok()?;
@@ -1739,7 +1739,7 @@ impl Client {
             _ => return None,
         };
         self.logo_wanted(&server);
-        Some((self.face_of(&server), print))
+        Some((self.face_of(&server), print, self.reach_now(&server)))
     }
 
     /// The server's name as it draws it, from the server itself: the sign-in screens and the list show it from here on.
