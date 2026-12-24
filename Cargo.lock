@@ -10970,7 +10970,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3eae47e6631b1be8f0cd544eefda5f5482dc3323#3eae47e6631b1be8f0cd544eefda5f5482dc3323"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
 dependencies = [
  "bytes",
  "http",
@@ -11148,6 +11148,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-vega"
+version = "0.10.0-alpha"
+dependencies = [
+ "log",
+ "winit",
+ "witty-client",
+ "witty-shell",
+ "wmp-media",
+]
+
+[[package]]
 name = "witty-visualizer"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=d89fd2b598271121acbbc4a38d1ed1de69d1d9f6#d89fd2b598271121acbbc4a38d1ed1de69d1d9f6"
@@ -11174,7 +11185,7 @@ dependencies = [
 [[package]]
 name = "witty-voice"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3eae47e6631b1be8f0cd544eefda5f5482dc3323#3eae47e6631b1be8f0cd544eefda5f5482dc3323"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
 dependencies = [
  "realfft",
 ]
@@ -11251,7 +11262,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3eae47e6631b1be8f0cd544eefda5f5482dc3323#3eae47e6631b1be8f0cd544eefda5f5482dc3323"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -11329,7 +11340,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3eae47e6631b1be8f0cd544eefda5f5482dc3323#3eae47e6631b1be8f0cd544eefda5f5482dc3323"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -11341,7 +11352,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3eae47e6631b1be8f0cd544eefda5f5482dc3323#3eae47e6631b1be8f0cd544eefda5f5482dc3323"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=29b49524e25838f6fbe94f4e336857caea98f05f#29b49524e25838f6fbe94f4e336857caea98f05f"
 dependencies = [
  "argon2",
  "base64 0.23.1",

@@ -707,7 +707,8 @@ pub fn sign_in(
         Some(server) => page.server(&mut scene, text, server, (x, 0.0, at.width)),
         None => page.lockup(&mut scene, text, (x, 0.0, at.width)),
     };
-    let words = ("Connect to your server", "Type its address, or paste an invite link.");
+    let paste = "Type its address, or paste an invite link.";
+    let words = ("Connect to your server", if witty_shell::system::can_copy() { paste } else { "Type its address." });
     let y = page.heading(&mut scene, text, words, (x, y, at.width));
 
     let left = page.section(&mut scene, text, "With a name and password", (x, y, at.column));
