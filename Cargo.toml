@@ -35,11 +35,7 @@ witty-mock-server = { git = "https://github.com/wittywilla/WittyMediaSDK", rev =
 witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8a25ef5127c31ab51620dca1ccc5d02b42d480af" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8a25ef5127c31ab51620dca1ccc5d02b42d480af" }
 witty-app-credits = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8a25ef5127c31ab51620dca1ccc5d02b42d480af" }
-<<<<<<< HEAD
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "242bc1fb4454469abdeb0d00c169ec57efab844f" }
-=======
 witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
->>>>>>> origin/testing
 # The server's own node for private connections from away, which is the device's too.
 wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
 wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
