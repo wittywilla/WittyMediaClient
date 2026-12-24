@@ -213,8 +213,8 @@ fn closing(@builtin(vertex_index) k: u32) -> Closing {
 fn closed(seen: Closing) -> @location(0) vec4f {
     let angle = atan(length(seen.at));
     let much = item.a.x;
-    let from = mix(1.15, 0.33, much);
-    let to = mix(1.55, 0.68, much);
+    let open = mix(1.15, 0.33, much);
+    let shut = mix(1.55, 0.68, much);
     let one = fract(52.9829189 * fract(dot(floor(seen.clip.xy), vec2f(0.06711056, 0.00583715))));
-    return vec4f(0.0, 0.0, 0.0, clamp(smoothstep(from, to, angle) * min(much * 4.0, 1.0) + (one - 0.5) / 255.0, 0.0, 1.0));
+    return vec4f(0.0, 0.0, 0.0, clamp(smoothstep(open, shut, angle) * min(much * 4.0, 1.0) + (one - 0.5) / 255.0, 0.0, 1.0));
 }

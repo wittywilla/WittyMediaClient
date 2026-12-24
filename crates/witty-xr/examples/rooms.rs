@@ -15,6 +15,8 @@ const SIZE: (u32, u32) = (1280, 1080);
 struct Card {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    /// The rooms that were drawn before.
+    met: std::cell::RefCell<Vec<Kind>>,
 }
 
 impl Card {
@@ -28,7 +30,7 @@ impl Card {
             adapter.request_device(&wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() }),
         )
         .expect("a device");
-        Self { device, queue }
+        Self { device, queue, met: Default::default() }
     }
 
     /// A picture of our own, as a function of where it is (0 to 1).
@@ -82,7 +84,12 @@ impl Card {
                 mapped_at_creation: false,
             })
         });
-        // Until its room is built there is only black.
+        // Until its room is built there is only black. The frame that finds it built is the one before it is shown.
+        let start = std::time::Instant::now();
+        let mut again = match world.behind {
+            Behind::Room(kind) => !self.met.borrow().contains(&kind),
+            _ => false,
+        };
         loop {
             let mut encoder = self.device.create_command_encoder(&Default::default());
             let targets = Targets { eyes: [&views[0], &views[1]], size: SIZE, flat };
@@ -96,8 +103,15 @@ impl Card {
                 );
             }
             self.queue.submit([encoder.finish()]);
-            if painter.is_ready() && painter.cost().draws > 0 {
-                break;
+            if painter.is_ready() {
+                if !again {
+                    break;
+                }
+                again = false;
+                if let Behind::Room(kind) = world.behind {
+                    self.met.borrow_mut().push(kind);
+                    println!("{kind:?} was built in {:?}", start.elapsed());
+                }
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
@@ -223,12 +237,12 @@ fn joints(wrist: Pose, left: bool, bent: [f32; 5]) -> Box<[(Vec3, f32); 26]> {
     let side = if left { -1.0 } else { 1.0 };
     out[1] = (Vec3::ZERO, 0.024);
     out[0] = (Vec3::new(0.0, 0.0, -0.05), 0.02);
-    let fingers = [
-        (2, Vec3::new(-0.022, -0.012, -0.022), 0.75, [0.046, 0.034, 0.026], [0.0175, 0.0145, 0.012, 0.0095]),
-        (6, Vec3::new(-0.018, 0.0, -0.030), 0.10, [0.064, 0.040, 0.024, 0.019], [0.016, 0.0125, 0.010, 0.0088]),
-        (11, Vec3::new(-0.002, 0.002, -0.030), 0.0, [0.067, 0.045, 0.028, 0.020], [0.016, 0.0125, 0.010, 0.009]),
-        (16, Vec3::new(0.011, 0.0, -0.029), -0.10, [0.062, 0.041, 0.027, 0.019], [0.0155, 0.012, 0.0097, 0.0086]),
-        (21, Vec3::new(0.021, -0.003, -0.026), -0.24, [0.058, 0.032, 0.020, 0.017], [0.015, 0.0105, 0.0086, 0.0078]),
+    let fingers: [(usize, Vec3, f32, &[f32], [f32; 4]); 5] = [
+        (2, Vec3::new(-0.022, -0.012, -0.022), 0.75, &[0.046, 0.034, 0.026], [0.0175, 0.0145, 0.012, 0.0095]),
+        (6, Vec3::new(-0.018, 0.0, -0.030), 0.10, &[0.064, 0.040, 0.024, 0.019], [0.016, 0.0125, 0.010, 0.0088]),
+        (11, Vec3::new(-0.002, 0.002, -0.030), 0.0, &[0.067, 0.045, 0.028, 0.020], [0.016, 0.0125, 0.010, 0.009]),
+        (16, Vec3::new(0.011, 0.0, -0.029), -0.10, &[0.062, 0.041, 0.027, 0.019], [0.0155, 0.012, 0.0097, 0.0086]),
+        (21, Vec3::new(0.021, -0.003, -0.026), -0.24, &[0.058, 0.032, 0.020, 0.017], [0.015, 0.0105, 0.0086, 0.0078]),
     ];
     for (finger, (first, base, spread, long, thick)) in fingers.into_iter().enumerate() {
         let mut turn = Quat::from_rotation_y(spread);
@@ -289,7 +303,8 @@ fn main() {
     let screen_in = |kind: Kind| {
         let plan = plan(kind);
         let wide = (2.0 * plan.screen_near * 31.0_f32.to_radians().tan()).min(plan.widest);
-        panel(Which::Film, &film, (1920, 1080), Vec3::new(0.0, plan.screen_high, -plan.screen_near), wide, 14.0)
+        let (size, far) = plan.fit(Vec2::new(wide, wide * 9.0 / 16.0), plan.screen_near);
+        panel(Which::Film, &film, (1920, 1080), Vec3::new(0.0, plan.screen_high, -far), size.x, 14.0)
     };
 
     let party = |seats: Vec<Pose>| -> Vec<Guest> {
@@ -370,6 +385,15 @@ fn main() {
         };
     let theatre = Behind::Room(Kind::Theatre);
     on_panel(&held, "panel-controllers", true, &[], &mut painter, theatre);
+    // Pulled down among the seats, which must not cover it, in both of its ways.
+    let low = Surface { pose: Pose::new(Vec3::new(0.15, 0.62, -1.55), Quat::from_rotation_x(-0.35)), ..app.clone() };
+    for (name, flat, layered) in [("low-panel", true, &[][..]), ("low-panel-hole", false, &[Which::App][..])] {
+        if wanted(name) {
+            let surfaces = [low.clone(), screen_in(Kind::Theatre)];
+            let world = World { surfaces: &surfaces, hands: &held, layered, lamps: 0.6, glow, ..empty(theatre) };
+            save(folder, name, &card.draw(&mut painter, &eyes, &world, flat)[0]);
+        }
+    }
     on_panel(&held, "panel-hole", false, &[Which::App], &mut painter, theatre);
 
     let wrist = |left: bool, up: f32| {

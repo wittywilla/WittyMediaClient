@@ -16,17 +16,19 @@ const RIGHT_WALL: f32 = 3.5;
 const SCREEN_WALL: f32 = -4.05;
 const BACK_WALL: f32 = 3.3;
 const CEILING: f32 = 2.95;
+/// The back of the room is a step higher, so that one sees over the sofa from there.
+const STAGE: f32 = 0.18;
 
-const PLASTER: Paint = Paint::new(0.40, 0.36, 0.30).patches(0.35);
-const ACCENT: Paint = Paint::new(0.115, 0.150, 0.140).patches(0.5);
-const WHITE: Paint = Paint::new(0.62, 0.58, 0.52).patches(0.12);
+const PLASTER: Paint = Paint::new(0.46, 0.41, 0.34).patches(0.22);
+const ACCENT: Paint = Paint::new(0.125, 0.170, 0.158).patches(0.25);
+const WHITE: Paint = Paint::new(0.66, 0.62, 0.56).patches(0.06);
 const OAK: Paint = Paint::new(0.30, 0.175, 0.088).wood(0.8).gloss(0.28);
 const WALNUT: Paint = Paint::new(0.135, 0.068, 0.036).wood(0.9).gloss(0.30);
 const LINEN: Paint = Paint::new(0.40, 0.355, 0.30).cloth(0.9).patches(0.15);
-const SOFA: Paint = Paint::new(0.29, 0.265, 0.235).cloth(0.9).patches(0.2);
+const SOFA: Paint = Paint::new(0.36, 0.325, 0.285).cloth(0.9).patches(0.2);
 const RUST: Paint = Paint::new(0.40, 0.135, 0.055).cloth(0.8).patches(0.2);
 const TEAL: Paint = Paint::new(0.050, 0.150, 0.160).cloth(0.8).patches(0.2);
-const RUG: Paint = Paint::new(0.42, 0.36, 0.28).cloth(1.0).patches(0.5);
+const RUG: Paint = Paint::new(0.50, 0.43, 0.34).cloth(1.0).patches(0.15);
 const BRASS: Paint = Paint::new(0.50, 0.33, 0.14).gloss(0.5);
 const CLAY: Paint = Paint::new(0.36, 0.20, 0.13).patches(0.4);
 const LEAF: Paint = Paint::new(0.045, 0.120, 0.038).patches(0.5).gloss(0.18);
@@ -41,7 +43,7 @@ pub fn plan() -> Plan {
         seat(2.05, 0.0, -1.15, far),
         seat(0.0, 0.0, 0.0, far),
         seat(-0.95, 0.0, 1.45, far),
-        seat(0.9, 0.0, 2.65, far),
+        seat(0.9, STAGE, 2.65, far),
     ];
     let seats = vec![
         seat(-0.86, 0.0, 0.0, far),
@@ -49,16 +51,18 @@ pub fn plan() -> Plan {
         seat(2.05, 0.0, -1.15, far),
         seat(-2.15, 0.0, -0.75, far),
         seat(-0.95, 0.0, 1.45, far),
-        seat(0.9, 0.0, 2.65, far),
-        seat(-0.1, 0.0, 2.65, far),
+        seat(0.9, STAGE, 2.65, far),
+        seat(-0.1, STAGE, 2.65, far),
         seat(0.0, 0.0, -1.35, far),
     ];
     Plan {
         seat: rows[2],
         screen_near: far,
+        screen_least: 2.4,
         screen_far: 3.75,
         screen_high: 1.52,
         widest: 4.1,
+        lowest: (0.46, 0.37),
         seats,
         rows,
         headrest: Vec3::new(0.0, 0.93, 0.42),
@@ -326,7 +330,7 @@ fn shelves(mesh: &mut Mesh, lamps: &mut Vec<Light>) {
     mesh.turned(&globe, 22, place, glow);
     lamps.push(Light {
         at: Vec3::new(x - 0.02, on(2) + 0.185, middle + 0.24),
-        colour: Vec3::new(1.0, 0.60, 0.29) * 0.17,
+        colour: Vec3::new(1.0, 0.60, 0.29) * 0.26,
         size: 0.10,
         beam: Beam::All,
     });
@@ -368,19 +372,19 @@ fn window(mesh: &mut Mesh, still: &mut Vec<Light>) {
         still.push(Light {
             at: Vec3::new(x - 0.02, y, z),
             colour: Vec3::new(0.115, 0.135, 0.235).lerp(Vec3::new(0.25, 0.15, 0.13), if k < 3 { 0.25 } else { 0.0 })
-                * 0.75,
+                * 1.15,
             size: 0.5,
             beam: Beam::Side { along: Vec3::X },
         });
     }
     // The land outside: a garden hedge and far woods, nearly dark.
     for (far, high, paint, seed) in [
-        (34.0, 2.3, Paint::new(0.052, 0.050, 0.078).always(1.0), 1.0),
-        (22.0, 1.2, Paint::new(0.022, 0.024, 0.034).always(1.0), 2.0),
+        (34.0, 2.3, Paint::new(0.040, 0.038, 0.062).always(1.0), 1.0),
+        (22.0, 1.2, Paint::new(0.012, 0.014, 0.020).always(1.0), 2.0),
     ] {
-        mesh.sheet(90, 1, Paint { clear: true, ..paint }, |u, v| {
+        mesh.sheet(180, 1, Paint { clear: true, ..paint }, |u, v| {
             let z = 40.0 - u * 90.0;
-            let trees = noise(Vec3::new(z * 0.22, seed, 0.0)) * 0.9 + noise(Vec3::new(z * 0.8, seed, 4.0)) * 0.35;
+            let trees = noise(Vec3::new(z * 0.22, seed, 0.0)) * 0.8 + noise(Vec3::new(z * 1.1, seed, 4.0)) * 0.45;
             Vec3::new(x - far, -4.0 + v * (4.0 + high + trees), z)
         });
     }
@@ -481,9 +485,29 @@ fn floor_lamp(mesh: &mut Mesh, lamps: &mut Vec<Light>, place: Affine3A) {
     let bulb = place.transform_point3(Vec3::Y * 1.53);
     let warm = Vec3::new(1.0, 0.60, 0.29);
     let cone = |up: f32| Beam::Cone { along: Vec3::Y * up, whole: 0.86, none: 0.42 };
-    lamps.push(Light { at: bulb, colour: warm * 0.62, size: 0.16, beam: Beam::All });
-    lamps.push(Light { at: bulb, colour: warm * 1.25, size: 0.12, beam: cone(-1.0) });
-    lamps.push(Light { at: bulb, colour: warm * 0.80, size: 0.12, beam: cone(1.0) });
+    lamps.push(Light { at: bulb, colour: warm * 1.26, size: 0.16, beam: Beam::All });
+    lamps.push(Light { at: bulb, colour: warm * 2.0, size: 0.12, beam: cone(-1.0) });
+    lamps.push(Light { at: bulb, colour: warm * 1.2, size: 0.12, beam: cone(1.0) });
+}
+
+/// A tall paper lamp in the corner, so that the wall behind the screen isn't in the dark.
+fn column_lamp(mesh: &mut Mesh, lamps: &mut Vec<Light>, place: Affine3A) {
+    mesh.turned(&[(0.0, 0.0), (0.115, 0.0), (0.115, 0.03), (0.0, 0.03)], 20, place, WALNUT);
+    let paper = Paint::new(1.0, 0.70, 0.42).lamp(0.50).clear();
+    let line: Vec<(f32, f32)> =
+        (0..=24).map(|k| k as f32 / 24.0).map(|t| (0.098 + 0.010 * (t * PI).sin(), 0.03 + 1.12 * t)).collect();
+    let start = mesh.here();
+    mesh.turned(&line, 24, place, paper);
+    mesh.turned(&[(0.098, 1.15), (0.0, 1.152)], 24, place, paper);
+    mesh.since(start, |p| p.paint.lamp *= 1.0 - 0.45 * ((p.at.y - 0.62) / 0.58).powi(2));
+    for y in [0.35, 0.65, 0.95] {
+        lamps.push(Light {
+            at: place.transform_point3(Vec3::Y * y),
+            colour: Vec3::new(1.0, 0.60, 0.30) * 0.34,
+            size: 0.22,
+            beam: Beam::All,
+        });
+    }
 }
 
 pub fn build() -> (Mesh, Lights, Vec<Star>) {
@@ -525,21 +549,37 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     }
     // A cushion on the floor, for who likes to be near.
     cushion(&mut mesh, Vec3::new(0.66, 0.20, 0.66), 0.085, 0.045, [6, 1, 6], at(0.0, 0.135, -1.35), LINEN.times(0.85));
-    // The bench at the back wall.
+    // The step at the back, of the floor's oak, with the bench on it.
+    let (mid, edge) = ((LEFT_WALL + RIGHT_WALL) / 2.0, 2.12);
+    let deep = BACK_WALL - edge;
+    mesh.block(
+        Block::new(wide, STAGE, deep).round(0.014, 2).cuts(32, 1, 5).without(UNDER | FRONT),
+        at(mid, STAGE / 2.0, edge + deep / 2.0),
+        OAK.times(0.92),
+    );
     mesh.block(
         Block::new(2.2, 0.36, 0.48).round(0.012, 2).cuts(12, 2, 2).without(UNDER | FRONT),
-        at(0.4, 0.18, BACK_WALL - 0.27),
+        at(0.4, STAGE + 0.18, BACK_WALL - 0.27),
         WALNUT,
     );
-    cushion(&mut mesh, Vec3::new(2.16, 0.09, 0.50), 0.035, 0.015, [14, 1, 3], at(0.4, 0.405, BACK_WALL - 0.27), LINEN);
+    cushion(
+        &mut mesh,
+        Vec3::new(2.16, 0.09, 0.50),
+        0.035,
+        0.015,
+        [14, 1, 3],
+        at(0.4, STAGE + 0.405, BACK_WALL - 0.27),
+        LINEN,
+    );
     for x in [-0.1, 0.9] {
-        let place = at(x, 0.70, BACK_WALL - 0.13) * Affine3A::from_rotation_x(0.16);
+        let place = at(x, STAGE + 0.70, BACK_WALL - 0.13) * Affine3A::from_rotation_x(0.16);
         cushion(&mut mesh, Vec3::new(0.80, 0.42, 0.13), 0.055, 0.025, [5, 3, 1], place, TEAL.times(1.2));
     }
 
     shelves(&mut mesh, &mut lamps);
     floor_lamp(&mut mesh, &mut lamps, at(2.15, 0.0, 0.62));
     plant(&mut mesh, at(-3.05, 0.0, -3.42));
+    column_lamp(&mut mesh, &mut lamps, at(3.02, 0.0, -3.62));
 
     // The low cabinet under the screen.
     let cabinet = |z: f32| SCREEN_WALL + z;
@@ -583,7 +623,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     // On the back wall, two quiet pictures of our own: a low sun over hills, and round stones.
     for (k, x) in [-1.35_f32, 2.15].into_iter().enumerate() {
         let (w, h) = (0.72, 0.96);
-        let place = turned(x, 1.62, BACK_WALL - 0.02, PI);
+        let place = turned(x, 1.74, BACK_WALL - 0.02, PI);
         for (dx, dy, sx, sy) in [
             (0.0, h / 2.0, w + 0.05, 0.028),
             (0.0, -h / 2.0, w + 0.05, 0.028),
@@ -621,12 +661,12 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
             p.paint.colour = c;
         }
         mesh.add(&sheet, place);
-        let picture = Vec3::new(x, 2.72, BACK_WALL - 0.55);
+        let picture = Vec3::new(x, 2.72, BACK_WALL - 0.75);
         lamps.push(Light {
             at: picture,
-            colour: Vec3::new(1.0, 0.66, 0.36) * 0.42,
-            size: 0.12,
-            beam: Beam::Cone { along: Vec3::new(0.0, -0.88, 0.47).normalize(), whole: 0.93, none: 0.72 },
+            colour: Vec3::new(1.0, 0.66, 0.36) * 0.55,
+            size: 0.3,
+            beam: Beam::Cone { along: Vec3::new(0.0, -0.88, 0.47).normalize(), whole: 0.97, none: 0.45 },
         });
     }
 

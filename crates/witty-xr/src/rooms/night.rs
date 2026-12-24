@@ -10,8 +10,8 @@ use super::bake::{Beam, Light, Lights};
 use super::shape::{Block, Mesh, Paint, Point, UNDER, at, between, chance, layered_noise, noise, smooth, turned};
 use super::{Plan, Star, seat};
 
-const WOOD: Paint = Paint::new(0.170, 0.105, 0.064).wood(1.0).gloss(0.10);
-const GRASS: Paint = Paint::new(0.060, 0.092, 0.046).patches(0.9);
+const WOOD: Paint = Paint::new(0.215, 0.135, 0.085).wood(0.6).gloss(0.10);
+const GRASS: Paint = Paint::new(0.085, 0.122, 0.062).patches(0.35);
 const CANVAS: Paint = Paint::new(0.30, 0.27, 0.22).cloth(0.9);
 const WOOL: Paint = Paint::new(0.26, 0.085, 0.055).cloth(1.0).patches(0.3);
 const IRON: Paint = Paint::new(0.030, 0.030, 0.034).gloss(0.25);
@@ -59,9 +59,11 @@ pub fn plan() -> Plan {
     Plan {
         seat: rows[2],
         screen_near: far,
+        screen_least: 5.0,
         screen_far: 18.0,
         screen_high: 2.9,
-        widest: 15.0,
+        widest: 12.0,
+        lowest: (0.35, 0.35),
         seats,
         rows,
         headrest: Vec3::new(0.0, 0.92, 0.33),
@@ -98,7 +100,7 @@ pub fn sky(way: Vec3) -> Vec3 {
 fn stars() -> Vec<Star> {
     let mut stars = Vec::new();
     let mut seed = 1;
-    while stars.len() < 1700 {
+    while stars.len() < 3200 {
         seed += 5;
         let y = between(seed, -0.02, 1.0);
         let turn = chance(seed + 1) * TAU;
@@ -109,14 +111,14 @@ fn stars() -> Vec<Star> {
             continue;
         }
         let rank = chance(seed + 3);
-        let light = 0.045 + 0.10 * rank * rank + 0.85 * rank.powi(40) + 0.25 * rank.powi(12);
+        let light = 0.10 + 0.16 * rank * rank + 0.85 * rank.powi(60) + 0.32 * rank.powi(14);
         let tint = chance(seed + 4);
         let colour = Vec3::new(0.72, 0.84, 1.0).lerp(Vec3::new(1.0, 0.86, 0.68), smooth(0.45, 1.0, tint));
         // Fainter near the horizon, where there is more air.
         let air = smooth(-0.02, 0.28, way.y);
-        stars.push(Star { way, colour: colour * light * air, size: 0.0009 + 0.0011 * rank.powi(14), moon: false });
+        stars.push(Star { way, colour: colour * light * air, size: 0.0011 + 0.0011 * rank.powi(20), moon: false });
     }
-    stars.push(Star { way: *MOON, colour: Vec3::new(0.93, 0.91, 0.84), size: 0.0170, moon: true });
+    stars.push(Star { way: *MOON, colour: Vec3::new(0.93, 0.91, 0.84), size: 0.0150, moon: true });
     stars
 }
 
@@ -202,7 +204,7 @@ fn lantern(mesh: &mut Mesh, lamps: &mut Vec<Light>, place: Affine3A) {
     mesh.turned(&[(0.0, 0.102), (0.009, 0.115), (0.010, 0.128), (0.004, 0.150), (0.0, 0.158)], 12, place, flame);
     lamps.push(Light {
         at: place.transform_point3(Vec3::Y * 0.135),
-        colour: Vec3::new(1.0, 0.54, 0.21) * 0.24,
+        colour: Vec3::new(1.0, 0.54, 0.21) * 0.42,
         size: 0.11,
         beam: Beam::All,
     });
@@ -212,9 +214,9 @@ fn grass(mesh: &mut Mesh, plan: &Plan) {
     // Tufts, thick beside the deck and thinner further out. The blades are broad, so that they stay calm in the eyes.
     let mut made = 0;
     let mut seed = 5000;
-    while made < 330 {
+    while made < 900 {
         seed += 11;
-        let far = chance(seed).powf(0.8) * 9.5 + 1.8;
+        let far = chance(seed).powf(0.9) * 10.5 + 1.8;
         let turn = chance(seed + 1) * TAU;
         let (x, z) = (far * turn.cos(), far * turn.sin());
         let (low, high) = DECK;
@@ -226,7 +228,7 @@ fn grass(mesh: &mut Mesh, plan: &Plan) {
         made += 1;
         let foot = Vec3::new(x, ground(x, z) - 0.02, z);
         let tall = between(seed + 2, 0.16, 0.40);
-        for blade in 0..7_u32 {
+        for blade in 0..6_u32 {
             let s = seed * 3 + blade * 17;
             let way = Quat::from_rotation_y(chance(s) * TAU);
             let from = foot + way * Vec3::X * between(s + 1, 0.0, 0.10);
@@ -235,17 +237,17 @@ fn grass(mesh: &mut Mesh, plan: &Plan) {
             let wide = between(s + 4, 0.007, 0.012);
             let base = mesh.points.len() as u32;
             let tint = between(s + 5, 0.75, 1.35);
-            for k in 0..=3 {
-                let t = k as f32 / 3.0;
+            for k in 0..=2 {
+                let t = k as f32 / 2.0;
                 let middle = from + Vec3::Y * high * (t - 0.22 * t * t) + way * Vec3::X * lean * t * t;
-                let across = way * Vec3::Z * wide * (1.0 - t * t);
+                let across = way * Vec3::Z * wide * (1.0 - 0.96 * t * t);
                 let normal = (Vec3::Y + way * Vec3::X * 0.35).normalize();
                 let paint = GRASS.times(tint * (0.55 + 0.9 * t)).clear();
                 for side in [-1.0, 1.0] {
                     mesh.points.push(Point { at: middle + across * side, normal, uv: Vec2::new(x, z), paint });
                 }
             }
-            for k in 0..3 {
+            for k in 0..2 {
                 let a = base + k * 2;
                 // Seen from both sides.
                 mesh.corners.extend([a, a + 1, a + 3, a, a + 3, a + 2, a, a + 3, a + 1, a, a + 2, a + 3]);
@@ -256,14 +258,14 @@ fn grass(mesh: &mut Mesh, plan: &Plan) {
 
 /// A fir as it looks at night: whorls of hanging branches, one over the other.
 fn fir(mesh: &mut Mesh, foot: Vec3, high: f32, seed: u32) {
-    let paint = Paint::new(0.018, 0.030, 0.026).patches(0.6);
+    let paint = Paint::new(0.034, 0.054, 0.046).patches(0.3);
     let whorls = 7;
     for k in 0..whorls {
         let t = k as f32 / whorls as f32;
-        let low = high * (0.10 + 0.82 * t);
+        let low = high * (0.03 + 0.89 * t);
         let top = low + high * (0.30 - 0.12 * t);
         let r = high * 0.20 * (1.0 - t).powf(0.85) + 0.05 * high * (1.0 - t);
-        mesh.sheet(18, 3, paint, |u, v| {
+        mesh.sheet(16, 2, paint, |u, v| {
             let turn = -u * TAU;
             let place = Vec3::new(turn.cos() * 3.0, k as f32 * 2.0, turn.sin() * 3.0 + seed as f32 * 7.0);
             let out = r * (1.0 + 0.24 * noise(place)) * (1.0 - v).powf(0.8);
@@ -332,7 +334,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     for k in 0..boards {
         let z = low.y + (k as f32 + 0.5) * wide;
         mesh.block(
-            Block::new(high.x - low.x, 0.030, wide - 0.007).round(0.006, 2).cuts(26, 1, 1).without(UNDER),
+            Block::new(high.x - low.x, 0.030, wide - 0.007).round(0.006, 1).cuts(26, 1, 1).without(UNDER),
             at(0.0, -0.015, z),
             WOOD.times(between(k + 70, 0.78, 1.18)),
         );
@@ -404,7 +406,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     }
 
     grass(&mut mesh, &plan);
-    for k in 0..34_u32 {
+    for k in 0..28_u32 {
         // In two loose groups beside the view, and more behind.
         let turn = match k % 3 {
             0 => between(k + 300, 0.45, 1.05),
@@ -421,10 +423,10 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     let away = 200.0;
     let still = vec![Light {
         at: *MOON * away,
-        colour: Vec3::new(0.55, 0.70, 1.0) * 0.085 * away * away,
+        colour: Vec3::new(0.55, 0.70, 1.0) * 0.17 * away * away,
         size: 5.0,
         beam: Beam::All,
     }];
-    let lights = Lights { lamps, still, sky, screen: (Vec3::new(0.0, 2.9, -9.0), 5.4, 3.0) };
+    let lights = Lights { lamps, still, sky, screen: (Vec3::new(0.0, 2.9, -9.0), 4.6, 2.55) };
     (mesh, lights, stars())
 }

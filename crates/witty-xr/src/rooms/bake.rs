@@ -80,7 +80,8 @@ struct Node {
     count: u32,
 }
 
-struct Tree {
+/// The room's triangles, for rays.
+pub struct Tree {
     nodes: Vec<Node>,
     threes: Vec<Three>,
 }
@@ -94,20 +95,21 @@ struct Hit {
 }
 
 impl Tree {
-    fn new(mesh: &Mesh) -> Self {
+    /// `all`: also those that light goes through.
+    pub fn new(mesh: &Mesh, all: bool) -> Self {
         let mut threes = Vec::with_capacity(mesh.corners.len() / 3);
         for c in mesh.corners.chunks_exact(3) {
             let points = [c[0], c[1], c[2]];
             let [a, b, c] = points.map(|k| &mesh.points[k as usize]);
-            if a.paint.clear {
+            if a.paint.clear && !all {
                 continue;
             }
             threes.push(Three { a: a.at.into(), ab: (b.at - a.at).into(), ac: (c.at - a.at).into(), points });
         }
         let mut tree = Self { nodes: Vec::with_capacity(threes.len()), threes };
         tree.nodes.push(Node { least: Vec3A::ZERO, most: Vec3A::ZERO, first: 0, count: 0 });
-        let all = tree.threes.len();
-        tree.split(0, 0, all);
+        let count = tree.threes.len();
+        tree.split(0, 0, count);
         tree
     }
 
@@ -197,6 +199,13 @@ impl Tree {
         best
     }
 
+    /// The first thing before `to`, for who looks from `from`.
+    #[cfg(test)]
+    pub fn between(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
+        let way = (to - from).normalize();
+        self.meet(from.into(), way.into(), from.distance(to) - 0.01, false).map(|hit| from + way * hit.far)
+    }
+
     fn open(&self, from: Vec3, to: Vec3) -> bool {
         let way = to - from;
         let far = way.length();
@@ -235,7 +244,7 @@ pub fn spread_out<T: Copy + Default + Send>(count: usize, work: impl Fn(usize) -
 }
 
 pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
-    let tree = Tree::new(mesh);
+    let tree = Tree::new(mesh, false);
     // Where rays start: a little off the surface and in from its edge, or a corner would see behind its own walls.
     let mut inwards = vec![(Vec3::ZERO, 0.0_f32); mesh.points.len()];
     for c in mesh.corners.chunks_exact(3) {
@@ -336,11 +345,11 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
         }
         let count = ways.len() as f32;
         // What came back once comes back again, a little less each time.
-        let again = 1.5;
+        let again = 2.0;
         let direct = first[k].0;
         Lit {
             lamps: direct.lamps + lamps / count * again,
-            still: direct.still + still / count,
+            still: direct.still + still / count * 1.3,
             film: direct.film,
             back: back / count * again,
             open: open / count,
