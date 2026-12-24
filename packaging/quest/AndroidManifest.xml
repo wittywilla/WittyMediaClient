@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.wittywilla.wittymediaclient.vr"
+    android:installLocation="auto">
+    <!-- WittyMediaClient for Meta Quest. build.sh gives the versionCode and versionName, from the build's version. -->
+
+    <!-- Meta's store asks for minSdk 32 and targetSdk 34 of an immersive app (publish-mobile-manifest, 2026-11-30). -->
+    <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- What plays is told to the system (system/android.rs, Playing.java). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- No camera and no microphone: nothing in the headset's app uses them. -->
+
+    <!-- Khronos' OpenXR loader finds the headset's runtime through these (its own AAR's manifest, 1.1.65). -->
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
+    <queries>
+        <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
+        </intent>
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRApiLayerService" />
+        </intent>
+    </queries>
+
+    <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+    <!-- Hands and the real room are used when there, and the app works without. -->
+    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
+    <uses-feature android:name="oculus.software.handtracking" android:required="false" />
+    <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
+
+    <!-- A server at home usually has no certificate, so plain addresses have to work. -->
+    <application
+        android:hasCode="true"
+        android:extractNativeLibs="false"
+        android:label="WittyMediaClient"
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/no_backup"
+        android:enableOnBackInvokedCallback="false">
+        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
+        <meta-data android:name="com.oculus.handtracking.frequency" android:value="HIGH" />
+        <activity
+            android:name="com.wittywilla.wittymediaclient.vr.XrActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="false"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:windowSoftInputMode="adjustNothing">
+            <meta-data android:name="android.app.lib_name" android:value="witty_xr" />
+            <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+            <!-- Links only choose a screen; which ones are followed is in system/links.rs. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wittymedia" />
+                <data android:scheme="wms" />
+            </intent-filter>
+        </activity>
+        <!-- The phone app's classes, which the libraries call by name. The two addresses of the providers are this
+             package's own: build.sh changes them in its copy of the sources. -->
+        <activity
+            android:name="com.wittywilla.wittymediaclient.next.PickImage"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name="com.wittywilla.wittymediaclient.next.Playing"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <provider
+            android:name="com.wittywilla.wittymediaclient.next.ShelfPictures"
+            android:authorities="com.wittywilla.wittymediaclient.vr.shelf"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+        <provider
+            android:name="com.wittywilla.wittymediaclient.next.Shared"
+            android:authorities="com.wittywilla.wittymediaclient.vr.shared"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>
