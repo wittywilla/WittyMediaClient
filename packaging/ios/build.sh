@@ -22,6 +22,19 @@ for target in "$@"; do
 		eval "$(echo "$made" | grep '^export ' || true)"
 		FFMPEG_DIR=$(echo "$made" | tail -n 1)
 		export FFMPEG_DIR
+		# Some of FFmpeg's libraries name GCC's C++ library in their own lists. Apple has LLVM's, which is linked too, so an
+		# empty library answers to the other name.
+		stub=$(dirname "$FFMPEG_DIR")/cxx-stub
+		if [ ! -f "$stub/libstdc++.a" ]; then
+			mkdir -p "$stub"
+			sdk=iphoneos
+			[ $system = ios ] || sdk=appletvos
+			case $target in *-sim) sdk=${sdk%os}simulator ;; esac
+			arch=arm64
+			xcrun --sdk $sdk clang -arch $arch -c -x c /dev/null -o "$stub/empty.o"
+			xcrun --sdk $sdk ar rcs "$stub/libstdc++.a" "$stub/empty.o"
+		fi
+		export LIBRARY_PATH="$stub"
 		cargo build --locked --release -p witty-client --target "$target"
 		app=$(packaging/ios/bundle.sh "$target" | tail -n 1)
 		. "${CARGO_TARGET_DIR:-target}/$target/release/witty-version.env"

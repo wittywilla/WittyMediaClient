@@ -635,7 +635,7 @@ fn form_for(viewport: &Viewport) -> FormFactor {
     let (width, height) = viewport.size;
     match () {
         () if viewport.tv => FormFactor::Tv,
-        // A phone on its side is still a phone.
+        // A phone on its side is still a phone. So is a headset's panel: few points, each for a finger's target.
         () if width.min(height) < 600.0 => FormFactor::Phone,
         () => FormFactor::Desktop,
     }
@@ -3742,6 +3742,13 @@ impl App for Client {
                 let route = self.trail.iter().find(|entry| entry.id == id).map_or("", |entry| entry.route.as_str());
                 television::only_shown(&mut document, route);
             }
+            // In a headset a ray needs room between two buttons: 16 mm, a good 11 points of its panel.
+            if crate::host::in_headset()
+                && let Some(layout) = &mut document.layout
+                && let Some(step) = layout.spacing.get_mut("s")
+            {
+                *step = (*step).max(12);
+            }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             let entry = &mut self.trail[at];
             (entry.epoch, entry.problem) = (entry.epoch.wrapping_add(1), None);
@@ -4402,6 +4409,15 @@ impl App for Client {
             }
         };
         self.live_card(&mut drawn, viewport);
+        if matches!(
+            self.screen,
+            Screen::Connect { .. } | Screen::Code { .. } | Screen::Pair(_) | Screen::Who { .. } | Screen::Secret(_)
+        ) {
+            // Where it was scrolled to is only in the scene on the screen.
+            let at = before.filter(|before| before.id == drawn.id).and_then(|before| before.scrollers.first());
+            let at = at.map(|page| page.offset);
+            screens::scrolls(&mut drawn, viewport, at);
+        }
         drawn
     }
 
