@@ -3,8 +3,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use super::place::Save;
 use super::plan::SUB_WINDOW;
 use super::subs::Window;
 use super::wire::{Act, Answer, Open, Poll, SubEvent};
@@ -16,7 +18,7 @@ pub const OPENING: Duration = Duration::from_secs(60);
 const POLLING: Duration = Duration::from_secs(45);
 /// The module's code for a session that has ended.
 const ENDED: &str = "DISC410";
-const USUAL: Duration = Duration::from_secs(30);
+pub const USUAL: Duration = Duration::from_secs(30);
 
 pub const WRONG: &str = "This isn't a disc that can be played.";
 const UNREACHABLE: &str =
@@ -157,6 +159,40 @@ impl Link {
     /// A stream is played at the path the module names, from the server's root. It carries its own key.
     pub fn stream(&self, path: &str) -> String {
         self.api.url(path)
+    }
+
+    /// The titles the module ranked as a series' episodes, in viewing order. None when it can't say.
+    pub fn episodes(&self, item: &str) -> Vec<i64> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Analysis {
+            rank: Option<Rank>,
+        }
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Rank {
+            episodes: Vec<Episode>,
+        }
+        #[derive(Deserialize)]
+        struct Episode {
+            ttn: i64,
+        }
+        let path = format!("{}/discs/{}/analysis", self.base, whole(item));
+        let said: Result<Analysis, String> = self.get(&path, USUAL);
+        let said = said.map_err(|words| log::warn!("No word of the disc's episodes: {words}")).unwrap_or_default();
+        said.rank.map(|rank| rank.episodes.into_iter().map(|episode| episode.ttn).collect()).unwrap_or_default()
+    }
+
+    /// Keeps where the viewer got to.
+    pub fn keep(&self, item: &str, save: &Save, within: Duration) {
+        let item = whole(item);
+        let path = match save.episode {
+            Some(ttn) => format!("/api/v2/items/{item}/disc-titles/{ttn}"),
+            None => format!("/api/v2/items/{item}/progress"),
+        };
+        if let Err(failed) = self.api.within(within, "PUT", &path, Some(&save.body)) {
+            log::warn!("The server didn't keep the place on the disc: {}", failed.words);
+        }
     }
 
     pub fn name(&self, item: &str) -> Option<String> {

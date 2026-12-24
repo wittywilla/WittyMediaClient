@@ -7,6 +7,7 @@
 
 mod draw;
 mod link;
+mod place;
 mod plan;
 pub mod prefs;
 mod remote;
@@ -46,7 +47,7 @@ use crate::artwork::{Artwork, decode};
 use crate::engine::{Engine, Fit, ThreeD};
 use crate::remote::rules::{self, CANT, NO_TRACK};
 use crate::remote::wire::{Command as Asked, State as Said, Status as Doing, Track as Named};
-use crate::screens::{self, CHOOSE, Look, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
+use crate::screens::{self, CHOOSE, Look, MOST_ROWS, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
 use crate::video::pages::{ELSEWHERE, PARTY};
 use crate::work::Work;
 
@@ -95,6 +96,8 @@ enum Done {
         result: Result<Box<Answer>, String>,
     },
     Named(Option<String>),
+    /// The titles the module ranked as a series' episodes.
+    Episodes(Vec<i64>),
     Subtitles(Window, Option<Vec<SubEvent>>),
     Sound(i64, Option<Vec<u8>>),
     /// A disc's programs did something, and what they drew.
@@ -118,6 +121,10 @@ enum Stage {
 enum Panel {
     Settings,
     Tracks(Tracks),
+    /// The film's chapters.
+    Chapters,
+    /// Every title of the disc, for one whose menus can't get there.
+    Titles,
 }
 
 /// Everything on the screen that changes by itself, so that nothing is drawn while none of it does.
@@ -152,6 +159,7 @@ pub struct Deck {
     stage: Stage,
     show: Show,
     name: Option<String>,
+    place: place::Place,
     subs: Subs,
     status: Status,
     controls_until: Option<Instant>,
@@ -245,6 +253,7 @@ impl Deck {
             stage: Stage::Opening,
             show: Show::new(wants, choices.locks),
             name: None,
+            place: place::Place::default(),
             subs: Subs::default(),
             status: Status::default(),
             controls_until: None,
@@ -307,6 +316,8 @@ impl Deck {
         self.acts.start(move || Done::Opened(link.open(&item, &how, &session).map(Box::new)));
         let (link, item) = (self.link.clone(), self.route.item.clone());
         self.side.start(move || Done::Named(link.name(&item)));
+        let (link, item) = (self.link.clone(), self.route.item.clone());
+        self.side.start(move || Done::Episodes(link.episodes(&item)));
     }
 
     pub fn is(&self, route: &Route) -> bool {
@@ -320,6 +331,14 @@ impl Deck {
     /// Tells the module that the viewer left, and lets go of the picture. `wait`: the app closes, so there's no later.
     pub fn leave(&mut self, player: Option<&mut (dyn Engine + 'static)>, wait: bool) {
         self.leaving = true;
+        if let Some(save) = self.place.take() {
+            let (link, item) = (self.link.clone(), self.route.item.clone());
+            if wait {
+                link.keep(&item, &save, CLOSING);
+            } else {
+                std::thread::spawn(move || link.keep(&item, &save, CLOSING));
+            }
+        }
         if let Some(player) = player {
             player.stop();
         }
@@ -487,7 +506,7 @@ impl Deck {
                 Kind::Stop if self.show.on.reason.is_empty() => "Playback stopped.".into(),
                 Kind::Stop => self.show.on.reason.clone(),
             });
-            if matches!(self.panel, Some(Panel::Tracks(_))) {
+            if matches!(self.panel, Some(Panel::Tracks(_) | Panel::Chapters | Panel::Titles)) {
                 self.panel = None;
             }
             if first {
@@ -553,6 +572,7 @@ impl Deck {
                 Err(words) => self.run(vec![Order::Say(words)], hands, now),
             },
             Done::Named(name) => self.name = name,
+            Done::Episodes(episodes) => self.place.ranked(&episodes),
             Done::Subtitles(window, events) => self.subs.arrived(window, events),
             Done::Sound(id, Some(bytes)) => {
                 self.sounds.arrived(id, &bytes, hands.folder, hands.maker, hands.muted);
@@ -643,6 +663,7 @@ impl Deck {
                 self.focus = self.selected_node();
             }
         }
+        self.keep_place(now);
         let choices = self.choices(hands);
         self.ask_for_subtitles(choices.forced);
         self.due = self.next_due(&choices, now);
@@ -650,6 +671,27 @@ impl Deck {
         changed |= seen != self.seen;
         self.seen = seen;
         changed
+    }
+
+    /// Tells the server where the film got to: every so often, on pause, at the end and on moving to another title.
+    fn keep_place(&mut self, now: Instant) {
+        if !matches!(self.stage, Stage::On) || self.held.is_some() {
+            return;
+        }
+        let state = self.status.state;
+        // A stream that is still opening has no place yet.
+        if state == State::Loading {
+            return;
+        }
+        let playing = self.show.title().map(|title| (title.ttn, title.duration_sec, self.status.position));
+        let main = self.show.info.as_ref().and_then(|info| info.main_title);
+        if let Some(save) = self.place.look(playing, main, state == State::Playing, now) {
+            let (link, item) = (self.link.clone(), self.route.item.clone());
+            self.side.start(move || {
+                link.keep(&item, &save, link::USUAL);
+                Done::Nothing
+            });
+        }
     }
 
     fn inserted(&mut self, hands: &mut Hands<'_>, now: Instant) {
@@ -720,6 +762,7 @@ impl Deck {
             if self.controls(choices) && !self.corner {
                 dues.push(now + SECOND);
             }
+            dues.extend(self.place.due().filter(|at| *at > now));
             let next = self.subs.next_change(title, choices.forced, self.status.position);
             let wait = next.map(|at| (at - self.status.position).clamp(0.02, 600.0));
             dues.extend(wait.map(|wait| now + Duration::from_secs_f64(wait)));
@@ -842,6 +885,14 @@ impl Deck {
             draw::SUBTITLES => return self.pressed_key(Key::Subtitle, hands, now),
             draw::ANGLE => return self.pressed_key(Key::Angle, hands, now),
             draw::MENU => return self.pressed_key(Key::Menu, hands, now),
+            draw::CHAPTERS => {
+                self.open_panel(Some(Panel::Chapters));
+                return true;
+            }
+            draw::TITLES => {
+                self.open_panel(Some(Panel::Titles));
+                return true;
+            }
             draw::REMOTE => {
                 self.turn_remote(hands, now);
                 return true;
@@ -908,6 +959,8 @@ impl Deck {
             Some(Panel::Tracks(Tracks::Audio)) => draw::AUDIO,
             Some(Panel::Tracks(Tracks::Subtitles)) => draw::SUBTITLES,
             Some(Panel::Tracks(Tracks::Angles)) => draw::ANGLE,
+            Some(Panel::Chapters) => draw::CHAPTERS,
+            Some(Panel::Titles) => draw::TITLES,
             None => return,
         };
         self.panel = None;
@@ -980,8 +1033,48 @@ impl Deck {
                 self.run(orders, hands, now);
                 self.close_panel(&choices, now);
             }
+            Some(Panel::Chapters) => {
+                let start = self.show.title().and_then(|title| title.chapters.get(at).copied());
+                let Some(start) = start else { return };
+                let orders = self.show.seek_to(start);
+                self.run(orders, hands, now);
+                self.close_panel(&choices, now);
+            }
+            Some(Panel::Titles) => {
+                let title = self.show.info.as_ref().and_then(|info| info.titles.get(at));
+                let Some(ttn) = title.map(|title| title.n) else { return };
+                self.run(vec![Order::Send(Act::Title { ttn })], hands, now);
+                self.close_panel(&choices, now);
+            }
             None => {}
         }
+    }
+
+    /// The lines of the chapter list, each with where it starts.
+    fn chapters(&self) -> Vec<Row> {
+        let Some(title) = self.show.title() else { return Vec::new() };
+        let here = plan::chapter_at(&title.chapters, self.status.position);
+        let line = |(at, start): (usize, &f64)| {
+            let label = self.show.chapter_name(at).map_or_else(|| format!("Chapter {}", at + 1), str::to_owned);
+            let chosen = here == Some(at);
+            Row { label, chosen, works: true, look: Look::Radio, detail: Some(screens::clock(*start)), ..Row::default() }
+        };
+        title.chapters.iter().enumerate().take(MOST_ROWS).map(line).collect()
+    }
+
+    /// The lines of the title list.
+    fn titles(&self) -> Vec<Row> {
+        let playing = self.show.title().map(|title| title.ttn);
+        let Some(info) = &self.show.info else { return Vec::new() };
+        let line = |title: &wire::TitleInfo| Row {
+            label: format!("Title {}", title.n),
+            chosen: playing == Some(title.n),
+            works: true,
+            look: Look::Radio,
+            detail: title.main.then(|| "The main film".to_owned()),
+            ..Row::default()
+        };
+        info.titles.iter().take(MOST_ROWS).map(line).collect()
     }
 
     fn remember(&mut self, kind: Tracks, stream: i64, hands: &mut Hands<'_>) {
@@ -1326,7 +1419,11 @@ impl Deck {
 
     /// The pointer is on something else. In a menu the highlight goes with it.
     pub fn hovered(&mut self, id: Option<NodeId>) {
-        if id.is_some_and(|id| self.button_of(id).is_some_and(|button| button != self.show.selected)) {
+        let passes = |button: i64| {
+            // One that is pressed by being reached would be pressed by the pointer merely passing over it.
+            button != self.show.selected && !self.show.buttons().iter().any(|each| each.n == button && each.auto)
+        };
+        if id.is_some_and(|id| self.button_of(id).is_some_and(passes)) {
             self.focus = id;
             self.waker.wake();
         }
@@ -1541,6 +1638,9 @@ impl Deck {
             foot.push(Press::new(draw::NEXT, "Next", "Next chapter"));
             foot.push(Press::new(draw::REWIND, "−10 s", "Back 10 seconds"));
             foot.push(Press::new(draw::FORWARD, "+30 s", "Forward 30 seconds"));
+            if title.chapters.len() > 1 && !self.show.locked("skip") && !self.show.locked("seek") {
+                foot.push(Press::new(draw::CHAPTERS, "Chapters", "List of chapters"));
+            }
             if title.audio.len() > 1 {
                 foot.push(Press::new(draw::AUDIO, "Audio", "Audio and language"));
             }
@@ -1563,6 +1663,9 @@ impl Deck {
                 let play = if self.show.music_held { "Play" } else { "Pause" };
                 foot.push(Press::new(draw::PLAY, play, play));
             }
+        }
+        if !self.show.is_bdj() && self.show.info.as_ref().is_some_and(|info| info.titles.len() > 1) {
+            foot.push(Press::new(draw::TITLES, "Titles", "Every title on the disc"));
         }
         if has_menus || self.show.is_bdj() {
             foot.push(Press::new(draw::TITLE_MENU, "Title menu", "Title menu"));
@@ -1700,6 +1803,8 @@ impl Deck {
                 };
                 (heading, self.tracks(kind, choices).into_iter().map(|(row, _)| row).collect())
             }
+            Panel::Chapters => ("Chapters", self.chapters()),
+            Panel::Titles => ("Titles", self.titles()),
         }
     }
 
