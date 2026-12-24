@@ -224,6 +224,13 @@ pub fn start() -> Result<(), String> {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
+    // The library that starts the app leaves the Application as "the context", and every call into the app's Java classes
+    // (and the web views') needs the Activity, so that is put in its place.
+    // SAFETY: the VM, and the activity's global reference, which live as long as this function runs.
+    unsafe {
+        ndk_context::release_android_context();
+        ndk_context::initialize_android_context(android.vm_as_ptr(), android.activity_as_ptr());
+    }
     // The app's own folder, which no other app can read.
     let folder = android.internal_data_path();
     diagnostics::start(folder.as_deref());
