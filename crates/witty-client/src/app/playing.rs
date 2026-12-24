@@ -7,6 +7,7 @@ use crate::video::limit::{self, Limit};
 use crate::video::mend::{Cause, Mending, STALLED_FOR};
 use crate::video::pages::{Page as More, Pick as Chosen};
 use crate::video::shortcuts::Command;
+use crate::video::around::{Patience, Said};
 use crate::video::sleep::Sleep;
 use crate::video::{Beside, Over, Request, Trouble, pace, sidecar};
 use witty_client_api::types::{PlaybackWork, ScreenTime};
@@ -47,11 +48,19 @@ pub(super) enum Got {
     About(String, String),
     /// Rows for a television's home screen.
     Shelf(Result<Vec<crate::system::Shelf>, String>),
+    /// After how many episodes the account wants to be asked whether it is still watching.
+    Patience(Result<i32, String>),
 }
 
 /// What is kept of all this between titles.
 pub(super) struct Watch {
     pub sleep: Sleep,
+    pub patience: Patience,
+    /// The title that ended, while "Are you still watching?" is up.
+    pub asking: Option<String>,
+    pub said: Option<Said>,
+    /// The person's own volume, while the sleep timer has it turned down.
+    pub faded: Option<f64>,
     mending: Mending,
     limit: Limit,
     work_due: Option<Instant>,
@@ -81,6 +90,10 @@ impl Watch {
     pub(super) fn new(folder: Option<&std::path::Path>) -> Self {
         Self {
             sleep: Sleep::Off,
+            patience: Patience::default(),
+            asking: None,
+            said: None,
+            faded: None,
             mending: Mending::default(),
             limit: folder.map(limit::load).unwrap_or_default(),
             work_due: None,
@@ -179,6 +192,10 @@ impl Client {
         }
         // Only the server can switch to these, so the title is asked for again at the place it has got to.
         let again = wanted != film.view.asked;
+        if !quiet && kind == Kind::Subtitles {
+            // Theirs stay.
+            self.playing.said = None;
+        }
         if !quiet {
             let language = choice.and_then(|choice| choice.language.clone());
             match (kind, language) {
@@ -321,6 +338,7 @@ impl Client {
         let sleeps = self.playing.sleep == Sleep::End;
         if sleeps {
             self.playing.sleep = Sleep::Off;
+            self.unfade();
         }
         sleeps
     }
@@ -353,6 +371,8 @@ impl Client {
             Got::Art(id, file) => self.got_art(&id, file),
             Got::About(item, words) => self.got_about(&item, words),
             Got::Shelf(rows) => self.got_shelf(rows),
+            Got::Patience(Ok(most)) => self.playing.patience.set(most),
+            Got::Patience(Err(problem)) => log::info!("The server didn't say when to ask: {problem}"),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
             }
@@ -452,9 +472,11 @@ impl Client {
         let Some(film) = &mut self.film else {
             self.playing.mending = Mending::default();
             (self.playing.counted, self.playing.work_due) = (None, None);
-            if self.playing.sleep.due(now) {
+            if self.playing.sleep.due(now) || self.playing.sleep == Sleep::End {
                 self.playing.sleep = Sleep::Off;
             }
+            (self.playing.asking, self.playing.said) = (None, None);
+            self.unfade();
             return;
         };
         let playing = film.status.state == State::Playing;
@@ -528,7 +550,10 @@ impl Client {
                 ask.announce("The sleep timer stopped what was playing.");
                 ask.refresh();
             }
+            self.unfade();
         }
+        self.sleep_fade();
+        self.said_wake(ask);
         self.count_time(playing, now);
         self.ask_work(playing, now);
     }
@@ -586,7 +611,8 @@ impl Client {
         let film = self.film.as_ref();
         let counting = film.filter(|film| film.status.state == State::Playing);
         [
-            self.playing.sleep.at(),
+            self.sleep_alarm(),
+            self.said_alarm(),
             self.playing.mark_due,
             film.and(self.playing.mending.due),
             film.filter(|film| film.audio_only || film.view.blank.seen)
@@ -684,6 +710,9 @@ impl Client {
             screens::ROTATE => self.turn_film(ask),
             screens::SMALL => self.float(ask),
             screens::PAD_CARD | screens::FIND => {}
+            screens::SAID => self.what_was_said(ask),
+            screens::KEEP_WATCHING => self.keep_watching(),
+            screens::STOP_HERE => self.stop_here(),
             _ => {
                 if let Some(command) = screens::pad_command(name) {
                     self.player_command(command, ask);
@@ -746,6 +775,7 @@ impl Client {
                     self.open_page(More::Scenes);
                 }
             }
+            Command::Said => self.what_was_said(ask),
             Command::Stop => self.stop_film(),
             Command::Small => self.float(ask),
             Command::Turn => self.turn_film(ask),

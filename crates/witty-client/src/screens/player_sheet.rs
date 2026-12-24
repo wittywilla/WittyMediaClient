@@ -161,6 +161,7 @@ pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
     let sound = if view.hushed { "Sound on" } else { "Mute" };
     let chapter = view.scene.map(str::to_owned);
     let all = [
+        (playing::SAID, "What did they say?", None, view.said),
         (playing::OPEN_AUDIO, "Audio & language", playing.heard.clone(), film),
         (playing::OPEN_SUBTITLES, "Subtitles", playing.read.clone(), film),
         (playing::OPEN_QUALITY, "Quality", Some(quality.to_owned()), film && view.served),

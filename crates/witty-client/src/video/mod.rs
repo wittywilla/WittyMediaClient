@@ -5,6 +5,7 @@
 //! a few commands; what an engine can't do yet it says in `Engine::features`, and the choices are kept to apply when it
 //! can. See "Video controls" in docs/RUST-REBUILD.md.
 
+pub mod around;
 pub mod equalizer;
 pub mod filters;
 pub mod info;
@@ -232,7 +233,7 @@ pub struct Offered {
 }
 
 /// What a playing is asked for from the server, and so what a change of means asking again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Request {
     pub quality: Quality,
     pub flatten: bool,
