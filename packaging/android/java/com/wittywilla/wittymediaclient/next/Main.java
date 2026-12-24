@@ -3,16 +3,23 @@ package com.wittywilla.wittymediaclient.next;
 import android.Manifest;
 import android.app.NativeActivity;
 import android.app.PictureInPictureParams;
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.database.Cursor;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.util.Log;
 import android.view.KeyEvent;
+import android.webkit.MimeTypeMap;
+import java.io.IOException;
 import java.util.ArrayList;
 
 /** The app's window. It says which links it is opened with, and goes small when it is left with a film playing. */
@@ -40,11 +47,49 @@ public final class Main extends NativeActivity {
         opened(intent);
     }
 
-    private static void opened(Intent intent) {
+    private void opened(Intent intent) {
         Uri link = intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) ? null : intent.getData();
-        if (link != null) {
+        if (link == null) {
+            return;
+        }
+        String scheme = link.getScheme() == null ? "" : link.getScheme();
+        if (scheme.equals("content") || scheme.equals("file")) {
+            hand(link, intent.getType());
+        } else if (!scheme.equals("handed")) {
+            // "handed" is the app's own, made after a file was opened here.
             Playing.opened(link.toString());
         }
+    }
+
+    /** Opens another app's file while this one still may, and gives Rust the descriptor. */
+    private void hand(Uri file, String type) {
+        ContentResolver system = getContentResolver();
+        new Thread(() -> {
+            try {
+                String name = null;
+                try (Cursor about = system.query(file, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (about != null && about.moveToFirst()) {
+                        name = about.getString(0);
+                    }
+                } catch (RuntimeException unknown) {
+                    // Not every provider says a name.
+                }
+                if (name == null) {
+                    name = file.getLastPathSegment() == null ? "file" : file.getLastPathSegment();
+                }
+                String kind = type != null ? type : system.getType(file);
+                String ending = kind == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(kind);
+                if (name.lastIndexOf('.') < 0 && ending != null) {
+                    name = name + "." + ending;
+                }
+                ParcelFileDescriptor open = system.openFileDescriptor(file, "r");
+                if (open != null) {
+                    Playing.handed(open.detachFd(), name);
+                }
+            } catch (IOException | RuntimeException refused) {
+                Log.i("WittyMediaClient", "The file couldn't be opened: " + refused.getMessage());
+            }
+        }).start();
     }
 
     @Override

@@ -55,6 +55,9 @@ public final class Playing extends Service {
 
     static native void opened(String link);
 
+    /** A file with no path: a descriptor that is Rust's from now on, and the name it goes by. */
+    static native void handed(int fd, String name);
+
     static void now(Activity activity, String name, String about, String art, long duration, long position, float speed,
             boolean playing, boolean next, boolean film) {
         activity.runOnUiThread(() -> {

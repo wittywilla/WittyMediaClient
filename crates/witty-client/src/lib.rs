@@ -305,6 +305,25 @@ mod views_java {
 
     /// The link the app was opened with.
     #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Playing_handed<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        fd: jni::sys::jint,
+        name: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let name = name.try_to_string(env)?;
+            if fd >= 0 {
+                // SAFETY: `Main.java` detached this descriptor for us; nothing else holds or closes it.
+                let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+                crate::system::android::opened(witty_player::hand(file, &name));
+            }
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Playing_opened<'local>(
         mut env: EnvUnowned<'local>,
         _: JClass<'local>,

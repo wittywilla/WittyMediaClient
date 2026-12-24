@@ -22,6 +22,8 @@ pub enum Link {
     Invite(String),
     /// A film or a song on this device.
     File(PathBuf),
+    /// One the system handed over without a path: the address it plays by (`handed:<number>/<name>`).
+    Handed(String),
 }
 
 /// The files the app says it opens, by their endings.
@@ -43,11 +45,19 @@ pub fn read(text: &str) -> Option<Link> {
     match url.scheme() {
         SCHEME if witty_away::looks_like(text) => witty_away::invite(text).map(|_| Link::Invite(text.to_owned())),
         SCHEME => ours(text, &url),
+        "handed" => handed(text),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
         "http" | "https" => party(&url),
         _ => None,
     }
+}
+
+/// A handed file, when its name ends as a film or music does. Only `witty_player::hand` makes numbers that open.
+fn handed(text: &str) -> Option<Link> {
+    let (_, name) = text.split_once('/')?;
+    let kind = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    KINDS.contains(&kind.as_str()).then(|| Link::Handed(text.to_owned()))
 }
 
 /// `<server>/party`, a party's `<server>/party/<code>`, and an invitation's secret after `#`.

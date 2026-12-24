@@ -351,7 +351,11 @@ impl Client {
                 }
             }
             Link::Invite(text) => self.away_offered(text, ask),
-            Link::File(path) => self.play_file(&path),
+            Link::File(path) => self.play_path(&path),
+            Link::Handed(url) => {
+                let name = url.split_once('/').map_or("", |(_, name)| name).to_owned();
+                self.play_file(url, std::path::Path::new(&name));
+            }
             link if self.api.is_none() => self.own.waiting = Some(link),
             Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
             Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
@@ -372,10 +376,16 @@ impl Client {
     }
 
     /// Plays a file of this device's, which no server knows of.
-    fn play_file(&mut self, path: &std::path::Path) {
+    fn play_path(&mut self, path: &std::path::Path) {
+        if let Ok(url) = url::Url::from_file_path(path) {
+            self.play_file(url.into(), path);
+        }
+    }
+
+    /// The same, by the address the player opens; `path` gives the title and the kind.
+    fn play_file(&mut self, url: String, path: &std::path::Path) {
         use witty_client_api::Secret;
         use witty_client_api::types::{PlaybackKind, PlaybackMethod};
-        let Ok(url) = url::Url::from_file_path(path) else { return };
         if self.over_limit() {
             return;
         }
@@ -386,7 +396,7 @@ impl Client {
             id: String::new(),
             method: PlaybackMethod::Direct,
             reasons: Vec::new(),
-            url: Secret::new(String::from(url)),
+            url: Secret::new(url),
             mime_type: String::new(),
             position_ms: 0,
             runtime_ms: None,
