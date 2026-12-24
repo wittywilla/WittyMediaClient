@@ -14,7 +14,10 @@ mod player;
 pub use live::{LiveStart, LiveWindow};
 pub use player::{Cue, Player, Stats, hand};
 pub use wmp_media::renderer::Film;
-pub use wmp_media::{Hdr, Matrix, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
+pub use wmp_media::{
+    EQ_BANDS, EQ_MAX_DB, EQ_PRESETS, Equalizer, Hdr, Matrix, Pixels, Planes, Primaries, SOUND_MAX_SPEED, SubtitleImage,
+    Transfer, VideoFrame,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Status {
@@ -82,7 +85,7 @@ pub struct Snapshot {
 }
 
 /// The slowest and the fastest the controls offer.
-pub const SPEEDS: (f64, f64) = (0.25, 4.0);
+pub const SPEEDS: (f64, f64) = (wmp_media::MIN_SPEED, wmp_media::MAX_SPEED);
 
 /// A speed held within [`SPEEDS`], and normal for what isn't a number.
 pub fn within(speed: f64) -> f64 {

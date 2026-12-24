@@ -156,6 +156,9 @@ witty-app-credits.workspace = true
 serde_json.workspace = true
 
 [features]
+default = ["android-main"]
+# The entry the system starts the phone and TV app by. An app that has this one inside it has an entry of its own.
+android-main = []
 # The build for an app store: only LGPL and permissive code (cargo-deny checks the graph with this on). Nothing differs yet.
 store = []
 

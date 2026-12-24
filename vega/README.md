@@ -19,6 +19,11 @@ clear there. A stick can't decode 4K in software. FFmpeg (LGPL, shared libraries
 subtitles, and decodes the sounds the television can't. What the television has no decoder for, such as VC-1, the server
 converts (`device.rs`). Protected streams aren't supported anywhere in the app.
 
+**Never run on a Fire TV or with Amazon's SDK**: the C++ glue has never been compiled, and nothing has been linked,
+packaged or started on a device. Everything on screen was looked at with the desk program. To check first on a device: that
+the film shows through the clear window and sits in place, seeking, HDR, the remote's keys, reading out, sound in and out of
+sight, memory, and that the system's C library is new enough (the app is built for glibc 2.28).
+
 **Memory**: Amazon ends an app over 420 MB in front and 150 MB out of sight. Ten seconds after it goes out of sight the
 app gives back what it draws with, and what plays stops at once.
 
