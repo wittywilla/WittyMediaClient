@@ -25,8 +25,7 @@ impl Api {
             Op::NoteChoices => self.note_choices().map(Answer::NoteChoices),
             Op::NoteMore => self.note_more().map(Answer::NoteMore),
             Op::PutNotes(device, value) => {
-                self.put_notes(*device, value)?;
-                self.note_more().map(Answer::NoteMore)
+                self.put_notes(*device, value).and_then(|()| self.note_more()).map(Answer::NoteMore)
             }
             Op::SetNoteChoices(choices) => self.set_note_choices(choices).map(|()| Answer::Done),
             Op::Notes(ask) => self.change_notes(ask).map(Answer::Notes),

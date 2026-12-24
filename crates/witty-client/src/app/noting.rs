@@ -196,7 +196,7 @@ impl Client {
 
     /// N goes to the card.
     pub(super) fn notice_key(&mut self, key: &Key, ask: &mut Ask) -> bool {
-        let n = matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("n"));
+        let n = matches!(key, Key::Char('n' | 'N'));
         if !n || !self.cards.showing() {
             return false;
         }
