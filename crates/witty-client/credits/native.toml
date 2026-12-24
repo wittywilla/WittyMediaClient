@@ -23,15 +23,15 @@
 
 [[native]]
 name = "FFmpeg"
-version = "8.1"
-licence = "LGPL-3.0-or-later"
+version = "9.1"
+licence = "GPL-3.0-or-later"
 texts = ["licenses/LGPL-3.0-or-later.txt", "licenses/GPL-3.0-or-later.txt"]
-source = "https://ffmpeg.org/releases/ffmpeg-8.1.tar.xz"
-note = "Reads and decodes every picture and sound the app plays. An LGPL build with no GPL or non-free part, made by WittyMediaPlayer's scripts. Its libraries are beside the app and can be replaced with your own build; on iPhone, iPad and Apple TV it is linked in, and each release has a kit to link the app again with yours."
+source = "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz"
+note = "Reads and decodes every picture and sound the app plays, made by WittyMediaPlayer's scripts with no non-free part. On Linux and macOS it has GPL parts; on Windows, phones and TVs it is under the LGPL. Its libraries are beside the app and can be replaced with your own build; on iPhone, iPad and Apple TV it is linked in, and each release has a kit to link the app again with yours."
 
 [[native]]
 name = "zlib"
-version = "1.3.1"
+version = "1.4"
 licence = "Zlib"
 texts = ["licenses/zlib.txt"]
 source = "https://zlib.net"
@@ -40,7 +40,7 @@ targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-
 
 [[native]]
 name = "LAME"
-version = "3.100"
+version = "4.1"
 licence = "LGPL-2.0-or-later"
 texts = ["licenses/LGPL-3.0-or-later.txt", "licenses/GPL-3.0-or-later.txt"]
 source = "https://lame.sourceforge.io"
@@ -49,7 +49,7 @@ targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-
 
 [[native]]
 name = "Opus"
-version = "1.5.2"
+version = "1.6.1"
 licence = "BSD-3-Clause"
 texts = ["licenses/Opus.txt"]
 source = "https://opus-codec.org"
@@ -67,12 +67,228 @@ targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-
 
 [[native]]
 name = "libogg"
-version = "1.3.5"
+version = "1.3.6"
 licence = "BSD-3-Clause"
 texts = ["licenses/Ogg.txt"]
 source = "https://xiph.org/ogg/"
 note = "Built into FFmpeg."
 targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+
+[[native]]
+name = "bzip2"
+version = "1.0.8"
+licence = "bzip2-1.0.6"
+texts = ["licenses/bzip2.txt"]
+source = "https://sourceware.org/bzip2/"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "XZ Utils (liblzma)"
+version = "5.8.5"
+licence = "0BSD"
+texts = ["licenses/xz.txt"]
+source = "https://github.com/tukaani-project/xz"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "libiconv"
+version = "1.19"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://www.gnu.org/software/libiconv/"
+note = "Built into FFmpeg."
+targets = ["aarch64-linux-android"]
+
+[[native]]
+name = "libxml2"
+version = "2.15.4"
+licence = "MIT"
+texts = ["licenses/libxml2.txt"]
+source = "https://gitlab.gnome.org/GNOME/libxml2"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "FreeType"
+version = "2.15.0"
+licence = "FTL"
+texts = ["licenses/FreeType.txt"]
+source = "https://freetype.org"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "FriBidi"
+version = "1.0.18"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/fribidi/fribidi"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "HarfBuzz"
+version = "15.2.0"
+licence = "MIT"
+texts = ["licenses/HarfBuzz.txt"]
+source = "https://github.com/harfbuzz/harfbuzz"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "Fontconfig in FFmpeg"
+version = "2.18.4"
+licence = "HPND-sell-variant"
+texts = ["licenses/Fontconfig.txt"]
+source = "https://gitlab.freedesktop.org/fontconfig/fontconfig"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu"]
+
+[[native]]
+name = "libass"
+version = "0.17.5"
+licence = "ISC"
+texts = ["licenses/libass.txt"]
+source = "https://github.com/libass/libass"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "ZVBI"
+version = "0.2.47"
+licence = "LGPL-2.0-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/zapping-vbi/zvbi"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+
+[[native]]
+name = "davs2"
+version = "1.7"
+licence = "GPL-2.0-or-later"
+texts = ["licenses/GPL-2.0-or-later.txt"]
+source = "https://github.com/pkuvcl/davs2"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+
+[[native]]
+name = "libaribcaption"
+version = "1.1.2"
+licence = "MIT"
+texts = ["licenses/libaribcaption.txt"]
+source = "https://github.com/xqq/libaribcaption"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "dav1d"
+version = "1.5.5"
+licence = "BSD-2-Clause"
+texts = ["licenses/dav1d.txt"]
+source = "https://code.videolan.org/videolan/dav1d"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "libvpx"
+version = "1.17.0"
+licence = "BSD-3-Clause"
+texts = ["licenses/libvpx.txt"]
+source = "https://github.com/webmproject/libvpx"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "uavs3d"
+version = "1.2"
+licence = "BSD-3-Clause"
+texts = ["licenses/uavs3d.txt"]
+source = "https://github.com/uavs3/uavs3d"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "XEVD"
+version = "0.8.0"
+licence = "BSD-3-Clause"
+texts = ["licenses/xevd.txt"]
+source = "https://github.com/mpeg5/xevd"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "Highway"
+version = "1.4.0"
+licence = "Apache-2.0 OR BSD-3-Clause"
+texts = ["licenses/Apache-2.0.txt", "licenses/Highway.txt"]
+source = "https://github.com/google/highway"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "Brotli"
+version = "1.2.0"
+licence = "MIT"
+texts = ["licenses/Brotli.txt"]
+source = "https://github.com/google/brotli"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "Little CMS"
+version = "2.19.1"
+licence = "MIT"
+texts = ["licenses/lcms2.txt"]
+source = "https://github.com/mm2/Little-CMS"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "libjxl"
+version = "0.12.0"
+licence = "BSD-3-Clause"
+texts = ["licenses/libjxl.txt"]
+source = "https://github.com/libjxl/libjxl"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "libopenmpt"
+version = "0.8.11"
+licence = "BSD-3-Clause"
+texts = ["licenses/libopenmpt.txt"]
+source = "https://lib.openmpt.org/libopenmpt/"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "Game_Music_Emu"
+version = "0.6.6"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/libgme/game-music-emu"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "Codec 2"
+version = "1.2.0"
+licence = "LGPL-2.1-only"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/drowe67/codec2"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
+
+[[native]]
+name = "zimg"
+version = "3.0.6"
+licence = "WTFPL"
+texts = ["licenses/zimg.txt"]
+source = "https://github.com/sekrit-twc/zimg"
+note = "Built into FFmpeg."
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-tvos", "aarch64-linux-android"]
 
 [[native]]
 name = "libva"
