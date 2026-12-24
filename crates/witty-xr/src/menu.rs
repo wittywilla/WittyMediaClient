@@ -5,9 +5,7 @@
 //! It holds the [`Prefs`] it is given and says what changed; the app keeps them.
 
 use witty_paint::Text;
-use witty_scene::{
-    Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme,
-};
+use witty_scene::{Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
 
 use crate::plate::{Button, Look, SMALL, TARGET, Ui};
 use crate::prefs::{Place, Prefs};
@@ -123,16 +121,8 @@ pub enum Slider {
 }
 
 impl Slider {
-    const ALL: [Self; 8] = [
-        Self::Lamps,
-        Self::Screen,
-        Self::Distance,
-        Self::Curve,
-        Self::Seat,
-        Self::Depth,
-        Self::Vignette,
-        Self::Text,
-    ];
+    const ALL: [Self; 8] =
+        [Self::Lamps, Self::Screen, Self::Distance, Self::Curve, Self::Seat, Self::Depth, Self::Vignette, Self::Text];
 
     const fn name(self) -> &'static str {
         match self {
@@ -514,10 +504,8 @@ impl Menu {
             let rect = Rect::new(LEFT, TOP + 44.0 + at as f32 * 112.0, COLUMN, 100.0);
             let fill = if chosen { theme.accent.with_opacity(0.2) } else { theme.card };
             let border = if chosen { (3.0, theme.accent) } else { (1.0, theme.border) };
-            let access = Access::new(Role::Radio, format!("{words}. {about}"))
-                .checked(chosen)
-                .disabled(!works)
-                .inside(group);
+            let access =
+                Access::new(Role::Radio, format!("{words}. {about}")).checked(chosen).disabled(!works).inside(group);
             ui.target(&key, rect, 20.0, fill, Some(border), (press_of(item), access, None));
             picture_of(ui, &key, Rect::new(rect.x + 12.0, rect.y + 12.0, 76.0, 76.0), scenery, works);
             let ink = if works { theme.text } else { theme.text_secondary };
@@ -577,7 +565,12 @@ impl Menu {
         let quiet = TextStyle::new(SMALL, theme.text_secondary);
         label(ui, "picture/auto/found", (LEFT + 24.0, rect.y + 50.0, COLUMN - 48.0), &found, quiet);
         if auto {
-            ui.icon("picture/auto/tick", Rect::new(rect.right() - 44.0, rect.y + 18.0, 26.0, 26.0), "check", theme.text);
+            ui.icon(
+                "picture/auto/tick",
+                Rect::new(rect.right() - 44.0, rect.y + 18.0, 26.0, 26.0),
+                "check",
+                theme.text,
+            );
         }
 
         let mut y = rect.bottom() + 12.0;
@@ -610,7 +603,8 @@ impl Menu {
         let y = TOP + 44.0 + 128.0;
         label(ui, "picture/width", (RIGHT, y, COLUMN), "Width of each eye's picture", quiet);
         let widths = [("auto", "Automatic", None), ("half", "Half", Some(false)), ("full", "Full", Some(true))];
-        let choices = widths.map(|(item, words, full)| (format!("width:{item}"), words, three && shape.full_width == full));
+        let choices =
+            widths.map(|(item, words, full)| (format!("width:{item}"), words, three && shape.full_width == full));
         chips(ui, text, "picture/widths", (RIGHT, y + 34.0), &choices, three);
         let about = "Change it if people look too thin or too wide.";
         let style = TextStyle::new(SMALL, theme.text_secondary).lines(2);
@@ -637,12 +631,19 @@ impl Menu {
         let words = "Flashing pictures can harm people with photosensitive epilepsy.";
         let style = TextStyle::new(SMALL, theme.text).bold().lines(3);
         let height = text.measure(words, &style, COLUMN - 88.0).height;
-        ui.words("calm/ask/words", Rect::new(card.x + 68.0, y + 20.0, COLUMN - 88.0, height), words, style, Role::Alert);
+        ui.words(
+            "calm/ask/words",
+            Rect::new(card.x + 68.0, y + 20.0, COLUMN - 88.0, height),
+            words,
+            style,
+            Role::Alert,
+        );
         let rect = Rect::new(card.x + 20.0, y + 118.0, COLUMN - 40.0, 60.0);
         let button = Button { look: Look::Main, radius: 30.0, ..Button::new("Keep calm mode", press_of("calm-keep")) };
         ui.button(text, "calm/keep", rect, None, button);
         let rect = Rect::new(rect.x, rect.bottom() + 12.0, rect.w, rect.h);
-        let button = Button { look: Look::Danger, radius: 30.0, ..Button::new("Turn calm mode off", press_of("calm-off")) };
+        let button =
+            Button { look: Look::Danger, radius: 30.0, ..Button::new("Turn calm mode off", press_of("calm-off")) };
         ui.button(text, "calm/off", rect, None, button);
     }
 
@@ -655,7 +656,13 @@ impl Menu {
             ui.icon("together/sign", sign, "users", theme.text_secondary);
             let style = TextStyle::new(30.0, theme.text).bold().centered();
             let y = badge.bottom() + 28.0;
-            ui.words("together/none", Rect::new(EDGE, y, SIZE.0 - EDGE * 2.0, 40.0), "Nobody else is here", style, Role::Heading);
+            ui.words(
+                "together/none",
+                Rect::new(EDGE, y, SIZE.0 - EDGE * 2.0, 40.0),
+                "Nobody else is here",
+                style,
+                Role::Heading,
+            );
             let style = TextStyle::new(SMALL, theme.text_secondary).centered().lines(3);
             let words = "Start or join a watch party in the app, and the others take a seat here.";
             ui.flow(text, "together/how", (SIZE.0 / 2.0 - 250.0, y + 54.0, 500.0), words, style);
@@ -671,7 +678,13 @@ impl Menu {
             let key = format!("together/{at}");
             ui.boxed(&key, rect, theme.card, 20.0, Some((1.0, theme.border)));
             let [r, g, b] = person.colour;
-            ui.boxed(&format!("{key}/colour"), Rect::new(x + 18.0, rect.y + 18.0, 48.0, 48.0), Rgba([r, g, b, 255]), 24.0, None);
+            ui.boxed(
+                &format!("{key}/colour"),
+                Rect::new(x + 18.0, rect.y + 18.0, 48.0, 48.0),
+                Rgba([r, g, b, 255]),
+                24.0,
+                None,
+            );
             let strong = TextStyle::new(24.0, theme.text).bold();
             label(ui, &format!("{key}/name"), (x + 84.0, rect.y + 12.0, COLUMN - 100.0), &person.name, strong);
             let quiet = TextStyle::new(SMALL, theme.text_secondary);
@@ -726,8 +739,10 @@ impl Menu {
 
         let (least, most, step) = slider.range();
         let now = slider.get(&self.prefs);
-        let ends = [("less", "outline:M5 10.5H19V13.5H5Z", "Less", x, now > least + 1e-4),
-            ("more", "plus", "More", x + COLUMN - STEPPER, now < most - 1e-4)];
+        let ends = [
+            ("less", "outline:M5 10.5H19V13.5H5Z", "Less", x, now > least + 1e-4),
+            ("more", "plus", "More", x + COLUMN - STEPPER, now < most - 1e-4),
+        ];
         let group = format!("slider/{name}");
         let bar = slider.bar();
         for (way, icon, spoken, at, works) in ends {
@@ -771,7 +786,14 @@ fn heading(ui: &mut Ui<'_>, key: &str, x: f32, y: f32, words: &str) {
 }
 
 /// Several choices side by side across a column, of which one is chosen.
-fn chips(ui: &mut Ui<'_>, text: &mut Text, key: &str, (x, y): (f32, f32), choices: &[(String, &str, bool)], works: bool) {
+fn chips(
+    ui: &mut Ui<'_>,
+    text: &mut Text,
+    key: &str,
+    (x, y): (f32, f32),
+    choices: &[(String, &str, bool)],
+    works: bool,
+) {
     let gap = 8.0;
     // A row that isn't full keeps the width of one that is.
     let count = choices.len().max(2) as f32;
@@ -792,7 +814,16 @@ fn chips(ui: &mut Ui<'_>, text: &mut Text, key: &str, (x, y): (f32, f32), choice
 
 /// A card with a name, a sentence and a switch, pressed as a whole. Returns how high it is.
 #[expect(clippy::too_many_arguments, reason = "what a switch says and is")]
-fn switch(ui: &mut Ui<'_>, text: &mut Text, item: &str, (x, y): (f32, f32), name: &str, about: &str, on: bool, works: bool) -> f32 {
+fn switch(
+    ui: &mut Ui<'_>,
+    text: &mut Text,
+    item: &str,
+    (x, y): (f32, f32),
+    name: &str,
+    about: &str,
+    on: bool,
+    works: bool,
+) -> f32 {
     let theme = ui.theme;
     let key = format!("switch/{item}");
     let strong = TextStyle::new(SMALL, if works { theme.text } else { theme.text_secondary }).bold().lines(2);

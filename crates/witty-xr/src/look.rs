@@ -206,8 +206,7 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     let stage = Stage::new(hosted, Some(kept), can);
     let head = Pose::new(EYE, Quat::IDENTITY);
     let painter = Painter::new(&device, &queue);
-    let mut look =
-        Looking { device, queue, painter, stage, folder: folder.to_owned(), input: Input::default(), head };
+    let mut look = Looking { device, queue, painter, stage, folder: folder.to_owned(), input: Input::default(), head };
     let right = Vec3::new(0.22, 0.85, -0.35);
     look.input.hands = [
         Some(hand(true, Vec3::new(-0.25, 0.8, -0.3), Vec3::new(-0.5, 0.6, -1.6))),
@@ -243,9 +242,8 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     look.settle()?;
     look.take("06-real-room", false)?;
     look.prefs(|prefs| prefs.place = Place::Room);
-    let mut films = films.iter().map(|film| {
-        std::fs::canonicalize(film).map_err(|error| format!("{}: {error}", film.display()))
-    });
+    let mut films =
+        films.iter().map(|film| std::fs::canonicalize(film).map_err(|error| format!("{}: {error}", film.display())));
     let Some(film) = films.next().transpose()? else { return Ok(()) };
     look.stage.hosted.tell(Event::FilesOpened(vec![film]));
     for (name, room) in [("theatre", Kind::Theatre), ("living", Kind::Living), ("night", Kind::Night)] {
@@ -268,7 +266,10 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         if heard {
             let shown = look.stage.hosted.app_mut().show_visualizer();
             println!("visualizer: {shown}");
-            look.wait(6.0)?;
+            look.wait(3.0)?;
+            // The app asks about flashing first; look with the calm choice.
+            look.stage.accept_calm();
+            look.wait(8.0)?;
             look.take(&format!("09-{at}-visualizer"), true)?;
             look.head = Pose::new(EYE, Quat::from_rotation_y(1.0) * Quat::from_rotation_x(0.2));
             look.wait(0.5)?;

@@ -138,7 +138,8 @@ struct Held {
 
 /// The file name and folder name of an address of a file of this device.
 fn file_names(address: &str) -> (Option<String>, Option<String>) {
-    let path = url::Url::parse(address).ok().filter(|url| url.scheme() == "file").and_then(|url| url.to_file_path().ok());
+    let path =
+        url::Url::parse(address).ok().filter(|url| url.scheme() == "file").and_then(|url| url.to_file_path().ok());
     let Some(path) = path else { return (None, None) };
     let name = |path: Option<&Path>| Some(path?.file_name()?.to_string_lossy().into_owned());
     (name(Some(&path)), name(path.parent()))
@@ -189,10 +190,12 @@ impl Client {
             if film.audio_only {
                 let (lyrics, known, _) = self.listening.seen(&film.item);
                 known.map(|known| (&known.cover, &known.artist)).hash(&mut hash);
-                let line = lyrics.filter(|lyrics| lyrics.synced).and_then(|lyrics| {
-                    lyrics.line(lyrics.at(self.position_now().unwrap_or_default()))
-                });
-                lyrics.map(|lyrics| (lyrics.lines.as_ptr() as usize, lyrics.lines.len(), lyrics.offset_ms)).hash(&mut hash);
+                let line = lyrics
+                    .filter(|lyrics| lyrics.synced)
+                    .and_then(|lyrics| lyrics.line(lyrics.at(self.position_now().unwrap_or_default())));
+                lyrics
+                    .map(|lyrics| (lyrics.lines.as_ptr() as usize, lyrics.lines.len(), lyrics.offset_ms))
+                    .hash(&mut hash);
                 (line, self.visualizing()).hash(&mut hash);
             } else {
                 let mine = self.viewing.of(&film.item);
@@ -297,10 +300,7 @@ impl Client {
                 .lines
                 .iter()
                 .enumerate()
-                .map(|(at, line)| LyricNow {
-                    at: lyrics.second(at).filter(|_| lyrics.synced),
-                    text: line.text.clone(),
-                })
+                .map(|(at, line)| LyricNow { at: lyrics.second(at).filter(|_| lyrics.synced), text: line.text.clone() })
                 .collect(),
             Some(lyrics) => lyrics.plain.lines().map(|text| LyricNow { at: None, text: text.to_owned() }).collect(),
             None => Vec::new(),
@@ -416,9 +416,8 @@ pub fn picture_nodes(scene: &Scene) -> Vec<NodeId> {
         return Vec::new();
     }
     let (width, height) = scene.size;
-    let covers = |node: &witty_scene::Node| {
-        node.scroller.is_none() && node.rect.w >= width - 1.0 && node.rect.h >= height - 1.0
-    };
+    let covers =
+        |node: &witty_scene::Node| node.scroller.is_none() && node.rect.w >= width - 1.0 && node.rect.h >= height - 1.0;
     let Some(at) = scene.nodes.iter().position(|node| node.paint == Paint::Video && covers(node)) else {
         return Vec::new();
     };

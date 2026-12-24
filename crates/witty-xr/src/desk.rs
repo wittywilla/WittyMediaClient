@@ -8,9 +8,7 @@ use glam::Vec2;
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{
-    ButtonSource, DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent,
-};
+use winit::event::{ButtonSource, DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{Key as Pressed, ModifiersState, NamedKey as Named};
 use winit::window::{CursorGrabMode, Window, WindowAttributes, WindowId};

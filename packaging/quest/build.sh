@@ -34,6 +34,11 @@ build_libs() {
 	. packaging/quest/openxr-loader.sh
 	openxr_loader "$out/libs"
 	cp "$target_dir/$target/release/witty-version.env" "$out/libs/"
+	# The on-screen keyboard's Java is WittyMediaSDK's, beside its shell: with the libraries, so `apk` needs no cargo.
+	local shell
+	shell=$(cargo metadata --format-version 1 --locked |
+		python3 -c 'import json,sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "witty-shell"))')
+	cp -R "$(dirname "$shell")/android/java" "$out/libs/java"
 	# NativeActivity finds nothing to start without these, and the app closes at once.
 	local exported missing=
 	exported=$("$bin/llvm-nm" -D --defined-only "$out/libs/libwitty_xr.so")
@@ -57,10 +62,13 @@ build_apk() {
 	cp packaging/android/java/$next/*.java "$work/java/"
 	sed -i.bak 's|com\.wittywilla\.wittymediaclient\.next\.shared"|com.wittywilla.wittymediaclient.vr.shared"|' "$work/java/Shared.java"
 	sed -i.bak 's|com\.wittywilla\.wittymediaclient\.next\.shelf/|com.wittywilla.wittymediaclient.vr.shelf/|' "$work/java/ShelfPictures.java"
+	# A notice's press opens the phone app's window by its class: here it is this package's own.
+	sed -i.bak 's|Main\.class|com.wittywilla.wittymediaclient.vr.XrActivity.class|g' "$work/java/Notices.java"
+	grep -q 'vr\.XrActivity\.class' "$work/java/Notices.java"
 	grep -q 'wittymediaclient\.vr\.shared"' "$work/java/Shared.java"
 	grep -q 'wittymediaclient\.vr\.shelf/' "$work/java/ShelfPictures.java"
 	javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$work/classes" \
-		"$work"/java/*.java $(find packaging/quest/java -name '*.java')
+		"$work"/java/*.java $(find packaging/quest/java "$libs/java" -name '*.java')
 	"$tools/d8" --min-api 32 --lib "$platform/android.jar" --output "$work/apk" $(find "$work/classes" -name '*.class')
 
 	. "$libs/witty-version.env"

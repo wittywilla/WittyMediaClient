@@ -29,12 +29,19 @@ const ALL: [(Did, &str, &str); 5] = [
 const BACK: &str = "outline:M14.5 5L7.5 12L14.5 19L16.6 16.9L11.7 12L16.6 7.1Z";
 const KEYS: &str = "outline:M3 6H21V18H3Z M5 8V16H19V8Z M6.5 9.5H8.5V11.5H6.5Z M10 9.5H12V11.5H10Z M13.5 9.5H15.5V11.5H13.5Z \
     M8 13H16V14.8H8Z";
-const CENTRE: &str = "outline:M11 2H13V7H11Z M11 17H13V22H11Z M2 11H7V13H2Z M17 11H22V13H17Z M12 9.5L14.5 12L12 14.5L9.5 12Z";
+const CENTRE: &str =
+    "outline:M11 2H13V7H11Z M11 17H13V22H11Z M2 11H7V13H2Z M17 11H22V13H17Z M12 9.5L14.5 12L12 14.5L9.5 12Z";
 
 pub fn scene(theme: &Theme, text: &mut Text) -> Scene {
     let mut ui = Ui::new("Panel", SIZE, theme);
     ui.scene.background = Rgba::TRANSPARENT;
-    ui.boxed("ground", Rect::new(0.0, 0.0, SIZE.0, SIZE.1), theme.card.with_opacity(0.94), SIZE.1 / 2.0, Some((1.0, theme.border)));
+    ui.boxed(
+        "ground",
+        Rect::new(0.0, 0.0, SIZE.0, SIZE.1),
+        theme.card.with_opacity(0.94),
+        SIZE.1 / 2.0,
+        Some((1.0, theme.border)),
+    );
     let widths = [68.0, 68.0, 220.0, 68.0, 68.0];
     let mut x = (SIZE.0 - widths.iter().sum::<f32>() - 4.0 * 16.0) / 2.0;
     for ((what, name, spoken), width) in ALL.into_iter().zip(widths) {

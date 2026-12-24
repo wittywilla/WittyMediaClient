@@ -73,10 +73,18 @@ pub struct Can {
 #[derive(Clone, Debug)]
 enum Hold {
     App,
-    Key { action: Action, since: Instant, again: Option<Instant>, open: bool },
+    Key {
+        action: Action,
+        since: Instant,
+        again: Option<Instant>,
+        open: bool,
+    },
     Slider,
     /// The panel, this far along the ray, and where its middle is from there.
-    Carry { along: f32, from: Vec3 },
+    Carry {
+        along: f32,
+        from: Vec3,
+    },
     /// Something that was done as it was pressed.
     Done,
 }
@@ -325,9 +333,10 @@ fn overlays(all: &[Overlay], layout: &Layout) -> Vec<Overlay> {
 fn without_visualizer(scene: &mut Scene, panel: f32) -> bool {
     let (w, h) = scene.size;
     let wide = |rect: Rect| rect.w / w * panel > MUSIC;
-    let found = scene.nodes.iter().position(|node| {
-        matches!(&node.paint, Paint::View { slot } if slot == "visualizer") && wide(node.rect)
-    });
+    let found = scene
+        .nodes
+        .iter()
+        .position(|node| matches!(&node.paint, Paint::View { slot } if slot == "visualizer") && wide(node.rect));
     let Some(at) = found else { return false };
     let mut index = 0;
     scene.nodes.retain(|node| {
@@ -716,7 +725,8 @@ impl Stage {
                 hits.min_by(|a, b| a.1.far.total_cmp(&b.1.far))
             });
             let ahead = state.ray.map_or(state.was, |ray| ray.ahead());
-            let busy = state.pressed > 0.2 || hand.squeeze > 0.2 || hand.stick.length() > 0.3 || taps[at].contains(&true);
+            let busy =
+                state.pressed > 0.2 || hand.squeeze > 0.2 || hand.stick.length() > 0.3 || taps[at].contains(&true);
             if busy || ahead.angle_between(state.was) > 0.12 {
                 (state.moved, state.was) = (Some(now), ahead);
             }
@@ -814,7 +824,8 @@ impl Stage {
             let (w, h) = self.hosted.viewport().size;
             let spot = uv(Which::App).map(|uv| (uv.x * w, uv.y * h));
             // Over a film with nothing on it, only a press brings the controls.
-            let asleep = self.cinema && self.controls_hidden() && self.hands[at].select.down == self.hands[at].hold.is_none();
+            let asleep =
+                self.cinema && self.controls_hidden() && self.hands[at].select.down == self.hands[at].hold.is_none();
             if !asleep || spot.is_none() {
                 new |= self.hosted.point(spot).is_some();
             }
@@ -997,7 +1008,8 @@ impl Stage {
         let rise = flat.y.clamp(-1.0, 1.0).asin().clamp(-1.0, 1.2);
         // A soft hand: it doesn't shake with the person's.
         let share = 1.0 - (-18.0 * dt).exp();
-        let round = (turn - self.spot.turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let round =
+            (turn - self.spot.turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
         self.spot.turn += round * share;
         self.spot.rise += (rise - self.spot.rise) * share;
         self.spot.far += (far - self.spot.far) * share;
@@ -1046,7 +1058,8 @@ impl Stage {
                 _ => 0,
             };
             let focused = self.cards.focused.and_then(|id| self.cards.action(id));
-            let slid = focused.filter(|_| side != 0 && self.menu_open).and_then(|action| self.menu.nudge(&action, side));
+            let slid =
+                focused.filter(|_| side != 0 && self.menu_open).and_then(|action| self.menu.nudge(&action, side));
             match slid {
                 Some(did) => self.menu_did(did, &mut Out::default()),
                 None => drop(self.cards.step(way)),
@@ -1088,6 +1101,12 @@ impl Stage {
     pub fn choose(&mut self) {
         self.hosted.key(Key::Named(NamedKey::Enter), None, false, Keys::default());
         self.hosted.let_go();
+    }
+
+    /// At the visualizer's question about flashing, whose focus is on "Not now": takes the calm choice beside it.
+    pub fn accept_calm(&mut self) {
+        self.hosted.key(Key::Named(NamedKey::ArrowRight), None, false, Keys::default());
+        self.choose();
     }
 
     /// Goes to the first field of the screen and brings the keyboard for it, to look at.
@@ -1361,9 +1380,10 @@ impl Stage {
             let size = known.map(|frame| self.film_size(frame));
             let new = match size {
                 // While its width is pulled by hand the picture's own size stays, unless it is far off.
-                Some(size) if self.film.canvas.sheet.as_ref().is_none_or(|sheet| {
-                    self.film.frame != known.unwrap_or_default() || size.0.abs_diff(sheet.size.0) * 4 > sheet.size.0
-                }) =>
+                Some(size)
+                    if self.film.canvas.sheet.as_ref().is_none_or(|sheet| {
+                        self.film.frame != known.unwrap_or_default() || size.0.abs_diff(sheet.size.0) * 4 > sheet.size.0
+                    }) =>
                 {
                     self.film.canvas.fit(kit, Which::Film, size, &shape)?
                 }
@@ -1540,12 +1560,13 @@ impl Stage {
             })
         });
         let guests = if matches!(self.behind, Behind::Room(_)) { &self.guests[..] } else { &[] };
-        let guests = crate::rooms::plan(self.prefs.room).seats.iter().zip(guests).map(|(seat, (person, away, plate))| Guest {
-            seat: room.then(seat),
-            colour: linear(person.colour),
-            name: plate.sheet().map(|sheet| (sheet.view().clone(), sheet.size)),
-            away: *away,
-        });
+        let guests =
+            crate::rooms::plan(self.prefs.room).seats.iter().zip(guests).map(|(seat, (person, away, plate))| Guest {
+                seat: room.then(seat),
+                colour: linear(person.colour),
+                name: plate.sheet().map(|sheet| (sheet.view().clone(), sheet.size)),
+                away: *away,
+            });
         Seen {
             hands: hands.collect(),
             guests: guests.collect(),

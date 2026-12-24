@@ -217,7 +217,13 @@ impl Hands {
     }
 
     /// What the hands do at a time.
-    pub fn read(&mut self, session: &xr::Session<xr::Vulkan>, base: &xr::Space, head: Option<Pose>, time: xr::Time) -> Input {
+    pub fn read(
+        &mut self,
+        session: &xr::Session<xr::Vulkan>,
+        base: &xr::Space,
+        head: Option<Pose>,
+        time: xr::Time,
+    ) -> Input {
         if session.sync_actions(&[xr::ActiveActionSet::new(&self.set)]).is_err() {
             return Input::default();
         }
@@ -233,7 +239,8 @@ impl Hands {
             };
             let there = |action: &xr::Action<xr::Posef>| action.is_active(session, path).unwrap_or(false);
             let (aim, grip) = &self.spaces[at];
-            let stick = self.stick.state(session, path).map_or(Vec2::ZERO, |s| Vec2::new(s.current_state.x, s.current_state.y));
+            let stick =
+                self.stick.state(session, path).map_or(Vec2::ZERO, |s| Vec2::new(s.current_state.x, s.current_state.y));
             let mut hand = Hand {
                 aim: there(&self.aim).then(|| place(aim)).flatten(),
                 grip: there(&self.grip).then(|| place(grip)).flatten(),

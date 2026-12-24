@@ -104,8 +104,23 @@ fn words(name: &str) -> Vec<String> {
 fn company(word: &str) -> bool {
     matches!(
         word,
-        "3d" | "3dh" | "3dv" | "180" | "360" | "vr" | "vr180" | "vr360" | "180vr" | "360vr" | "180x180" | "360x180"
-            | "mono360" | "mono180" | "equirect" | "equirectangular" | "half" | "full"
+        "3d" | "3dh"
+            | "3dv"
+            | "180"
+            | "360"
+            | "vr"
+            | "vr180"
+            | "vr360"
+            | "180vr"
+            | "360vr"
+            | "180x180"
+            | "360x180"
+            | "mono360"
+            | "mono180"
+            | "equirect"
+            | "equirectangular"
+            | "half"
+            | "full"
     )
 }
 
@@ -224,9 +239,29 @@ pub fn find(hints: &Hints<'_>) -> (Layout, Why) {
         || all().any(|word| {
             matches!(
                 word,
-                "vr" | "vr180" | "vr360" | "180vr" | "360vr" | "equirect" | "equirectangular" | "3d" | "3dh" | "3dv"
-                    | "sbs" | "hsbs" | "fsbs" | "halfsbs" | "fullsbs" | "hou" | "fou" | "ou" | "tab" | "tb" | "bt"
-                    | "lr" | "rl" | "mono"
+                "vr" | "vr180"
+                    | "vr360"
+                    | "180vr"
+                    | "360vr"
+                    | "equirect"
+                    | "equirectangular"
+                    | "3d"
+                    | "3dh"
+                    | "3dv"
+                    | "sbs"
+                    | "hsbs"
+                    | "fsbs"
+                    | "halfsbs"
+                    | "fullsbs"
+                    | "hou"
+                    | "fou"
+                    | "ou"
+                    | "tab"
+                    | "tb"
+                    | "bt"
+                    | "lr"
+                    | "rl"
+                    | "mono"
             )
         });
     let mut said = Said::default();
@@ -434,6 +469,8 @@ mod tests {
         assert!((shape_of(&layout, 3840, 1080, (0, 0)) - 16.0 / 9.0).abs() < 1e-3);
         let around = Layout { view: View::Half, ..layout };
         assert_eq!(surface(&around, &Prefs::default(), 1.0), Shape::HALF);
-        assert!(matches!(surface(&Layout::default(), &Prefs::default(), 2.0), Shape::Panel { size, .. } if size.x > size.y));
+        assert!(
+            matches!(surface(&Layout::default(), &Prefs::default(), 2.0), Shape::Panel { size, .. } if size.x > size.y)
+        );
     }
 }
