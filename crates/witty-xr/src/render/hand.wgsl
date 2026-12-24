@@ -47,7 +47,7 @@ fn glass(seen: Seen) -> @location(0) vec4f {
     let edge = 1.0 - clamp(abs(dot(normal, view)), 0.0, 1.0);
     let up = normal.y * 0.5 + 0.5;
     let shine = pow(max(dot(reflect(view, normal), normalize(vec3f(0.25, 0.9, 0.35))), 0.0), 14.0);
-    let bright = 0.75 + 0.7 * frame.light.x;
+    let bright = 0.52 + 0.7 * frame.light.x;
     var light = mix(vec3f(0.085, 0.110, 0.155), vec3f(0.250, 0.300, 0.375), up) * bright;
     light += film_on(seen.at, normal, vec3f(0.6)) * vec3f(0.42, 0.47, 0.55);
     light += vec3f(0.42, 0.56, 0.78) * (0.42 * edge * edge * edge + 0.10 * shine) * bright;

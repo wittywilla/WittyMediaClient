@@ -1,4 +1,4 @@
-//! Draws what the eyes would see to pictures, with no headset: `--look <folder> [film]`. The app, the room and the hands are
+//! Draws what the eyes would see to pictures, with no headset: `--look <folder> [files…]`. The app, the room and the hands are
 //! the real ones; only the head and the hands are made up. Nothing is heard.
 
 use std::path::{Path, PathBuf};
@@ -144,6 +144,7 @@ impl Looking {
     /// Draws the room until it is there: rooms are made away from the frame.
     fn settle(&mut self) -> Result<(), String> {
         self.wait(1.2)?;
+        self.take_nothing();
         for _ in 0..200 {
             if self.painter.is_ready() {
                 break;
@@ -179,7 +180,7 @@ impl Looking {
     }
 }
 
-pub fn run(folder: &Path, film: Option<PathBuf>) -> Result<(), String> {
+pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).map_err(|e| e.to_string())?;
@@ -233,8 +234,10 @@ pub fn run(folder: &Path, film: Option<PathBuf>) -> Result<(), String> {
     look.settle()?;
     look.take("06-real-room", false)?;
     look.prefs(|prefs| prefs.place = Place::Room);
-    let Some(film) = film else { return Ok(()) };
-    let film = std::fs::canonicalize(&film).map_err(|error| format!("{}: {error}", film.display()))?;
+    let mut films = films.iter().map(|film| {
+        std::fs::canonicalize(film).map_err(|error| format!("{}: {error}", film.display()))
+    });
+    let Some(film) = films.next().transpose()? else { return Ok(()) };
     look.stage.hosted.tell(Event::FilesOpened(vec![film]));
     for (name, room) in [("theatre", Kind::Theatre), ("living", Kind::Living), ("night", Kind::Night)] {
         look.prefs(|prefs| prefs.room = room);
@@ -245,5 +248,24 @@ pub fn run(folder: &Path, film: Option<PathBuf>) -> Result<(), String> {
     look.head = Pose::new(EYE, Quat::from_rotation_y(0.9) * Quat::from_rotation_x(0.2));
     look.wait(0.2)?;
     look.take("08-film-aside", false)?;
+    look.head = Pose::new(EYE, Quat::IDENTITY);
+    for (at, film) in films.enumerate() {
+        let film = film?;
+        let heard = film.extension().is_some_and(|kind| kind == "flac" || kind == "mp3" || kind == "opus");
+        look.stage.hosted.tell(Event::FilesOpened(vec![film]));
+        look.wait(3.0)?;
+        look.take(&format!("09-{at}"), true)?;
+        // A song is seen with its visualizer.
+        if heard {
+            let shown = look.stage.hosted.app_mut().show_visualizer();
+            println!("visualizer: {shown}");
+            look.wait(6.0)?;
+            look.take(&format!("09-{at}-visualizer"), true)?;
+            look.head = Pose::new(EYE, Quat::from_rotation_y(1.0) * Quat::from_rotation_x(0.2));
+            look.wait(0.5)?;
+            look.take(&format!("09-{at}-visualizer-aside"), false)?;
+            look.head = Pose::new(EYE, Quat::IDENTITY);
+        }
+    }
     Ok(())
 }

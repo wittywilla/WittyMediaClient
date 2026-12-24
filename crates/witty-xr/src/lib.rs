@@ -23,10 +23,14 @@ pub mod stage;
 #[cfg(any(windows, target_os = "linux", target_os = "android"))]
 pub mod xr;
 
-/// The whole program on a computer, from its arguments to its exit code. `--look <folder> [film]` draws what the eyes would
+/// The whole program on a computer, from its arguments to its exit code. `--look <folder> [files…]` draws what the eyes would
 /// see to pictures, with no headset, no window and no sound. `--version` says the version.
 #[cfg(not(target_os = "android"))]
 pub fn main() -> i32 {
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    if witty_client::host::was_helper() {
+        return 0;
+    }
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
     if first.as_ref().is_some_and(|first| first == "--version") {
@@ -35,7 +39,7 @@ pub fn main() -> i32 {
     }
     let result = if first.is_some_and(|first| first == "--look") {
         match args.next() {
-            Some(folder) => look::run(folder.as_ref(), args.next().map(Into::into)),
+            Some(folder) => look::run(folder.as_ref(), args.map(Into::into).collect()),
             None => Err("--look needs a folder to put the pictures in.".into()),
         }
     } else {
@@ -55,6 +59,11 @@ pub fn main() -> i32 {
 fn start() -> Result<(), String> {
     // A folder of its own: the desktop app may be running, and two can't keep their things in one place.
     let folder = witty_client::host::folder().map(|folder| folder.join("headset"));
+    // Another start gives way to the one that runs: two can't keep their things in one place.
+    let opened: Vec<String> = witty_shell::arguments().iter().map(|path| witty_shell::address(path)).collect();
+    if folder.as_deref().is_some_and(|folder| witty_shell::handed_over(folder, &opened, witty_shell::opened)) {
+        return Ok(());
+    }
     witty_client::host::begin(folder.as_deref());
     let language = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
     let language = language.unwrap_or_default();

@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::space::Pose;
@@ -51,12 +51,16 @@ pub struct Plan {
     pub seat: Pose,
     /// How far from the middle seat's eyes the screen stands when nobody chose otherwise.
     pub screen_near: f32,
-    /// How far it can stand before it is in the wall.
+    /// How near and how far it can stand: in front of the first seat, and before the wall.
+    pub screen_least: f32,
     pub screen_far: f32,
     /// How high its middle is over the origin.
     pub screen_high: f32,
     /// How wide it can be, in metres.
     pub widest: f32,
+    /// How low its lower edge can be over the origin with nothing before it, from any of `rows`: at `screen_least`, and from
+    /// `screen_near` on.
+    pub lowest: (f32, f32),
     /// Seats for the others, the nearest to the person first. Every one is a seat that is in the room already.
     pub seats: Vec<Pose>,
     /// The seats the person can choose: 0 is nearest to the screen, 2 is the middle. Each is the floor under the seat, turned to the
@@ -64,6 +68,18 @@ pub struct Plan {
     pub rows: Vec<Pose>,
     /// Where a seat's own small light is, seen from its place on the floor.
     pub headrest: Vec3,
+}
+
+impl Plan {
+    /// A screen of this size this far away, made to fit: as large as it was, or as it can be with all of it seen over the
+    /// seats in front, since the subtitles are along its lower edge. Its middle is at `screen_high`.
+    pub fn fit(&self, size: Vec2, distance: f32) -> (Vec2, f32) {
+        let distance = distance.clamp(self.screen_least, self.screen_far);
+        let along = ((distance - self.screen_least) / (self.screen_near - self.screen_least)).clamp(0.0, 1.0);
+        let low = self.lowest.0 + (self.lowest.1 - self.lowest.0) * along;
+        let tallest = 2.0 * (self.screen_high - low);
+        (size * (self.widest / size.x).min(tallest / size.y).min(1.0), distance)
+    }
 }
 
 pub fn plan(kind: Kind) -> &'static Plan {
@@ -165,10 +181,50 @@ fn half(x: f32) -> u16 {
     if power <= 0 { 0 } else { ((power as u32) << 10 | (bits & 0x007f_ffff) >> 13) as u16 }
 }
 
+/// A piece of a room, all to one side of its origin, so that what is behind the person needn't be drawn. Those beside each
+/// other follow each other in `corners`.
+#[derive(Clone, Copy, Debug)]
+pub struct Wedge {
+    pub corners: (u32, u32),
+    pub least: Vec3,
+    pub most: Vec3,
+}
+
+const WEDGES: usize = 24;
+
+/// Puts the triangles in order around the origin, and the points in the order they are asked for.
+fn cut(points: &[Vertex], corners: &[u32]) -> (Vec<Vertex>, Vec<u32>, Vec<Wedge>) {
+    let mut sides: [Vec<[u32; 3]>; WEDGES] = std::array::from_fn(|_| Vec::new());
+    let at = |k: u32| Vec3::from_array(points[k as usize].at);
+    for three in corners.chunks_exact(3) {
+        let middle = at(three[0]) + at(three[1]) + at(three[2]);
+        let turn = middle.x.atan2(middle.z) / std::f32::consts::TAU + 0.5;
+        sides[((turn * WEDGES as f32) as usize).min(WEDGES - 1)].push([three[0], three[1], three[2]]);
+    }
+    let (mut vertices, mut ordered, mut wedges) = (Vec::with_capacity(points.len()), Vec::new(), Vec::new());
+    let mut now = vec![u32::MAX; points.len()];
+    for side in sides {
+        let first = ordered.len() as u32;
+        let (mut least, mut most) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for k in side.into_iter().flatten() {
+            least = least.min(at(k));
+            most = most.max(at(k));
+            if now[k as usize] == u32::MAX {
+                now[k as usize] = vertices.len() as u32;
+                vertices.push(points[k as usize]);
+            }
+            ordered.push(now[k as usize]);
+        }
+        wedges.push(Wedge { corners: (first, ordered.len() as u32), least, most });
+    }
+    (vertices, ordered, wedges)
+}
+
 /// A room, ready to be handed to the graphics card.
 pub struct Room {
     pub vertices: Vec<Vertex>,
     pub corners: Vec<u32>,
+    pub parts: Vec<Wedge>,
     /// What is seen where there is no wall.
     pub sky: Option<Sky>,
     pub stars: Vec<Star>,
@@ -176,17 +232,71 @@ pub struct Room {
 
 /// Builds a room and works out its light. It takes a moment, so not on the thread that draws.
 pub fn build(kind: Kind) -> Room {
-    let (mesh, lights, stars) = match kind {
-        Kind::Theatre => theatre::build(),
-        Kind::Living => living::build(),
-        Kind::Night => night::build(),
-    };
+    let (mesh, lights, stars) = shapes(kind);
     let lit = bake::bake(&mesh, &lights);
     let sky = match kind {
         Kind::Theatre => None,
         Kind::Living => Some(Sky::new(512, living::sky)),
         Kind::Night => Some(Sky::new(1536, night::sky)),
     };
-    let vertices = mesh.points.iter().zip(&lit).map(|(point, lit)| Vertex::new(point, lit)).collect();
-    Room { vertices, corners: mesh.corners, sky, stars }
+    let points: Vec<Vertex> = mesh.points.iter().zip(&lit).map(|(point, lit)| Vertex::new(point, lit)).collect();
+    let (vertices, corners, parts) = cut(&points, &mesh.corners);
+    Room { vertices, corners, parts, sky, stars }
+}
+
+fn shapes(kind: Kind) -> (Mesh, bake::Lights, Vec<Star>) {
+    match kind {
+        Kind::Theatre => theatre::build(),
+        Kind::Living => living::build(),
+        Kind::Night => night::build(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::space::Shape;
+
+    /// The subtitles are along the screen's lower edge: from none of the person's seats may a seat, a lamp or a blade of
+    /// grass be before any part of it, however large, near, tall or bent it is, and also with the head a little lower or to
+    /// a side.
+    #[test]
+    fn nothing_covers_the_screen() {
+        for kind in Kind::ALL {
+            let (plan, tree) = (plan(kind), bake::Tree::new(&shapes(kind).0, true));
+            let mut covered = Vec::new();
+            for (row, seat) in plan.rows.iter().enumerate() {
+                for aspect in [2.39, 16.0 / 9.0, 4.0 / 3.0, 1.0, 9.0 / 16.0] {
+                    for along in [0.0, 0.3, 0.6, 1.0] {
+                        let far = plan.screen_least + (plan.screen_far - plan.screen_least) * along;
+                        let (size, far) = plan.fit(Vec2::new(40.0, 40.0 / aspect), far);
+                        for radius in [f32::INFINITY, 4.0 * far, far] {
+                            let shape = Shape::Panel { size, radius };
+                            for head in [Vec3::ZERO, Vec3::new(-0.10, -0.05, 0.0), Vec3::new(0.10, -0.05, 0.0)] {
+                                let eye = seat.point(Vec3::Y * EYES + head);
+                                for k in 0..11 * 7 {
+                                    let on = shape.point((k % 11) as f32 / 10.0, (k / 11) as f32 / 6.0);
+                                    let to = Vec3::new(0.0, plan.screen_high, -far) + on;
+                                    if let Some(at) = tree.between(eye, to) {
+                                        covered.push(format!("row {row} {aspect:.2} {far:.1} m {radius:.1}: {at:.2}, {to:.2}"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(covered.is_empty(), "{kind:?}, {}: {:#?}", covered.len(), &covered[..covered.len().min(12)]);
+        }
+    }
+
+    #[test]
+    fn a_room_keeps_all_its_triangles() {
+        let (mesh, ..) = shapes(Kind::Living);
+        let points: Vec<Vertex> = mesh.points.iter().map(|p| Vertex::new(p, &bake::Lit::default())).collect();
+        let (vertices, corners, wedges) = cut(&points, &mesh.corners);
+        assert_eq!(corners.len(), mesh.corners.len());
+        assert!(vertices.len() <= points.len());
+        assert_eq!(wedges.last().map(|w| w.corners.1), Some(corners.len() as u32));
+    }
 }

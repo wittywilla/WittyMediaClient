@@ -29,12 +29,12 @@ impl Gpu {
     pub fn new(instance: &xr::Instance, system: xr::SystemId) -> Result<Self, String> {
         let needs =
             instance.graphics_requirements::<xr::Vulkan>(system).map_err(|error| words("The headset's graphics", error))?;
-        // 1.1 is what Quest's own compositor asks for, and all wgpu needs.
-        let version = if needs.min_api_version_supported > xr::Version::new(1, 1, 0) {
-            vk::make_api_version(0, 1, needs.min_api_version_supported.minor().into(), 0)
-        } else {
-            vk::API_VERSION_1_1
-        };
+        // As wgpu makes its own. It picks its functions by what the *card* can do, and a driver only gives those of the
+        // version the instance asked for: with less than this the first frame ends the app.
+        let version = vk::API_VERSION_1_3;
+        if needs.min_api_version_supported > xr::Version::new(1, 3, u32::MAX) {
+            return Err("The headset software needs a newer Vulkan than this app draws with.".into());
+        }
         let flags = wgpu::InstanceFlags::from_build_config().with_env();
         // SAFETY: the calls follow XR_KHR_vulkan_enable2: OpenXR makes the instance and the device from what wgpu says it
         // needs, and wgpu gets both with exactly those extensions and features. What each made outlives what is made from

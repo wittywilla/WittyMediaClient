@@ -10,7 +10,7 @@ use wgpu::util::DeviceExt;
 use super::parts::{self, Dot, Frame, Item, Patch};
 use super::things::{self, Skin};
 use super::{Behind, DEPTH, Glow, Held, RANGE, TARGET, Targets, World};
-use crate::rooms::{self, Kind, Room, Vertex};
+use crate::rooms::{self, Kind, Room, Vertex, Wedge};
 use crate::space::{Eye, Pose, Shape, Surface, Which};
 
 /// Items stand this far apart in their buffer: what every card can do.
@@ -24,7 +24,7 @@ const RISE: u32 = 30;
 /// A picture that wasn't shown for this many frames is let go of.
 const KEEP: u32 = 60;
 /// How much of the film's light the walls get: a little more than they would, as eyes that are used to the dark see it.
-const THROWN: f32 = 1.5;
+const THROWN: f32 = 2.4;
 /// The panel's mesh is this many parts wide; the sphere's this many by half.
 const BENT: u32 = 96;
 const ROUND: u32 = 128;
@@ -65,6 +65,7 @@ impl Solid {
 
 struct Here {
     mesh: Solid,
+    parts: Vec<Wedge>,
     sky: Option<wgpu::TextureView>,
     stars: Option<(wgpu::Buffer, u32)>,
     shown: u32,
@@ -138,14 +139,82 @@ pub struct Painter {
     cost: Cost,
 }
 
-/// One draw of something small, in the order they are drawn.
+/// One thing to draw, in their order. `group` is the picture it is drawn with.
 #[derive(Clone, Copy)]
 enum Step {
-    Controller,
+    Controller { group: usize },
+    Room { group: usize },
     Sky { group: usize },
-    Surface { hole: bool, sphere: bool, group: usize },
-    Mark { group: usize },
-    Closing,
+    /// `own`: the person's own, which nothing of the room covers.
+    Surface { hole: bool, sphere: bool, own: bool, group: usize },
+    Mark { own: bool, group: usize },
+    Hand { which: u64 },
+    Closing { group: usize },
+}
+
+impl Step {
+    fn is_own(self) -> bool {
+        match self {
+            Self::Controller { .. } | Self::Hand { .. } | Self::Closing { .. } => true,
+            Self::Room { .. } | Self::Sky { .. } => false,
+            Self::Surface { own, .. } | Self::Mark { own, .. } => own,
+        }
+    }
+
+    fn group(self) -> usize {
+        match self {
+            Self::Hand { .. } => 0,
+            Self::Controller { group }
+            | Self::Room { group }
+            | Self::Sky { group }
+            | Self::Surface { group, .. }
+            | Self::Mark { group, .. }
+            | Self::Closing { group } => group,
+        }
+    }
+}
+
+impl Here {
+    /// The parts of the room that can be seen. Those beside each other go in one draw.
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sight: &Mat4, cost: &mut Cost) {
+        pass.set_vertex_buffer(0, self.mesh.points.slice(..));
+        pass.set_index_buffer(self.mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
+        let mut draw = |from: u32, to: u32| {
+            if to > from {
+                pass.draw_indexed(from..to, 0, 0..1);
+                cost.triangles += (to - from) / 3;
+                cost.draws += 1;
+            }
+        };
+        let (mut from, mut to) = (0, 0);
+        for part in &self.parts {
+            if !is_seen(sight, part) {
+                continue;
+            }
+            if part.corners.0 != to {
+                draw(from, to);
+                from = part.corners.0;
+            }
+            to = part.corners.1;
+        }
+        draw(from, to);
+    }
+}
+
+/// Whether some of a part can be inside the eye's edges.
+fn is_seen(sight: &Mat4, part: &Wedge) -> bool {
+    if part.corners.0 == part.corners.1 {
+        return false;
+    }
+    let mut outside = [true; 5];
+    for k in 0..8 {
+        let pick = |bit: usize, axis: usize| if k & bit == 0 { part.least[axis] } else { part.most[axis] };
+        let at = *sight * Vec4::new(pick(1, 0), pick(2, 1), pick(4, 2), 1.0);
+        for (out, over) in outside.iter_mut().zip([at.x + at.w, at.w - at.x, at.y + at.w, at.w - at.y, at.z]) {
+            *out &= over < 0.0;
+        }
+    }
+    !outside.contains(&true)
 }
 
 /// Everything that differs between two pipelines.
@@ -535,7 +604,7 @@ impl Painter {
             (buffer, dots.len() as u32)
         });
         let mesh = Solid::new(device, "room", &room.vertices, &room.corners);
-        *place = Place::Here(Here { mesh, sky, stars, shown: 0 });
+        *place = Place::Here(Here { mesh, parts: room.parts, sky, stars, shown: 0 });
     }
 
     fn here(&self, kind: Option<Kind>) -> Option<&Here> {
@@ -606,6 +675,7 @@ impl Painter {
             }
         }
         let seen = world.seen.clamp(0.0, 1.0);
+        let shown = seen * risen;
 
         // Only what still counts is kept: a picture that went away must not stay on the card because of us.
         let now = self.count;
@@ -622,15 +692,16 @@ impl Painter {
             *light = [guest.seat.point(headrest + Vec3::Y * 0.02).extend(0.0), (guest.colour * much).extend(0.0)];
         }
         let lit = if kind.is_some() { world.guests.len().min(lights.len()) } else { 0 };
+        let sights = eyes.map(|eye| eye.fov.projection(RANGE.0, RANGE.1) * eye.pose.inverse().matrix());
         for (k, eye) in eyes.iter().enumerate() {
             let edges = Vec4::new(eye.fov.left.tan(), eye.fov.right.tan(), eye.fov.up.tan(), eye.fov.down.tan());
             let frame = Frame {
-                clip: eye.fov.projection(RANGE.0, RANGE.1) * eye.pose.inverse().matrix(),
+                clip: sights[k],
                 back: Mat4::from_quat(eye.pose.turn),
                 room: world.room,
                 film: light.film,
                 eye: eye.pose.at.extend((edges.z - edges.w) / targets.size.1.max(1) as f32),
-                light: Vec4::new(world.lamps.clamp(0.0, 1.0), seen * risen, flag(world.around.is_some()), lit as f32),
+                light: Vec4::new(world.lamps.clamp(0.0, 1.0), shown, flag(world.around.is_some()), lit as f32),
                 head: head.extend(world.ahead),
                 shape: light.shape,
                 average: light.average.extend(0.0),
@@ -658,13 +729,18 @@ impl Painter {
             steps.push((step, first as u32));
         };
 
+        let plain = self.item_group(device, None);
         for hand in world.hands {
             if let Held::Controller { grip, left } = &hand.held {
                 let side = Vec3::new(if *left { -1.0 } else { 1.0 }, 1.0, 1.0);
                 let a = Vec4::X * (if hand.leads { 1.0 } else { 0.35 } + hand.pressed * 0.6);
                 let item = Item { place: grip.matrix() * Mat4::from_scale(side), a, ..Item::default() };
-                put(Step::Controller, [item; 2]);
+                put(Step::Controller { group: plain }, [item; 2]);
             }
+        }
+        // What is held is nearest: drawn first, it saves drawing the room behind it.
+        if self.here(kind).is_some() && shown > 0.0 {
+            put(Step::Room { group: plain }, [Item::default(); 2]);
         }
         let own_sky = self.here(kind).and_then(|here| here.sky.clone());
         if own_sky.is_some() || (world.around.is_some() && world.behind == Behind::Dark) {
@@ -672,36 +748,12 @@ impl Painter {
             put(Step::Sky { group }, [Item { a: Vec4::X * flag(own_sky.is_some()), ..Item::default() }; 2]);
         }
 
-        // From the back to the front, whichever order they came in.
-        let mut order: Vec<&Surface> = world.surfaces.iter().filter(|surface| surface.seen > 0.002).collect();
-        order.sort_by_key(|surface| surface.which);
-        for surface in order {
-            let hole = !targets.flat && world.layered.contains(&surface.which);
-            let group = self.item_group(device, (!hole).then_some(&surface.view));
-            let (b, sphere) = match surface.shape {
-                Shape::Panel { size, radius } => {
-                    let corner = surface.corner.clamp(0.0, (size.min_element() / 2.0).max(0.0));
-                    (Vec4::new(size.x, size.y, if radius.is_finite() { radius } else { 0.0 }, corner), false)
-                }
-                Shape::Sphere { radius, across, up, down } => (Vec4::new(radius, across, up, down), true),
-            };
-            let item = Item {
-                place: surface.pose.matrix(),
-                b,
-                c: Vec4::new(flag(sphere), surface.seen.min(1.0), flag(surface.opaque), 0.0),
-                d: Vec4::new(surface.size.0 as f32, surface.size.1 as f32, 0.0, 0.0),
-                ..Item::default()
-            };
-            let pair = surface.parts.map(|part| Item { a: Vec4::from_array(part), ..item });
-            put(Step::Surface { hole, sphere, group }, pair);
-        }
-
-        let plain = self.item_group(device, None);
+        // Before the film, which so covers them where they would be over it: its lower edge has the subtitles.
         for guest in world.guests {
             let much = if guest.away { 0.35 } else { 1.0 } * seen;
             let colour = guest.colour.extend(much);
             let mut mark = |a: Vec4, b: Vec4, d: Vec4| {
-                put(Step::Mark { group: plain }, [Item { a, b, c: colour, d, ..Item::default() }; 2]);
+                put(Step::Mark { own: false, group: plain }, [Item { a, b, c: colour, d, ..Item::default() }; 2]);
             };
             let name_at = if kind.is_some() {
                 // A slim light along the top of their seat.
@@ -725,7 +777,46 @@ impl Painter {
                     e: Vec4::new(wide, tall, 0.0, 0.0),
                     ..Item::default()
                 };
-                put(Step::Mark { group }, [item; 2]);
+                put(Step::Mark { own: false, group }, [item; 2]);
+            }
+        }
+        // From the back to the front, whichever order they came in. The film stands in the room; the panels are the person's.
+        let mut order: Vec<&Surface> = world.surfaces.iter().filter(|surface| surface.seen > 0.002).collect();
+        order.sort_by_key(|surface| surface.which);
+        for surface in order {
+            let hole = !targets.flat && world.layered.contains(&surface.which);
+            let group = self.item_group(device, (!hole).then_some(&surface.view));
+            let (b, sphere) = match surface.shape {
+                Shape::Panel { size, radius } => {
+                    let corner = surface.corner.clamp(0.0, (size.min_element() / 2.0).max(0.0));
+                    (Vec4::new(size.x, size.y, if radius.is_finite() { radius } else { 0.0 }, corner), false)
+                }
+                Shape::Sphere { radius, across, up, down } => (Vec4::new(radius, across, up, down), true),
+            };
+            let item = Item {
+                place: surface.pose.matrix(),
+                b,
+                c: Vec4::new(flag(sphere), surface.seen.min(1.0), flag(surface.opaque), 0.0),
+                d: Vec4::new(surface.size.0 as f32, surface.size.1 as f32, 0.0, 0.0),
+                ..Item::default()
+            };
+            let pair = surface.parts.map(|part| Item { a: Vec4::from_array(part), ..item });
+            let own = !matches!(surface.which, Which::Film | Which::Music);
+            put(Step::Surface { hole, sphere, own, group }, pair);
+        }
+
+        // The hands go under the rays, and over everything else.
+        let mut hands = 0;
+        for hand in world.hands {
+            if let Held::Hand { joints } = &hand.held
+                && hands < 2
+            {
+                let mut all = [0.0_f32; 256];
+                all[..240].copy_from_slice(things::follow(joints).as_flattened());
+                all[240] = hand.pressed.clamp(0.0, 1.0);
+                queue.write_buffer(&self.bones, hands * BONES, bytemuck::cast_slice(&all));
+                put(Step::Hand { which: hands }, [Item::default(); 2]);
+                hands += 1;
             }
         }
         for hand in world.hands {
@@ -743,7 +834,7 @@ impl Painter {
                 ..Item::default()
             };
             if hand.held != Held::Nothing {
-                put(Step::Mark { group: plain }, [item; 2]);
+                put(Step::Mark { own: true, group: plain }, [item; 2]);
             }
             if hand.far.is_some() {
                 let item = Item {
@@ -753,26 +844,13 @@ impl Painter {
                     d: Vec4::Z * 0.012,
                     ..Item::default()
                 };
-                put(Step::Mark { group: plain }, [item; 2]);
+                put(Step::Mark { own: true, group: plain }, [item; 2]);
             }
         }
         if world.vignette > 0.002 {
-            put(Step::Closing, [Item { a: Vec4::X * world.vignette.min(1.0), ..Item::default() }; 2]);
+            put(Step::Closing { group: plain }, [Item { a: Vec4::X * world.vignette.min(1.0), ..Item::default() }; 2]);
         }
         queue.write_buffer(&self.items, 0, &staged);
-
-        let mut hands = 0;
-        for hand in world.hands {
-            if let Held::Hand { joints } = &hand.held
-                && hands < 2
-            {
-                let mut all = [0.0_f32; 256];
-                all[..240].copy_from_slice(things::follow(joints).as_flattened());
-                all[240] = hand.pressed.clamp(0.0, 1.0);
-                queue.write_buffer(&self.bones, hands * BONES, bytemuck::cast_slice(&all));
-                hands += 1;
-            }
-        }
 
         let clear =
             if world.behind == Behind::Real && !targets.flat { wgpu::Color::TRANSPARENT } else { wgpu::Color::BLACK };
@@ -801,7 +879,7 @@ impl Painter {
                     multiview_mask: None,
                 });
                 pass.set_bind_group(0, &self.frame_groups[frame_group].group, &[(k as u64 * frame_slot()) as u32]);
-                self.draw_eye(&mut pass, k as u32, &steps, plain, hands, &mut cost);
+                self.draw_eye(&mut pass, k, sights[k] * world.room, targets.size, &steps, &mut cost);
             }
             self.cost = cost;
         }
@@ -812,10 +890,10 @@ impl Painter {
     fn draw_eye(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        eye: u32,
+        eye: usize,
+        sight: Mat4,
+        size: (u32, u32),
         steps: &[(Step, u32)],
-        plain: usize,
-        hands: u64,
         cost: &mut Cost,
     ) {
         let simple = |pass: &mut wgpu::RenderPass<'_>, points: u32, many: u32, cost: &mut Cost| {
@@ -824,29 +902,37 @@ impl Painter {
             cost.draws += 1;
         };
         let here = self.here(self.asked);
-        // What is held is nearest: drawn first, it saves drawing the room behind it. Then the room, then all the rest.
-        let held = steps.iter().take_while(|(step, _)| matches!(step, Step::Controller)).count();
-        let mut room_drawn = false;
-        // The hands go under the rays and what closes the view, and over everything else.
-        let mut hands_drawn = false;
-        for (n, &(step, first)) in steps.iter().enumerate() {
-            if n == held {
-                self.draw_room(pass, here, plain, cost);
-                room_drawn = true;
+        let mut before = None;
+        for &(step, first) in steps {
+            // What the person holds, and the panels that are theirs, have the nearest tenth of the depth to themselves. So no
+            // seat or wall ever covers them, wherever they are carried, and among themselves they still know which is nearer.
+            let own = step.is_own();
+            if before != Some(own) {
+                let (near, far) = if own { (0.0, 0.1) } else { (0.1, 1.0) };
+                pass.set_viewport(0.0, 0.0, size.0 as f32, size.1 as f32, near, far);
+                before = Some(own);
             }
-            if !hands_drawn && matches!(step, Step::Mark { .. } | Step::Closing) {
-                self.draw_hands(pass, hands, cost);
-                hands_drawn = true;
+            if let Step::Hand { which } = step {
+                // Twice: how near it is, and then its colour, so that a finger behind a finger doesn't show through.
+                pass.set_bind_group(1, &self.bones_group, &[(which * BONES) as u32]);
+                for pipe in [&self.pipes.hand_depth, &self.pipes.hand] {
+                    pass.set_pipeline(pipe);
+                    self.hand.draw(pass, cost);
+                }
+                continue;
             }
-            let group = match step {
-                Step::Sky { group } | Step::Surface { group, .. } | Step::Mark { group } => group,
-                Step::Controller | Step::Closing => plain,
-            };
-            pass.set_bind_group(1, &self.item_groups[group].group, &[(first + eye) * SLOT as u32]);
+            pass.set_bind_group(1, &self.item_groups[step.group()].group, &[(first + eye as u32) * SLOT as u32]);
             match step {
-                Step::Controller => {
+                Step::Hand { .. } => {}
+                Step::Controller { .. } => {
                     pass.set_pipeline(&self.pipes.thing);
                     self.controller.draw(pass, cost);
+                }
+                Step::Room { .. } => {
+                    if let Some(here) = here {
+                        pass.set_pipeline(&self.pipes.room);
+                        here.draw(pass, &sight, cost);
+                    }
                 }
                 Step::Sky { .. } => {
                     pass.set_pipeline(&self.pipes.sky);
@@ -865,37 +951,11 @@ impl Painter {
                     pass.set_pipeline(&self.pipes.mark);
                     simple(pass, 4, 1, cost);
                 }
-                Step::Closing => {
+                Step::Closing { .. } => {
                     pass.set_pipeline(&self.pipes.closed);
                     simple(pass, 3, 1, cost);
                 }
             }
-        }
-        if !room_drawn {
-            self.draw_room(pass, here, plain, cost);
-        }
-        if !hands_drawn {
-            self.draw_hands(pass, hands, cost);
-        }
-    }
-
-    fn draw_room(&self, pass: &mut wgpu::RenderPass<'_>, here: Option<&Here>, plain: usize, cost: &mut Cost) {
-        if let Some(here) = here {
-            // The room asks for no item of its own; the layout does.
-            pass.set_bind_group(1, &self.item_groups[plain].group, &[0]);
-            pass.set_pipeline(&self.pipes.room);
-            here.mesh.draw(pass, cost);
-        }
-    }
-
-    /// Each hand twice: how near it is, and then its colour, so that a finger behind a finger doesn't show through.
-    fn draw_hands(&self, pass: &mut wgpu::RenderPass<'_>, hands: u64, cost: &mut Cost) {
-        for hand in 0..hands {
-            pass.set_bind_group(1, &self.bones_group, &[(hand * BONES) as u32]);
-            pass.set_pipeline(&self.pipes.hand_depth);
-            self.hand.draw(pass, cost);
-            pass.set_pipeline(&self.pipes.hand);
-            self.hand.draw(pass, cost);
         }
     }
 

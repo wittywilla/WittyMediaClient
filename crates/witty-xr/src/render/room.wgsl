@@ -33,7 +33,7 @@ fn in_room(point: Point) -> Seen {
     light += film_on(at, normal, point.film.rgb);
     light += frame.average.rgb * point.still.a * point.still.a;
     // A breath of light, so that the dark is never nothing at all.
-    light += vec3f(0.0030, 0.0032, 0.0040) * open;
+    light += vec3f(0.0060, 0.0062, 0.0075) * open;
     if frame.light.z > 0.0 {
         light += around(normalize(at - frame.head.xyz)) * open;
     }
@@ -59,12 +59,12 @@ fn in_room(point: Point) -> Seen {
 @fragment
 fn room(seen: Seen) -> @location(0) vec4f {
     let normal = normalize(seen.normal);
-    let from = seen.at - frame.eye.xyz;
-    let view = normalize(from);
+    let sight = seen.at - frame.eye.xyz;
+    let view = normalize(sight);
     let edge = 1.0 - clamp(abs(dot(normal, view)), 0.0, 1.0);
     // The grain is softened by its smaller sizes with distance, down to nothing.
     let grain = textureSample(grain_map, repeating, seen.uv).rgb - 0.5;
-    let marks = 1.0 + 1.5 * dot(grain, seen.grain.rgb);
+    let marks = 1.0 + dot(grain, seen.grain.rgb * vec3f(0.9, 1.15, 0.55));
     // Cloth catches light along its edges.
     let edge2 = edge * edge;
     var light = seen.colour * marks * seen.light * (1.0 + 1.1 * seen.grain.x * edge2 * edge);

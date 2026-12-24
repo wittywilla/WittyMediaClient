@@ -1084,8 +1084,10 @@ impl Stage {
         (self.typing, self.keys_new) = (Some(field.id), true);
     }
 
-    /// Goes to the first field of the screen and opens the keyboard for it, to look at.
+    /// Chooses what has the focus, goes to the first field of what opens and brings the keyboard for it, to look at.
     pub fn type_first(&mut self) {
+        self.hosted.key(Key::Named(NamedKey::Enter), None, false, Keys::default());
+        self.hosted.let_go();
         for _ in 0..40 {
             if self.hosted.field().is_some() {
                 return self.open_keyboard();

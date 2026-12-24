@@ -12,24 +12,24 @@ use crate::space::Pose;
 
 const ROWS: i32 = 5;
 const PITCH: f32 = 1.18;
-const STEP: f32 = 0.22;
+const STEP: f32 = 0.34;
 /// From one seat to the next, and how many there are to each side of the middle one.
 const NEXT: f32 = 0.66;
 const SIDE: i32 = 6;
 const WALL: f32 = 6.3;
 const SCREEN_WALL: f32 = -8.7;
 const BACK_WALL: f32 = 5.6;
-const CEILING: f32 = 5.7;
-const PIT: f32 = -1.25;
+const CEILING: f32 = 5.9;
+const PIT: f32 = -1.45;
 
-const VELVET: Paint = Paint::new(0.23, 0.028, 0.034).cloth(0.55).patches(0.35);
-const CARPET: Paint = Paint::new(0.060, 0.040, 0.050).cloth(1.0).patches(0.5);
-const WALNUT: Paint = Paint::new(0.155, 0.072, 0.034).wood(0.8).gloss(0.16);
-const DARK_WOOD: Paint = Paint::new(0.050, 0.026, 0.015).wood(0.6).gloss(0.3);
-const WALL_CLOTH: Paint = Paint::new(0.085, 0.052, 0.058).cloth(0.7).patches(0.4);
+const VELVET: Paint = Paint::new(0.31, 0.036, 0.040).cloth(0.55).patches(0.35);
+const CARPET: Paint = Paint::new(0.095, 0.062, 0.070).cloth(1.0).patches(0.5);
+const WALNUT: Paint = Paint::new(0.200, 0.095, 0.044).wood(0.8).gloss(0.16);
+const DARK_WOOD: Paint = Paint::new(0.085, 0.044, 0.026).wood(0.6).gloss(0.3);
+const WALL_CLOTH: Paint = Paint::new(0.125, 0.076, 0.062).cloth(0.7).patches(0.4);
 const BRASS: Paint = Paint::new(0.52, 0.32, 0.12).gloss(0.5);
 const BLACK: Paint = Paint::new(0.012, 0.011, 0.013).cloth(0.4);
-const SAIL: Paint = Paint::new(0.20, 0.155, 0.13).cloth(0.3).patches(0.3);
+const SAIL: Paint = Paint::new(0.27, 0.215, 0.18).cloth(0.3).patches(0.3);
 
 fn row_z(row: i32) -> f32 {
     (row - 2) as f32 * PITCH
@@ -52,20 +52,23 @@ fn floor_at(z: f32) -> f32 {
 
 pub fn plan() -> Plan {
     let rows: Vec<Pose> = (0..ROWS).map(|r| Pose::new(Vec3::new(0.0, row_y(r), row_z(r)), Quat::IDENTITY)).collect();
-    let near = [(-1, 2), (1, 2), (-2, 2), (2, 2), (-1, 1), (1, 1), (0, 1), (0, 3), (-3, 2), (3, 2), (-1, 3), (1, 3)];
+    // Beside the person and behind them first; in front only where it isn't between them and the screen.
+    let near = [(-1, 2), (1, 2), (-2, 2), (2, 2), (-1, 3), (1, 3), (0, 3), (-3, 2), (3, 2), (-4, 1), (4, 1), (-2, 3)];
     let seats = near
         .iter()
         .map(|&(x, row)| Pose::new(Vec3::new(x as f32 * NEXT, row_y(row), row_z(row)), Quat::IDENTITY))
         .collect();
     Plan {
         seat: rows[2],
-        screen_near: 7.2,
+        screen_near: 7.0,
+        screen_least: 4.5,
         screen_far: 8.3,
-        screen_high: 1.85,
+        screen_high: 1.8,
         widest: 9.2,
+        lowest: (-0.15, -0.75),
         seats,
         rows,
-        headrest: Vec3::new(0.0, 1.06, 0.30),
+        headrest: Vec3::new(0.0, 1.125, 0.36),
     }
 }
 
@@ -73,16 +76,16 @@ pub fn plan() -> Plan {
 fn seat() -> Mesh {
     let mut mesh = Mesh::default();
     // The cushion: fuller in the middle, and rounded down at the front.
-    let cushion = Block::new(0.56, 0.17, 0.54).round(0.055, 3).cuts(4, 1, 4).without(UNDER);
+    let cushion = Block::new(0.56, 0.17, 0.54).round(0.055, 2).cuts(3, 1, 3).without(UNDER);
     mesh.bent_block(cushion, at(0.0, 0.415, -0.06) * Affine3A::from_rotation_x(0.07), VELVET, |p| {
         let (x, z) = (p.x / 0.28, p.z / 0.27);
         let full = (1.0 - x * x).max(0.0) * (1.0 - z * z).max(0.0);
         Vec3::new(p.x, p.y + if p.y > 0.0 { 0.030 * full } else { 0.0 }, p.z)
     });
     // The back leans and wraps a little about who sits in it.
-    let back = Block::new(0.58, 0.80, 0.15).round(0.06, 3).cuts(5, 7, 1).without(UNDER);
-    mesh.bent_block(back, at(0.0, 0.80, 0.285) * Affine3A::from_rotation_x(0.20), VELVET, |p| {
-        let (x, y) = (p.x / 0.29, p.y / 0.40);
+    let back = Block::new(0.58, 0.74, 0.15).round(0.06, 2).cuts(3, 5, 1).without(UNDER);
+    mesh.bent_block(back, at(0.0, 0.76, 0.285) * Affine3A::from_rotation_x(0.20), VELVET, |p| {
+        let (x, y) = (p.x / 0.29, p.y / 0.37);
         let mut out = p;
         out.z -= 0.035 * x * x;
         if p.z < 0.0 {
@@ -97,12 +100,12 @@ fn seat() -> Mesh {
     });
     // A dark shell behind it, and the foot.
     mesh.bent_block(
-        Block::new(0.54, 0.66, 0.05).round(0.02, 1).cuts(2, 2, 1).without(UNDER | BACK),
-        at(0.0, 0.74, 0.375) * Affine3A::from_rotation_x(0.20),
-        DARK_WOOD.gloss(0.08),
+        Block::new(0.54, 0.60, 0.05).round(0.02, 1).cuts(2, 1, 1).without(UNDER | BACK),
+        at(0.0, 0.69, 0.372) * Affine3A::from_rotation_x(0.20),
+        DARK_WOOD.times(1.25).gloss(0.08),
         |p| Vec3::new(p.x * (1.0 - 0.12 * smooth(-0.1, 0.33, p.y)), p.y, p.z - 0.4 * p.x * p.x),
     );
-    mesh.block(Block::new(0.30, 0.34, 0.34).round(0.03, 1).without(UNDER | TOP), at(0.0, 0.17, 0.02), BLACK.times(1.6));
+    mesh.block(Block::new(0.30, 0.34, 0.34).round(0.03, 1).without(UNDER | TOP), at(0.0, 0.17, 0.02), BLACK.times(2.6));
     mesh
 }
 
@@ -110,11 +113,11 @@ fn seat() -> Mesh {
 fn arm() -> Mesh {
     let mut mesh = Mesh::default();
     mesh.block(
-        Block::new(0.060, 0.58, 0.44).round(0.022, 1).cuts(1, 2, 1).without(UNDER | TOP),
+        Block::new(0.060, 0.58, 0.44).round(0.022, 1).without(UNDER | TOP),
         at(0.0, 0.29, 0.02),
-        BLACK.times(2.2),
+        BLACK.times(3.2),
     );
-    let top = Block::new(0.090, 0.055, 0.50).round(0.025, 2).cuts(1, 1, 3);
+    let top = Block::new(0.090, 0.055, 0.50).round(0.022, 1).cuts(1, 1, 3);
     mesh.bent_block(top, at(0.0, 0.60, -0.02), DARK_WOOD.gloss(0.35), |p| {
         Vec3::new(p.x, p.y - 0.10 * (p.z.min(-0.08) + 0.08).powi(2) / 0.17, p.z)
     });
@@ -149,7 +152,7 @@ fn flutes(mesh: &mut Mesh, corner: Vec3, along: Vec3, wide: f32, tall: f32, pain
     let out = along.cross(Vec3::Y);
     let ribs = (wide / 0.125).round();
     let start = mesh.here();
-    mesh.sheet((ribs * 6.0) as u32, (tall / 0.22) as u32, paint, |u, v| {
+    mesh.sheet((ribs * 5.0) as u32, (tall / 0.42) as u32, paint, |u, v| {
         let across = (u * ribs).fract();
         let across = if u >= 1.0 { 1.0 } else { across };
         let bulge = (1.0 - (2.0 * across - 1.0).powi(2)).max(0.0).sqrt();
@@ -170,7 +173,7 @@ fn sconce(mesh: &mut Mesh, lights: &mut Vec<Light>, on: Vec3, out: Vec3) {
     mesh.block(Block::new(0.12, 0.44, 0.02).round(0.01, 2), place * at(0.0, 0.0, 0.012), BRASS);
     // A half shell of brass, open above and below.
     let mut shell = Mesh::default();
-    shell.sheet(14, 3, BRASS, |u, v| {
+    shell.sheet(14, 1, BRASS.clear(), |u, v| {
         let angle = (u - 0.5) * PI;
         Vec3::new(0.075 * angle.sin(), (v - 0.5) * 0.34, 0.03 + 0.085 * angle.cos())
     });
@@ -185,13 +188,13 @@ fn sconce(mesh: &mut Mesh, lights: &mut Vec<Light>, on: Vec3, out: Vec3) {
         mesh.add(&glass, place);
         let colour = Vec3::new(1.0, 0.60, 0.28);
         lights.push(Light {
-            at: on + out * 0.16 + Vec3::Y * (y + 0.05 * up),
-            colour: colour * 0.95,
-            size: 0.10,
-            beam: Beam::Cone { along: Vec3::Y * up, whole: 0.93, none: 0.20 },
+            at: on + out * 0.20 + Vec3::Y * (y + 0.05 * up),
+            colour: colour * 1.5,
+            size: 0.26,
+            beam: Beam::Cone { along: Vec3::Y * up, whole: 0.97, none: 0.05 },
         });
     }
-    lights.push(Light { at: on + out * 0.45, colour: Vec3::new(1.0, 0.62, 0.32) * 0.28, size: 0.3, beam: Beam::All });
+    lights.push(Light { at: on + out * 0.45, colour: Vec3::new(1.0, 0.62, 0.32) * 0.75, size: 0.45, beam: Beam::All });
 }
 
 pub fn build() -> (Mesh, Lights, Vec<Star>) {
@@ -222,7 +225,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
                 mesh.block(Block::new(0.15, 0.020, 0.012).round(0.005, 1), at(x, y - 0.075, z), warm);
                 still.push(Light {
                     at: Vec3::new(x, y - 0.075, z - 0.05),
-                    colour: Vec3::new(1.0, 0.56, 0.25) * 0.010,
+                    colour: Vec3::new(1.0, 0.56, 0.25) * 0.016,
                     size: 0.09,
                     beam: Beam::Cone { along: Vec3::new(0.0, -0.45, -0.9).normalize(), whole: 0.9, none: 0.0 },
                 });
@@ -251,7 +254,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         let x = side * WALL;
         let start = Vec3::new(x, PIT, if side > 0.0 { SCREEN_WALL } else { BACK_WALL });
         let along = Vec3::Z * side * long;
-        mesh.flat(start, along, Vec3::Y * (CEILING - PIT), 0.21, WALL_CLOTH);
+        mesh.flat(start, along, Vec3::Y * (CEILING - PIT), 0.45, WALL_CLOTH);
         let out = Vec3::X * -side;
         let run = along.normalize();
         for bay in 0..5 {
@@ -269,12 +272,15 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
                 (place(-0.03, tall / 2.0), Vec3::new(0.09, tall, 0.06)),
                 (place(wide + 0.03, tall / 2.0), Vec3::new(0.09, tall, 0.06)),
             ] {
-                let block = Block { size, ..Block::new(1.0, 1.0, 1.0) }.round(0.015, 2).cut_to(0.4);
+                let block = Block { size, ..Block::new(1.0, 1.0, 1.0) }.round(0.015, 1).cut_to(0.8);
                 let hidden = if side > 0.0 { RIGHT } else { LEFT };
                 mesh.block(block.without(hidden), Affine3A::from_translation(at_), DARK_WOOD);
             }
             if bay < 4 {
                 let z = middle + 2.45 / 2.0;
+                // The wall behind it is finer, for the light on it.
+                let strip = Vec3::new(x, floor_at(z), z) - run * 0.46 + out * 0.004;
+                mesh.flat(strip, run * 0.92, Vec3::Y * (CEILING - 0.02 - strip.y), 0.105, WALL_CLOTH);
                 sconce(&mut mesh, &mut lamps, Vec3::new(x, floor_at(z) + 2.15, z), out);
             }
         }
@@ -313,9 +319,9 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         }
         lamps.push(Light {
             at: Vec3::new(x, floor + 2.75, BACK_WALL - 0.35),
-            colour: Vec3::new(1.0, 0.62, 0.32) * 0.8,
-            size: 0.2,
-            beam: Beam::Cone { along: Vec3::NEG_Y, whole: 0.9, none: 0.3 },
+            colour: Vec3::new(1.0, 0.62, 0.32) * 1.3,
+            size: 0.4,
+            beam: Beam::Cone { along: Vec3::NEG_Y, whole: 0.95, none: 0.0 },
         });
     }
     mesh.block(
@@ -393,13 +399,13 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         for x in [-4.6, -1.6, 1.6, 4.6] {
             lamps.push(Light {
                 at: Vec3::new(x, y + 0.28, z + 1.45),
-                colour: Vec3::new(1.0, 0.58, 0.28) * 0.30,
+                colour: Vec3::new(1.0, 0.60, 0.30) * 0.75,
                 size: 0.35,
                 beam: Beam::All,
             });
         }
     }
 
-    let lights = Lights { lamps, still, sky: |_| Vec3::ZERO, screen: (Vec3::new(0.0, 1.85, -7.2), 4.2, 2.36) };
+    let lights = Lights { lamps, still, sky: |_| Vec3::ZERO, screen: (Vec3::new(0.0, 1.8, -7.0), 4.2, 2.36) };
     (mesh, lights, Vec::new())
 }

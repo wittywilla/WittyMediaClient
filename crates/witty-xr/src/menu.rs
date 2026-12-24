@@ -230,8 +230,8 @@ impl Slider {
             Self::Curve => (Tab::Screen, LEFT, TOP + SLIDER * 2.0),
             Self::Seat => (Tab::Screen, LEFT, TOP + SLIDER * 3.0),
             Self::Depth => (Tab::Screen, LEFT, TOP + SLIDER * 4.0),
-            Self::Vignette => (Tab::Comfort, LEFT, TOP + 128.0),
-            Self::Text => (Tab::Comfort, LEFT, TOP + 128.0 + SLIDER + 40.0),
+            Self::Vignette => (Tab::Comfort, LEFT, TOP + 160.0),
+            Self::Text => (Tab::Comfort, LEFT, TOP + 160.0 + SLIDER + 28.0),
         }
     }
 
@@ -703,8 +703,9 @@ impl Menu {
         let mut rates: Vec<(String, String, bool)> =
             vec![("rate:fastest".into(), "Fastest".into(), self.prefs.rate.is_none())];
         rates.extend(self.rates.iter().map(|r| (format!("rate:{r}"), r.to_string(), self.prefs.rate == Some(*r))));
-        // Three to a row.
-        for (row, some) in rates.chunks(3).take(3).enumerate() {
+        // Four fit in one row; more are three to a row.
+        let across = if rates.len() == 4 { 4 } else { 3 };
+        for (row, some) in rates.chunks(across).take(3).enumerate() {
             let some: Vec<(String, &str, bool)> =
                 some.iter().map(|(item, words, on)| (item.clone(), words.as_str(), *on)).collect();
             chips(ui, text, &format!("comfort/rates/{row}"), (RIGHT, y + 34.0 + row as f32 * 68.0), &some, true);
