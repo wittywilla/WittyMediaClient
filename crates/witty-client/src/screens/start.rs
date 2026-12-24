@@ -412,8 +412,8 @@ fn server_row(
         spoken.push_str(&own.name);
     }
     let state = card.reach.words().unwrap_or("");
-    let more = card.tags.iter().map(|tag| tag.words());
-    for words in [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(more)
+    let tagged = card.tags.iter().map(|tag| tag.words());
+    for words in [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(tagged)
     {
         spoken.push_str(", ");
         spoken.push_str(words);

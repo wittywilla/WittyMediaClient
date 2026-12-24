@@ -3994,6 +3994,15 @@ impl App for Client {
                     slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
                 }
                 paging::stations(page, &mut scene);
+                // On a phone the page fades out under the tab bar, so no cover shows through it.
+                let narrow = !viewport.tv && viewport.size.0 < 600.0;
+                if narrow && self.chrome.is_some() && lift > 0.0 {
+                    let (width, height) = viewport.size;
+                    let ground = scene.background;
+                    let fill = Fill::Vertical(ground.with_opacity(0.0), ground);
+                    let paint = Paint::Box { fill, radius: 0.0, border: None };
+                    scene.push("page/fade", Rect::new(0.0, height - lift, width, lift), None, paint);
+                }
                 // The page's own bar, where it has one, stands over the foot as well.
                 let foot = here.insets.bottom;
                 let dock = page.dock_height();
@@ -4982,7 +4991,8 @@ fn from_the_end(scene: &Scene, from: NodeId, direction: Direction) -> Option<Nod
 
 /// Home's notice of what there is to do is one line under the billboard.
 fn slim_notice(page: &Page, scene: &mut Scene, theme: &Theme, text: &mut Text, scale: f32) {
-    let Some(notice) = page.document().root.find(screens::todo_line::NOTICE) else { return };
+    use witty_screens::PropsExt as _;
+    let Some(notice) = page.document().find(screens::todo_line::NOTICE) else { return };
     let words = screens::todo_line::Words {
         title: notice.props.text("title"),
         text: notice.props.text("text"),

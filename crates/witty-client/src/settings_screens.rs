@@ -326,7 +326,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     };
     let (content, first) = (height + size, laid.first);
     // A little room round the list, so that the ring round what has focus is whole.
-    let edge = (size * 0.75).round().max(12.0);
+    // On a television 24 of its 1080.
+    let least = if viewport.tv { (viewport.size.1 * 24.0 / 1080.0).ceil() } else { 12.0 };
+    let edge = (size * 0.75).round().max(least);
     let inside = scene.scrollers.len() - 1;
     for node in scene.nodes.iter_mut().filter(|node| node.scroller == Some(inside)) {
         node.rect.x += edge;

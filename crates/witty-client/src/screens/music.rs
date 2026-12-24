@@ -686,7 +686,6 @@ fn controls(
     free: Rect,
     now: &Listening<'_>,
 ) -> f32 {
-    let tall = size * 2.6;
     let gap = size * 0.5;
     let widest = free.w.min(size * 60.0);
     let left = free.x + (free.w - widest) / 2.0;
