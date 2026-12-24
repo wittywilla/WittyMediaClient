@@ -65,7 +65,7 @@ pub fn plan() -> Plan {
         screen_far: 8.3,
         screen_high: 1.8,
         widest: 9.2,
-        lowest: (-0.15, -0.75),
+        lowest: (-0.03, -0.56),
         seats,
         rows,
         headrest: Vec3::new(0.0, 1.125, 0.36),
@@ -76,14 +76,14 @@ pub fn plan() -> Plan {
 fn seat() -> Mesh {
     let mut mesh = Mesh::default();
     // The cushion: fuller in the middle, and rounded down at the front.
-    let cushion = Block::new(0.56, 0.17, 0.54).round(0.055, 2).cuts(3, 1, 3).without(UNDER);
+    let cushion = Block::new(0.56, 0.17, 0.54).round(0.055, 1).cuts(3, 1, 3).without(UNDER);
     mesh.bent_block(cushion, at(0.0, 0.415, -0.06) * Affine3A::from_rotation_x(0.07), VELVET, |p| {
         let (x, z) = (p.x / 0.28, p.z / 0.27);
         let full = (1.0 - x * x).max(0.0) * (1.0 - z * z).max(0.0);
         Vec3::new(p.x, p.y + if p.y > 0.0 { 0.030 * full } else { 0.0 }, p.z)
     });
     // The back leans and wraps a little about who sits in it.
-    let back = Block::new(0.58, 0.74, 0.15).round(0.06, 2).cuts(3, 5, 1).without(UNDER);
+    let back = Block::new(0.58, 0.74, 0.15).round(0.06, 2).cuts(2, 4, 1).without(UNDER);
     mesh.bent_block(back, at(0.0, 0.76, 0.285) * Affine3A::from_rotation_x(0.20), VELVET, |p| {
         let (x, y) = (p.x / 0.29, p.y / 0.37);
         let mut out = p;
@@ -117,7 +117,7 @@ fn arm() -> Mesh {
         at(0.0, 0.29, 0.02),
         BLACK.times(3.2),
     );
-    let top = Block::new(0.090, 0.055, 0.50).round(0.022, 1).cuts(1, 1, 3);
+    let top = Block::new(0.090, 0.055, 0.50).round(0.022, 1).cuts(1, 1, 2);
     mesh.bent_block(top, at(0.0, 0.60, -0.02), DARK_WOOD.gloss(0.35), |p| {
         Vec3::new(p.x, p.y - 0.10 * (p.z.min(-0.08) + 0.08).powi(2) / 0.17, p.z)
     });
@@ -318,9 +318,9 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
             mesh.block(Block::new(0.025, 0.42, 0.03).round(0.012, 2), place * at(-half * 0.34, 0.0, -0.07), BRASS);
         }
         lamps.push(Light {
-            at: Vec3::new(x, floor + 2.75, BACK_WALL - 0.35),
-            colour: Vec3::new(1.0, 0.62, 0.32) * 1.3,
-            size: 0.4,
+            at: Vec3::new(x, floor + 2.75, BACK_WALL - 0.60),
+            colour: Vec3::new(1.0, 0.62, 0.32) * 1.5,
+            size: 0.6,
             beam: Beam::Cone { along: Vec3::NEG_Y, whole: 0.95, none: 0.0 },
         });
     }
@@ -388,7 +388,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         let z = -5.6 + sail as f32 * 2.9;
         let y = 5.02 + 0.05 * sail as f32;
         mesh.bent_block(
-            Block::new(9.6, 0.07, 2.25).round(0.034, 2).cuts(28, 1, 9),
+            Block::new(9.6, 0.07, 2.25).round(0.034, 1).cuts(24, 1, 6),
             at(0.0, y, z) * Affine3A::from_rotation_x(-0.05),
             SAIL,
             |p| {

@@ -17,7 +17,7 @@ const SCREEN_WALL: f32 = -4.05;
 const BACK_WALL: f32 = 3.3;
 const CEILING: f32 = 2.95;
 /// The back of the room is a step higher, so that one sees over the sofa from there.
-const STAGE: f32 = 0.18;
+const STAGE: f32 = 0.28;
 
 const PLASTER: Paint = Paint::new(0.46, 0.41, 0.34).patches(0.22);
 const ACCENT: Paint = Paint::new(0.125, 0.170, 0.158).patches(0.25);
@@ -42,7 +42,7 @@ pub fn plan() -> Plan {
         seat(0.0, 0.0, -1.35, far),
         seat(2.05, 0.0, -1.15, far),
         seat(0.0, 0.0, 0.0, far),
-        seat(-0.95, 0.0, 1.45, far),
+        seat(-1.75, STAGE, 2.62, far),
         seat(0.9, STAGE, 2.65, far),
     ];
     let seats = vec![
@@ -50,7 +50,7 @@ pub fn plan() -> Plan {
         seat(0.86, 0.0, 0.0, far),
         seat(2.05, 0.0, -1.15, far),
         seat(-2.15, 0.0, -0.75, far),
-        seat(-0.95, 0.0, 1.45, far),
+        seat(-1.75, STAGE, 2.62, far),
         seat(0.9, STAGE, 2.65, far),
         seat(-0.1, STAGE, 2.65, far),
         seat(0.0, 0.0, -1.35, far),
@@ -62,7 +62,7 @@ pub fn plan() -> Plan {
         screen_far: 3.75,
         screen_high: 1.52,
         widest: 4.1,
-        lowest: (0.46, 0.37),
+        lowest: (0.52, 0.38),
         seats,
         rows,
         headrest: Vec3::new(0.0, 0.93, 0.42),

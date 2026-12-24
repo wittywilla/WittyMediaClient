@@ -2,9 +2,11 @@
 //! moon, the steps' small lights), how much of the film each point can see, and what all of these throw back once.
 //! Drawing then costs next to nothing.
 
+use std::collections::HashMap;
+
 use glam::{Vec3, Vec3A};
 
-use super::shape::{Mesh, chance};
+use super::shape::{Mesh, Point, chance};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Beam {
@@ -98,7 +100,7 @@ impl Tree {
     /// `all`: also those that light goes through.
     pub fn new(mesh: &Mesh, all: bool) -> Self {
         let mut threes = Vec::with_capacity(mesh.corners.len() / 3);
-        for c in mesh.corners.chunks_exact(3) {
+        for c in mesh.corners.as_chunks::<3>().0.iter() {
             let points = [c[0], c[1], c[2]];
             let [a, b, c] = points.map(|k| &mesh.points[k as usize]);
             if a.paint.clear && !all {
@@ -243,11 +245,59 @@ pub fn spread_out<T: Copy + Default + Send>(count: usize, work: impl Fn(usize) -
     all
 }
 
+/// Light that comes from all about changes slowly from place to place: what doesn't is only the few rays. So it is gathered
+/// in a coarse grid, for each of the six ways a surface can look, and read from there again. Only the place and the way count,
+/// so that there is no seam where two pieces of a wall meet.
+fn even_out(all: &mut [Lit], mesh: &Mesh) {
+    const CELL: f32 = 0.45;
+    let around = |p: &Point, each: &mut dyn FnMut([i32; 4], f32)| {
+        let place = p.at / CELL;
+        let low = place.floor();
+        let part = place - low;
+        for axis in 0..3 {
+            let way = p.normal[axis];
+            if way * way < 0.02 {
+                continue;
+            }
+            for corner in 0..8 {
+                let up = [corner & 1, corner >> 1 & 1, corner >> 2];
+                let near: f32 = (0..3).map(|k| if up[k] == 1 { part[k] } else { 1.0 - part[k] }).product();
+                let at = |k: usize| low[k] as i32 + up[k];
+                each([at(0), at(1), at(2), axis as i32 * 2 + i32::from(way > 0.0)], near * way * way + 1e-6);
+            }
+        }
+    };
+    let mut grid: HashMap<[i32; 4], (Vec3, Vec3, f32, f32)> = HashMap::new();
+    for (lit, p) in all.iter().zip(&mesh.points) {
+        around(p, &mut |key, much| {
+            let sum = grid.entry(key).or_default();
+            sum.0 += lit.lamps * much;
+            sum.1 += lit.still * much;
+            sum.2 += lit.back * much;
+            sum.3 += much;
+        });
+    }
+    for (lit, p) in all.iter_mut().zip(&mesh.points) {
+        let mut sum = (Vec3::ZERO, Vec3::ZERO, 0.0, 0.0);
+        around(p, &mut |key, much| {
+            if let Some(&(lamps, still, back, count)) = grid.get(&key) {
+                sum.0 += lamps / count * much;
+                sum.1 += still / count * much;
+                sum.2 += back / count * much;
+                sum.3 += much;
+            }
+        });
+        if sum.3 > 0.0 {
+            (lit.lamps, lit.still, lit.back) = (sum.0 / sum.3, sum.1 / sum.3, sum.2 / sum.3);
+        }
+    }
+}
+
 pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
     let tree = Tree::new(mesh, false);
     // Where rays start: a little off the surface and in from its edge, or a corner would see behind its own walls.
     let mut inwards = vec![(Vec3::ZERO, 0.0_f32); mesh.points.len()];
-    for c in mesh.corners.chunks_exact(3) {
+    for c in mesh.corners.as_chunks::<3>().0.iter() {
         let three = [c[0], c[1], c[2]].map(|k| k as usize);
         let middle = three.iter().map(|&k| mesh.points[k].at).sum::<Vec3>() / 3.0;
         for k in three {
@@ -318,7 +368,7 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
     });
 
     let ways = spread(40);
-    spread_out(mesh.points.len(), |k| {
+    let mut bounced = spread_out(mesh.points.len(), |k| {
         let (at, normal) = (start[k], mesh.points[k].normal);
         let side = normal.any_orthonormal_vector();
         let other = normal.cross(side);
@@ -338,21 +388,28 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
             let share = [1.0 - hit.b - hit.c, hit.b, hit.c];
             let paint = &mesh.points[points[0]].paint;
             for (p, share) in points.into_iter().zip(share) {
-                lamps += first[p].0.lamps * paint.colour * share;
+                // A small spot right beside a lamp is met by one ray or by none: it counts for less.
+                let lit = first[p].0.lamps;
+                lamps += lit * (1.2 / lit.max_element().max(1.2)) * paint.colour * share;
                 still += first[p].0.still * paint.colour * share;
                 back += first[p].1 * paint.colour.element_sum() / 3.0 * share;
             }
         }
         let count = ways.len() as f32;
-        // What came back once comes back again, a little less each time.
-        let again = 2.0;
-        let direct = first[k].0;
-        Lit {
-            lamps: direct.lamps + lamps / count * again,
-            still: direct.still + still / count * 1.3,
+        Lit { lamps: lamps / count, still: still / count, back: back / count, open: open / count, ..Lit::default() }
+    });
+    even_out(&mut bounced, mesh);
+    // What came back once comes back again, a little less each time.
+    let again = 2.0;
+    bounced
+        .iter()
+        .zip(&first)
+        .map(|(bounced, (direct, _))| Lit {
+            lamps: direct.lamps + bounced.lamps * again,
+            still: direct.still + bounced.still * 1.3,
             film: direct.film,
-            back: back / count * again,
-            open: open / count,
-        }
-    })
+            back: bounced.back * again,
+            open: bounced.open,
+        })
+        .collect()
 }

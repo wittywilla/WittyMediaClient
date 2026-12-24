@@ -221,7 +221,7 @@ impl Mesh {
             ..*point
         }));
         let mirrored = place.matrix3.determinant() < 0.0;
-        for three in other.corners.chunks_exact(3) {
+        for three in other.corners.as_chunks::<3>().0.iter() {
             let (b, c) = if mirrored { (three[2], three[1]) } else { (three[1], three[2]) };
             self.corners.extend([base + three[0], base + b, base + c]);
         }

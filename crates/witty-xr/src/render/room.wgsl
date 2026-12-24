@@ -64,7 +64,7 @@ fn room(seen: Seen) -> @location(0) vec4f {
     let edge = 1.0 - clamp(abs(dot(normal, view)), 0.0, 1.0);
     // The grain is softened by its smaller sizes with distance, down to nothing.
     let grain = textureSample(grain_map, repeating, seen.uv).rgb - 0.5;
-    let marks = 1.0 + dot(grain, seen.grain.rgb * vec3f(0.9, 1.15, 0.55));
+    let marks = 1.0 + dot(grain, seen.grain.rgb * vec3f(0.9, 1.15, 0.22));
     // Cloth catches light along its edges.
     let edge2 = edge * edge;
     var light = seen.colour * marks * seen.light * (1.0 + 1.1 * seen.grain.x * edge2 * edge);
