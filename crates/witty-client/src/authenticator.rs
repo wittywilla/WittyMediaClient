@@ -50,7 +50,7 @@ fn platform(address: &str) -> bool {
     .is_some()
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 fn platform(address: &str) -> bool {
     use objc2::MainThreadMarker;
     use objc2_foundation::{NSDictionary, NSString, NSURL};

@@ -178,7 +178,7 @@ pub fn main() -> i32 {
 
 /// The program, for a C `main` to call: what the relink kit of iPhone, iPad and Apple TV links FFmpeg to again
 /// (packaging/ios/relink-kit.sh), as the LGPL asks of an app that has FFmpeg linked in.
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn witty_client_main() -> i32 {
     main()
@@ -193,7 +193,7 @@ pub fn start() -> Result<(), String> {
     }
     let folder = keep::folder();
     // Another start of the app gives what it was opened with to the one that runs, and is gone.
-    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
     {
         let links: Vec<String> = std::env::args().skip(1).filter(|one| system::links::read(one).is_some()).collect();
         let mut opened: Vec<String> = witty_shell::arguments().iter().map(|path| witty_shell::address(path)).collect();
@@ -205,7 +205,7 @@ pub fn start() -> Result<(), String> {
         links.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));
     }
     diagnostics::start(folder.as_deref());
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     if let Some(folder) = folder.clone() {
         notes::system::look_while_asleep(folder);
     }

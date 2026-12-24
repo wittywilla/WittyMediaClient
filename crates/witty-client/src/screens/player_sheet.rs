@@ -87,8 +87,7 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     // At the foot: Options and Full screen, the timeline over them, and the times over that.
     let foot = height - inset.bottom - size * 0.6 - TOUCH;
     let mut edge = right;
-    let full =
-        if playing.view.full { (WINDOW_SHAPE, "Leave the full screen") } else { (FULL_SHAPE, "Full screen") };
+    let full = if playing.view.full { (WINDOW_SHAPE, "Leave the full screen") } else { (FULL_SHAPE, "Full screen") };
     let ends = [
         (playing::FULL, full, 9, playing.view.can_full),
         (OPTIONS, (MORE_SHAPE, "Options: audio, subtitles, quality and more"), 8, true),
@@ -291,4 +290,29 @@ pub fn options_sheet(
         }
     }
     scene.default_focus = Some(NodeId::of(rows.first().map_or(OPTIONS_CLOSE, |row| row.key)));
+}
+
+/// The name of the button that is pointed at, beside it: for a headset, whose ray is the one way to ask what a
+/// picture does before pressing it.
+pub fn name_shown(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: Option<NodeId>) {
+    let Some((rect, label)) = over.and_then(|id| scene.node(id)).and_then(|node| {
+        let access = node.access.as_ref().filter(|access| access.role == Role::Button)?;
+        node.action.as_ref()?;
+        // Not the picture, and not a row that says its own words.
+        let small = node.scroller.is_none() && node.rect.w <= 120.0 && node.rect.h <= 120.0;
+        small.then(|| (node.rect, access.label.split(':').next().unwrap_or_default().to_owned()))
+    }) else {
+        return;
+    };
+    let size = base(viewport);
+    let wide = (label.chars().count() as f32 * size * 0.6 + size * 1.6).min(viewport.size.0);
+    let high = size * 2.0;
+    let x = (rect.x + (rect.w - wide) / 2.0).clamp(0.0, viewport.size.0 - wide);
+    let above = rect.y - high - size * 0.4;
+    let y = if above < 0.0 { rect.bottom() + size * 0.4 } else { above };
+    let plate = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.5, border: Some((1.0, theme.border)) };
+    scene.push("player/name", Rect::new(x, y, wide, high), None, plate);
+    let inside = Rect::new(x, y + (high - size * 1.3) / 2.0, wide, size * 1.3);
+    let style = TextStyle::new(size, theme.text).centered().lines(1);
+    scene.push("player/name/words", inside, None, Paint::Text { text: label, style });
 }

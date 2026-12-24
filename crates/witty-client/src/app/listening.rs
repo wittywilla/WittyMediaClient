@@ -2533,7 +2533,8 @@ impl Client {
             rtl: super::space(viewport, 0).right_to_left,
             turn: hear_turn(viewport, position),
             out,
-            full: (!viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0).then_some(self.fullscreen),
+            full: (!viewport.tv && !crate::host::in_headset() && viewport.size.0.min(viewport.size.1) >= 600.0)
+                .then_some(self.fullscreen),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),

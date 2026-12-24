@@ -663,8 +663,20 @@ pub fn sign_in(
     server: Option<face::At<'_>>,
     logs: bool,
 ) -> Scene {
-    let at = across(viewport);
+    // In a headset typing is the slowest way in, so signing in with a phone comes first there, and nothing asks for a
+    // link to be pasted. Its panel is wide and low: the two ways stand beside each other, so that the password and the
+    // button under it are seen without scrolling.
+    let headset = crate::host::in_headset();
+    let mut at = across(viewport);
     let size = at.size;
+    if headset && !at.two {
+        let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+        let gutter = size * 1.5;
+        let column = (size * WIDEST_OF_TWO).min((free - size * 2.5 - gutter) / 2.0);
+        let width = column * 2.0 + gutter;
+        let x = (free - width) / 2.0;
+        at = Across { size, x, width, column, second: x + column + gutter, two: true };
+    }
     let insets = viewport.insets;
     let mut scene = Scene::new("Connect", viewport.size, theme);
     reaching::glow(&mut scene, theme);
@@ -677,22 +689,34 @@ pub fn sign_in(
         Some(server) => page.server(&mut scene, text, server, (x, 0.0, at.width)),
         None => page.lockup(&mut scene, text, (x, 0.0, at.width)),
     };
-    // In a headset typing is the slowest way in, so signing in with a phone comes first there, and nothing asks for a
-    // link to be pasted.
-    let headset = crate::host::in_headset();
     let paste = "Type its address, or paste an invite link.";
     let paste = if witty_shell::system::can_copy() && !headset { paste } else { "Type its address." };
-    let mut y = page.heading(&mut scene, text, ("Connect to your server", paste), (x, y, at.width));
-    let code = (PAIR, "Use a code instead", "Approve it on a signed-in device.", !busy);
+    let y = page.heading(&mut scene, text, ("Connect to your server", paste), (x, y, at.width));
+    let title = if headset { "Sign in with your phone" } else { "Use a code instead" };
+    let code = (PAIR, title, "Approve it on a signed-in device.", !busy);
+    let others = [
+        (reaching::ENTER_CODE, "Enter a code", "Type a signed-in device's code.", !busy),
+        (reaching::SCAN, "Scan a QR code", "Point the camera at a device's code.", !busy),
+        // For a server that is somewhere else: a television has no way to type an invite.
+        (AWAY_CODE, "Show a code", "For a server away from here.", !busy),
+        (reaching::FORGOTTEN, "Forgotten password?", "What to do if it is lost.", true),
+    ];
+    let ways = std::iter::once(code)
+        .chain(others)
+        .filter(|(key, ..)| *key != reaching::SCAN || crate::connect::camera::worth_offering(viewport.tv))
+        .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) })
+        .collect::<Vec<_>>();
+    // The form is on the left, or on the right in a headset, where the code comes first.
+    let (form_x, ways_x) = if headset { (second, x) } else { (x, second) };
+    let mut beside = y;
     if headset {
-        let (key, title, note, works) = code;
-        let first = [Press { works, ..Press::new(key, title, Some(note)) }];
-        y = page.stack(&mut scene, text, &first, (x, y, at.width)) + size * 0.75;
+        let top = page.section(&mut scene, text, "Without typing", (ways_x, y, at.column));
+        beside = page.stack(&mut scene, text, &ways, (ways_x, top, at.column)) + size * 0.75;
     }
 
-    let left = page.section(&mut scene, text, "With a name and password", (x, y, at.column));
+    let left = page.section(&mut scene, text, "With a name and password", (form_x, y, at.column));
     let corner = theme.button_radius(size * 2.8, viewport.tv);
-    let mut form = Form { scene, text, x, width: at.column, y: left, order: page.order, size, corner };
+    let mut form = Form { scene, text, x: form_x, width: at.column, y: left, order: page.order, size, corner };
     field_rows(&mut form, theme, fields);
     if let Some(problem) = problem {
         let style = TextStyle::new(size * 0.95, theme.danger).centered().lines(4);
@@ -704,24 +728,14 @@ pub fn sign_in(
     let Form { mut scene, text, y: left, order, .. } = form;
     page.order = order;
     let hint = "Or leave both empty to pick a profile, if the server lists them.";
-    let left = page.note(&mut scene, text, hint, Role::Text, (x, left - size * 0.3, at.column)) + size * 0.75;
+    let left = page.note(&mut scene, text, hint, Role::Text, (form_x, left - size * 0.3, at.column)) + size * 0.75;
 
-    let right = if at.two { y } else { left };
-    let right = page.section(&mut scene, text, "Other ways to sign in", (second, right, at.column));
-    let ways = [
-        code,
-        (reaching::ENTER_CODE, "Enter a code", "Type a signed-in device's code.", !busy),
-        (reaching::SCAN, "Scan a QR code", "Point the camera at a device's code.", !busy),
-        // For a server that is somewhere else: a television has no way to type an invite.
-        (AWAY_CODE, "Show a code", "For a server away from here.", !busy),
-        (reaching::FORGOTTEN, "Forgotten password?", "What to do if it is lost.", true),
-    ]
-    .into_iter()
-    .filter(|(key, ..)| !(headset && *key == PAIR))
-    .filter(|(key, ..)| *key != reaching::SCAN || crate::connect::camera::worth_offering(viewport.tv))
-    .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) })
-    .collect::<Vec<_>>();
-    let right = page.stack(&mut scene, text, &ways, (second, right, at.column)) + size * 0.75;
+    let mut right = beside;
+    if !headset {
+        let top = if at.two { y } else { left };
+        let top = page.section(&mut scene, text, "Other ways to sign in", (ways_x, top, at.column));
+        right = page.stack(&mut scene, text, &ways, (ways_x, top, at.column)) + size * 0.75;
+    }
     let end = page.foot(&mut scene, text, logs, (x, left.max(right), at.width));
 
     // In the middle of what is under the way back, or from there down when it is taller: then it all scrolls.

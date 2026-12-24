@@ -6,10 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::rooms::Kind;
 
-/// Where the person is.
-/// How wide the app's panel is to start with, in degrees: 1000 mm round a circle a metre away.
-pub const PANEL_WIDE: f32 = 57.295_78;
+/// How wide the app's panel is to start with, in degrees: 1400 mm round a circle a metre away.
+pub const PANEL_WIDE: f32 = 80.214_09;
 
+/// Where the person is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -38,6 +38,7 @@ pub struct Prefs {
     /// Which seat: 0 is the middle row, below 0 nearer.
     pub seat: i32,
     /// How wide the app's panel is, in degrees, and how far away in metres.
+    #[serde(rename = "panel_wide")]
     pub panel: f32,
     pub panel_distance: f32,
     /// How far in front of the screen the subtitles and controls stand, in parts of the way to the person (0 to 0.5).
