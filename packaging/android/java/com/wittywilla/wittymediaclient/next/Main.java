@@ -2,6 +2,9 @@ package com.wittywilla.wittymediaclient.next;
 
 import android.Manifest;
 import android.app.SearchManager;
+import android.content.ClipDescription;
+import android.view.DragEvent;
+import android.view.View;
 import android.provider.MediaStore;
 import android.app.NativeActivity;
 import android.app.PictureInPictureParams;
@@ -34,6 +37,7 @@ public final class Main extends NativeActivity {
         System.loadLibrary("witty_client");
         super.onCreate(saved);
         NotesJob.plan(getApplicationContext());
+        getWindow().getDecorView().setOnDragListener(this::dragged);
         // From Android 17 a server on the local network is reached only with the person's leave.
         String lan = "android.permission.ACCESS_LOCAL_NETWORK";
         if (Build.VERSION.SDK_INT >= 37 && checkSelfPermission(lan) != PackageManager.PERMISSION_GRANTED) {
@@ -48,6 +52,25 @@ public final class Main extends NativeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         opened(intent);
+    }
+
+    /** A film or a song dragged onto the window from another app (split screen, a desktop's windows). */
+    private boolean dragged(View window, DragEvent drag) {
+        switch (drag.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                ClipDescription what = drag.getClipDescription();
+                return what != null && (what.hasMimeType("video/*") || what.hasMimeType("audio/*")
+                        || what.hasMimeType("application/*"));
+            case DragEvent.ACTION_DROP:
+                Uri file = drag.getClipData().getItemCount() == 0 ? null : drag.getClipData().getItemAt(0).getUri();
+                if (file == null || !"content".equals(file.getScheme()) || requestDragAndDropPermissions(drag) == null) {
+                    return false;
+                }
+                hand(file, getContentResolver().getType(file));
+                return true;
+            default:
+                return true;
+        }
     }
 
     private void opened(Intent intent) {
