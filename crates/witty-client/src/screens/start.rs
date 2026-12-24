@@ -617,6 +617,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
         Press::new(reaching::ENTER_CODE, "Enter a code", Some("Type a signed-in device's code.")),
         Press::new(reaching::SCAN, "Scan a QR code", Some("Point the camera at a device's code.")),
     ];
+    if !crate::connect::camera::worth_offering(viewport.tv) {
+        ways.retain(|way| way.key != reaching::SCAN);
+    }
     if witty_shell::system::can_copy() {
         ways.push(Press::new(reaching::PASTE, "Paste a link", Some("Use a link or code you copied.")));
     }
@@ -740,7 +743,10 @@ pub fn sign_in(
         ),
         (reaching::FORGOTTEN, "Forgotten password?", "What to do if it is lost.", true),
     ]
-    .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) });
+    .into_iter()
+    .filter(|(key, ..)| *key != reaching::SCAN || crate::connect::camera::worth_offering(viewport.tv))
+    .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) })
+    .collect::<Vec<_>>();
     let right = page.stack(&mut scene, text, &ways, (second, right, at.column)) + size * 0.75;
     let end = page.foot(&mut scene, text, logs, (x, left.max(right), at.width));
 

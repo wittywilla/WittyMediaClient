@@ -93,18 +93,8 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
         })
     };
     match group {
-        "account" => {
-            let mut items = vec![Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)];
-            if let Some(account) = home.account {
-                items.push(Item::Person {
-                    avatar: Avatar::of(account),
-                    label: people::avatar::called(account).to_owned(),
-                    value: "Your profile".into(),
-                    press: Press::People(people::Do::Person(account.id.clone())),
-                });
-            }
-            items
-        }
+        // The card across the top says who it is; without an account there is only this.
+        "account" if home.account.is_none() => vec![Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)],
         "yours" => vec![
             row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Route("/notifications".into())),
         ],
@@ -137,6 +127,15 @@ fn tile(row: &MenuRow, label: &str, value: String, press: Press) -> Item {
 
 pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
     let mut items = Vec::new();
+    // The person first, over every group.
+    if let Some(account) = home.account {
+        items.push(Item::Person {
+            avatar: Avatar::of(account),
+            label: people::avatar::called(account).to_owned(),
+            value: "Your profile".into(),
+            press: Press::People(people::Do::Person(account.id.clone())),
+        });
+    }
     for group in &settings_menu().groups {
         let mut rows = beside(&group.id, home, cx);
         for row in group.rows.iter().filter(|row| holds(row, home, cx)) {
