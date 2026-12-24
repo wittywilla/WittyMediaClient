@@ -49,6 +49,14 @@ public final class Main extends NativeActivity {
     }
 
     private void opened(Intent intent) {
+        // A film or a song another app shares: only one it lends out, never a path of its saying.
+        if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri shared = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (shared != null && "content".equals(shared.getScheme())) {
+                hand(shared, intent.getType());
+            }
+            return;
+        }
         Uri link = intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) ? null : intent.getData();
         if (link == null) {
             return;
