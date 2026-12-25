@@ -56,6 +56,7 @@ impl Client {
         let read = |json: &str| serde_json::from_str(json).unwrap_or_default();
         let home = gameworld::read(&read(home), &read(consoles));
         self.api = None;
+        self.server.name = "Home".into();
         self.trail.clear();
         self.screen = Screen::GameWorld(Box::new(gameworld::World { home: Some(home), ..Default::default() }));
         self.waker.wake();

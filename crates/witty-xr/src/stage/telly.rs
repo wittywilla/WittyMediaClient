@@ -265,6 +265,11 @@ impl Stage {
         }
     }
 
+    /// The set has been made and handed to the painter.
+    pub(crate) fn tv_ready(&self) -> bool {
+        self.telly.set.is_here()
+    }
+
     /// Turns a knob of the set or presses a key of its remote, only for pictures drawn without a headset.
     pub(crate) fn tv_work(&mut self, deed: Deed) {
         self.tv_deed(deed);

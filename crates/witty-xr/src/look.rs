@@ -418,7 +418,15 @@ fn controls_and_world(look: &mut Looking) -> Result<(), String> {
         look.head = Pose::new(EYE, Quat::IDENTITY);
         look.stage.tv_stand_in(640, 480, demo_frame().2, "7");
         look.settle()?;
-        look.wait(4.0)?;
+        // It is made away from the frame, and is there once the painter has it.
+        for _ in 0..300 {
+            look.take_nothing();
+            look.wait(0.2)?;
+            if look.stage.tv_ready() {
+                break;
+            }
+        }
+        look.wait(3.0)?;
         for deed in deeds {
             look.stage.tv_work(*deed);
         }
