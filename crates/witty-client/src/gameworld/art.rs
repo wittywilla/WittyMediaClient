@@ -14,7 +14,7 @@ fn mix(one: Rgba, other: Rgba, much: f32) -> Rgba {
 }
 
 /// A rectangle with its corners rounded, as a path from the corner of its box.
-fn round(x: f32, y: f32, w: f32, h: f32, r: f32) -> String {
+pub(super) fn round(x: f32, y: f32, w: f32, h: f32, r: f32) -> String {
     format!(
         "M{} {y}H{}Q{} {y} {} {}V{}Q{} {} {} {}H{}Q{x} {} {x} {}V{}Q{x} {y} {} {y}Z",
         x + r,
@@ -123,53 +123,8 @@ impl Drawing<'_> {
 
     /// A console's machine, drawn to stand in a box.
     pub(super) fn machine(&mut self, key: &str, into: Rect, list: Option<usize>, console: &str, media: &str) {
-        let color = hue(console);
-        let (light, dark, black) = (mix(color, TEXT, 0.55), mix(color, SHELL_DARK, 0.55), mix(color, SHELL_DARK, 0.2));
-        // Drawn on a board of 200 by 130, then fitted.
-        let k = (into.w / 200.0).min(into.h / 130.0);
-        let (left, top) = (into.x + (into.w - 200.0 * k) / 2.0, into.y + (into.h - 130.0 * k) / 2.0);
-        let mut at = 0;
-        let mut part = |draw: &mut Self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Rgba| {
-            let rect = Rect::new(left + x * k, top + y * k, w * k, h * k);
-            at += 1;
-            draw.bar(&format!("{key}/part{at}"), rect, list, fill, r * k);
-        };
-        match media {
-            "pocket" => {
-                part(self, 52.0, 2.0, 96.0, 126.0, 14.0, color);
-                part(self, 62.0, 12.0, 76.0, 54.0, 6.0, black);
-                part(self, 70.0, 19.0, 60.0, 40.0, 3.0, light);
-                part(self, 66.0, 88.0, 30.0, 10.0, 3.0, black);
-                part(self, 76.0, 78.0, 10.0, 30.0, 3.0, black);
-                part(self, 108.0, 92.0, 14.0, 14.0, 7.0, dark);
-                part(self, 126.0, 82.0, 14.0, 14.0, 7.0, dark);
-            }
-            "disc" => {
-                part(self, 30.0, 34.0, 140.0, 40.0, 16.0, light);
-                part(self, 62.0, 40.0, 76.0, 26.0, 13.0, color);
-                part(self, 92.0, 48.0, 16.0, 10.0, 5.0, dark);
-                part(self, 24.0, 66.0, 152.0, 46.0, 10.0, color);
-                part(self, 24.0, 94.0, 152.0, 18.0, 9.0, dark);
-                part(self, 40.0, 74.0, 34.0, 9.0, 4.0, black);
-                part(self, 80.0, 74.0, 34.0, 9.0, 4.0, black);
-                part(self, 156.0, 76.0, 7.0, 7.0, 3.5, TEXT);
-            }
-            _ => {
-                part(self, 62.0, 4.0, 76.0, 48.0, 6.0, black);
-                part(self, 72.0, 12.0, 56.0, 26.0, 3.0, light);
-                part(self, 36.0, 40.0, 128.0, 36.0, 10.0, light);
-                part(self, 70.0, 44.0, 60.0, 8.0, 4.0, black);
-                part(self, 24.0, 68.0, 152.0, 46.0, 12.0, color);
-                part(self, 24.0, 94.0, 152.0, 20.0, 10.0, dark);
-                part(self, 40.0, 80.0, 9.0, 9.0, 4.5, TEXT);
-                part(self, 62.0, 98.0, 24.0, 9.0, 4.5, black);
-                part(self, 94.0, 98.0, 24.0, 9.0, 4.5, black);
-                part(self, 130.0, 100.0, 62.0, 26.0, 12.0, light);
-                part(self, 140.0, 110.0, 14.0, 5.0, 2.0, black);
-                part(self, 144.5, 105.5, 5.0, 14.0, 2.0, black);
-                part(self, 170.0, 109.0, 8.0, 8.0, 4.0, black);
-                part(self, 180.0, 104.0, 8.0, 8.0, 4.0, black);
-            }
+        for (at, paint) in super::svg::shapes(console, media, into).into_iter().enumerate() {
+            self.scene.push(&format!("{key}/part{at}"), into, list, paint);
         }
     }
 }
