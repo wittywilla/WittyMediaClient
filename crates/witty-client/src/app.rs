@@ -502,8 +502,9 @@ struct Entry {
     /// How many documents have come, so items asked for one don't land in the next.
     epoch: u32,
     flying: bool,
-    /// The shape of window the page was asked for.
-    form: Option<FormFactor>,
+    /// What the page was asked for: the kind of window, and whether a phone was on its side. The server lays a page
+    /// out for the window it is told of.
+    form: Option<(FormFactor, bool)>,
     /// Why it couldn't be had.
     problem: Option<String>,
     /// Addresses of items that have been asked for, so each is asked for once.
@@ -1668,7 +1669,8 @@ impl Client {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let form = form_for(&viewport);
         let Some(top) = self.trail.last_mut().filter(|top| !top.flying && !top.is_search()) else { return };
-        if top.page.is_some() && top.form != Some(form) {
+        let asked = (form, form == FormFactor::Phone && viewport.size.0 > viewport.size.1);
+        if top.page.is_some() && top.form != Some(asked) {
             top.changed = top.changed.wrapping_add(1);
         }
         if top.changed == top.fresh {
@@ -1680,7 +1682,7 @@ impl Client {
             top.fresh = started;
             return;
         };
-        (top.flying, top.form, top.problem) = (true, Some(form), None);
+        (top.flying, top.form, top.problem) = (true, Some(asked), None);
         let window = self.window(&viewport);
         let folder = self.folder.clone();
         let can_keep = !viewport.tv && self.downloads.allowed();
