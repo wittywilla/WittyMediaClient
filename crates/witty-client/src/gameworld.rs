@@ -65,6 +65,9 @@ fn hue(id: &str) -> Rgba {
     rgb((known >> 16) as u8, (known >> 8) as u8, known as u8)
 }
 
+/// The module the world is of. A person's own PCs are another's ([`crate::games::pc::MODULE`]).
+pub const MODULE: &str = "wittyplay";
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Game {
     pub id: String,

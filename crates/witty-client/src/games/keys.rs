@@ -117,7 +117,8 @@ impl Way {
         Self { pads, profile, ..Self::with(&controls.defaults.options, own.map(|own| &own.options)) }
     }
 
-    /// The keyboard, and with `remote` a TV's remote as well, whose arrows and OK are keys too.
+    /// The keyboard, and on a television (`remote`) its remote as well, whose arrows and OK are keys too. There the
+    /// remote's buttons go first, as in the module's own page: its OK is `Enter`, which a keyboard has for Start.
     pub fn keyboard(controls: &Controls, remote: bool) -> Self {
         let own = profile(controls, "keyboard", "");
         let known = known(controls);
@@ -143,7 +144,7 @@ impl Way {
                     key => key,
                 };
                 if let Some(id) = id_of(id) {
-                    keys.entry(code.to_owned()).or_insert(id);
+                    keys.insert(code.to_owned(), id);
                 }
             }
         }
@@ -397,6 +398,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::games::wire::Target;
 
     fn controls(profiles: serde_json::Value) -> Controls {
         serde_json::from_value(json!({
@@ -461,6 +463,17 @@ mod tests {
         assert_eq!(way.read_keys(["KeyZ"].into_iter(), 0).buttons, 0);
         assert_eq!(way.read_keys(["KeyQ"].into_iter(), 0).buttons, 1);
         assert!(!Way::keyboard(&data, false).has_key("Enter"));
+    }
+
+    #[test]
+    fn on_a_television_ok_is_the_remotes_button_though_the_keyboard_has_enter_too() {
+        // As the module gives them: Enter is Start (3) on a keyboard, and A (8) on a remote.
+        let mut data = controls(json!([]));
+        data.defaults.keyboard = [("3".to_owned(), "Enter".to_owned()), ("8".to_owned(), "KeyX".to_owned())].into();
+        data.defaults.remote = [("8".to_owned(), "Enter".to_owned())].into();
+        data.targets = [3, 8].map(|id| Target { id, label: String::new() }).into();
+        assert_eq!(Way::keyboard(&data, true).read_keys(["Enter"].into_iter(), 0).buttons, 1 << 8);
+        assert_eq!(Way::keyboard(&data, false).read_keys(["Enter"].into_iter(), 0).buttons, 1 << 3);
     }
 
     #[test]
