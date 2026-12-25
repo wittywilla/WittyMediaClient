@@ -85,7 +85,7 @@ pub struct Stand {
     pub trouble: String,
     shelf: Option<Shelf>,
     asking: Option<JoinHandle<Result<Vec<ShelfGame>, String>>>,
-    building: Option<JoinHandle<Option<(Model, Made, Vec<Entry>)>>>,
+    building: Option<JoinHandle<Option<Built>>>,
     /// Made and not yet on the card.
     made: Option<Made>,
     pub play: Option<Play>,
@@ -112,6 +112,9 @@ fn takes(all: &[ShelfGame], model: Model, first: Option<&str>) -> Vec<Entry> {
     entries
 }
 
+/// What the building thread hands back.
+type Built = (Model, Made, Vec<Entry>);
+
 const ROLES: [&str; 5] = ["media", "boxfront", "boxback", "boxspine", "logo"];
 
 /// A picture that is far too large for a label isn't opened.
@@ -124,7 +127,7 @@ fn picture(bytes: Vec<u8>) -> Option<image::RgbaImage> {
 }
 
 /// Away from the frame: the console, and the rack with the person's own pictures on it where there are any.
-fn build(model: Model, shown: Vec<Entry>, shelf: Option<Shelf>) -> Option<(Model, Made, Vec<Entry>)> {
+fn build(model: Model, shown: Vec<Entry>, shelf: Option<Shelf>) -> Option<Built> {
     let pictures: Vec<Pictures> = shown
         .iter()
         .map(|entry| {
