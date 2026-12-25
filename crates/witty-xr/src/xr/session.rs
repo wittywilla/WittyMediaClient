@@ -13,7 +13,7 @@ use crate::board::Kit;
 use crate::render::{Painter, Targets};
 use crate::sheet::{Kind, Sheet, Sheets};
 use crate::space::{Eye, Pose, Shape, Which};
-use crate::stage::{Can, Seen, Stage};
+use crate::stage::{Can, FINE_DENSITY, QUEST_DENSITY, Seen, Stage};
 
 const VIEWS: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
 
@@ -215,6 +215,7 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
         rates: rates.iter().map(|rate| rate.round() as u32).collect(),
         language: start.language.clone(),
         film: if cfg!(target_os = "android") { 4096 } else { 5760 },
+        density: if cfg!(target_os = "android") { QUEST_DENSITY } else { FINE_DENSITY },
         eyes: exts.ext_eye_gaze_interaction && sees_eyes(&instance, system),
     };
     let tracked = exts.ext_hand_tracking && instance.supports_hand_tracking(system).unwrap_or(false);

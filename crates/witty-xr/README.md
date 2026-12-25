@@ -65,7 +65,14 @@ still for three seconds goes away over a film, with its ray.
 
 **Looking at it without a headset.** `witty-media-vr --look <folder>` draws what the eyes would see to pictures with
 no OpenXR at all, on any computer (a Mac too). [Monado](https://monado.freedesktop.org/) has a simulated
-headset (`SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`), for the OpenXR loop itself.
+headset (`SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`), for the OpenXR loop itself; with
+`P_OVERRIDE_ACTIVE_CONFIG=remote` its head and controllers are set by a program over TCP port 4242, and with
+`XRT_COMPOSITOR_FORCE_XCB=1` on a virtual X display the wearer's view can be captured.
+
+**What it costs on a Quest 2.** `witty-media-vr --budget` draws each room, alone and with the television, a console and
+the window, as on Android, and says triangles, draw calls and card memory; a test holds them under the limits in
+`look/budget.rs`. The app's panel and films are made at 26 pixels to a degree on Android (35 on a computer): a Quest 2's
+display has about 21.
 
 ## The Physical TV
 

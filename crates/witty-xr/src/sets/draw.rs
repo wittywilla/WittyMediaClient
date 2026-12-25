@@ -536,10 +536,11 @@ impl Sets {
         eyes: &[(Mat4, Vec3); 2],
         light: &Light,
         shown: &[Standing],
-    ) {
+    ) -> Cost {
         self.shown.clear();
         self.groups.clear();
-        let Some(around) = &self.around else { return };
+        let mut cost = Cost::default();
+        let Some(around) = &self.around else { return cost };
         let far = light.lamp.distance(light.over);
         let up = if (light.over - light.lamp).normalize_or(Vec3::Y).y.abs() > 0.95 { Vec3::Z } else { Vec3::Y };
         let open = 2.0 * (light.reach / far).min(0.95).asin();
@@ -630,7 +631,10 @@ impl Sets {
         self.each(&mut pass, |here, level, pass| {
             let level = &here.levels[level];
             pass.draw_indexed(level.solid.0..level.screen.1, 0, 0..1);
+            cost.triangles += (level.screen.1 - level.solid.0) / 3;
+            cost.draws += 1;
         });
+        cost
     }
 
     fn each(&self, pass: &mut wgpu::RenderPass<'_>, mut draw: impl FnMut(&Here, usize, &mut wgpu::RenderPass<'_>)) {

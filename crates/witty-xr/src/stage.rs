@@ -48,8 +48,13 @@ const ON_SCREEN: f32 = 1000.0;
 const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
 /// The visualizer's picture is wider than the panel: its guard counts parts of a picture of this shape (see `around.rs`).
 const MUSIC_ASPECT: f32 = 1.6;
-/// Pixels to a point: about 35 to a degree, a little more than a headset's own display has.
+/// Pixels to a point at [`FINE_DENSITY`].
 const SHARP: f32 = 2.0 * MM;
+/// Pixels to a degree of the flat pictures (the app's panel and a film) on a computer, for the sharpest headsets.
+pub const FINE_DENSITY: f32 = 35.0;
+/// The same on Android: a little more than a Quest 2's or 3's own display has (about 21 and 25). More than that costs
+/// memory and time, and the compositor, which has no smaller sizes of these pictures, makes it shimmer.
+pub const QUEST_DENSITY: f32 = 26.0;
 /// How bright what is behind the menu or the first card is left.
 const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
@@ -93,6 +98,8 @@ pub struct Can {
     pub language: String,
     /// The widest picture worth making for a film, in pixels.
     pub film: u32,
+    /// Pixels to a degree worth making of the app's panel and of a film.
+    pub density: f32,
     /// It can tell where the eyes look.
     pub eyes: bool,
 }
@@ -560,6 +567,11 @@ impl Stage {
         self.hidden = hidden;
     }
 
+    #[cfg(test)]
+    pub(crate) fn menu_is_open(&self) -> bool {
+        self.menu_open
+    }
+
     pub fn open_menu(&mut self, tab: menu::Tab) {
         (self.menu.tab, self.menu_open, self.cards_new) = (tab, true, true);
         self.hint = false;
@@ -584,7 +596,8 @@ impl Stage {
         let size = (size.0.round(), size.1.round());
         let pixels = if self.on_screen() { PANEL.0 } else { PANEL.0 * share };
         let comfort = self.comfort;
-        self.hosted.set_viewport(Viewport { size, scale: SHARP * pixels / size.0, comfort, ..Self::viewport() });
+        let sharp = SHARP * self.can.density / FINE_DENSITY;
+        self.hosted.set_viewport(Viewport { size, scale: sharp * pixels / size.0, comfort, ..Self::viewport() });
     }
 
     /// A flat film is on the cinema's screen.
@@ -874,7 +887,8 @@ impl Stage {
                 (hand.stick_in, &mut state.stick_in),
                 (hand.first, &mut state.first),
             ]) {
-                *tap = is && !std::mem::replace(was, is);
+                // What it was is kept either way: a button that was let go has to be pressed anew.
+                *tap = !std::mem::replace(was, is) && is;
             }
             state.ray = match self.looked {
                 None => state.own,
@@ -1614,7 +1628,9 @@ impl Stage {
     fn film_size(&self, (width, height): (u32, u32)) -> (u32, u32) {
         let layout = &self.film.layout;
         let across = match layout.view {
-            View::Flat => self.prefs.screen * 36.0 * if layout.stereo == Stereo::SideBySide { 2.0 } else { 1.0 },
+            View::Flat => {
+                self.prefs.screen * self.can.density * if layout.stereo == Stereo::SideBySide { 2.0 } else { 1.0 }
+            }
             _ => f32::INFINITY,
         };
         let most = across.min(self.can.film.max(1024) as f32);
