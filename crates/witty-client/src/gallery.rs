@@ -28,7 +28,7 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [(Self, &'static str, &'static str); 5] = [
         (Self::Timeline, "Timeline", "timeline"),
-        (Self::Favorites, "Favourites", "favorites"),
+        (Self::Favorites, "Favorites", "favorites"),
         (Self::Albums, "Albums", "albums"),
         (Self::Folders, "Folders", "folders"),
         (Self::Places, "Places", "places"),

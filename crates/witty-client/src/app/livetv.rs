@@ -1278,7 +1278,7 @@ impl Client {
                             seconds => format!("{seconds} s"),
                         },
                     ),
-                    switch("Favourite channels only", self.live_favourites_only()),
+                    switch("Favorite channels only", self.live_favourites_only()),
                 ];
                 let on = |key| match key {
                     draw::FAVOURITE => self.live.channel(&watch.key).is_some_and(|channel| channel.favourite),
@@ -1906,7 +1906,7 @@ impl Client {
                     (_, true) => Some("The channels are on their way…"),
                     (Some(problem), _) => Some(problem.as_str()),
                     (None, false) if set == "Favourites" => {
-                        Some("No favourites yet. ☆ Favourite adds the channel you watch.")
+                        Some("No favorites yet. ☆ Favorite adds the channel you watch.")
                     }
                     (None, false) => Some("There are no channels here."),
                 };

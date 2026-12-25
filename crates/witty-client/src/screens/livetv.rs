@@ -657,7 +657,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
             } else {
                 (STAR_LINE, "Add to favourites")
             };
-            more.push(Control::chip(FAVOURITE, Some(mark), Some("Favourite"), spoken, u));
+            more.push(Control::chip(FAVOURITE, Some(mark), Some("Favorite"), spoken, u));
         }
         let (mark, spoken) = if over.muted { (bar::MUTED, "Sound on") } else { (bar::SOUND, "Mute") };
         more.push(Control::chip(MUTE, Some(mark), None, spoken, u));
