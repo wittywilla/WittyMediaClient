@@ -920,6 +920,7 @@ impl Client {
         } else if path == "native:credits" {
             self.open_credits();
         } else if path == ROUTE {
+            self.own_under = None;
             self.screen = Screen::Own;
         } else if ["https://", "http://", "mailto:"].iter().any(|scheme| to.starts_with(scheme)) {
             self.outside(to);

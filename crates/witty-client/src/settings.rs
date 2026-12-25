@@ -6,6 +6,7 @@
 //! [`View::press`] what pressing something does, so both are tested without a window. `settings_screens` draws the
 //! items, and the app carries out what a press asks for.
 
+use witty_scene::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -764,6 +765,12 @@ pub struct View {
     /// What the server has of what not every server has.
     pub features: crate::features::Features,
     gallery: usize,
+    /// What has focus, for Back to come to it again.
+    pub focused: Option<NodeId>,
+    /// What had focus on each page that another was opened from.
+    places: Vec<(Page, NodeId)>,
+    /// What Back came to, for the next scene to give focus to.
+    pub returning: Option<NodeId>,
     /// The groups of "This device" whose rare settings are shown.
     unfolded: Vec<Group>,
 }
@@ -803,6 +810,9 @@ impl View {
             doing: Arc::default(),
             features: Default::default(),
             gallery: 0,
+            focused: None,
+            places: Vec::new(),
+            returning: None,
             unfolded: Vec::new(),
         };
         (view, Op::Me)
@@ -945,6 +955,8 @@ impl View {
         if !self.may(page) {
             return Effect::None;
         }
+        self.places.extend(self.focused.take().map(|id| (self.page, id)));
+        self.returning = None;
         self.trail.push(self.page);
         self.page = page;
         self.note = None;
@@ -1011,6 +1023,8 @@ impl View {
         self.note = None;
         self.scrolled = None;
         self.fresh = true;
+        let at = self.places.iter().rposition(|(each, _)| *each == page);
+        self.returning = at.and_then(|at| self.places.drain(at..).next()).map(|(_, id)| id);
         true
     }
 

@@ -1263,7 +1263,7 @@ fn tv_page(
 ) -> Scene {
     let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
-    let mut document = witty_page::parse(&witty_mock_server::page(kind, "tv", item).expect("a page")).expect("a page");
+    let mut document = witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref())).expect("a page");
     let route = document.page.route.clone();
     crate::app::television::only_shown(&mut document, &route);
     let name = witty_screens::ServerName::plain("Den");

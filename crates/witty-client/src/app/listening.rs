@@ -1525,6 +1525,11 @@ impl Client {
     }
 
     /// Back closes a panel first.
+    /// Whether a panel of the music player is open.
+    pub(super) fn hear_panel_open(&self) -> bool {
+        !self.listening.panels.is_empty()
+    }
+
     pub(super) fn hear_back(&mut self) -> bool {
         if !matches!(self.screen, Screen::Player) || !self.film.as_ref().is_some_and(|film| film.audio_only) {
             return false;
