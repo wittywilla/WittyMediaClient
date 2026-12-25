@@ -87,6 +87,7 @@ mod readers;
 mod playing;
 mod access;
 mod around;
+mod saver;
 mod searching;
 mod shortcuts;
 mod sharing;
@@ -753,6 +754,7 @@ pub struct Client {
     waiting: tabs::Waiting,
     /// The title that is to start paused: the one come back to.
     waits_paused: Option<String>,
+    saver: saver::Saver,
     screen: Screen,
     /// The places Back goes through, the oldest first. The last is where this is.
     trail: Vec<Entry>,
@@ -1030,6 +1032,7 @@ impl Client {
             doing: Default::default(),
             waiting: Default::default(),
             waits_paused: None,
+            saver: saver::Saver::new(),
             listening: listening::State::new(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
@@ -3877,6 +3880,9 @@ impl App for Client {
 
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
+        if let Some(saver) = self.saver_scene(&viewport) {
+            return saver;
+        }
         let mut scene = self.reached(scene, &viewport, before, text);
         self.stand_behind(&mut scene, &viewport);
         self.draw_title_art(&mut scene);
@@ -4842,6 +4848,9 @@ impl App for Client {
     }
 
     fn act(&mut self, action: Action, ask: &mut Ask) {
+        if self.saver_stir() {
+            return ask.refresh();
+        }
         self.someone_there();
         // A programme that is on now is watched when it is pressed.
         if !(matches!(action, Action::Navigate(_)) && self.live_press_plays()) {
@@ -4853,6 +4862,11 @@ impl App for Client {
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
         self.remote.stir();
         if !matches!(event, Event::Hidden | Event::Shown) {
+            // The first press only puts the saver away.
+            if self.saver_stir() {
+                ask.refresh();
+                return true;
+            }
             self.someone_there();
             if self.still_event(&event, ask) {
                 return true;
@@ -5077,6 +5091,7 @@ impl App for Client {
     }
 
     fn wake(&mut self, ask: &mut Ask) {
+        self.saver_wake(ask);
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
         }
@@ -5224,6 +5239,7 @@ impl App for Client {
     }
 
     fn alarm(&self) -> Option<Instant> {
+        let saver = self.saver_alarm();
         let screen = match &self.screen {
             Screen::Pair(code) => code.alarm(),
             _ => None,
@@ -5255,6 +5271,7 @@ impl App for Client {
             .chain(self.page_alarm())
             .chain(self.hear_alarm())
             .chain(self.tv_alarm())
+            .chain(saver)
             .chain(self.time_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
