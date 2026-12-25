@@ -50,6 +50,9 @@ impl Pulls for Speakers {
                 return false;
             }
         }
+        // Every output rests the one stream when it ends, and the next one has not rested it, so would not wake it.
+        // SAFETY: the sound is open. Doing nothing where it already goes is the glue's own.
+        unsafe { ffi::vp_audio_set_paused(open.audio, false) };
         let bytes = i32::try_from(size_of_val(samples)).unwrap_or(0);
         // SAFETY: the sound is open, and the samples are as long as is said and stay for the call.
         unsafe { ffi::vp_audio_write(open.audio, samples.as_ptr().cast(), bytes) >= 0 }

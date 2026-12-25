@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use witty_client_api::types::{Account, PairingRequest, Role as AccountRole};
 
+use super::away::inviting::Source;
 use super::*;
 use crate::api::{Answered, Logo, Redeemed};
 use crate::artwork::decode_logo;
@@ -19,6 +20,7 @@ use crate::connect::pad::Pad;
 use crate::connect::reach::{Seen, Trouble};
 use crate::connect::scan::{self, Link};
 use crate::connect::trust::{Offered, Pin, Trusted, Verdict};
+use crate::recognise::Recognised;
 use crate::screens::pairing as pairing_screen;
 use crate::screens::reaching::{self, Approving as Step, ScanState};
 
@@ -847,8 +849,38 @@ impl Client {
         self.ask_everywhere(code);
     }
 
+    /// Acts on what was put in the field a server is added by, on the same ways and with the same questions as when it
+    /// is scanned, pasted, opened or picked from the list. What isn't recognised does nothing.
+    fn add_typed(&mut self, ask: &mut Ask) {
+        let Screen::Servers(choosing) = &self.screen else { return };
+        match crate::recognise::recognise(&choosing.typed) {
+            Some(Recognised::Address(url)) => self.use_server(url),
+            Some(Recognised::Code(link) | Recognised::Pairing(link)) => self.scanned(link),
+            Some(Recognised::Invite(words)) => {
+                if !self.away_invited(&words) {
+                    self.away_offered(words, ask);
+                }
+            }
+            Some(Recognised::File(path)) => self.inviting_open(Source::Path(path)),
+            Some(Recognised::Refused(why)) => ask.announce(why.to_string()),
+            None => {}
+        }
+    }
+
     /// Something was typed in the boxes, or the code to approve.
     pub(super) fn connect_typing(&mut self, field: NodeId, words: Option<&str>) -> bool {
+        if let Screen::Servers(choosing) = &mut self.screen
+            && field == NodeId::of(screens::ADD)
+        {
+            match words {
+                Some(words) if choosing.typed.len() + words.len() <= crate::recognise::LONGEST => {
+                    choosing.typed.extend(words.chars().filter(|char| !char.is_control()));
+                }
+                Some(_) => {}
+                None => drop(choosing.typed.pop()),
+            }
+            return true;
+        }
         if let Some(Over::Edit(editing)) = &mut self.connect.over {
             let Some(value) = editing.field(field) else { return false };
             match words {
@@ -1348,6 +1380,7 @@ impl Client {
             reaching::COPY => self.copy_details(ask),
             reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
             reaching::LOGS => self.open_logs_folder(),
+            screens::ADD | screens::ADD_GO => self.add_typed(ask),
             reaching::BROWSER => self.open_in_browser(ask),
             reaching::BOXES | reaching::EDIT_NAME | reaching::EDIT_ADDRESS => {}
             reaching::EDIT_SAVE => self.save_edited(ask),

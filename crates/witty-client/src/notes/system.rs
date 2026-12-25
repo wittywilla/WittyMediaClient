@@ -244,7 +244,10 @@ mod imp {
         // is pressed or gone.
         let show = move || {
             let mut note = notify_rust::Notification::new();
-            note.appname("WittyMediaClient").summary(&title).body(&escaped(&body)).action("default", "Open");
+            note.appname("WittyMediaClient")
+                .icon("com.wittywilla.wittymediaclient")
+                .hint(notify_rust::Hint::DesktopEntry("com.wittywilla.wittymediaclient".into()))
+                .summary(&title).body(&escaped(&body)).action("default", "Open");
             match note.show() {
                 Ok(shown) => shown.wait_for_action(|action| {
                     if action == "default" {

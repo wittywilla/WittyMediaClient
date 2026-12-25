@@ -53,8 +53,10 @@ impl Conditions for Here {
 #[cfg(vega)]
 impl Conditions for Here {
     fn read(&self) -> State {
-        let words = std::fs::read_to_string("/proc/meminfo").ok();
-        State { short_of_memory: words.and_then(|words| short(&words)), ..State::default() }
+        // The app's box may not see how much the whole television has; how much the app itself holds it always does.
+        let words = std::fs::read_to_string("/proc/meminfo").ok().and_then(|words| short(&words));
+        let held = || std::fs::read_to_string("/proc/self/status").ok().and_then(|words| swollen(&words));
+        State { short_of_memory: words.or_else(held), ..State::default() }
     }
 }
 
@@ -96,6 +98,13 @@ fn short(meminfo: &str) -> Option<bool> {
     };
     let (all, free) = (number("MemTotal:")?, number("MemAvailable:")?);
     Some(free < all / 10)
+}
+
+/// Whether the app holds nearly all the memory a Fire TV gives one (vega/README.md: 420 MB).
+#[cfg(any(vega, test))]
+fn swollen(status: &str) -> Option<bool> {
+    let held: u64 = status.lines().find_map(|line| line.strip_prefix("VmRSS:")?.split_whitespace().next()?.parse().ok())?;
+    Some(held > 360 * 1024)
 }
 
 #[cfg(windows)]
@@ -258,6 +267,13 @@ impl Conditions for Here {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_near_its_limit_is_short_of_memory() {
+        assert_eq!(swollen("Name:\tapp\nVmRSS:\t  400000 kB\n"), Some(true));
+        assert_eq!(swollen("VmRSS:\t 90000 kB\n"), Some(false));
+        assert_eq!(swollen(""), None);
+    }
 
     #[test]
     fn what_holds_back_is_said_and_nothing_unknown_does() {

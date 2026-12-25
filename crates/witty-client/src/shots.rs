@@ -27,7 +27,7 @@ const SIZES: [(&str, (f32, f32), f32, bool); 7] = [
     ("wide", (1920.0, 1080.0), 1.0, false),
     ("ultra", (3440.0, 1440.0), 1.0, false),
     ("super", (5120.0, 1440.0), 1.0, false),
-    ("tv", (1920.0, 1080.0), 1.0, true),
+    ("tv", (2304.0, 1296.0), 1.0, true),
 ];
 
 fn listed(variable: &str) -> Option<Vec<String>> {
@@ -125,7 +125,7 @@ fn all(
         search: Search::Looked,
         chosen: None,
         back: false,
-        logs: true,
+        typed: "",
     };
     let playing = Playing {
         skip: None,
@@ -1041,7 +1041,7 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         search: Search::Looked,
         chosen: None,
         back: false,
-        logs: true,
+        typed: "",
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }
