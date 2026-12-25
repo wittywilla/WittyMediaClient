@@ -102,6 +102,8 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         column_at(&mut form, left, each, top);
     }
     paragraph(&mut form, theme, "intro", "Enter the six digits from your authenticator app.");
+    // Room for the focus ring of the boxes under it.
+    form.y += size * 0.5;
     let mut letters = view.value.chars();
     let filled: Vec<Option<char>> = (0..DIGITS).map(|_| letters.next()).collect();
     let typed = view.value.chars().count();
