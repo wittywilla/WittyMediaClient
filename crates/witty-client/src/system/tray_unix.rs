@@ -20,7 +20,9 @@ pub struct Tray(Handle<Shown>);
 
 impl Tray {
     pub fn new() -> Result<Self, String> {
-        Shown::default().spawn().map(Self).map_err(|error| error.to_string())
+        // A Flatpak may not take the name of its own that an icon usually has.
+        let sandbox = std::path::Path::new("/.flatpak-info").exists();
+        Shown::default().disable_dbus_name(sandbox).spawn().map(Self).map_err(|error| error.to_string())
     }
 
     pub fn now(&mut self, now: Option<&Now>) {
