@@ -634,8 +634,8 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     }
     let (yes, back) =
         if changed { ("This is my server, trust it", "Don't connect") } else { ("Trust this server", "Don't connect") };
-    let mut list =
-        vec![(TRUST, if view.busy { "Working…" } else { yes }, !changed, !view.busy), (CANCEL, back, changed, true)];
+    // The refusing button is the filled one and has focus: trusting is always the deliberate choice.
+    let mut list = vec![(TRUST, if view.busy { "Working…" } else { yes }, false, !view.busy), (CANCEL, back, true, true)];
     if changed {
         list.push((FORGET, "Remove this server from this device", false, !view.busy));
     }

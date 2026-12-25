@@ -26,6 +26,8 @@ const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
 const CHEVRON: &str = "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z";
 /// The three dots of a server's "More" button, on the icons' grid of 24.
 const DOTS: &str = "outline:M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
+/// A code to point a camera at, on the icons' grid of 24.
+const QR: &str = "outline:M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8zM15 5v4h4V5zM3 13h8v8H3zM5 15v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z";
 /// What the code that this device shows is for.
 const SHOWN_CODE: &str = "With your phone, or a server away from here.";
 const INVITED_BY_FILE: &str = "Use an invitation you were sent.";
@@ -69,6 +71,21 @@ fn across(viewport: &Viewport) -> Across {
 fn accent_text(theme: &Theme) -> Rgba {
     let (Rgba(accent), Rgba(text)) = (theme.accent, theme.text);
     Rgba(std::array::from_fn(|at| ((u16::from(accent[at]) * 2 + u16::from(text[at])) / 3) as u8))
+}
+
+/// The picture that stands before a way in.
+fn way_icon(key: &str) -> String {
+    use crate::settings_icons::named;
+    match key {
+        ENTER_ADDRESS => named("Server"),
+        reaching::ENTER_CODE => named("Keyboard"),
+        reaching::SCAN => QR.into(),
+        reaching::PASTE => named("Link"),
+        AWAY_CODE => named("Tv"),
+        PAIR => named("Key"),
+        reaching::FORGOTTEN => named("Help"),
+        _ => named("File"),
+    }
 }
 
 /// What a page is drawn with.
@@ -134,7 +151,9 @@ impl Page<'_> {
         let (fill, ink, under, border) = match press.kind {
             Kind::Main => (theme.accent, theme.on_accent, theme.on_accent, None),
             Kind::Other => (theme.card, theme.text, theme.text_secondary, Some((1.0, theme.border))),
-            Kind::Quiet => (Rgba([0; 4]), accent_text(theme), theme.text_secondary, None),
+            // The list's order is something to do here, so it says so; the links under the page stay out of the way.
+            Kind::Quiet if press.key == SAVED_FIRST => (Rgba([0; 4]), accent_text(theme), theme.text_secondary, None),
+            Kind::Quiet => (Rgba([0; 4]), theme.text_secondary, theme.text_secondary, None),
         };
         let radius = theme.button_radius(rect.h.min(self.size * 2.8), self.far);
         let paint = Paint::Box { fill: Fill::Solid(fill), radius, border };
@@ -158,24 +177,84 @@ impl Page<'_> {
         }
     }
 
-    /// Buttons one under the other, all as tall as the tallest of them. Returns where they end.
+    /// Ways in as the rows of one card: a picture, what it is with a line about it under, and where it goes. One card
+    /// of rows is quieter than a wall of buttons, so the servers stay the first thing seen. The away-from-home card is
+    /// edged in the accent. Returns where the card ends.
     fn stack(
         &mut self,
         scene: &mut Scene,
         text: &mut dyn TextMeasure,
-        list: &[Press<'_>],
+        (list, away): (&[Press<'_>], bool),
         (x, mut y, width): (f32, f32, f32),
     ) -> f32 {
-        let mut tall = self.size * 2.75;
-        for press in list {
-            let (title, note) = self.words_height(text, press, width);
-            tall = tall.max(title + note + self.size * 0.9);
+        let (theme, size) = (self.theme, self.size);
+        let (inset, icon) = (size * 0.3, size * 1.25);
+        // From the card's edge to the words, and from the words to its other edge.
+        let (before, after) = (size * 3.1, size * 2.0);
+        let room = width - before - after;
+        let title_style = |ink| TextStyle::new(size * 0.95, ink).bold().lines(2);
+        let note_style = |ink| TextStyle::new(size * 0.8, ink).lines(3);
+        let heights: Vec<(f32, f32, f32)> = list
+            .iter()
+            .map(|press| {
+                let title = text.measure(press.title, &title_style(theme.text), room).height;
+                let note = press.note.map_or(0.0, |note| text.measure(note, &note_style(theme.text), room).height);
+                (title, note, (title + note + size * 0.8).max(size * 2.9))
+            })
+            .collect();
+        let card = Rect::new(x, y, width, heights.iter().map(|(.., tall)| tall).sum::<f32>() + inset * 2.0);
+        let edge = if away {
+            let Rgba([r, g, b, _]) = theme.accent;
+            Rgba([r, g, b, 120])
+        } else {
+            theme.border
+        };
+        let radius = size * 0.8;
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius, border: Some((1.0, edge)) };
+        scene.push(&format!("ways/{}", list.first().map_or("", |press| press.key)), card, self.scroller, paint);
+        y += inset;
+        for (number, (press, (title, note, tall))) in list.iter().zip(heights).enumerate() {
+            let main = press.kind == Kind::Main;
+            let (fill, ink, under) = if main {
+                (theme.accent, theme.on_accent, theme.on_accent)
+            } else {
+                (Rgba([0; 4]), theme.text, theme.text_secondary)
+            };
+            if number > 0 && !main && list[number - 1].kind != Kind::Main {
+                let line = Rect::new(x + before, y, width - before - size * 0.8, 1.0);
+                let paint = Paint::Box { fill: Fill::Solid(theme.border), radius: 0.0, border: None };
+                scene.push(&format!("{}/line", press.key), line, self.scroller, paint);
+            }
+            let rect = Rect::new(x + inset, y, width - inset * 2.0, tall);
+            let paint = Paint::Box { fill: Fill::Solid(fill), radius: radius - inset, border: None };
+            let focus = self.focus();
+            let node = scene.push(press.key, rect, self.scroller, paint);
+            node.focus = focus;
+            node.action = press.works.then_some(Action::App(press.key));
+            let access = Access::new(Role::Button, press.title);
+            node.access = Some(match press.note {
+                Some(note) => access.value(note.to_owned()),
+                None => access,
+            });
+            let place = Rect::new(x + (before - icon) / 2.0 + inset, y + (tall - icon) / 2.0, icon, icon);
+            let colour = if main { theme.on_accent } else { accent_text(theme) };
+            let paint = Paint::Icon { name: way_icon(press.key).into(), color: colour };
+            scene.push(&format!("{}/icon", press.key), place, self.scroller, paint);
+            let top = y + (tall - title - note) / 2.0;
+            let paint = Paint::Text { text: press.title.into(), style: title_style(ink) };
+            scene.push(&format!("{}/label", press.key), Rect::new(x + before, top, room, title), self.scroller, paint);
+            if let Some(words) = press.note {
+                let paint = Paint::Text { text: words.into(), style: note_style(under) };
+                let place = Rect::new(x + before, top + title, room, note);
+                scene.push(&format!("{}/note", press.key), place, self.scroller, paint);
+            }
+            let arrow = size * 0.8;
+            let place = Rect::new(x + width - arrow - size * 0.8, y + (tall - arrow) / 2.0, arrow, arrow);
+            let paint = Paint::Icon { name: CHEVRON.into(), color: under };
+            scene.push(&format!("{}/chevron", press.key), place, self.scroller, paint);
+            y += tall;
         }
-        for press in list {
-            self.button(scene, text, press, Rect::new(x, y, width, tall));
-            y += tall + self.size * 0.5;
-        }
-        y
+        y + inset
     }
 
     /// Short buttons two to a row, each half as wide, where their words fit so; one that is alone on the last row, or
@@ -224,10 +303,21 @@ impl Page<'_> {
         y + height
     }
 
-    /// The heading of a column.
-    fn section(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, at: (f32, f32, f32)) -> f32 {
-        let style = TextStyle::new(self.size, self.theme.text).bold().centered().lines(2);
-        self.words(scene, text, (&format!("heading/{words}"), words, Role::Heading), style, at) + self.size * 0.5
+    /// The heading of a column, with a rule to either side of it where there is room.
+    fn section(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, (x, y, width): (f32, f32, f32)) -> f32 {
+        let (theme, size) = (self.theme, self.size);
+        let style = TextStyle::new(size * 0.9, theme.text_secondary).bold().centered().lines(2);
+        let wide = text.measure(words, &style, 10_000.0).width;
+        let end = self.words(scene, text, (&format!("heading/{words}"), words, Role::Heading), style, (x, y, width));
+        let rule = (width - wide) / 2.0 - size * 0.9;
+        if rule > size * 1.5 {
+            for (side, left) in [("left", x), ("right", x + width - rule)] {
+                let place = Rect::new(left, y + (end - y) / 2.0, rule, 1.0);
+                let paint = Paint::Box { fill: Fill::Solid(theme.border), radius: 0.0, border: None };
+                scene.push(&format!("heading/{words}/{side}"), place, self.scroller, paint);
+            }
+        }
+        end + size * 0.6
     }
 
     /// A line of help, or of what is going on, in a column.
@@ -537,9 +627,16 @@ fn found_here(
         Search::Denied => &[(NOT_ALLOWED, Role::Status)],
         Search::Looked => &[(none, Role::Status), (TO_TRY, Role::Text)],
     };
+    // In a card as wide as a server's, so that the two columns start and end alike.
+    let (pad, radius) = (page.size * 0.9, page.size * 0.8);
+    let top = y;
+    y += pad;
     for &(words, role) in notes {
-        y = page.note(scene, text, words, role, (x, y, width));
+        y = page.note(scene, text, words, role, (x + pad, y, width - pad * 2.0));
     }
+    y += pad - page.size * 0.5;
+    let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius, border: Some((1.0, page.theme.border)) };
+    scene.push("found/card", Rect::new(x, top, width, y - top), page.scroller, paint);
     y + page.size * 0.75
 }
 
@@ -584,7 +681,6 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     }
 
     let mut right = if at.two { y } else { left };
-    right = page.section(&mut scene, text, "Connect another way", (at.second, right, at.column));
     let enter = Press::new(ENTER_ADDRESS, "Enter an address", Some("Type where your server is."));
     let mut ways = vec![
         Press { kind: if nothing { Kind::Main } else { Kind::Other }, ..enter },
@@ -608,7 +704,18 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     if crate::picker::FILES && !viewport.tv {
         ways.push(Press::new(OPEN_FILE, "Open a file", Some(INVITED_BY_FILE)));
     }
-    right = page.stack(&mut scene, text, &ways, (at.second, right, at.column)) + size * 0.75;
+    // By address or code at home, and everything that also works from away in a card of its own. A television's own
+    // setup comes first there.
+    let near = |way: &Press<'_>| way.key == ENTER_ADDRESS || way.key == reaching::ENTER_CODE;
+    let (home, away): (Vec<_>, Vec<_>) = ways.into_iter().partition(near);
+    let mut groups = [("Add a server", home, false), ("Away from home", away, true)];
+    if viewport.tv {
+        groups.reverse();
+    }
+    for (title, list, from_away) in groups {
+        right = page.section(&mut scene, text, title, (at.second, right, at.column));
+        right = page.stack(&mut scene, text, (&list, from_away), (at.second, right, at.column)) + size * 0.75;
+    }
     if nothing && !at.two {
         right = new_here(&page, &mut scene, text, right);
     }
@@ -724,7 +831,7 @@ pub fn sign_in(
     let mut beside = y;
     if headset {
         let top = page.section(&mut scene, text, "Without typing", (ways_x, y, at.column));
-        beside = page.stack(&mut scene, text, &ways, (ways_x, top, at.column)) + size * 0.75;
+        beside = page.stack(&mut scene, text, (&ways, false), (ways_x, top, at.column)) + size * 0.75;
     }
 
     let left = page.section(&mut scene, text, "With a name and password", (form_x, y, at.column));
@@ -747,7 +854,7 @@ pub fn sign_in(
     if !headset {
         let top = if at.two { y } else { left };
         let top = page.section(&mut scene, text, "Other ways to sign in", (ways_x, top, at.column));
-        right = page.stack(&mut scene, text, &ways, (ways_x, top, at.column)) + size * 0.75;
+        right = page.stack(&mut scene, text, (&ways, false), (ways_x, top, at.column)) + size * 0.75;
     }
     let end = page.foot(&mut scene, text, logs, (x, left.max(right), at.width));
 

@@ -304,13 +304,17 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     };
     // What stands across the top, over the columns.
     let lead = match kind {
+        // What a page of several columns says before its first group is about all of them.
+        Shape::Plain if several.is_some() && matches!(show.items.first(), Some(Item::Text(..))) => {
+            show.items.iter().position(|item| matches!(item, Item::Heading(_))).unwrap_or(0)
+        }
         Shape::Plain => 0,
         _ if several.is_none() && kind == Shape::Cards => 0,
         Shape::Home => 1,
         Shape::Cards => show.items.iter().position(|item| matches!(item, Item::Heading(_))).unwrap_or(0),
     };
     let column_wide = laid.width;
-    laid.width = several.map_or(column_wide, |(_, _, each, across)| across + each);
+    laid.width = several.map_or(column_wide, |(count, _, each, across)| across * (count - 1) as f32 + each);
     for (at, item) in show.items.iter().enumerate() {
         if at == lead {
             laid.width = column_wide;
@@ -357,7 +361,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     }
     let lead_end = laid.marks.first().map_or(laid.scene.nodes.len(), |mark| mark.node);
     // The columns start level, where the first heading is.
-    if kind != Shape::Plain {
+    if kind != Shape::Plain || lead > 0 {
         laid.base = laid.marks.first().map_or(0.0, |mark| mark.top);
     }
     let height = match several {
