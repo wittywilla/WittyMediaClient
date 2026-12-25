@@ -300,10 +300,10 @@ mod tests {
     #[test]
     fn a_child_sees_nothing_that_is_an_adults_or_an_administrators() {
         let rows = labels(false, "kids");
-        for hidden in ["Password", "Two-step sign-in", "People and parental limits", "Network", "Module store", "Reset", "Backup"] {
+        for hidden in ["Password", "Your devices", "Two-step sign-in", "People and parental limits", "Network", "Module store", "Reset", "Backup"] {
             assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
-        for shown in ["Your devices", "Layout", "This device", "About and licenses"] {
+        for shown in ["Layout", "This device", "About and licenses"] {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
         }
     }
