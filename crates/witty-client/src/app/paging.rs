@@ -517,7 +517,8 @@ impl Client {
 
     /// A finger pulls the page down past its top: it is asked for again. `true` while it does.
     pub(super) fn page_pulled(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        if self.page().is_none() || self.page_asks() || dy <= 0.0 || dx.abs() > dy {
+        let settings = matches!(&self.screen, Screen::Preferences(view) if view.pulls());
+        if !settings && (self.page().is_none() || self.page_asks()) || dy <= 0.0 || dx.abs() > dy {
             return false;
         }
         let now = Instant::now();
@@ -528,9 +529,14 @@ impl Client {
         if far > PULL && far.is_finite() {
             self.paging.pulled = Some((f32::INFINITY, now));
             self.say("Asking for the page again…", false, ask);
-            self.page_again();
-            self.frame_stale = true;
-            self.pull_frame();
+            if let Screen::Preferences(view) = &mut self.screen {
+                let effect = view.pulled();
+                self.effect(effect, ask);
+            } else {
+                self.page_again();
+                self.frame_stale = true;
+                self.pull_frame();
+            }
         }
         true
     }

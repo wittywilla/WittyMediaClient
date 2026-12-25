@@ -131,3 +131,29 @@ pub fn clock() -> Option<(String, Instant)> {
     let next = Instant::now() + Duration::from_secs(u64::from(60 - second.min(59))) + Duration::from_millis(100);
     Some((time_of_day(hour.into(), minute.into()), next))
 }
+
+/// The time with how full this device is after it, where that is known.
+pub fn with_battery(time: String, full: Option<u8>) -> String {
+    match full {
+        Some(full) => format!("{time} · {full}%"),
+        None => time,
+    }
+}
+
+/// How full an iPhone or iPad is, in percent. `None` elsewhere, and when the system doesn't say.
+#[cfg(target_os = "ios")]
+pub fn battery() -> Option<u8> {
+    use objc2::MainThreadMarker;
+    use objc2_ui_kit::UIDevice;
+
+    let device = UIDevice::currentDevice(MainThreadMarker::new()?);
+    device.setBatteryMonitoringEnabled(true);
+    // Below zero is not known.
+    let level = device.batteryLevel();
+    (level >= 0.0).then(|| (level * 100.0).round().min(100.0) as u8)
+}
+
+#[cfg(not(target_os = "ios"))]
+pub fn battery() -> Option<u8> {
+    None
+}

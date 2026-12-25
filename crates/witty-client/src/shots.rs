@@ -905,7 +905,7 @@ fn watching_live(
         };
         if shown == Shown::Next {
             let from = crate::livetv::seconds() as i64 - 1;
-            tuned.up_next = Some(crate::livetv::UpNext { at: vec![from], sec: 60 });
+            tuned.up_next = Some(crate::livetv::UpNext { at: vec![from], sec: 60, ..Default::default() });
         }
         watch.take(tuned);
         watch.started = shown != Shown::Starting;

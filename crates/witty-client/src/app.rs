@@ -25,6 +25,7 @@ use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
 mod airplaying;
+mod artist_hint;
 mod headset;
 mod cast;
 mod credits;
@@ -173,6 +174,8 @@ enum Done {
     Newcomer(Result<crate::ops::Answer, crate::ops::Refused>),
     /// What is set on a page that a television doesn't offer.
     Television(Box<television::Arrived>),
+    /// Whether artists are looked up online, for the page of one with nothing about them: the page, when they aren't.
+    ArtistLookup(u64, Option<Box<Document>>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     /// One that was sent with the password, by the dialog that asked for it.
@@ -1073,6 +1076,7 @@ impl Client {
                 let prefs = Prefs::load(&here);
                 witty_shell::swap_confirm(prefs.swapped == Some(true));
                 crate::words::speak(prefs.language.as_deref());
+                screens::fold_legal(prefs.legal_folded == Some(true));
                 prefs
             },
             doing: Default::default(),
@@ -3632,6 +3636,7 @@ impl Client {
             | Done::Others(_)
             | Done::Advanced(_)
             | Done::Newcomer(_)
+            | Done::ArtistLookup(..)
                 if self.api.is_none() =>
             {
                 return;
@@ -3654,6 +3659,7 @@ impl Client {
                             let words = "The server doesn't answer. This is the page as it was.".to_owned();
                             self.toast = Some((words, false, Instant::now() + TOAST));
                         }
+                        self.ask_artist_lookup(id, &document);
                         self.arrived.push((id, document));
                     }
                     Err(problem) if entry.page.is_none() => {
@@ -3684,6 +3690,11 @@ impl Client {
                 }
                 // It may have changed again while it was on its way.
                 self.pull();
+            }
+            Done::ArtistLookup(id, document) => {
+                if let Some(document) = document {
+                    self.artist_lookup_off(id, document);
+                }
             }
             Done::Items { id, epoch, url, result } => {
                 // The page may have gone, or been replaced, while the answer was on its way.
@@ -4649,7 +4660,8 @@ impl App for Client {
                     }
                     self.clock_due = None;
                     if let Some((time, due)) = frame::clock().filter(|_| chrome.wants_clock()) {
-                        chrome.set_clock(&time);
+                        let full = frame::battery().filter(|_| worlds::games_world(page));
+                        chrome.set_clock(&frame::with_battery(time, full));
                         self.clock_due = Some(due);
                     } else {
                         chrome.set_clock("");

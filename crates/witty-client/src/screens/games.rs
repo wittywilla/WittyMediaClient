@@ -86,6 +86,19 @@ fn picture_rect(room: Rect, frame: (u32, u32), aspect: f32, turned: bool, values
     Rect::new(room.x + (room.w - width) / 2.0, room.y + (room.h - height) / 2.0, width, height)
 }
 
+/// What fills the screen round the game, when the person's settings ask for something, and the share of the room the
+/// picture gives up to it.
+fn surround(values: &Values) -> Option<(Rgba, f32)> {
+    let colour = match values.words("display.bezel") {
+        // What the server's settings start at.
+        "color" => Rgba::parse(values.words("display.bezelColor")).or_else(|| Rgba::parse("#14161e"))?,
+        "image" => Rgba([0, 0, 0, 255]),
+        _ => return None,
+    };
+    let inset = (values.number("display.bezelInset", 0.0) as f32 / 100.0).clamp(0.0, 0.45);
+    Some((colour, inset))
+}
+
 /// The screen effects the person's settings ask for, for a picture of `out` pixels; `None` when they ask for none.
 /// `time` moves the flicker, which is left out for whoever wants less motion.
 fn effects(values: &Values, out: [u32; 2], time: f32, still: bool) -> Option<witty_paint::Effects> {
@@ -143,6 +156,15 @@ pub fn game(
     let upright = drawn_pad && whole.h > whole.w;
     let room = if upright { Rect::new(whole.x, whole.y, whole.w, whole.h * 0.52) } else { whole };
     let frame = game.picture.as_ref().map(|picture| (picture.width, picture.height));
+    // Only round a picture: what is said before and after a game stays on black, where it can be read.
+    let around = surround(&game.values).filter(|_| frame.is_some());
+    let room = match around {
+        Some((_, inset)) => {
+            let (wide, high) = (room.w * (1.0 - inset), room.h * (1.0 - inset));
+            Rect::new(room.x + (room.w - wide) / 2.0, room.y + (room.h - high) / 2.0, wide, high)
+        }
+        None => room,
+    };
     let picture = match frame {
         Some(frame) => {
             let turned = game.turns() % 2 == 1;
@@ -154,6 +176,14 @@ pub fn game(
     game.placed(whole, picture, (pixels(viewport.size.0), pixels(viewport.size.1)));
     let out = [pixels(picture.w), pixels(picture.h)];
     game.effects = effects(&game.values, out, game.age(), viewport.comfort.reduce_motion);
+    if let Some((colour, _)) = around {
+        scene.background = colour;
+        if let Some(url) = game.bezel_picture() {
+            let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
+            let paint = Paint::Image { url, fill: true, radius: 0.0, placeholder: colour };
+            scene.push("game/bezel", everything, None, paint);
+        }
+    }
     if let Some(url) = game.background().filter(|_| drawn_pad) {
         let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
         let cover = game.controls.background.fit != "contain";
@@ -571,6 +601,16 @@ mod tests {
     }
 
     const ROOM: Rect = Rect { x: 0.0, y: 0.0, w: 1600.0, h: 900.0 };
+
+    #[test]
+    fn a_surround_is_only_what_the_settings_ask_for() {
+        assert_eq!(surround(&values(json!({}))), None);
+        assert_eq!(surround(&values(json!({"display.bezel": "none", "display.bezelInset": 10}))), None);
+        let asked = values(json!({"display.bezel": "color", "display.bezelColor": "#102030", "display.bezelInset": 20}));
+        assert_eq!(surround(&asked), Some((Rgba([16, 32, 48, 255]), 0.2)));
+        let most = values(json!({"display.bezel": "image", "display.bezelInset": 90}));
+        assert_eq!(surround(&most), Some((Rgba([0, 0, 0, 255]), 0.45)));
+    }
 
     #[test]
     fn the_picture_has_the_shape_the_game_says_and_fits() {
