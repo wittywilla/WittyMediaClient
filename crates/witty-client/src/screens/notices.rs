@@ -99,11 +99,11 @@ pub fn count(scene: &mut Scene, theme: &Theme, bell: NodeId, unread: i64) {
     let in_from = if row { side * 0.6 } else { 0.0 };
     // A bell with its name beside it is wider than it is high: the count hangs over the corner, clear of the word.
     let over = !row && at.w > at.h * 1.2;
-    let inside = if over { width * 0.45 } else { width };
+    let inside = if over { width * 0.65 } else { width };
     let x = if crate::words::mirrored() { at.x + in_from - (width - inside) } else { at.right() - inside - in_from };
     let y = match () {
         () if row => at.y + (at.h - side) / 2.0,
-        () if over => (at.y - side * 0.4).max(0.0),
+        () if over => (at.y - side * 0.1).max(0.0),
         () => at.y,
     };
     let rect = Rect::new(x, y, width, side);

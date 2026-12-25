@@ -54,6 +54,14 @@ impl Server {
                         }
                     }
                     let path = first.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_owned();
+                    // A server that can't start its converter: the playlist is there, and no part of it.
+                    if path.starts_with("broken/") && !path.ends_with(".m3u8") {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        return;
+                    }
+                    let path = path.replace("broken/", "hls/");
                     let Ok(bytes) = std::fs::read(data(&path)) else {
                         let _ = stream
                             .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");

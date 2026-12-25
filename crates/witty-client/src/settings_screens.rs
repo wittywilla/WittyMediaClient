@@ -130,6 +130,13 @@ fn asks(items: &[Item]) -> bool {
         })
 }
 
+/// The page stands in the middle of the window: a question, or one that wants a single line typed first.
+fn stands_in_the_middle(items: &[Item]) -> bool {
+    let lines = items.iter().filter(|item| matches!(item, Item::Field { .. })).count();
+    let others: Vec<Item> = items.iter().filter(|item| !matches!(item, Item::Field { .. })).cloned().collect();
+    lines <= 1 && asks(&others)
+}
+
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
     if shape(show) != Shape::Plain {
         return drawn(viewport, theme, text, show, 2);
@@ -220,6 +227,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         y += size;
     }
 
+    let title_y = y;
     let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
     let height = text.measure(&title, &style, width).height;
     let paint = Paint::Text { text: title.clone(), style };
@@ -407,12 +415,25 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
             }
         }
     }
-    // A page that only has something to say doesn't leave all its room under it.
-    if let (Some(Item::Text(_, Tone::Lead)), None) = (show.items.first(), show.note) {
+    // A page that only has something to say doesn't leave all its room under it, and a question stands in the middle.
+    let middle = stands_in_the_middle(show.items);
+    let says = matches!(show.items.first(), Some(Item::Text(_, Tone::Lead))) && show.note.is_none();
+    if middle || says {
         let list = scene.scrollers[inside].viewport;
-        let down = (list.h - content).max(0.0) * 0.35;
-        if let Some(title) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("pref/title")) {
-            title.rect.y += down;
+        let spare = (list.h - content).max(0.0);
+        let down = if middle {
+            let under = if at_top || bare || viewport.tv && first.is_some() { 0.0 } else { chip_h };
+            let whole = list.y - title_y + content + under;
+            let (top, bottom) = (viewport.insets.top, viewport.size.1 - viewport.insets.bottom);
+            (top + (bottom - top - whole) / 2.0 - title_y).clamp(0.0, spare)
+        } else {
+            spare * 0.35
+        };
+        let moves = [Some("pref/title"), (middle && !at_top).then_some("pref/stage")];
+        for id in moves.into_iter().flatten().map(NodeId::of) {
+            if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == id) {
+                node.rect.y += down;
+            }
         }
         let list = &mut scene.scrollers[inside].viewport;
         (list.y, list.h) = (list.y + down, list.h - down);
