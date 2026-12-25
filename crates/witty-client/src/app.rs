@@ -4447,7 +4447,8 @@ impl App for Client {
                     here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
                 if cast_here {
-                    here.insets.bottom += screens::cast::HIGH + 12.0;
+                    // With the line for what is on it, while something is.
+                    here.insets.bottom += screens::cast::HIGH + if self.host.casting { 40.0 } else { 12.0 };
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 // A page with no app bar over it would scroll under the status bar.
