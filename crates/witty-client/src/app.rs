@@ -4959,7 +4959,10 @@ impl App for Client {
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
             // A television's remote reaches the words and the sound in one press while the picture plays: Down the
-            // subtitles, Menu the sound.
+            // subtitles, Up the sound (Menu too, where a remote has it). OK still brings the controls.
+            Event::Up if playing && !sheet && self.tv && self.bare_picture_with(Tab::Audio) => {
+                self.open_sheet(Tab::Audio);
+            }
             Event::Down if playing && !sheet && self.tv && self.bare_picture_with(Tab::Subtitles) => {
                 self.open_sheet(Tab::Subtitles);
             }
