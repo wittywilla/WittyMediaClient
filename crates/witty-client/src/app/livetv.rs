@@ -1884,9 +1884,15 @@ impl Client {
         // The page draws the times' own buttons; the rest of its tools are behind one button beside them.
         let preview = page.grid_preview();
         let mut nodes = vec![NodeId::of(draw::TOOLS)];
+        // Where the times' buttons fill their column (a tablet), it goes over the preview's other corner instead,
+        // once that is drawn.
+        let on_preview = preview
+            .as_ref()
+            .filter(|preview| !preview.corner && places.head.w >= 200.0 && places.head.w < 260.0)
+            .map(|preview| Rect::new(preview.rect.x + 8.0, preview.rect.y + 8.0, 52.0, 36.0));
         if places.head.w < 200.0 {
             draw::tools_button(scene, viewport, &theme);
-        } else {
+        } else if on_preview.is_none() {
             let each = (places.head.h * 1.6).max(places.head.w / 4.0);
             let at = Rect::new(places.head.x + places.head.w - each, places.head.y, each, places.head.h);
             let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
@@ -1925,6 +1931,10 @@ impl Client {
         self.live.nodes = nodes;
         if self.live.land.is_some() {
             self.waker.wake();
+        }
+        if let Some(at) = on_preview {
+            let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
+            timegrid::buttons(scene, &theme, "live/guide/corner", &[tools]);
         }
     }
 
@@ -2651,11 +2661,23 @@ pub(super) fn is_guide(document: &witty_screens::Document) -> bool {
     guide(&document.root)
 }
 
+/// The channel a preview's stream is of.
+fn previewed(address: &str) -> Option<&str> {
+    let (_, rest) = address.split_once("/modules/wittytv/tv/")?;
+    rest.split_once("/live.m3u8").map(|(key, _)| key).filter(|key| !key.is_empty() && !key.contains('/'))
+}
+
 /// A guide page sends its tools as a bar of buttons of its own, which takes rows from the guide: the buttons are taken
 /// out of it, to be offered from one menu. `None`: it isn't a guide.
 pub(super) fn guide_tools(document: &mut witty_screens::Document) -> Option<Vec<(String, Deed)>> {
     fn take(node: &mut witty_screens::Node, in_dock: bool, tools: &mut Vec<(String, Deed)>) {
         let in_dock = in_dock || node.component == "Dock";
+        // A row's preview gives the bare stream a browser plays. The app watches the channel itself.
+        if let Some(live) = node.props.get_mut("preview").and_then(|preview| preview.get_mut("live"))
+            && let Some(key) = live.as_str().and_then(previewed)
+        {
+            *live = serde_json::Value::String(format!("/tv/watch/{key}"));
+        }
         node.children.retain_mut(|node| {
             take(node, in_dock, tools);
             if node.component == "Dock" {
