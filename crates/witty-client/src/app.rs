@@ -8,7 +8,7 @@ use crate::engine::{Engine, Kind, State, Status};
 use witty_client_api::Secret;
 use witty_client_api::types::{
     FolderListing, FormFactor, NextUp, Pairing, PersonalFor, Playback, Profile, Queue, QueueAdvance, QueueDirection,
-    QueueEntry, QueueSummary, Track,
+    QueueCurrent, QueueEntry, QueueSummary, Track,
 };
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Typefaces, Views};
@@ -284,6 +284,11 @@ struct BarWords {
     steps: Option<queue::Steps>,
     /// How far what plays here is, from 0 to 1.
     done: Option<f32>,
+}
+
+/// What tells one title offered from elsewhere from another: the server names it only by its words.
+fn offer_name(now: &QueueCurrent) -> String {
+    format!("{}\n{}", now.title, now.subtitle.as_deref().unwrap_or_default())
 }
 
 /// What a title is called, and what it is from.
@@ -2653,7 +2658,7 @@ impl Client {
     /// The other sign-in whose title is offered here: none that was put away for this profile.
     fn offered_elsewhere(&self) -> Option<&QueueSummary> {
         let away = self.put_away_offers();
-        self.others.iter().find(|other| other.current.as_ref().is_some_and(|now| !away.contains(&now.item_id)))
+        self.others.iter().find(|other| other.current.as_ref().is_some_and(|now| !away.contains(&offer_name(now))))
     }
 
     fn put_away_key(&self) -> String {
@@ -2667,7 +2672,7 @@ impl Client {
 
     /// The offer to carry on with this title isn't made again.
     fn put_offer_away(&mut self) {
-        let Some(item) = self.offered_elsewhere().and_then(|other| Some(other.current.as_ref()?.item_id.clone())) else {
+        let Some(item) = self.offered_elsewhere().and_then(|other| other.current.as_ref().map(offer_name)) else {
             return;
         };
         let mut away = self.put_away_offers();
