@@ -212,6 +212,19 @@ impl Client {
     }
 
     pub(super) fn keeping_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        // A television keeps nothing to show: it says what is the matter and waits, going on by itself.
+        if viewport.tv
+            && let (Screen::Downloads(_), Some(offline)) = (&self.screen, &self.offline)
+        {
+            let words = if offline.trying { "Asking the server again…" } else { offline.problem.as_str() };
+            let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::message(viewport, theme, text, words, false, true)
+            });
+            if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(screens::RETRY)) {
+                node.action = Some(Action::App(dscreen::TRY_AGAIN));
+            }
+            return scene;
+        }
         match &mut self.screen {
             Screen::Downloads(list) => {
                 // Where the list was scrolled to is only in the scene on the screen.

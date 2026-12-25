@@ -579,7 +579,8 @@ impl Client {
 
     /// A remote's words for the line in focus, in place of what is in it.
     fn remote_type(&mut self, words: &str, ask: &mut Ask) -> Result<(), String> {
-        let field = self.remote.focus.ok_or(NO_LINE)?;
+        // On a television's search the focus is on a key of the drawn keyboard, and the words are for the field.
+        let field = self.types_into(self.remote.focus, words).or(self.remote.focus).ok_or(NO_LINE)?;
         if !self.event(Event::Erase(field), ask) {
             return Err(NO_LINE.into());
         }
