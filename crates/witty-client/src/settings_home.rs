@@ -199,6 +199,7 @@ fn about(account: &Account) -> String {
         Role::Adult => "Adult",
         Role::Kids => "Kids",
         Role::Guest => "Guest",
+        _ => "",
     };
     let role = crate::words::tr(role);
     match people::avatar::called(account) == account.name {

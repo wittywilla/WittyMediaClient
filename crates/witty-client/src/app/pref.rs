@@ -582,7 +582,7 @@ impl Client {
         let under = self.trail.iter().rev().find_map(|entry| entry.page.as_deref()).map(Page::document);
         let framed = under.filter(|under| wide && view.first.is_none() && witty_page::framed(under));
         let around = framed.map(|under| {
-            let mut around = witty_page::Document {
+            let mut around = witty_screens::Document {
                 regions: under.regions.clone(),
                 page: under.page.clone(),
                 layout: under.layout.clone(),
