@@ -8,7 +8,7 @@ use crate::engine::{Engine, Kind, State, Status};
 use witty_client_api::Secret;
 use witty_client_api::types::{
     FolderListing, FormFactor, NextUp, Pairing, PersonalFor, Playback, Profile, Queue, QueueAdvance, QueueDirection,
-    QueueEntry, QueueSummary, Track,
+    QueueCurrent, QueueEntry, QueueSummary, Track,
 };
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Typefaces, Views};
@@ -25,6 +25,8 @@ use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
 mod airplaying;
+mod headset;
+mod cast;
 mod credits;
 mod pref;
 
@@ -47,7 +49,7 @@ use crate::party::wire::Command as PartyCommand;
 use crate::queue::{self, Edit};
 use crate::router;
 use crate::screens::{
-    self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
+    self, Secrecy, BAR_CONTINUE, BAR_DISMISS, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
@@ -287,6 +289,11 @@ struct BarWords {
     steps: Option<queue::Steps>,
     /// How far what plays here is, from 0 to 1.
     done: Option<f32>,
+}
+
+/// What tells one title offered from elsewhere from another: the server names it only by its words.
+fn offer_name(now: &QueueCurrent) -> String {
+    format!("{}\n{}", now.title, now.subtitle.as_deref().unwrap_or_default())
 }
 
 /// What a title is called, and what it is from.
@@ -2494,13 +2501,16 @@ impl Client {
                     options: false,
                 });
                 let corner = self.resumed();
-                if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
+                // Sound alone has no picture for a set.
+                self.host.casting &= !audio_only;
+                let cast = self.host.casting;
+                if !corner && !cast && (show || !audio_only || matches!(self.screen, Screen::Player)) {
                     self.photo_below();
                     self.screen = Screen::Player;
                 }
             }
             Err(problem) => {
-                self.film = None;
+                (self.film, self.host.casting) = (None, false);
                 self.screen = Screen::Message(problem);
             }
         }
@@ -2618,7 +2628,7 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
         let asked = logo_for(&url, light(self.theme.background));
-        self.work.start(move || {
+        self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
@@ -2642,7 +2652,7 @@ impl Client {
                     .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
             });
         }
-        let other = self.others.iter().find(|other| other.current.is_some())?;
+        let other = self.offered_elsewhere()?;
         let current = other.current.as_ref()?;
         Some(BarWords {
             device: Some(other.device_name.clone()),
@@ -2653,6 +2663,34 @@ impl Client {
             steps: None,
             done: None,
         })
+    }
+
+    /// The other sign-in whose title is offered here: none that was put away for this profile.
+    fn offered_elsewhere(&self) -> Option<&QueueSummary> {
+        let away = self.put_away_offers();
+        self.others.iter().find(|other| other.current.as_ref().is_some_and(|now| !away.contains(&offer_name(now))))
+    }
+
+    fn put_away_key(&self) -> String {
+        format!("offers {}", self.api.as_ref().and_then(Api::account).unwrap_or_default())
+    }
+
+    fn put_away_offers(&self) -> Vec<String> {
+        let kept = self.here.get("app", &self.put_away_key()).cloned();
+        kept.and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
+    }
+
+    /// The offer to carry on with this title isn't made again.
+    fn put_offer_away(&mut self) {
+        let Some(item) = self.offered_elsewhere().and_then(|other| other.current.as_ref().map(offer_name)) else {
+            return;
+        };
+        let mut away = self.put_away_offers();
+        away.push(item);
+        // The newest are enough.
+        let old = away.len().saturating_sub(50);
+        let key = self.put_away_key();
+        self.here.set(self.folder.as_deref(), "app", &key, serde_json::json!(away[old..]));
     }
 
     /// The queue, asked for in full.
@@ -3650,7 +3688,7 @@ impl App for Client {
             || page && small
             || self.party_beside()
             || self.live_seen()
-            || self.host.television && self.live.watch.is_some();
+            || self.host.casting;
         let hidden = self.picture_hidden();
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
@@ -3954,7 +3992,10 @@ impl App for Client {
             roomy.insets.bottom = roomy.insets.bottom.max(room);
         }
         let viewport = &roomy;
-        let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner() { self.bar() } else { None };
+        // Casting's strip has the place of the bar over the page.
+        let cast_here = self.cast_offered();
+        let bar = matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner();
+        let bar = if bar && !cast_here { self.bar() } else { None };
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
@@ -3978,6 +4019,9 @@ impl App for Client {
                 && let Some(step) = layout.spacing.get_mut("s")
             {
                 *step = (*step).max(12);
+            }
+            if crate::host::in_headset() {
+                headset::fit(&mut document);
             }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             if let Some(tools) = livetv::guide_tools(&mut document) {
@@ -4279,6 +4323,9 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                if crate::host::in_headset() {
+                    here.insets.top += headset::under_menu(page.document());
+                }
                 // In a headset the tab bar has its own place: the page ends where the bar begins, so nothing of it shows
                 // under or beside it.
                 let mut cut = 0.0;
@@ -4299,6 +4346,9 @@ impl App for Client {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
                     here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
+                if cast_here {
+                    here.insets.bottom += screens::cast::HIGH + 12.0;
+                }
                 page.set_foot(Self::foot_of(page.document()));
                 // A page with no app bar over it would scroll under the status bar.
                 let bare = !viewport.tv && strip <= viewport.insets.top + 1.0;
@@ -4314,6 +4364,7 @@ impl App for Client {
                     slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
                 }
                 paging::stations(page, &mut scene);
+                let found = cast::of_page(&page.document().page.kind, &scene);
                 // On a phone the page fades out under the tab bar, so no cover shows through it.
                 let narrow = !viewport.tv && viewport.size.0 < 600.0;
                 if narrow && self.chrome.is_some() && lift > 0.0 && cut == 0.0 {
@@ -4412,8 +4463,15 @@ impl App for Client {
                     self.disc_mini(&mut scene, viewport, lift);
                 }
                 self.live_on_page(&mut scene, viewport, lift);
+                let strip = cast_here.then(|| {
+                    self.host.found = found;
+                    self.cast_strip()
+                });
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
                 self.doing_button(&mut scene, viewport, foot + dock);
+                if let Some(strip) = &strip {
+                    self.bar_nodes = screens::cast::strip(&mut scene, viewport, &self.theme, strip, lift);
+                }
                 let added = self.bar_nodes.iter().copied().chain(["foot/legal", "foot/credits"].map(NodeId::of));
                 for id in added.collect::<Vec<_>>() {
                     ringed(&mut scene, id, &self.theme);
@@ -4453,6 +4511,7 @@ impl App for Client {
                 // Asked before the film is borrowed to be drawn.
                 let stream_steps = self.stream_steps();
                 let together = self.in_party();
+                let tv = self.cast_offered();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                         screens::message(viewport, theme, text, "Loading…", false, false)
@@ -4604,6 +4663,7 @@ impl App for Client {
                     before.and_then(|before| before.scrollers.iter().find(|one| one.id == list)).map(|one| one.offset)
                 });
                 let playing = Playing {
+                    tv,
                     options,
                     heard,
                     read,
@@ -5141,7 +5201,11 @@ impl Client {
             return;
         }
         match action {
-            Action::Play { item, resume, queue, .. } if queue.is_empty() => return self.play(item, resume, None),
+            Action::Play { item, resume, queue, .. } if queue.is_empty() => {
+                // "Play" plays in the window: casting is what the other button is for.
+                self.host.casting = false;
+                return self.play(item, resume, None);
+            }
             // A place in a list or an album: the list is the queue, and this one plays, from where the page says.
             Action::Play { item, queue, start, .. } => {
                 let start = start.or_else(|| queue.iter().position(|each| *each == item)).unwrap_or(0);
@@ -5172,6 +5236,9 @@ impl Client {
             Action::Command { op, item, section, params, confirm } => {
                 if self.section_retry(&op, &params) {
                     return ask.refresh();
+                }
+                if self.live_unpicked(&op, &item, ask) {
+                    return;
                 }
                 self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
@@ -5235,13 +5302,18 @@ impl Client {
                 }
                 self.show_if_music();
             }
-            Action::App(BAR_STOP) => self.stop_film(),
+            Action::App(BAR_STOP) => {
+                self.host.casting = false;
+                self.stop_film();
+            }
+            Action::App(name) if name.starts_with("cast/") => self.cast_action(name, ask),
             Action::App(BAR_CONTINUE) => {
-                if let Some(other) = self.others.first() {
+                if let Some(other) = self.offered_elsewhere() {
                     let from = other.session_id.clone();
                     self.edit_queue(Edit::Take { from }, Then::Play { resume: true });
                 }
             }
+            Action::App(BAR_DISMISS) => self.put_offer_away(),
             Action::App(NEXT_NOW) => self.next_now(),
             Action::App(NEXT_CANCEL) => {
                 if let Some(film) = &mut self.film

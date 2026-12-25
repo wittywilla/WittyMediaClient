@@ -405,7 +405,8 @@ fn bug(scene: &mut Scene, viewport: &Viewport, over: &Over<'_>) {
 
 /// How far a programme is, as a thin line.
 fn progress(scene: &mut Scene, key: &str, theme: &Theme, track: Rect, scroller: Option<usize>, part: f32, dark: bool) {
-    let ground = if dark { WHITE.with_opacity(0.3) } else { theme.border };
+    // A look whose lines are bright would otherwise look like a programme already over.
+    let ground = if dark { WHITE.with_opacity(0.3) } else { theme.border.with_opacity(0.3) };
     scene.push(key, track, scroller, boxed(ground, track.h / 2.0, None));
     let gone = Rect { w: track.w * part, ..track };
     if gone.w > track.h {

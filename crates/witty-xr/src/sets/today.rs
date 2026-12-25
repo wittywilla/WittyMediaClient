@@ -23,7 +23,8 @@ const LIT: u8 = OWN + 6;
 
 /// The picture: 55 inches.
 const PICTURE: Vec2 = Vec2::new(0.6088, 0.3425);
-const HALF: Vec2 = Vec2::new(0.6148, 0.3490);
+// A dark bezel 15 mm wide round it, 30 mm deep, with a lip that stands before the glass.
+const HALF: Vec2 = Vec2::new(0.6238, 0.3575);
 const CY: f32 = 0.985;
 const Z: f32 = 0.060;
 /// Where the front legs stand: far enough back that they pass behind the picture.
@@ -134,18 +135,18 @@ fn build(form: &mut Form) {
         let sides = [form.steps(34, 8), form.steps(20, 6)];
         let ring =
             |inset: f32, z: f32| rounded(HALF - Vec2::splat(inset), (0.0060 - inset).max(0.0012), turn, sides, z);
-        // A thin frame around a sheet of glass.
+        // A dark bezel round a sheet of glass, with a bright edge that sets it off from a dark wall.
         form.skin(ALUMINIUM, Lay::Around);
         form.loft(&[
-            ring(0.0040, -0.0090),
-            ring(0.0008, -0.0090),
-            ring(0.0, -0.0082),
-            ring(0.0, 0.0008),
-            ring(0.0005, 0.0014),
-            ring(0.0013, 0.0014),
-            ring(0.0016, 0.0010),
-            ring(0.0016, -0.0020),
+            ring(0.0040, -0.0210),
+            ring(0.0008, -0.0210),
+            ring(0.0, -0.0198),
+            ring(0.0, 0.0078),
+            ring(0.0005, 0.0090),
+            ring(0.0022, 0.0090),
         ]);
+        form.skin(BLACK, Lay::Around);
+        form.loft(&[ring(0.0022, 0.0090), ring(0.0135, 0.0090), ring(0.0148, 0.0078), ring(0.0150, 0.0006)]);
         form.skin(
             SCREEN,
             Lay::Art {
@@ -155,18 +156,18 @@ fn build(form: &mut Form) {
                 to: PICTURE + Vec2::Y * 0.0015,
             },
         );
-        form.loft(&[ring(0.0017, -0.0010), ring(0.0017, 0.0006), ring(0.0021, 0.0010)]);
+        form.loft(&[ring(0.0150, 0.0006), ring(0.0153, 0.0010)]);
         let rows = form.steps(10, 3);
-        form.fill(&ring(0.0021, 0.0010), rows);
+        form.fill(&ring(0.0153, 0.0010), rows);
         // The name, on a small lip under it.
         form.skin(BLACK, Lay::Grain(0));
-        form.at(at(0.0, -HALF.y - 0.0045, -0.0010), |form| {
+        form.at(at(0.0, -HALF.y - 0.0045, 0.0060), |form| {
             form.slab_cut(Vec3::new(0.0780, 0.0110, 0.0060), 0.0030, 0.0010, 0.006)
         });
         form.skin(LIGHT, Lay::Grain(0));
-        bits::badge(form, "witty.", Vec3::new(0.0, -HALF.y - 0.0035, 0.0019), 0.0078, 0.0009, 0.0005, 0.0);
+        bits::badge(form, "witty.", Vec3::new(0.0, -HALF.y - 0.0035, 0.0089), 0.0078, 0.0009, 0.0005, 0.0);
         form.skin(LIT, Lay::Around);
-        form.at(at(0.0330, -HALF.y - 0.0046, 0.0018), |form| {
+        form.at(at(0.0330, -HALF.y - 0.0046, 0.0088), |form| {
             form.turned(&[(0.0007, 0.0), (0.0007, 0.0004), (0.0, 0.0006)], 12)
         });
         back(form);
@@ -189,7 +190,7 @@ fn build(form: &mut Form) {
 }
 
 fn back(form: &mut Form) {
-    form.at(at(0.0, 0.0, -0.0090) * Affine3A::from_rotation_y(PI), |form| {
+    form.at(at(0.0, 0.0, -0.0210) * Affine3A::from_rotation_y(PI), |form| {
         let turn = form.steps(6, 2);
         let sides = [form.steps(30, 8), form.steps(16, 5)];
         let ring = |half: Vec2, corner: f32, up: f32, z: f32| -> Ring {
@@ -282,7 +283,7 @@ fn leg(form: &mut Form, foot: Vec3, top: Vec3) {
 }
 
 fn easel(form: &mut Form) {
-    let back = Z - 0.0090 - 0.0290 - 0.0050;
+    let back = Z - 0.0210 - 0.0290 - 0.0050;
     // Two legs in front, one behind, that meet behind the picture.
     let head = Vec3::new(0.0, CY + 0.170, back - 0.1000);
     for side in [-1.0_f32, 1.0] {

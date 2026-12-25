@@ -54,6 +54,14 @@ pub fn only_shown(document: &mut Document, route: &str) {
         }
         node.children.iter_mut().for_each(quiet);
     }
+    // Nobody keeps files on a television: there is nowhere to open them.
+    fn no_download(node: &mut Node) {
+        if let Some(actions) = node.props.get_mut("actions").and_then(serde_json::Value::as_array_mut) {
+            actions.retain(|button| button.pointer("/action/type").and_then(serde_json::Value::as_str) != Some("download"));
+        }
+        node.children.iter_mut().for_each(no_download);
+    }
+    no_download(&mut document.root);
     if level(document, route) == TvLevel::View {
         quiet(&mut document.root);
     }

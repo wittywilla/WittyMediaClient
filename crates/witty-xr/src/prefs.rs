@@ -96,6 +96,12 @@ impl Default for Prefs {
 const FILE: &str = "headset.json";
 
 impl Prefs {
+    /// Whether a television can stand where the person is: anywhere but the theatre, which has its own screen and
+    /// nothing else.
+    pub fn takes_tv(&self) -> bool {
+        self.place == Place::Real || self.room != Kind::Theatre
+    }
+
     /// What was kept, with every number inside what works.
     pub fn load(folder: Option<&Path>) -> Self {
         let kept = folder.and_then(|folder| std::fs::read(folder.join(FILE)).ok());

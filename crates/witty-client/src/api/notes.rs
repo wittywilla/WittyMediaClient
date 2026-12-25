@@ -12,7 +12,7 @@ use witty_client_api::types::{
 use super::{Api, Failed};
 use crate::notes::outbox::{self, Did};
 use crate::notes::system::{Action, Button};
-use crate::notes::{Ask, Changes, Choice, List, Note};
+use crate::notes::{Ask, Changes, Choice, List, Note, INVITED};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -41,7 +41,12 @@ fn note_of(note: Notification) -> Option<Note> {
         link = link.take().or(offer.link);
         Some(Button { action, label: offer.title, item: offer.item.or_else(|| note.item.clone()) })
     });
-    let actions = actions.take(3).collect();
+    let mut actions: Vec<Button> = actions.take(3).collect();
+    // Who comes in is decided only where the number is asked for, so a notice of it offers that page or nothing.
+    if link.as_deref() == Some(INVITED) {
+        let button = |action, label: &str| Button { action, label: label.into(), item: None };
+        actions = vec![button(Action::Open, "Open"), button(Action::Later, "Not now")];
+    }
     Some(Note {
         id: note.id.parse().ok()?,
         title: note.title,
@@ -195,5 +200,24 @@ impl Api {
         let choices = choices.iter().filter_map(choice).collect();
         let body = NotificationChoices { choices, quiet_hours: None, lock_screen: None };
         self.attempt_within(LIMIT, async |client| client.set_notification_choices(&body).await).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notice_of_somebody_at_the_door_lets_nobody_in_and_vouches_for_nobody() {
+        let note: Notification = serde_json::from_value(serde_json::json!({
+            "id": "4", "kind": "signins", "title": "Phone wants to come in", "link": "/settings/p2p", "count": 1,
+            "show": "alert", "urgent": false, "read": false, "createdAt": "2030-01-01T12:00:00Z",
+            "actions": [{"kind": "open", "title": "Look at your sign-ins", "link": "/settings/p2p"},
+                        {"kind": "dismiss", "title": "It was me"}],
+        }))
+        .expect("a notification");
+        let actions = note_of(note).expect("a note").actions;
+        let offered: Vec<_> = actions.iter().map(|one| (one.action, one.label.as_str())).collect();
+        assert_eq!(offered, [(Action::Open, "Open"), (Action::Later, "Not now")]);
     }
 }

@@ -16,6 +16,8 @@ pub mod livetv;
 pub mod playing;
 mod video;
 mod player_bar;
+mod player_headset;
+pub mod cast;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
@@ -156,6 +158,7 @@ pub const BAR_NEXT: &str = "bar/next";
 pub const BAR_OPEN: &str = "bar/open";
 pub const BAR_STOP: &str = "bar/stop";
 pub const BAR_CONTINUE: &str = "bar/continue";
+pub const BAR_DISMISS: &str = "bar/dismiss";
 pub const BAR_QUIETER: &str = "bar/quieter";
 pub const BAR_LOUDER: &str = "bar/louder";
 
@@ -1132,6 +1135,8 @@ pub struct NextCard<'a> {
 }
 
 pub struct Playing<'a> {
+    /// A television stands in the headset's room to cast to.
+    pub tv: bool,
     pub status: &'a str,
     pub paused: bool,
     pub position: f64,
@@ -1177,7 +1182,6 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     }
     let (width, height) = viewport.size;
     let text = captions.words.join("\n");
-    let lines = text.lines().count().clamp(1, 6);
     let scale = match captions.look.size {
         SubtitleSize::Small => 1.1,
         SubtitleSize::Normal => 1.4,
@@ -1205,11 +1209,17 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         },
         _ => captions.look.style,
     };
-    let points = size * scale * comfort.caption_scale;
-    let high = points * 1.35 * lines as f32;
+    // A phone held sideways has little height, so the words may not take too much of it.
+    let points = (size * scale * comfort.caption_scale).min(height * 0.075 * comfort.caption_scale);
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
+    // A long line wraps, and each row of it needs room, or it would be cut off.
+    let rows = text.lines().map(|line| (about_wide(line, points) / wide).ceil().max(1.0) as usize).sum::<usize>();
+    let lines = rows.clamp(1, 6);
+    let high = points * 1.35 * lines as f32;
     let x = (width - wide) / 2.0;
-    let bottom = height - viewport.insets.bottom - if controls { size * 13.0 } else { size * 3.0 };
+    // Over the controls: on a low window that is just over the time line, under the buttons in the middle.
+    let lift = if height < size * 34.0 { size * 8.5 } else { size * 13.0 };
+    let bottom = height - viewport.insets.bottom - if controls { lift } else { size * 3.0 };
     let rect = Rect::new(x, bottom - high, wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
@@ -1348,10 +1358,12 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         settings(&mut scene, viewport, theme, size, sheet);
         return scene;
     }
+    // A headset has one row of round buttons, and everything else in the Options sheet.
+    let headset = crate::host::in_headset() && !viewport.tv;
     // A film on a phone or a small tablet has the simple bar and its Options sheet.
-    let simple = !playing.music && !viewport.tv && !player_bar::fits(viewport);
+    let simple = !headset && !playing.music && !viewport.tv && !player_bar::fits(viewport);
     // A television's "…" opens the same sheet.
-    if (simple || viewport.tv && !playing.music)
+    if (simple || (viewport.tv || headset) && !playing.music)
         && let Some(scrolled) = playing.options
     {
         let rows = player_sheet::rows(playing, viewport.tv);
@@ -1395,6 +1407,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         }
     };
     if !playing.controls {
+        pad(&mut scene);
+        return scene;
+    }
+    if headset {
+        player_headset::draw(&mut scene, viewport, theme, size, playing);
         pad(&mut scene);
         return scene;
     }
@@ -3767,7 +3784,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     }
     let text_x = picture.right() + pad;
     // Where the button stands beside the words, they end before it.
-    let kept = if beside { size * 9.0 } else { 0.0 };
+    let kept = if beside { size * 14.0 } else { 0.0 };
     let text_w = rect.right() - pad - text_x - kept;
     let spoken = match bar.subtitle {
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
@@ -3826,6 +3843,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         }
         BarKind::Continue { .. } => {
             buttons.push((BAR_CONTINUE, "Continue", "Continue", Action::App(BAR_CONTINUE), true, false));
+            buttons.push((BAR_DISMISS, "Not now", "Not now: hide this offer", Action::App(BAR_DISMISS), false, false));
         }
     }
     let spoken_continue = format!("Continue from {}: {}", label.trim_start_matches("Continue from "), bar.title);
@@ -3833,13 +3851,11 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let total: f32 =
         buttons.iter().map(|button| words_of(button.1) * 0.62 + 1.8).sum::<f32>() + 0.5 * buttons.len() as f32;
     let text = (size * 0.9).min((rect.w - pad * 2.0) / total.max(1.0));
-    let mut x = rect.x + pad;
+    // Beside the words they end at the far edge.
+    let mut x = if beside { rect.right() - pad - (total - 0.5) * text } else { rect.x + pad };
     let mut ids = Vec::new();
     for (at, (key, words, spoken, action, main, off)) in buttons.into_iter().enumerate() {
         let wide = (words_of(words) * 0.62 + 1.8) * text;
-        if beside {
-            x = rect.right() - pad - wide;
-        }
         let spoken = if key == BAR_CONTINUE { spoken_continue.as_str() } else { spoken };
         let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let button = Pill {

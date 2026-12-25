@@ -120,6 +120,11 @@ enum Kind {
 }
 
 /// A button: its name, its words, and a line under them that says what it does.
+/// Words under the usual size, `usual` of it: in a headset never under 1.2 degrees, which is nine tenths of it.
+fn small_print(size: f32, usual: f32) -> f32 {
+    size * if crate::host::in_headset() { usual.max(0.9) } else { usual }
+}
+
 struct Press<'a> {
     key: &'static str,
     title: &'a str,
@@ -145,7 +150,7 @@ impl Page<'_> {
     }
 
     fn note_style(&self, colour: Rgba) -> TextStyle {
-        TextStyle::new(self.size * 0.8, colour).centered().lines(3)
+        TextStyle::new(small_print(self.size, 0.8), colour).centered().lines(3)
     }
 
     /// How tall the words of a button are in that much room.
@@ -332,7 +337,7 @@ impl Page<'_> {
 
     /// A line of help, or of what is going on, in a column.
     fn note(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, role: Role, at: (f32, f32, f32)) -> f32 {
-        let style = TextStyle::new(self.size * 0.875, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(small_print(self.size, 0.875), self.theme.text_secondary).centered().lines(8);
         self.words(scene, text, (&format!("note/{words}"), words, role), style, at) + self.size * 0.5
     }
 
@@ -388,7 +393,7 @@ impl Page<'_> {
         let mut y = line.bottom();
         if let Some(print) = at.fingerprint {
             let words = format!("Fingerprint {print}");
-            let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
+            let style = TextStyle::new(small_print(size, 0.8), theme.text_secondary).centered();
             y = self.words(scene, text, ("server/print", &words, Role::Text), style, (x, y, width));
         }
         if at.reach != Reach::Unknown {
@@ -424,16 +429,16 @@ impl Page<'_> {
     ) -> f32 {
         let size = self.size;
         let mut list = Vec::new();
-        if logs {
+        if logs && !crate::host::in_headset() {
             list.push(Press { kind: Kind::Quiet, ..Press::new(reaching::LOGS, "Open logs folder", None) });
         }
         let credits = Press::new(crate::credits_screens::OPEN, "Open-source credits", None);
         list.push(Press { kind: Kind::Quiet, ..credits });
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
-        let style = TextStyle::new(size * 0.875, self.theme.text_secondary).centered().lines(8);
-        // In a headset a line across the whole panel is more than a head should turn for.
-        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * READ) };
+        let style = TextStyle::new(small_print(size, 0.875), self.theme.text_secondary).centered().lines(8);
+        // A paragraph's width, in a headset too: a line across the whole panel is more than a head should turn for.
+        let wide = width.min(size * READ);
         self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
     }
 }
@@ -483,7 +488,7 @@ fn server_row(
     let room = end - at - if card.asked.is_some() { ring + gap } else { 0.0 };
 
     let name_style = TextStyle::new(size, theme.text).bold();
-    let tag_style = |ink| TextStyle::new(size * 0.7, ink).bold().centered();
+    let tag_style = |ink| TextStyle::new(small_print(size, 0.7), ink).bold().centered();
     let tags: Vec<(Tag, f32)> = card
         .tags
         .iter()
@@ -493,9 +498,9 @@ fn server_row(
     let name_w = text.measure(&card.face.name, &name_style, 10_000.0).width + size * 0.3;
     // The pills follow the name where there is room, and have a row of their own where there isn't.
     let after_name = name_w + tags_w <= room;
-    let small = TextStyle::new(size * 0.8, theme.text_secondary);
+    let small = TextStyle::new(small_print(size, 0.8), theme.text_secondary);
     let line_words = state_line(card, |words| text.measure(words, &small, 10_000.0).width <= room);
-    let line_style = TextStyle::new(size * 0.8, theme.text_secondary).lines(4);
+    let line_style = TextStyle::new(small_print(size, 0.8), theme.text_secondary).lines(4);
     let line_h = text.measure(&line_words, &line_style, room).height;
     let own_h = if card.own.is_some() { size * 1.1 } else { 0.0 };
     let tags_h = if after_name || tags.is_empty() { 0.0 } else { size * 1.5 };
@@ -766,8 +771,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let dots = if viewport.tv { 64.0 * viewport.size.1 / 1296.0 } else { 48.0 };
     let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller, dots };
     let first_node = scene.nodes.len();
-    let left_edge = insets.left + at.x;
-    let second = insets.left + at.second;
+    // What scrolls is placed from the corner of the room the system leaves free, which the list starts at.
+    let (left_edge, second) = (at.x, at.second);
 
     let y = page.lockup(&mut scene, text, (left_edge, 0.0, at.width));
     let words = ("Find your server", "Pick your WittyMediaServer, or add one.");
@@ -1023,6 +1028,30 @@ mod tests {
             let lines = (all / width).ceil().max(1.0);
             TextSize { width: all.min(width), height: lines * style.size * 1.25, lines: lines as _ }
         }
+    }
+
+    #[test]
+    fn a_televisions_margin_is_left_once_on_each_side() {
+        let list = Servers {
+            saved: &[],
+            found: &[],
+            saved_first: true,
+            scrolled: None,
+            undo: None,
+            search: Search::Looked,
+            chosen: None,
+            back: false,
+            typed: "",
+        };
+        let mut insets = witty_scene::Insets::default();
+        (insets.left, insets.right) = (115.0, 115.0);
+        let viewport = Viewport { size: (2304.0, 1296.0), scale: 1.0, insets, tv: true, comfort: Default::default() };
+        let scene = servers(&viewport, &Theme::default(), &mut Even, &list);
+        let inside = 2304.0 - 230.0;
+        let scrolled: Vec<_> = scene.nodes.iter().filter(|node| node.scroller.is_some()).collect();
+        let left = scrolled.iter().map(|node| node.rect.x).fold(f32::MAX, f32::min);
+        let right = scrolled.iter().map(|node| node.rect.right()).fold(0.0, f32::max);
+        assert!((left - (inside - right)).abs() < 2.0, "{left} and {right} of {inside}");
     }
 
     #[test]

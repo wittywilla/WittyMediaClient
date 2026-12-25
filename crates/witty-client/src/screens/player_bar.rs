@@ -11,8 +11,8 @@ pub(super) const BACK: &str = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H2
 const BACK_RTL: &str = "M4 11h12.2l-5.6-5.6L12 4l8 8-8 8-1.4-1.4 5.6-5.6H4z";
 pub(super) const PLAY: &str = "M8 5v14l11-7z";
 pub(super) const PAUSE: &str = "M6 5h4v14H6zM14 5h4v14h-4z";
-const PREV: &str = "M6 6h2v12H6zM9.5 12l8.5 6V6z";
-const SKIP_ON: &str = "M16 6h2v12h-2zM6 18l8.5-6L6 6z";
+pub(super) const PREV: &str = "M6 6h2v12H6zM9.5 12l8.5 6V6z";
+pub(super) const SKIP_ON: &str = "M16 6h2v12h-2zM6 18l8.5-6L6 6z";
 pub(super) const SOUND: &str = "M3 9v6h4l5 5V4L7 9zM16.5 12a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z";
 pub(super) const MUTED: &str = "M3 9v6h4l5 5V4L7 9zM15 9.4L16.4 8l2.1 2.1L20.6 8 22 9.4 19.9 11.5 22 13.6 20.6 15l-2.1-2.1L16.4 15 15 13.6l2.1-2.1z";
 const AUDIO: &str = "M11 4h2v16h-2zM7 8h2v8H7zM15 8h2v8h-2zM3 10.5h2v3H3zM19 10.5h2v3h-2z";
@@ -476,25 +476,45 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     key(if film { player_sheet::OPTIONS } else { SETTINGS }, "…", "More: speed, quality, chapters and more", true);
     keys.truncate(TV_MOST);
 
-    let wide_of = |words: &str| (words.chars().count() as f32 * letters * 0.6 + letters * 1.6).max(tall * 1.5);
-    let all: f32 = keys.iter().map(|one| wide_of(&one.1)).sum::<f32>() + gap * keys.len().saturating_sub(1) as f32;
+    // Previous, play and next are drawn, as on the web; play is a circle a little larger than the rest.
+    let round = tall * 1.2;
+    let picture = |key: &str| match key {
+        PREVIOUS => Some(PREV),
+        NEXT => Some(SKIP_ON),
+        PLAY_PAUSE => Some(if playing.paused { PLAY } else { PAUSE }),
+        _ => None,
+    };
+    let wide_of = |key: &str, words: &str| match key {
+        PLAY_PAUSE => round,
+        PREVIOUS | NEXT => tall * 1.2,
+        _ => (words.chars().count() as f32 * letters * 0.6 + letters * 1.6).max(tall * 1.5),
+    };
+    let all: f32 = keys.iter().map(|one| wide_of(one.0, &one.1)).sum::<f32>() + gap * keys.len().saturating_sub(1) as f32;
     let mut x = (width - all) / 2.0;
     for (order, (key, words, spoken, works)) in keys.into_iter().enumerate() {
-        let wide = wide_of(&words);
-        let rect = Rect::new(x, row - tall / 2.0, wide, tall);
+        let wide = wide_of(key, &words);
+        let high = if key == PLAY_PAUSE { round } else { tall };
+        let rect = Rect::new(x, row - high / 2.0, wide, high);
         x += wide + gap;
         let main = key == PLAY_PAUSE;
         let fade = |colour: Rgba| if works { colour } else { colour.with_opacity(0.5) };
         let fill = if main { theme.accent } else { black(150) };
         let ink = fade(if main { theme.on_accent } else { WHITE });
         let border = (!main).then_some((1.0, WHITE.with_opacity(0.24)));
-        let node = scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: letters * 0.5, border });
+        let radius = if main { high / 2.0 } else { letters * 0.5 };
+        let node = scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius, border });
         node.focus = Some(Focus { order: order as u32 + 1, group: Some("player/row".to_owned()) });
         node.action = works.then_some(Action::App(key));
         node.access = Some(Access::new(Role::Button, spoken).disabled(!works));
-        let inside = Rect::new(x - wide - gap, row - letters * 0.65, wide, letters * 1.3);
-        let style = TextStyle::new(letters, ink).bold().centered();
-        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words, style });
+        if let Some(path) = picture(key) {
+            let side = letters * if main { 1.9 } else { 1.4 };
+            let at = Rect::new(rect.x + (wide - side) / 2.0, row - side / 2.0, side, side);
+            scene.push(&format!("{key}/icon"), at, None, Paint::Icon { name: format!("outline:{path}"), color: ink });
+        } else {
+            let inside = Rect::new(rect.x, row - letters * 0.65, wide, letters * 1.3);
+            let style = TextStyle::new(letters, ink).bold().centered();
+            scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words, style });
+        }
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
