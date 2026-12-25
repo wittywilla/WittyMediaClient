@@ -17,7 +17,7 @@ use std::time::Instant;
 use witty_shell::Waker;
 
 #[cfg(target_vendor = "apple")]
-mod apple;
+pub(crate) mod apple;
 #[cfg(not(target_vendor = "apple"))]
 mod multicast;
 #[cfg(not(target_vendor = "apple"))]

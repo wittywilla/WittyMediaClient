@@ -20,17 +20,17 @@ use witty_shell::Waker;
 
 use super::{List, Rules, make, text};
 
-type Service = *mut c_void;
-type Code = i32;
+pub(crate) type Service = *mut c_void;
+pub(crate) type Code = i32;
 
-type BrowseReply =
+pub(crate) type BrowseReply =
     unsafe extern "C" fn(Service, u32, u32, Code, *const c_char, *const c_char, *const c_char, *mut c_void);
-type ResolveReply =
+pub(crate) type ResolveReply =
     unsafe extern "C" fn(Service, u32, u32, Code, *const c_char, *const c_char, u16, u16, *const u8, *mut c_void);
 type AddressReply = unsafe extern "C" fn(Service, u32, u32, Code, *const c_char, *const u8, u32, *mut c_void);
 
 unsafe extern "C" {
-    fn DNSServiceBrowse(
+    pub(crate) fn DNSServiceBrowse(
         service: *mut Service,
         flags: u32,
         interface: u32,
@@ -39,7 +39,7 @@ unsafe extern "C" {
         reply: BrowseReply,
         context: *mut c_void,
     ) -> Code;
-    fn DNSServiceResolve(
+    pub(crate) fn DNSServiceResolve(
         service: *mut Service,
         flags: u32,
         interface: u32,
@@ -58,22 +58,22 @@ unsafe extern "C" {
         reply: AddressReply,
         context: *mut c_void,
     ) -> Code;
-    fn DNSServiceRefSockFD(service: Service) -> i32;
-    fn DNSServiceProcessResult(service: Service) -> Code;
-    fn DNSServiceRefDeallocate(service: Service);
-    fn poll(fds: *mut PollFd, count: u32, timeout: i32) -> i32;
+    pub(crate) fn DNSServiceRefSockFD(service: Service) -> i32;
+    pub(crate) fn DNSServiceProcessResult(service: Service) -> Code;
+    pub(crate) fn DNSServiceRefDeallocate(service: Service);
+    pub(crate) fn poll(fds: *mut PollFd, count: u32, timeout: i32) -> i32;
 }
 
 #[repr(C)]
-struct PollFd {
-    fd: i32,
-    events: i16,
-    revents: i16,
+pub(crate) struct PollFd {
+    pub(crate) fd: i32,
+    pub(crate) events: i16,
+    pub(crate) revents: i16,
 }
 
-const POLL_IN: i16 = 1;
+pub(crate) const POLL_IN: i16 = 1;
 /// A browse answer that adds a server, and not one that takes it away.
-const FLAG_ADD: u32 = 2;
+pub(crate) const FLAG_ADD: u32 = 2;
 /// Addresses of the first kind only (IPv4): that's what the servers announce.
 const PROTOCOL_IPV4: u32 = 1;
 const KIND: &str = "_wittymedia._tcp";
@@ -96,7 +96,7 @@ struct Context {
     op: usize,
 }
 
-fn string(pointer: *const c_char) -> String {
+pub(crate) fn string(pointer: *const c_char) -> String {
     if pointer.is_null() {
         return String::new();
     }

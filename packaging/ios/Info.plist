@@ -160,6 +160,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_wittymedia._tcp</string>
+		<string>_p2p._udp</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
