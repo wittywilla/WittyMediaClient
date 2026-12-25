@@ -1375,16 +1375,27 @@ pub fn preview(scene: &mut Scene, viewport: &Viewport, theme: &Theme, shown: &Pr
     let sound = if shown.muted { "Sound on" } else { "Sound off" };
     let presses = [press(PREVIEW_SOUND, sound, format!("Preview: {sound}"))];
     let first = scene.nodes.len();
-    let spot = Spot {
-        left: rect.x,
-        top: rect.y + size * 0.5,
-        room: (rect.w - size * 0.5).max(size * 8.0),
-        order: 90_000,
-        group: "live/preview",
-        card: true,
-        side: Side::Right,
-    };
-    flow(scene, theme, size, &spot, &presses);
+    // A small picture, as on a phone, has a speaker in its corner: the words would cover most of it.
+    if rect.w < size * 18.0 {
+        let u = size * 0.9;
+        let mark = if shown.muted { bar::MUTED } else { bar::SOUND };
+        let spoken = format!("Preview: {sound}");
+        let mut speaker = Control::chip(PREVIEW_SOUND, Some(mark), None, &spoken, u);
+        speaker.order = 90_000;
+        let (x, y) = (rect.x + rect.w - speaker.wide - size * 0.3, rect.y + u * 1.18 + size * 0.3);
+        speaker.draw(scene, theme, u, x, y, "live/preview");
+    } else {
+        let spot = Spot {
+            left: rect.x,
+            top: rect.y + size * 0.5,
+            room: (rect.w - size * 0.5).max(size * 8.0),
+            order: 90_000,
+            group: "live/preview",
+            card: true,
+            side: Side::Right,
+        };
+        flow(scene, theme, size, &spot, &presses);
+    }
     for node in &mut scene.nodes[first..] {
         node.scroller = shown.scroller;
     }

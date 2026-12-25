@@ -14,6 +14,10 @@ use witty_client_api::types::{PlaybackWork, ScreenTime};
 
 /// How often the server is asked how it keeps up.
 const ASK_WORK: Duration = Duration::from_secs(20);
+/// And while something it converts is waited for.
+const ASK_WAITING: Duration = Duration::from_secs(5);
+/// What it said of its converting counts for this long.
+const MAKING_FOR: Duration = Duration::from_secs(12);
 /// How often the mark of a skip is drawn while it is up.
 const MARK_FRAME: Duration = Duration::from_millis(16);
 /// Two taps closer than this are one.
@@ -66,6 +70,8 @@ pub(super) struct Watch {
     mending: Mending,
     limit: Limit,
     work_due: Option<Instant>,
+    /// Something the server may be converting is waited for.
+    waits: bool,
     /// Up to when what was watched has been counted.
     counted: Option<Instant>,
     /// Where the seek bar is in the window, while it is drawn.
@@ -89,6 +95,12 @@ pub(super) struct Watch {
 }
 
 impl Watch {
+    /// When the server is next asked about its converting: sooner while that is waited for.
+    fn next_work(&self) -> Option<Instant> {
+        let sooner = if self.waits { ASK_WORK - ASK_WAITING } else { Duration::ZERO };
+        self.work_due.map(|due| due.checked_sub(sooner).unwrap_or(due))
+    }
+
     pub(super) fn new(folder: Option<&std::path::Path>) -> Self {
         Self {
             sleep: Sleep::Off,
@@ -99,6 +111,7 @@ impl Watch {
             mending: Mending::default(),
             limit: folder.map(limit::load).unwrap_or_default(),
             work_due: None,
+            waits: false,
             counted: None,
             track: Rect::default(),
             aim: None,
@@ -123,6 +136,11 @@ impl Film {
     /// Whether the server made one stream of it, with only the sound it was asked for inside.
     fn by_server(&self) -> bool {
         self.local.is_none() && self.view.served.method == video::Method::Transcode
+    }
+
+    /// Whether the server may have to make what is waited for: anything but the file as it is.
+    fn may_be_made(&self) -> bool {
+        self.local.is_none() && self.view.served.method != video::Method::Direct && !self.playback.is_empty()
     }
 }
 
@@ -391,6 +409,11 @@ impl Client {
         let speed = self.film.as_ref().map_or(1.0, |film| film.speed);
         let drops = self.viewing.auto_drop;
         let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) else { return };
+        film.view.making = work.work.running.then(Instant::now);
+        // Before it plays there is no pace to judge.
+        if film.status.state != State::Playing {
+            return;
+        }
         let was = film.view.work.as_ref().is_some_and(|work| pace::falling_behind(work, speed).is_some());
         let lower = film.view.guard.asking().lower().filter(|_| drops);
         let words = pace::falling_behind(&work, speed);
@@ -476,7 +499,7 @@ impl Client {
         }
         let Some(film) = &mut self.film else {
             self.playing.mending = Mending::default();
-            (self.playing.counted, self.playing.work_due) = (None, None);
+            (self.playing.counted, self.playing.work_due, self.playing.waits) = (None, None, false);
             if self.playing.sleep.due(now) || self.playing.sleep == Sleep::End {
                 self.playing.sleep = Sleep::Off;
             }
@@ -485,6 +508,7 @@ impl Client {
             return;
         };
         let playing = film.status.state == State::Playing;
+        let mut waits = false;
         if playing {
             film.view.place = film.status.position;
         }
@@ -509,6 +533,19 @@ impl Client {
             }
             // Pictures that come say it isn't waiting.
             let stalled = going && !fresh && snapshot.stalled;
+            // Nothing of it has come yet, or nothing more: while the server says it is converting it, that is no fault.
+            let nothing = !film.audio_only && !film.view.blank.seen && snapshot.buffered.is_none();
+            waits = going && (nothing || stalled) && self.api.is_some() && film.may_be_made();
+            let preparing =
+                waits && film.view.making.is_some_and(|said| now.saturating_duration_since(said) < MAKING_FOR);
+            if preparing != film.view.preparing {
+                film.view.preparing = preparing;
+                if preparing && !film.audio_only {
+                    ask.announce(screens::PREPARING);
+                }
+                ask.refresh();
+            }
+            let grew = grew || preparing;
             if stalled != film.view.waiting.is_some() {
                 film.view.waiting = stalled.then_some(now);
                 ask.refresh();
@@ -560,7 +597,8 @@ impl Client {
         self.sleep_fade();
         self.said_wake(ask);
         self.count_time(playing, now);
-        self.ask_work(playing, now);
+        self.playing.waits = waits;
+        self.ask_work(playing || waits, now);
     }
 
     /// Counts what is watched against the profile's screen time, and asks the server now and then.
@@ -580,13 +618,12 @@ impl Client {
         }
     }
 
-    /// Asks how the server does at converting what plays, while it does.
-    fn ask_work(&mut self, playing: bool, now: Instant) {
-        let Some(film) = self.film.as_ref().filter(|film| playing && film.by_server() && !film.playback.is_empty())
-        else {
-            return;
-        };
-        if self.playing.work_due.is_some_and(|due| due > now) {
+    /// Asks how the server does at converting what plays, or is waited for, while it does.
+    fn ask_work(&mut self, going: bool, now: Instant) {
+        let waits = self.playing.waits;
+        let made = |film: &&Film| going && (waits || film.by_server()) && !film.playback.is_empty();
+        let Some(film) = self.film.as_ref().filter(made) else { return };
+        if self.playing.next_work().is_some_and(|due| due > now) {
             return;
         }
         self.playing.work_due = Some(now + ASK_WORK);
@@ -625,6 +662,7 @@ impl Client {
                 .and_then(|film| film.view.waiting)
                 .map(|since| since + STALLED_FOR),
             film.and_then(|film| film.view.blank.due()),
+            film.filter(|_| self.playing.waits).and(self.playing.next_work()),
             // The last seconds of a day's screen time are counted closely.
             counting
                 .and(self.playing.limit.left)

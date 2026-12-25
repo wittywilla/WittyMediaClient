@@ -119,3 +119,14 @@ fn a_film_whose_server_goes_away_has_failed_and_not_ended() {
     assert_eq!(now.state, State::Failed, "{now:?}");
     assert!(now.error.is_some(), "{now:?}");
 }
+
+// Was: the engine's own words for a read that failed, which say nothing of the server.
+#[test]
+fn a_part_the_server_could_not_make_says_what_it_answered() {
+    let server = Server::start(true);
+    let (mut player, woken) = player();
+    player.open(&server.url("broken/index.m3u8"), 0.0).unwrap();
+    assert!(until(&woken, || player.status().state == State::Failed));
+    let error = player.snapshot().error.unwrap();
+    assert!(error.contains("500 for a part of the film"), "{error}");
+}
