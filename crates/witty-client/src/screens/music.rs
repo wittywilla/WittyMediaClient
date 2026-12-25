@@ -522,7 +522,7 @@ pub fn scene(
         crate::screens::visualizer::draw(&mut scene, theme, text, view, size, scrolled);
     }
     if let Some(shown) = &now.panel {
-        panel(&mut scene, viewport, theme, size, shown);
+        panel(&mut scene, viewport, theme, if viewport.tv { size * 1.17 } else { size }, shown);
     }
     scene
 }

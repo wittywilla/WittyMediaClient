@@ -24,7 +24,8 @@ pub struct Card<'a> {
 
 /// `top` is what already stands there, such as the app's title bar.
 pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, card: &Card<'_>, top: f32) {
-    let size = base(viewport);
+    // Across a room its words are read at a glance.
+    let size = base(viewport) * if viewport.tv { 1.17 } else { 1.0 };
     let viewport = &stage(viewport);
     let margin = if viewport.tv { size * 3.0 } else { size };
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;

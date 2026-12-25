@@ -90,10 +90,44 @@ pub fn tag() -> String {
     TAG.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
+/// A time of day as the region writes it: `15:57`, or `3:57 PM` where the hours are told in twelves.
+pub fn time_of_day(hour: i64, minute: i64) -> String {
+    static TWELVES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // The tests read the same whatever machine runs them.
+    let twelves = *TWELVES.get_or_init(|| !cfg!(test) && sys_locale::get_locale().is_some_and(|locale| in_twelves(&locale)));
+    written(hour, minute, twelves)
+}
+
+fn in_twelves(locale: &str) -> bool {
+    let region = locale.split(['-', '_', '.']).skip(1).find(|part| part.len() == 2);
+    matches!(region, Some("US" | "CA" | "AU" | "NZ" | "IN" | "PH" | "PK" | "EG" | "SA" | "CO"))
+}
+
+fn written(hour: i64, minute: i64, twelves: bool) -> String {
+    if !twelves {
+        return format!("{hour:02}:{minute:02}");
+    }
+    let half = if hour < 12 { "AM" } else { "PM" };
+    format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::*;
+
+    #[test]
+    fn the_time_follows_the_region() {
+        assert_eq!(written(3, 57, false), "03:57");
+        assert_eq!(written(0, 5, true), "12:05 AM");
+        assert_eq!(written(15, 57, true), "3:57 PM");
+        assert!(in_twelves("en-US") && in_twelves("es_US.UTF-8") && !in_twelves("en-GB") && !in_twelves("de"));
+    }
+}
+
 /// The time as the frame writes it, and when it next changes.
 pub fn clock() -> Option<(String, Instant)> {
     let (hour, minute, second) = witty_shell::local_time()?;
     // A moment past the minute, so the time has changed by then.
     let next = Instant::now() + Duration::from_secs(u64::from(60 - second.min(59))) + Duration::from_millis(100);
-    Some((format!("{hour:02}:{minute:02}"), next))
+    Some((time_of_day(hour.into(), minute.into()), next))
 }
