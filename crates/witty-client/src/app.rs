@@ -156,6 +156,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// A file from beside an album, written for the device to open.
+    HandOver(Result<std::path::PathBuf, String>),
     /// A playback made for the system's player, and the second to go on from.
     Airing(Result<Playback, String>, f64),
     /// The profile's content filters were read again, or changed.
@@ -3920,6 +3922,7 @@ impl Client {
             Done::PhotoGone(item, result) => self.photo_gone(&item, result, ask),
             Done::Shared(told) => self.share_said(told, ask),
             Done::Reader(item, arrived) => self.reader_arrived(&item, *arrived, ask),
+            Done::HandOver(written) => self.handed_over(written, ask),
             Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),

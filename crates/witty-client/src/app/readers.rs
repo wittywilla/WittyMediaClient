@@ -30,9 +30,9 @@ const KEEP_LOOK: Duration = Duration::from_millis(900);
 /// What a reader of a file beside an album is called, as it is no title of the server's.
 const EXTRA: &str = "extra:";
 
-/// Writes a file from beside an album into the app's folder, and has the device open it. Its name there is the app's own,
+/// Writes a file from beside an album into the app's folder, for the device to open. Its name there is the app's own,
 /// with an ending from the few that only show something: a file of the server's is never run.
-fn hand_over(folder: &std::path::Path, file: &AlbumExtra, bytes: &[u8]) -> Result<(), String> {
+fn hand_over(folder: &std::path::Path, file: &AlbumExtra, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
     let ending = match file.kind {
         MusicExtraKind::Text => "txt",
         MusicExtraKind::Picture => {
@@ -51,7 +51,7 @@ fn hand_over(folder: &std::path::Path, file: &AlbumExtra, bytes: &[u8]) -> Resul
     std::fs::create_dir_all(folder)
         .and_then(|()| std::fs::write(&to, bytes))
         .map_err(|error| format!("The file couldn't be written: {error}"))?;
-    show(&to)
+    Ok(to)
 }
 
 #[cfg(not(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)))]
@@ -245,8 +245,14 @@ impl Client {
         let Some(folder) = self.folder.as_ref().map(|folder| folder.join("extras")) else { return };
         self.work.start(move || {
             let opened = had(&api, &album, &name).and_then(|(file, bytes)| hand_over(&folder, &file, &bytes));
-            Done::Paged(Box::new(paging::Arrived::Changed(opened.map(|()| "Opened on this device".to_owned()))))
+            Done::HandOver(opened)
         });
+    }
+
+    /// The file is written: the device is asked to open it from here, as a share sheet is only shown from the main thread.
+    pub(super) fn handed_over(&mut self, written: Result<std::path::PathBuf, String>, ask: &mut Ask) {
+        let opened = written.and_then(|file| show(&file)).map(|()| "Opened on this device".to_owned());
+        self.paged(paging::Arrived::Changed(opened), ask);
     }
 
     /// What a job for the reader brought. What is for a book that was closed since is nobody's.
