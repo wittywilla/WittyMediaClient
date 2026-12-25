@@ -127,8 +127,8 @@ impl Person {
         });
         let mut app = Client::new(&waker, Err("no player".into()), Some(folder.clone()));
         let mut text = Text::default();
-        // A new install opens the start page: the sign-in form is one press from it.
-        app.act(Action::App("enter-address"), &mut Ask::default());
+        // A new install opens the start page: these journeys start at the sign-in form.
+        app.show_sign_in_form();
         let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock, woken, text, scene, folder, _turn: turn }
     }
