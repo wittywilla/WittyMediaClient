@@ -308,7 +308,7 @@ fn invitations(
     use crate::away::opening::{Entry, Offer, Used, tests};
     use crate::away::pages::{self, Cx, Do, For, Person, View};
     use crate::away::showing::{Now, Offered, Showing};
-    use crate::settings::{Act, Press};
+    use crate::settings::Press;
     let (picture, digits) = ("drum".to_owned(), "0561".to_owned());
     let offer = |used: &[Used], administrator: bool| {
         let mut contents = tests::contents(&tests::key(1));
@@ -365,6 +365,7 @@ fn invitations(
     let mut open = View { whose: 1, ..view(For::Invite) };
     open.form.choose(Lock::Without);
     let waits = View { whose: 1, answering: Some(("For Kim".into(), "Tablet".into())), number: "4821".into(), ..view(For::Invite) };
+    let told = View { number: "482193".into(), ..View { whose: 1, answering: waits.answering.clone(), ..view(For::Invite) } };
     let offered = |used: &[Used]| Now::Offer { offered: Offered::File(offer(used, false)), said: None };
     let compare = || Now::Compare { picture: picture.clone(), digits: digits.clone() };
     let mut off = showing(Now::Code);
@@ -408,6 +409,7 @@ fn invitations(
         ("invite-page-open", "Invite someone", invites::invite(&open, &cx, Some(&[]))),
         ("invite-page-admin", "Invite someone", invites::invite(&view(For::Invite), &cx, Some(&[]))),
         ("invite-page-waits", "Invite someone", invites::invite(&waits, &cx, Some(&list))),
+        ("invite-page-told", "Invite someone", invites::invite(&told, &cx, Some(&list))),
         ("invite-made", "Your invitation", invites::invite(&View { made: Some(made), ..view(For::Invite) }, &cx, None)),
         ("invite-settings", "Away from home", pages::settings(&view(For::Settings), &cx)),
     ];
@@ -421,23 +423,19 @@ fn invitations(
             scrolled: None,
             fresh: true,
             names,
-            leaving: "Back",
+            leaving: if viewport.tv && (name.starts_with("invite-code") || name.starts_with("invite-tv")) { "" } else { "Back" },
         };
         let mut scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
         });
         // As the app does: what is new or unsure starts on No.
-        let safe = [Do::Answer(false), Do::Same(false), Do::Leave].map(|what| Act::Press(Press::Away(what)));
         let starts = match name {
-            "invite-tv-offer" | "invite-tv-alike" => Some(&safe[0]),
-            "invite-give-compare" => Some(&safe[1]),
-            "invite-offer" | "invite-offer-alike" => Some(&safe[2]),
+            "invite-tv-offer" | "invite-tv-alike" => Some(Do::Answer(false)),
+            "invite-give-compare" => Some(Do::Same(false)),
+            "invite-offer" | "invite-offer-alike" => Some(Do::Leave),
             _ => None,
         };
-        let at = starts.and_then(|starts| crate::settings::acts_of(&items).iter().position(|act| act == starts));
-        if let Some(name) = at.and_then(settings_screens::act_name) {
-            scene.default_focus = Some(witty_scene::NodeId::of(name));
-        }
+        settings_screens::start_on(&mut scene, &items, starts.map(Press::Away));
         out.push((name.to_owned(), scene));
     }
     out
