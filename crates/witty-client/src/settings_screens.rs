@@ -105,6 +105,18 @@ fn columns(viewport: &Viewport, size: f32, most: usize) -> Option<(usize, f32, f
     split(viewport, size).map(|(left, second, each)| (2, left, each, second - left))
 }
 
+/// The page is one question or one thing to compare, whose words stand in the middle with it.
+fn asks(items: &[Item]) -> bool {
+    let shows = items.iter().any(|item| matches!(item, Item::Compare { .. } | Item::Digits(_)));
+    let answers = matches!(items.last(), Some(Item::Chips(chips)) if chips.len() <= 3);
+    (shows || answers)
+        && items.iter().all(|item| match item {
+            Item::Text(..) | Item::Chips(_) | Item::Compare { .. } | Item::Digits(_) => true,
+            Item::Heading(_) | Item::Code(..) => shows,
+            _ => false,
+        })
+}
+
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
     if shape(show) != Shape::Plain {
         return drawn(viewport, theme, text, show, 2);
@@ -365,6 +377,14 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let content = content + edge;
     let wider = &mut scene.scrollers[inside].viewport;
     (wider.x, wider.y, wider.w, wider.h) = (wider.x - edge, wider.y - edge, wider.w + edge * 2.0, wider.h + edge);
+    if asks(show.items) {
+        for at in (0..show.items.len()).filter(|at| matches!(show.items[*at], Item::Text(..))) {
+            let line = NodeId::of(&format!("pref/item/{at}"));
+            if let Some(Paint::Text { style, .. }) = scene.nodes.iter_mut().find(|node| node.id == line).map(|node| &mut node.paint) {
+                *style = style.clone().centered();
+            }
+        }
+    }
     // A page that only has something to say doesn't leave all its room under it.
     if let (Some(Item::Text(_, Tone::Lead)), None) = (show.items.first(), show.note) {
         let list = scene.scrollers[inside].viewport;
@@ -726,7 +746,7 @@ impl Laying<'_> {
             Item::Slider { label, value, range, .. } => self.slider(at, label, value, *range),
             Item::Letters(letters) => self.letters(at, letters),
             Item::Field { field, label, value } => self.field(at, *field, label, value),
-            Item::Code(words) => {
+            Item::Code(words, spoken) => {
                 let side = self.width.min(size * 15.0);
                 let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
                 let node = self.scene.push(
@@ -735,8 +755,12 @@ impl Laying<'_> {
                     self.scroller,
                     Paint::Code { text: words.clone() },
                 );
-                node.access = Some(Access::new(Role::Image, "A QR code for your authenticator app"));
+                node.access = Some(Access::new(Role::Image, tr(spoken)));
                 self.top += side + size * 0.6;
+            }
+            Item::Compare { picture, digits } => self.compare(at, picture, digits),
+            Item::Digits(digits) => {
+                self.digits(at, digits, None);
             }
             Item::Mono(lines) => {
                 for (number, line) in lines.iter().enumerate() {
@@ -771,6 +795,44 @@ impl Laying<'_> {
                 self.top += at_.h + self.size * 0.8;
             }
         }
+    }
+
+    /// The picture, its word and the digits, one under the other. A television's are seen from across a room.
+    fn compare(&mut self, at: usize, picture: &str, digits: &str) {
+        let size = self.size;
+        let side = if self.tv { self.scene.size.1 * 0.26 } else { size * 10.0 };
+        let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
+        if let Some(name) = crate::away::pictures::icon(picture) {
+            let paint = Paint::Icon { name, color: self.theme.text };
+            self.scene.push(&format!("pref/item/{at}/picture"), rect, self.scroller, paint);
+        }
+        self.top += side + size * 0.3;
+        let word = tr(picture);
+        let style = TextStyle::new(size * if self.tv { 1.6 } else { 1.3 }, self.theme.text).bold().centered().lines(1);
+        let height = self.text.measure(&word, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let paint = Paint::Text { text: word.to_string(), style };
+        self.scene.push(&format!("pref/item/{at}/word"), rect, self.scroller, paint);
+        self.top += height + size * 0.1;
+        self.digits(at, digits, Some(&word));
+    }
+
+    /// Digits as large as they fit, heard one by one, after the word of a picture where there is one.
+    fn digits(&mut self, at: usize, digits: &str, word: Option<&str>) {
+        let size = self.size;
+        let mut style = TextStyle::new(size * if self.tv { 3.6 } else { 3.0 }, self.theme.text).bold().centered().lines(1);
+        let wanted = self.text.measure(digits, &style, 10_000.0).width;
+        if wanted > self.width {
+            style.size *= self.width / wanted * 0.98;
+        }
+        let height = self.text.measure(digits, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let one_by_one: Vec<String> = digits.chars().filter(|c| c.is_alphanumeric()).map(String::from).collect();
+        let spoken = word.into_iter().map(str::to_owned).chain([one_by_one.join(" ")]).collect::<Vec<_>>().join(", ");
+        let key = format!("pref/item/{at}");
+        let node = self.scene.push(&key, rect, self.scroller, Paint::Text { text: digits.to_owned(), style });
+        node.access = Some(Access::new(Role::Text, spoken));
+        self.top += height + size * 0.5;
     }
 
     /// A line as it fits: what it holds goes under its name where it doesn't fit beside it.
@@ -1085,7 +1147,7 @@ impl Laying<'_> {
             let Some(key) = self.take() else { return };
             let focus = self.focus(Some(group.clone()));
             let rect = Rect::new(left, self.top, wanted, height);
-            let plain = match (chip_of.main, chip_of.danger) {
+            let plain = match (chip_of.main && chip_of.works, chip_of.danger) {
                 (true, _) => (self.theme.accent, self.theme.on_accent),
                 (false, true) => (self.theme.card, self.theme.danger),
                 (false, false) => (self.theme.card, self.theme.text),

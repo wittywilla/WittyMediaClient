@@ -137,6 +137,8 @@ pub enum Field {
     AwayPassword,
     AwaySecond,
     AwayCode,
+    /// A line of the pages about invitations.
+    Invite(crate::away::invite_pages::Line),
     /// A line of a page about people.
     People(people::Line),
     Style(style::Line),
@@ -155,6 +157,7 @@ impl Field {
                 | Self::Pin
                 | Self::AwayPassword
         ) || matches!(self, Self::People(line) if line.secret())
+            || matches!(self, Self::Invite(line) if line.secret())
     }
 
     fn most(self) -> usize {
@@ -175,6 +178,7 @@ impl Field {
             Self::AwayPassword => MOST_PASSWORD,
             Self::AwaySecond => 32,
             Self::AwayCode => crate::away::pages::CODE + 1,
+            Self::Invite(line) => line.most(),
             Self::People(line) => line.most(),
             Self::Style(line) => line.most(),
         }
@@ -187,6 +191,7 @@ impl Field {
             Self::ConfirmCode => letter.is_ascii_alphanumeric() || letter == '-',
             Self::Hex => letter.is_ascii_hexdigit() || letter == '#',
             Self::MarkText | Self::ServerName => !letter.is_control(),
+            Self::Invite(line) => line.takes(letter),
             Self::People(line) => line.takes(letter),
             Self::Style(line) => line.takes(letter),
             _ => !letter.is_control(),
@@ -467,8 +472,15 @@ pub enum Item {
     },
     /// How far something is, in percent, and what. `None`: it isn't known.
     Progress(Option<i32>, String),
-    /// A QR code for a camera.
-    Code(String),
+    /// A QR code for a camera, and what it is for a screen reader.
+    Code(String, &'static str),
+    /// A picture and digits that another screen shows too, for a person to compare.
+    Compare {
+        picture: String,
+        digits: String,
+    },
+    /// A few digits or letters to read out or type somewhere else, as large as they fit.
+    Digits(String),
     /// Words to copy, one to a line, in a fixed-width face.
     Mono(Vec<String>),
     /// The server's name as the frame draws it.
@@ -1101,7 +1113,7 @@ impl View {
             ],
             Two::Setup(setup) => vec![
                 Item::Text("Scan this with an authenticator app. Or type the key into it.".into(), Tone::Plain),
-                Item::Code(setup.uri.clone()),
+                Item::Code(setup.uri.clone(), "A QR code for your authenticator app"),
                 Item::Text("Key".into(), Tone::Quiet),
                 Item::Mono(vec![groups_of_four(&setup.secret)]),
                 Item::Chips(two_links()),
@@ -2187,7 +2199,8 @@ impl View {
             | Field::RemoteText
             | Field::AwayPassword
             | Field::AwaySecond
-            | Field::AwayCode => {
+            | Field::AwayCode
+            | Field::Invite(_) => {
                 Effect::Next
             }
             Field::People(line) => {

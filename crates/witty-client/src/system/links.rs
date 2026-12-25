@@ -22,6 +22,8 @@ pub enum Link {
     Invite(String),
     /// A film or a song on this device.
     File(PathBuf),
+    /// An invitation's file on this device. It is shown, and nothing in it is contacted before the person says so.
+    Invitation(PathBuf),
     /// One the system handed over without a path: the address it plays by (`handed:<number>/<name>`).
     Handed(String),
 }
@@ -57,7 +59,7 @@ pub fn read(text: &str) -> Option<Link> {
 fn handed(text: &str) -> Option<Link> {
     let (_, name) = text.split_once('/')?;
     let kind = name.rsplit_once('.')?.1.to_ascii_lowercase();
-    KINDS.contains(&kind.as_str()).then(|| Link::Handed(text.to_owned()))
+    (KINDS.contains(&kind.as_str()) || kind == wittyrelay_file::ENDING).then(|| Link::Handed(text.to_owned()))
 }
 
 /// `<server>/party`, a party's `<server>/party/<code>`, and an invitation's secret after `#`.
@@ -73,9 +75,12 @@ fn party(url: &Url) -> Option<Link> {
     Some(Link::Route(format!("{place}{fragment}")))
 }
 
-/// A film or music on this device, by its ending.
+/// A film, music or an invitation on this device, by its ending.
 pub fn file(path: PathBuf) -> Option<Link> {
     let kind = path.extension()?.to_str()?.to_ascii_lowercase();
+    if kind == wittyrelay_file::ENDING {
+        return path.is_absolute().then_some(Link::Invitation(path));
+    }
     (path.is_absolute() && KINDS.contains(&kind.as_str())).then_some(Link::File(path))
 }
 

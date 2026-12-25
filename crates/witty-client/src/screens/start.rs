@@ -9,7 +9,7 @@ use witty_scene::{
 use witty_shell::Viewport;
 
 use super::{
-    AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, ENTER_ADDRESS, Field, Form, LEGAL, MOST_SERVERS, PAIR, Reach,
+    AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, ENTER_ADDRESS, Field, Form, LEGAL, MOST_SERVERS, OPEN_FILE, PAIR, Reach,
     SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching,
     saved_names, signing_size,
 };
@@ -26,6 +26,9 @@ const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
 const CHEVRON: &str = "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z";
 /// The three dots of a server's "More" button, on the icons' grid of 24.
 const DOTS: &str = "outline:M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
+/// What the code that this device shows is for.
+const SHOWN_CODE: &str = "With your phone, or a server away from here.";
+const INVITED_BY_FILE: &str = "Use an invitation you were sent.";
 const LOOKING: &str = "Servers on your network show up here as they answer.";
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
@@ -594,8 +597,17 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     if witty_shell::system::can_copy() {
         ways.push(Press::new(reaching::PASTE, "Paste a link", Some("Use a link or code you copied.")));
     }
-    let away = "For a server away from here.";
-    ways.push(Press::new(AWAY_CODE, "Show a code", Some(away)));
+    let code = Press::new(AWAY_CODE, "Show a code", Some(SHOWN_CODE));
+    // A television has no keyboard and no camera, so there the code comes first.
+    if viewport.tv {
+        ways[0].kind = Kind::Other;
+        ways.insert(0, Press { kind: if nothing { Kind::Main } else { Kind::Other }, title: "Set up this TV", ..code });
+    } else {
+        ways.push(code);
+    }
+    if crate::picker::FILES && !viewport.tv {
+        ways.push(Press::new(OPEN_FILE, "Open a file", Some(INVITED_BY_FILE)));
+    }
     right = page.stack(&mut scene, text, &ways, (at.second, right, at.column)) + size * 0.75;
     if nothing && !at.two {
         right = new_here(&page, &mut scene, text, right);
@@ -697,13 +709,14 @@ pub fn sign_in(
     let others = [
         (reaching::ENTER_CODE, "Enter a code", "Type a signed-in device's code.", !busy),
         (reaching::SCAN, "Scan a QR code", "Point the camera at a device's code.", !busy),
-        // For a server that is somewhere else: a television has no way to type an invite.
-        (AWAY_CODE, "Show a code", "For a server away from here.", !busy),
+        (AWAY_CODE, "Show a code", SHOWN_CODE, !busy),
+        (OPEN_FILE, "Open a file", INVITED_BY_FILE, !busy),
         (reaching::FORGOTTEN, "Forgotten password?", "What to do if it is lost.", true),
     ];
     let ways = std::iter::once(code)
         .chain(others)
         .filter(|(key, ..)| *key != reaching::SCAN || crate::connect::camera::worth_offering(viewport.tv))
+        .filter(|(key, ..)| *key != OPEN_FILE || (crate::picker::FILES && !viewport.tv))
         .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) })
         .collect::<Vec<_>>();
     // The form is on the left, or on the right in a headset, where the code comes first.

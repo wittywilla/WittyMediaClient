@@ -5,8 +5,10 @@
 use witty_away::{Limits, Path};
 
 use super::wire::{Device, Info, Invite};
+use super::invite_pages::{Ending, Made};
+use super::making::{Form, Lock};
 use super::said;
-use crate::settings::{Act, Chip, Field, Item, Note, Press, Tone};
+use crate::settings::{Act, Chip, Item, Note, Press, Tone};
 
 /// A television's code is this many letters and digits.
 pub const CODE: usize = 8;
@@ -31,8 +33,46 @@ pub enum Do {
     Join,
     /// Read a television's code with the camera.
     Scan,
-    /// Show this device's own code, for a server that is somewhere else.
+    /// Show this device's own code, for a phone beside it or a server that is somewhere else.
     ShowCode,
+    /// A device goes, and every device it let in.
+    RemoveAll(String),
+    /// Back from this page.
+    Leave,
+    /// Choose an invitation's file.
+    OpenFile,
+    Unlock,
+    /// Connect with the file that is open.
+    Accept,
+    /// Try the same invitation once more.
+    Again,
+    /// The answer to what a phone offers this device.
+    Answer(bool),
+    /// The page for inviting somebody.
+    InvitePage,
+    Hours(i32),
+    Uses(i32),
+    Asks(bool),
+    Lock(Lock),
+    MakeFile,
+    SaveFile,
+    LeaveFile,
+    /// Which waiting device is being let in: the invitation's and its own ID.
+    Answering(Option<(String, String)>),
+    LetIn,
+    TurnAway(String, String),
+    /// Ask once more before an invitation is taken back, or not.
+    Ending(Option<Ending>),
+    End { id: String, devices: bool },
+    EndAll,
+    /// The page for setting up a television.
+    SetUpTv,
+    /// The same, to hand over the file that is open.
+    GiveFile,
+    /// Look for the television whose code was typed.
+    Find,
+    /// Whether the television shows the same picture.
+    Same(bool),
 }
 
 /// What the screen is for.
@@ -46,6 +86,14 @@ pub enum For {
     Joining,
     /// This device shows a code.
     Code,
+    /// An invitation's file was opened.
+    File,
+    /// A server was shown an invitation, and hasn't let this device in yet.
+    Asking,
+    /// Inviting somebody.
+    Invite,
+    /// Setting up a television.
+    Give,
 }
 
 #[derive(Default)]
@@ -58,6 +106,14 @@ pub struct View {
     pub code: String,
     pub whose: usize,
     pub invite: Option<Invite>,
+    pub form: Form,
+    pub made: Option<Made>,
+    /// Whether to leave a file that was made and not saved is being asked.
+    pub leaving: bool,
+    pub file_password: String,
+    pub answering: Option<(String, String)>,
+    pub number: String,
+    pub ending: Option<Ending>,
     pub busy: bool,
     pub note: Option<Note>,
     pub scrolled: Option<f32>,
@@ -104,23 +160,46 @@ pub struct Cx<'a> {
     pub me: &'a str,
     /// This person first, then whom they look after. Empty for who may not invite.
     pub people: &'a [Person],
-    /// The code this device shows.
-    pub code: Option<&'a str>,
     pub can_copy: bool,
+    /// A file can be put somewhere from here.
+    pub can_save: bool,
     /// There is a camera to read a television's code with.
     pub can_scan: bool,
     pub can_share: bool,
 }
 
-fn chip(words: impl Into<String>, what: Do) -> Chip {
+#[cfg(test)]
+impl Cx<'_> {
+    pub fn empty() -> Self {
+        Self {
+            signed_in: false,
+            admin: false,
+            info: None,
+            failed: None,
+            on: false,
+            path: None,
+            limits: None,
+            error: "",
+            devices: &[],
+            me: "",
+            people: &[],
+            can_copy: false,
+            can_save: true,
+            can_scan: false,
+            can_share: false,
+        }
+    }
+}
+
+pub(super) fn chip(words: impl Into<String>, what: Do) -> Chip {
     Chip::new(words, Press::Away(what))
 }
 
-fn quiet(words: impl Into<String>) -> Item {
+pub(super) fn quiet(words: impl Into<String>) -> Item {
     Item::Text(words.into(), Tone::Quiet)
 }
 
-fn plain(words: impl Into<String>) -> Item {
+pub(super) fn plain(words: impl Into<String>) -> Item {
     Item::Text(words.into(), Tone::Plain)
 }
 
@@ -129,7 +208,11 @@ pub fn title(view: &View) -> &'static str {
         For::Settings => "Away from home",
         For::Reaching => "Reaching your server away from home",
         For::Joining => "Connecting to your server",
-        For::Code => "Sign in with a server somewhere else",
+        For::Code => "Set up this device with a code",
+        For::File => "An invitation",
+        For::Asking => "Joining a server",
+        For::Invite => "Invite someone",
+        For::Give => "Set up a TV",
     }
 }
 
@@ -143,39 +226,8 @@ fn state(cx: &Cx<'_>) -> &'static str {
     }
 }
 
-pub fn items(view: &View, cx: &Cx<'_>) -> Vec<Item> {
-    match view.what {
-        For::Settings => settings(view, cx),
-        // These are drawn as steps: `screens::reaching::from_away`.
-        For::Reaching | For::Joining => Vec::new(),
-        For::Code => match cx.code {
-            Some(code) => vec![
-                plain(
-                    "On a device that is signed in to the server, open Settings, then Away from home, and type this code.",
-                ),
-                Item::Code(super::code_link(code)),
-                Item::Mono(vec![shown(code)]),
-                quiet("The code works once, for a quarter of an hour."),
-            ],
-            None if !cx.error.is_empty() => vec![
-                Item::Text(cx.error.to_owned(), Tone::Bad),
-                Item::Chips(vec![chip("Try again", Do::ShowCode).main()]),
-            ],
-            None => vec![quiet("Making a code…")],
-        },
-    }
-}
-
-/// A code as people read it out: in halves.
-fn shown(code: &str) -> String {
-    let code: String = code.chars().filter(char::is_ascii_alphanumeric).collect();
-    match code.split_at_checked(code.len() / 2) {
-        Some((first, second)) if !first.is_empty() => format!("{first}-{second}"),
-        _ => code,
-    }
-}
-
-fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
+/// The page of the settings about being away from home.
+pub fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
     if !cx.signed_in {
         return vec![quiet("Sign in to a server first.")];
     }
@@ -199,6 +251,17 @@ fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
         Some(_) => {}
     }
     let allowed = cx.info.is_some_and(|info| info.enabled);
+    if !cx.people.is_empty() && cx.info.is_some() {
+        let row = |label: &str, value: &str, what| Item::Row {
+            label: label.into(),
+            value: value.into(),
+            press: Press::Away(what),
+        };
+        if allowed {
+            out.push(row("Invite someone", "", Do::InvitePage));
+        }
+        out.push(row("Set up a TV", "", Do::SetUpTv));
+    }
     if cx.on {
         out.push(quiet(
             "This device can reach its server from away, with nothing set up on the router. At home it uses the server's \
@@ -229,9 +292,6 @@ fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
         return out;
     }
     devices(view, cx, &mut out);
-    if !cx.people.is_empty() {
-        invite(view, cx, &mut out);
-    }
     out
 }
 
@@ -256,8 +316,13 @@ fn devices(view: &View, cx: &Cx<'_>, out: &mut Vec<Item>) {
                     .spoken(format!("Remove {} from the list", device.name))
                     .works(!view.busy)
                     .danger(),
+                chip("And everyone it let in", Do::RemoveAll(device.id.clone()))
+                    .spoken(format!("Remove {} and every device it let in", device.name))
+                    .works(!view.busy)
+                    .danger(),
                 chip("Keep it", Do::Removing(None)),
             ]));
+            out.push(quiet("Lost or stolen? Then remove everyone it let in too."));
         } else {
             let ask = Do::Removing(Some(device.id.clone()));
             out.push(Item::Chips(vec![chip("Remove…", ask).spoken(format!("Remove {}", device.name))]));
@@ -265,63 +330,23 @@ fn devices(view: &View, cx: &Cx<'_>, out: &mut Vec<Item>) {
     }
 }
 
-fn invite(view: &View, cx: &Cx<'_>, out: &mut Vec<Item>) {
-    out.push(Item::Heading("Invite a device".into()));
-    if let Some(invite) = &view.invite {
-        out.push(Item::Code(invite.link.clone()));
-        let minutes = (invite.expires_in_sec / 60).max(1);
-        out.push(plain(format!("Works once, for {minutes} minutes. Send it the way you'd send a password.")));
-        if !invite.id_ending.is_empty() {
-            out.push(quiet(format!("The server's ID ends in {}.", invite.id_ending)));
-        }
-        let mut chips = Vec::new();
-        if cx.can_copy {
-            chips.push(chip("Copy the invite", Do::Copy));
-        }
-        if cx.can_share {
-            chips.push(chip("Share the invite", Do::Share));
-        }
-        if !chips.is_empty() {
-            out.push(Item::Chips(chips));
-        }
+/// Who a new device signs in as, where there is a choice.
+pub(super) fn whose(view: &View, cx: &Cx<'_>, words: &str, out: &mut Vec<Item>) {
+    if cx.people.len() < 2 {
         return;
     }
-    out.push(quiet("Only people you invite can join. You can remove a device at any time."));
-    if cx.people.len() > 1 {
-        out.push(plain("The device signs in as"));
-        let person = |(at, person): (usize, &Person)| {
-            let words = if at == 0 { format!("{} (you)", person.name) } else { person.name.clone() };
-            chip(words, Do::Whose(at)).chosen(view.whose == at)
-        };
-        out.push(Item::Chips(cx.people.iter().enumerate().map(person).collect()));
-    }
-    if cx.admin && view.whose == 0 {
-        out.push(quiet("The device will be an administrator, so your password is asked again."));
-        out.push(Item::Field {
-            field: Field::AwayPassword,
-            label: "Your password".into(),
-            value: view.password.clone(),
-        });
-        out.push(Item::Field {
-            field: Field::AwaySecond,
-            label: "Code from your authenticator app, if you use one".into(),
-            value: view.second.clone(),
-        });
-    }
-    out.push(Item::Chips(vec![chip("Create the invite", Do::Invite).works(!view.busy).main()]));
-    out.push(Item::Heading("A TV that shows a code".into()));
-    out.push(quiet("Type only a code that you can see on your own device."));
-    out.push(Item::Field { field: Field::AwayCode, label: "Code on the TV".into(), value: view.code.clone() });
-    let whole = view.code.chars().count() == CODE;
-    let mut chips = vec![chip("Sign the TV in", Do::Join).works(!view.busy && whole)];
-    if cx.can_scan {
-        chips.push(chip("Scan its code", Do::Scan).spoken("Scan the TV's code with the camera"));
-    }
-    out.push(Item::Chips(chips));
+    out.push(plain(words));
+    let person = |(at, person): (usize, &Person)| {
+        let words = if at == 0 { format!("{} (you)", person.name) } else { person.name.clone() };
+        chip(words, Do::Whose(at)).chosen(view.whose == at)
+    };
+    out.push(Item::Chips(cx.people.iter().enumerate().map(person).collect()));
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::invite_pages::{halves, invite};
+    use crate::settings::Field;
     use super::*;
 
     fn cx<'a>(info: Option<&'a Info>, people: &'a [Person]) -> Cx<'a> {
@@ -329,18 +354,10 @@ mod tests {
             signed_in: true,
             admin: true,
             info,
-            failed: None,
             on: true,
-            path: None,
-            limits: None,
-            error: "",
-            devices: &[],
-            me: "",
             people,
-            code: None,
             can_copy: true,
-            can_scan: false,
-            can_share: false,
+            ..Cx::empty()
         }
     }
 
@@ -362,24 +379,25 @@ mod tests {
         let devices: [Device; 1] = [serde_json::from_value(device).expect("a device")];
         let cx = Cx { devices: &devices, ..cx(Some(&info), &[]) };
         let mut view = View::new(For::Settings);
-        let all = presses(&items(&view, &cx));
+        let all = presses(&settings(&view, &cx));
         assert!(!all.contains(&Do::Stop) && !all.contains(&Do::Remove("d".into())));
+        assert!(!all.contains(&Do::RemoveAll("d".into())));
         (view.stopping, view.removing) = (true, Some("d".into()));
-        let all = presses(&items(&view, &cx));
+        let all = presses(&settings(&view, &cx));
         assert!(all.contains(&Do::Stop) && all.contains(&Do::Remove("d".into())));
     }
 
     #[test]
     fn only_who_may_invite_is_offered_it_and_an_administrator_proves_who_they_are() {
         let info = on();
-        let view = View::new(For::Settings);
-        assert!(!presses(&items(&view, &cx(Some(&info), &[]))).contains(&Do::Invite));
+        let view = View::new(For::Invite);
+        assert!(!presses(&invite(&view, &cx(Some(&info), &[]), None)).contains(&Do::Invite));
         let people = [Person { id: "1".into(), name: "Ada".into() }, Person { id: "2".into(), name: "Kit".into() }];
         let fields = |view: &View| {
-            let all = items(view, &cx(Some(&info), &people));
+            let all = invite(view, &cx(Some(&info), &people), None);
             all.iter().filter(|item| matches!(item, Item::Field { field: Field::AwayPassword, .. })).count()
         };
-        assert_eq!((fields(&view), fields(&View { whose: 1, ..View::new(For::Settings) })), (1, 0));
+        assert_eq!((fields(&view), fields(&View { whose: 1, ..View::new(For::Invite) })), (1, 0));
     }
 
     #[test]
@@ -387,6 +405,6 @@ mod tests {
         let mut view = View::new(For::Settings);
         view.typed_code("k7qm-2xhd9");
         assert_eq!(view.code, "K7QM2XHD");
-        assert_eq!(shown("K7QM-2XHD"), "K7QM-2XHD");
+        assert_eq!(halves("K7QM-2XHD", '-'), "K7QM-2XHD");
     }
 }

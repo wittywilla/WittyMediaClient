@@ -106,6 +106,15 @@ pub const fn matches_display() -> bool {
 /// Whether the last film's frame rate was taken by the screen, for "How this is playing".
 static SCREEN: AtomicU8 = AtomicU8::new(0);
 
+/// Two devices look for each other on this network, or no longer do. Android gives an app what is sent to every device
+/// only while it asks for that.
+pub fn nearby(on: bool) {
+    #[cfg(target_os = "android")]
+    android::nearby(on);
+    #[cfg(not(target_os = "android"))]
+    let _ = on;
+}
+
 pub fn screen_was_set(taken: Option<bool>) {
     SCREEN.store(taken.map_or(0, |taken| if taken { 1 } else { 2 }), Ordering::Relaxed);
 }

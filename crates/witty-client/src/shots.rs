@@ -218,6 +218,7 @@ fn all(
         out.push((name, own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
     }
     let mut out: Vec<(String, Scene)> = out.into_iter().map(|(name, scene)| (name.to_owned(), scene)).collect();
+    out.extend(invitations(viewport, theme, names, text));
     let more = entering(viewport, theme, names, text, &servers, &people);
     out.extend(more.into_iter().map(|(name, scene)| (name.to_owned(), scene)));
     out.extend(players(viewport, theme, text));
@@ -292,6 +293,154 @@ fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme
         leaving: "Back",
     };
     screens::own(&viewport.comfort, theme, text, |theme, text| settings_screens::page(viewport, theme, text, &show))
+}
+
+/// The pages about invitations, and setting up a television from both sides.
+fn invitations(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+) -> Vec<(String, Scene)> {
+    use crate::away::giving::{Giving, Step};
+    use crate::away::invite_pages::{self as invites, Line, Made, Opened};
+    use crate::away::making::Lock;
+    use crate::away::opening::{Entry, Offer, Used, tests};
+    use crate::away::pages::{self, Cx, Do, For, Person, View};
+    use crate::away::showing::{Now, Offered, Showing};
+    use crate::settings::{Act, Press};
+    let (picture, digits) = ("drum".to_owned(), "0561".to_owned());
+    let offer = |used: &[Used], administrator: bool| {
+        let mut contents = tests::contents(&tests::key(1));
+        contents.invite.as_mut().expect("an invitation").administrator = administrator;
+        Box::new(Offer::new(contents, used).ok().expect("an offer"))
+    };
+    let mine = [Used { name: "Den".into(), id: Some("another".into()) }];
+    let info = serde_json::from_value(serde_json::json!({"enabled": true})).expect("an answer");
+    let people = [("1", "Ada"), ("2", "Kit"), ("3", "Kim")].map(|(id, name)| Person { id: id.into(), name: name.into() });
+    let out_there = Cx { can_scan: !viewport.tv, ..Cx::empty() };
+    let cx = Cx {
+        signed_in: true,
+        admin: true,
+        info: Some(&info),
+        people: &people,
+        can_copy: true,
+        can_share: true,
+        can_scan: !viewport.tv,
+        ..Cx::empty()
+    };
+    let device = |name: &str| serde_json::json!({"id": name, "name": name, "platform": "ios", "at": "2030-01-01T12:00:00Z"});
+    let one = |name: &str, state: &str, devices: Vec<_>, waiting: Vec<_>| {
+        serde_json::json!({"id": name, "way": "file", "name": name, "user": "Kim", "by": "Ada",
+            "madeAt": "2030-01-01T12:00:00Z", "until": "2030-01-02T12:00:00Z", "uses": 2, "used": devices.len(),
+            "asks": true, "state": state, "others": 0, "devices": devices, "waiting": waiting})
+    };
+    let list = serde_json::json!([
+        one("For Kim", "open", vec![device("Phone")], vec![device("Tablet")]),
+        one("For the cabin", "open", vec![], vec![]),
+        one("Last week", "expired", vec![], vec![]),
+    ]);
+    let list: Vec<witty_client_api::types::P2pInvitation> = serde_json::from_value(list).expect("a list");
+    let showing = |now| Showing {
+        now,
+        code: "K7QM-2XHD".into(),
+        link: format!("wittymedia://tv/{}?code=K7QM2XHD&a=/ip4/192.168.1.9/tcp/40001", tests::id_of(&tests::key(3))),
+        ..Showing::default()
+    };
+    let giving = |step| {
+        let mut giving = Giving::new(true);
+        (giving.step, giving.name) = (step, "WittyMediaClient on an Apple TV".into());
+        giving
+    };
+    let view = View::new;
+    let made = Made {
+        file_name: "Den for Kim.wittyrelay".into(),
+        file: Vec::new(),
+        password: Some("lantern orbit maple quiet river stone".into()),
+        own: false,
+        until: "2030-01-02T12:00:00Z".into(),
+        saved: false,
+    };
+    let whole = View { whose: 1, ..view(For::Invite) };
+    let mut open = View { whose: 1, ..view(For::Invite) };
+    open.form.choose(Lock::Without);
+    let waits = View { whose: 1, answering: Some(("For Kim".into(), "Tablet".into())), number: "4821".into(), ..view(For::Invite) };
+    let offered = |used: &[Used]| Now::Offer { offered: Offered::File(offer(used, false)), said: None };
+    let compare = || Now::Compare { picture: picture.clone(), digits: digits.clone() };
+    let mut off = showing(Now::Code);
+    off.nearby_off = true;
+    let mut over = showing(Now::Over);
+    over.problem = "The code ran out. Show a new one.".into();
+    let same = Step::Compare { picture: picture.clone(), digits: digits.clone() };
+    let locked = Opened::Locked { wrong: Some("The password isn't right, or the file was damaged on its way. Check the password, then ask for a new file.".into()), working: false };
+    let typed = View { file_password: "lantern".into(), ..view(For::File) };
+    let coded = View { whose: 1, code: "K7QM2XHD".into(), ..view(For::Give) };
+    let refused = Opened::Refused("This file is damaged or was changed after it was made. Ask for a new one.".into());
+    let failed = Entry::Failed { words: "The administrator turned this device away. Ask for a new one.".into(), again: false };
+    assert!(Line::Unlock.secret());
+    let pages: Vec<(&str, &str, Vec<crate::settings::Item>)> = vec![
+        ("invite-code", "Set up this device with a code", invites::code(&showing(Now::Code))),
+        ("invite-code-off", "Set up this device with a code", invites::code(&off)),
+        ("invite-code-over", "The code has ended", invites::code(&over)),
+        ("invite-tv-compare", "Is it the same on your phone?", invites::code(&showing(compare()))),
+        ("invite-tv-offer", "Connect to this server?", invites::code(&showing(offered(&[])))),
+        ("invite-tv-alike", "Connect to this server?", invites::code(&showing(offered(&mine)))),
+        ("invite-give", "Set up a TV", invites::give(None, &coded, &cx, false)),
+        ("invite-give-admin", "Set up a TV", invites::give(None, &view(For::Give), &cx, false)),
+        ("invite-give-compare", "Is it the same on the TV?", invites::give(Some(&giving(same)), &coded, &cx, false)),
+        ("invite-give-handed", "Setting up the TV", invites::give(Some(&giving(Step::Handed)), &coded, &cx, false)),
+        ("invite-give-done", "The TV is ready", invites::give(Some(&giving(Step::Done)), &coded, &cx, false)),
+        ("invite-locked", "An invitation", invites::opened(&locked, &typed, &out_there)),
+        ("invite-refused", "This file can't be used", invites::opened(&refused, &typed, &out_there)),
+        (
+            "invite-offer",
+            "Connect to this server?",
+            invites::opened(&Opened::Offer { offer: offer(&[], false), open: true }, &typed, &out_there),
+        ),
+        (
+            "invite-offer-alike",
+            "Connect to this server?",
+            invites::opened(&Opened::Offer { offer: offer(&mine, true), open: false }, &typed, &out_there),
+        ),
+        ("invite-number", "Waiting to be let in", invites::asking(&Entry::Waiting("482913".into()), "Sam")),
+        ("invite-turned-away", "Not connected", invites::asking(&failed, "Sam")),
+        ("invite-page", "Invite someone", invites::invite(&whole, &cx, Some(&list))),
+        ("invite-page-open", "Invite someone", invites::invite(&open, &cx, Some(&[]))),
+        ("invite-page-admin", "Invite someone", invites::invite(&view(For::Invite), &cx, Some(&[]))),
+        ("invite-page-waits", "Invite someone", invites::invite(&waits, &cx, Some(&list))),
+        ("invite-made", "Your invitation", invites::invite(&View { made: Some(made), ..view(For::Invite) }, &cx, None)),
+        ("invite-settings", "Away from home", pages::settings(&view(For::Settings), &cx)),
+    ];
+    let mut out = Vec::new();
+    for (name, title, items) in pages {
+        let show = Show {
+            title,
+            items: &items,
+            note: None,
+            busy: false,
+            scrolled: None,
+            fresh: true,
+            names,
+            leaving: "Back",
+        };
+        let mut scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
+            settings_screens::page(viewport, theme, text, &show)
+        });
+        // As the app does: what is new or unsure starts on No.
+        let safe = [Do::Answer(false), Do::Same(false), Do::Leave].map(|what| Act::Press(Press::Away(what)));
+        let starts = match name {
+            "invite-tv-offer" | "invite-tv-alike" => Some(&safe[0]),
+            "invite-give-compare" => Some(&safe[1]),
+            "invite-offer" | "invite-offer-alike" => Some(&safe[2]),
+            _ => None,
+        };
+        let at = starts.and_then(|starts| crate::settings::acts_of(&items).iter().position(|act| act == starts));
+        if let Some(name) = at.and_then(settings_screens::act_name) {
+            scene.default_focus = Some(witty_scene::NodeId::of(name));
+        }
+        out.push((name.to_owned(), scene));
+    }
+    out
 }
 
 /// The screens before and around signing in, and the first page of the settings.

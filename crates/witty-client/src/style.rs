@@ -10,7 +10,7 @@ mod tests;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
-use witty_client_api::types::{Account, FormFactor, LookPolicy, PersonalFor, ThemeSummary};
+use witty_client_api::types::{Account, FormFactor, LookPolicy, LookRule, LookRules, PersonalFor, ThemeSummary};
 use witty_screens::themes::{self, Made, Palette, Scheme, Seeds};
 use witty_screens::{Personal, PersonalInfo, Placement, Region, RegionPlacements};
 
@@ -508,23 +508,31 @@ impl Room {
         };
         let Some(policy) = &mut self.policy else { return Turn::None };
         policy.change(|now| {
-            let mut place = now.required.get_or_insert_with(Map::new);
-            for name in path {
-                let next = place.entry(name).or_insert_with(|| Value::Object(Map::new()));
-                // Something the server wrote that this app can't read is left alone.
-                let Value::Object(next) = next else { return };
-                place = next;
-            }
-            match value {
-                Some(value) => drop(place.insert(what.to_owned(), Value::String(value))),
-                None => drop(place.remove(what)),
-            }
-            let empty = |one: &Value| one.as_object().is_some_and(Map::is_empty);
-            if let Some(required) = &mut now.required {
-                if let Some(Value::Object(profiles)) = required.get_mut("profiles") {
-                    profiles.retain(|_, one| !empty(one));
+            let rules = now.required.get_or_insert_with(LookRules::default);
+            match path[..] {
+                ["profiles", id] => {
+                    let profiles = rules.profiles.get_or_insert_with(Map::new);
+                    let place = profiles.entry(id).or_insert_with(|| Value::Object(Map::new()));
+                    // Something the server wrote that this app can't read is left alone.
+                    let Value::Object(place) = place else { return };
+                    match value {
+                        Some(value) => drop(place.insert(what.to_owned(), Value::String(value))),
+                        None => drop(place.remove(what)),
+                    }
+                    if place.is_empty() {
+                        profiles.remove(id);
+                    }
+                    rules.profiles.take_if(|profiles| profiles.is_empty());
                 }
-                required.retain(|_, one| !empty(one));
+                _ => {
+                    let place = if path == ["kids"] { &mut rules.kids } else { &mut rules.everyone };
+                    let rule = place.get_or_insert_with(LookRule::default);
+                    match what {
+                        "experience" => rule.experience = value,
+                        _ => rule.theme = value,
+                    }
+                    place.take_if(|rule| rule.experience.is_none() && rule.theme.is_none());
+                }
             }
         });
         Turn::None
@@ -533,11 +541,15 @@ impl Room {
     fn required(&self, what: &str) -> Option<&str> {
         let required = self.policy.as_ref()?.now.required.as_ref()?;
         let of = match &self.of {
-            Of::Everyone => required.get("everyone"),
-            Of::Kids => required.get("kids"),
-            Of::Profile(id) => required.get("profiles")?.get(id),
-        };
-        of?.get(what)?.as_str().filter(|value| !value.is_empty())
+            Of::Everyone => required.everyone.as_ref(),
+            Of::Kids => required.kids.as_ref(),
+            Of::Profile(id) => {
+                let value = required.profiles.as_ref()?.get(id)?.get(what)?.as_str();
+                return value.filter(|value| !value.is_empty());
+            }
+        }?;
+        let value = if what == "experience" { &of.experience } else { &of.theme };
+        value.as_deref().filter(|value| !value.is_empty())
     }
 
     /// Lets a look be chosen, or not. With every one allowed there is no list, so one that comes later is allowed too.
