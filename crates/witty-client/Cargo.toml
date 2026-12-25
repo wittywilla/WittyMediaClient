@@ -77,7 +77,7 @@ keyring = "4"
 [target.'cfg(any(target_os = "ios", target_os = "visionos"))'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "NSURL", "NSValue", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "NSURL", "NSValue", "NSOperation", "NSURLError", "NSURLRequest", "NSURLResponse", "NSURLSession", "block2"] }
 objc2-uniform-type-identifiers = "0.3"
 objc2-photos-ui = "0.3"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIColor", "UIColorPickerViewController", "UIDocumentPickerViewController", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2", "objc2-uniform-type-identifiers"] }
@@ -185,6 +185,11 @@ witty-mock-server.workspace = true
 # A film made on the spot by the Mac's encoder, decoded and drawn without a window.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 wmp-media = { workspace = true, features = ["clips"] }
+
+# The phone's background transfer (src/downloads/background.rs), tried against a server of the test's own.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSOperation", "NSURLError", "NSURLRequest", "NSURLResponse", "NSURLSession", "block2"] }
 
 # The system's web view. Linux and FreeBSD open theirs as a library when it is needed, and it isn't linked.
 # wry has no visionOS.
