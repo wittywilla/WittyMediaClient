@@ -33,6 +33,8 @@ pub const RECENT: &str = "live/recent";
 pub const TITLE: &str = "live/open-title";
 pub const GUIDE: &str = "live/guide";
 pub const SETTINGS: &str = "live/settings";
+/// The guide's choice of how live TV looks, from the channel.
+pub const DRESS: &str = "live/dress";
 pub const UP: &str = "live/up";
 pub const DOWN: &str = "live/down";
 pub const LAST: &str = "live/last";
@@ -240,6 +242,8 @@ pub struct Over<'a> {
     pub fullscreen: bool,
     /// There is a channel that was watched before this one.
     pub last: bool,
+    /// The guide offers a choice of looks, and this is a television.
+    pub dress: bool,
     pub can_record: bool,
     /// What is on is being recorded, or will be.
     pub recording: bool,
@@ -670,6 +674,9 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     }
     more.push(Control::chip(GUIDE, Some(GUIDE_ICON), Some("Guide"), "TV guide", u));
     more.push(Control::chip(MINI, None, Some("Mini guide"), "Mini guide", u));
+    if over.dress {
+        more.push(Control::chip(DRESS, None, Some("Look"), "How live TV looks", u));
+    }
     if !few {
         more.push(Control::chip(RECENT, None, Some("Recent"), "Channels watched lately", u));
         if over.last {

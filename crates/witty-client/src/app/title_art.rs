@@ -13,10 +13,15 @@ use crate::engine::{Aspect, Engine, Fit, Picture};
 
 /// The most a moving picture may be, to be fetched.
 const MOST: u64 = 40 * 1024 * 1024;
+/// The most dots of one: 1080p, and 720p on a television.
+const DOTS: u64 = 1920 * 1080;
+const DOTS_TV: u64 = 1280 * 720;
 
 pub(super) struct TitleArt {
     /// The title and its backdrop, of the page on screen.
     of: Option<(String, String)>,
+    /// The title the device was last asked about its battery and connection for.
+    looked: Option<String>,
     /// The file, once it came; `None` when the title has none.
     clip: Option<tempfile::TempPath>,
     asked: bool,
@@ -27,7 +32,7 @@ pub(super) struct TitleArt {
 
 impl Default for TitleArt {
     fn default() -> Self {
-        Self { of: None, clip: None, asked: false, engine: None, playing: false, came: channel() }
+        Self { of: None, looked: None, clip: None, asked: false, engine: None, playing: false, came: channel() }
     }
 }
 
@@ -45,10 +50,14 @@ impl TitleArt {
     }
 }
 
-/// The header of a title's page: its number and its backdrop's address.
+/// The header of a title's page: its number, and the address of its backdrop, or of its cover where what is only heard
+/// has none.
 fn header(node: &Node) -> Option<(String, String)> {
     if node.component == "DetailHeader" {
-        let backdrop = node.props.get("images")?.get("backdrop")?.get("url")?.as_str()?;
+        let images = node.props.get("images")?;
+        let heard = matches!(node.props.text("kind"), "album" | "track" | "audiobook" | "podcast");
+        let picture = images.get("backdrop").or_else(|| images.get("poster").filter(|_| heard))?;
+        let backdrop = picture.get("url")?.as_str()?;
         let item = node.props.text("itemId");
         return (!item.is_empty()).then(|| (item.to_owned(), backdrop.to_owned()));
     }
@@ -64,6 +73,7 @@ impl Client {
     fn title_art_allowed(&self) -> bool {
         matches!(self.screen, Screen::Page)
             && !self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion)
+            && !self.hear_art_still()
             && self.api.as_ref().is_some_and(|api| address::at_home(api.server()))
             // The scene has one place for a film's picture: a film in the corner or beside the page has it.
             && !self.film.as_ref().is_some_and(|film| film.view.corner)
@@ -74,11 +84,15 @@ impl Client {
 
     /// Puts the moving picture where the title page on screen has its backdrop.
     pub(super) fn draw_title_art(&mut self, scene: &mut Scene) {
-        let of = if self.title_art_allowed() {
-            self.top_page().map(Page::document).and_then(|document| header(&document.root))
-        } else {
-            None
-        };
+        let on_screen = self.top_page().map(Page::document).and_then(|document| header(&document.root));
+        let title = on_screen.as_ref().map(|(item, _)| item.clone());
+        if title != self.title_art.looked {
+            self.title_art.looked = title;
+            if self.title_art.looked.is_some() {
+                self.hear_conditions();
+            }
+        }
+        let of = on_screen.filter(|_| self.title_art_allowed());
         if of != self.title_art.of {
             self.title_art.stop();
             (self.title_art.of, self.title_art.clip, self.title_art.asked) = (of, None, false);
@@ -88,8 +102,9 @@ impl Client {
             && let Some(api) = self.api.clone()
         {
             let (sender, waker) = (self.title_art.came.0.clone(), self.waker.clone());
+            let dots = if self.tv { DOTS_TV } else { DOTS };
             std::thread::spawn(move || {
-                let clip = api.canvas(&item, MOST).and_then(|bytes| {
+                let clip = api.canvas(&item, MOST, dots).and_then(|bytes| {
                     bytes.map(|bytes| crate::app::listening::on_disk(&bytes)).transpose()
                 });
                 let clip = clip.unwrap_or_else(|why| {

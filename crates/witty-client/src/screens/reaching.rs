@@ -932,7 +932,7 @@ pub fn remove_all(
     let size = form.size;
     form.line("names", &names.join("\n"), TextStyle::new(size, theme.text).centered().lines(10), Role::Text);
     form.y += size * 0.9;
-    let words = "This device is signed out of them, and what it downloaded from them is deleted. Nothing on the servers themselves is touched. You can undo it for ten seconds.";
+    let words = "This device is signed out of them, and what it downloaded from them is deleted. Nothing on the servers themselves is touched. You can undo it just afterwards.";
     paragraph(&mut form, theme, "what", words);
     buttons(&mut form, theme, &[(CANCEL, if names.len() == 1 { "Keep it" } else { "Keep them" }, true, true)]);
     let words = if names.len() == 1 { "Remove" } else { "Remove all" };

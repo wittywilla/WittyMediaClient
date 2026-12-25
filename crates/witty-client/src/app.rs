@@ -300,6 +300,7 @@ struct BarWords {
     steps: Option<queue::Steps>,
     /// How far what plays here is, from 0 to 1.
     done: Option<f32>,
+    extras: Option<screens::BarExtras>,
 }
 
 /// What tells one title offered from elsewhere from another: the server names it only by its words.
@@ -2816,6 +2817,7 @@ impl Client {
                 steps,
                 done: film.status.duration.or(film.duration).filter(|all| *all > 0.0)
                     .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
+                extras: self.hear_bar_extras(),
             });
         }
         let other = self.offered_elsewhere()?;
@@ -2828,6 +2830,7 @@ impl Client {
             paused: false,
             steps: None,
             done: None,
+            extras: None,
         })
     }
 
@@ -3192,7 +3195,10 @@ impl Client {
             State::Failed if self.cannot_be_played() => self.troubled(None),
             State::Failed if self.hear_failed() => {}
             State::Failed => self.troubled(None),
-            State::Playing if saved.elapsed() >= SAVE_EVERY => self.save(),
+            State::Playing if saved.elapsed() >= SAVE_EVERY => {
+                self.listening.skipped = 0;
+                self.save();
+            }
             _ => {}
         }
     }
@@ -3540,6 +3546,8 @@ impl Client {
             Done::Profiles(Ok(_), true, _) => {
                 self.screen = Screen::Message("This server doesn't offer other profiles here.".into());
             }
+            // A television is no good for typing on: it shows its code, and Back leads to the form.
+            Done::Profiles(Ok(_), false, _) if self.tv => self.pair(),
             Done::Profiles(Ok(_), false, _) => {
                 let words = "Type a name and password to sign in.";
                 self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
@@ -4728,6 +4736,7 @@ impl App for Client {
                             volume: bar.device.is_none(),
                             done: bar.done,
                             rtl: space(viewport, 0).right_to_left,
+                            extras: bar.extras.clone(),
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
@@ -5094,6 +5103,7 @@ impl App for Client {
                 self.note_place();
             }
             if event == Event::Shown {
+                self.recheck_server();
                 self.party_shown();
                 self.notes.look();
             }
@@ -5228,6 +5238,7 @@ impl App for Client {
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
+            Event::Key { key: witty_shell::Key::Char('z'), ctrl: true, alt: false, .. } if self.undo_key(ask) => {}
             Event::Key { ref key, ctrl, alt: false, .. } if self.go_key(key, ctrl, ask) => {}
             Event::FilesOver(_) => {}
             Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),

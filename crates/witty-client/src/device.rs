@@ -26,16 +26,40 @@ pub fn name() -> &'static str {
     if cfg!(vega) {
         return "WittyMediaClient on Fire TV";
     }
+    #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
+    {
+        static NAMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        NAMED.get_or_init(|| called(&apple::own_name().unwrap_or_default()))
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
     match std::env::consts::OS {
         "macos" => "WittyMediaClient on a Mac",
         "windows" => "WittyMediaClient on Windows",
         "linux" => "WittyMediaClient on Linux",
         "freebsd" => "WittyMediaClient on FreeBSD",
         "android" => "WittyMediaClient on Android",
-        "ios" => "WittyMediaClient on an iPhone or iPad",
-        "tvos" => "WittyMediaClient on an Apple TV",
         _ => "WittyMediaClient",
     }
+}
+
+/// How an Apple device is listed, from what the system calls it: its kind, or the name its owner gave it.
+#[cfg(any(test, target_os = "ios", target_os = "visionos", target_os = "tvos"))]
+fn called(own: &str) -> String {
+    let own: String = own.chars().filter(|c| !c.is_control()).take(40).collect();
+    let on = match own.trim() {
+        "" => "an Apple device".to_owned(),
+        kind @ ("iPhone" | "iPad" | "Apple TV" | "Apple Vision Pro") => format!("an {kind}"),
+        name => name.to_owned(),
+    };
+    format!("WittyMediaClient on {on}")
+}
+
+/// Whether something that takes longer to get to a button is in use: VoiceOver or Switch Control.
+pub fn assisted() -> bool {
+    #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
+    return apple::assisted();
+    #[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
+    false
 }
 
 fn containers(list: &[&str]) -> Vec<ContainerSupport> {
@@ -203,7 +227,33 @@ mod apple {
 
 #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
 mod apple {
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_avf_audio::AVAudioSession;
+    use objc2_foundation::NSString;
+
+    #[link(name = "UIKit", kind = "framework")]
+    unsafe extern "C" {
+        fn UIAccessibilityIsVoiceOverRunning() -> Bool;
+        fn UIAccessibilityIsSwitchControlRunning() -> Bool;
+    }
+
+    pub fn assisted() -> bool {
+        // SAFETY: UIKit's own questions, which take nothing and answer yes or no.
+        unsafe { UIAccessibilityIsVoiceOverRunning().as_bool() || UIAccessibilityIsSwitchControlRunning().as_bool() }
+    }
+
+    /// `UIDevice.name`: "iPad" and the like, or the owner's own name where the system gives it.
+    pub fn own_name() -> Option<String> {
+        let device = AnyClass::get(c"UIDevice")?;
+        // SAFETY: UIKit's own class method and property, which only reads.
+        unsafe {
+            let device: Retained<AnyObject> = msg_send![device, currentDevice];
+            let name: Retained<NSString> = msg_send![&*device, name];
+            Some(name.to_string())
+        }
+    }
 
     #[link(name = "VideoToolbox", kind = "framework")]
     unsafe extern "C" {
@@ -359,5 +409,16 @@ mod found {
             assert_eq!(device.display.and_then(|screen| screen.height), Some(1080));
             assert_eq!(device.surround, Some(true));
         }
+    }
+}
+
+#[cfg(test)]
+mod named_tests {
+    #[test]
+    fn an_apple_device_is_listed_by_its_kind_or_its_own_name() {
+        assert_eq!(super::called("iPad"), "WittyMediaClient on an iPad");
+        assert_eq!(super::called("Apple Vision Pro"), "WittyMediaClient on an Apple Vision Pro");
+        assert_eq!(super::called("Living Room"), "WittyMediaClient on Living Room");
+        assert_eq!(super::called(""), "WittyMediaClient on an Apple device");
     }
 }

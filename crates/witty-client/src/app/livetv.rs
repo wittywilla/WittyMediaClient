@@ -1898,6 +1898,7 @@ impl Client {
             muted: self.live.hushed,
             fullscreen: self.fullscreen,
             last,
+            dress: self.tv && self.live_dress().is_some(),
             can_record: records && tuned.is_some_and(|tuned| tuned.can_record),
             recording: self.live.recording().is_some(),
             reminded: self.live.reminder().is_some(),
@@ -2722,6 +2723,11 @@ impl Client {
                 }
             }
             draw::GUIDE => self.live_to_guide(),
+            draw::DRESS => {
+                if let Some(deed) = self.live_dress() {
+                    self.run(deed, ask);
+                }
+            }
             draw::RETRY => {
                 // What may be watched is asked again too: that may be what changed.
                 if let Some(watch) = &self.live.watch {
@@ -2787,6 +2793,11 @@ impl Client {
             let (words, bad) = kept.err().map(|problem| (problem, true)).unwrap_or_default();
             Done::Live(Box::new(Arrived::Said(words, bad)))
         });
+    }
+
+    /// The guide's own button for how live TV looks, once a guide page has sent it.
+    fn live_dress(&self) -> Option<Deed> {
+        self.live.tools.iter().find(|(label, _)| label.eq_ignore_ascii_case("look")).map(|(_, deed)| deed.clone())
     }
 
     fn live_resize(&mut self, larger: bool) {

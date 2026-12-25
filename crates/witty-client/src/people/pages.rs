@@ -1,6 +1,6 @@
 //! What the pages about people hold.
 
-use witty_client_api::types::{Account, Role, ScreenTime, ScreenTimeReason};
+use witty_client_api::types::{Account, Picture, RatedKind, RatingSystem, Role, ScreenTime, ScreenTimeReason};
 
 use super::avatar::{self, Avatar, COLOURS, SHAPES};
 use super::limits::{self, AGES, Clock, Day, Draft, FEATURES, Genres, Kind, Named, Treat, age_words};
@@ -199,6 +199,8 @@ impl Room {
         let chips = kinds.into_iter().map(|(kind, words)| chip(words, Do::Role(kind)).chosen(kind == role)).collect();
         let mut items = vec![heading("Kind of profile"), Item::Chips(chips), quiet(about)];
         items.push(self.line(Line::Name, "Name"));
+        items.push(self.line(Line::Shown, "Shown name (if it's another)"));
+        items.extend(picture_choices(self.text(Line::Name).trim(), self.picture.as_ref()));
         if role == Role::Kids {
             items.push(heading("Age limit"));
             let ages = AGES.iter().filter_map(|(age, words)| Some((age.as_ref()?, words)));
@@ -292,25 +294,8 @@ impl Room {
     }
 
     fn picture_page(&self, person: &Account, idle: bool) -> Vec<Item> {
-        let name = avatar::called(person);
         let now = self.picture.as_ref();
-        let mut shapes = vec![chip("First letter", Do::Letter).chosen(now.is_none())];
-        shapes.extend(SHAPES.iter().map(|(shape, words, outline)| {
-            let chosen = now.is_some_and(|now| now.shape == *shape);
-            chip(*words, Do::Shape(*shape)).chosen(chosen).shape(outline)
-        }));
-        let mut items = vec![
-            Item::Avatar(Avatar::new(name, now), format!("{name}'s picture")),
-            heading("Picture"),
-            Item::Chips(shapes),
-        ];
-        if let Some(now) = now {
-            items.push(heading("Color"));
-            let colours = COLOURS.iter().map(|(colour, words, _)| {
-                chip(*words, Do::Colour(*colour)).chosen(now.colour == *colour).swatch(&avatar::hex(colour))
-            });
-            items.push(Item::Chips(colours.collect()));
-        }
+        let mut items = picture_choices(avatar::called(person), now);
         items.push(Item::Chips(vec![
             chip("Save", Do::SavePicture).main().works(idle && person.picture.as_ref() != now),
         ]));
@@ -352,7 +337,14 @@ impl Room {
             }
             let used = when::ago(&session.last_seen_at, now).map(|ago| format!("Used {ago}."));
             let since = when::ago(&session.created_at, now).map(|ago| format!("Signed in {ago}."));
-            let words: Vec<String> = used.into_iter().chain(since).collect();
+            let at = match session.place.as_str() {
+                "machine" => Some("On the server itself."),
+                "home" => Some("On your home network."),
+                "vpn" => Some("Over a VPN."),
+                "internet" => Some("Over the internet."),
+                _ => None,
+            };
+            let words: Vec<String> = used.into_iter().chain(since).chain(at.map(String::from)).collect();
             items.push(Item::Tile(Tile {
                 icon: settings_icons::named("Devices"),
                 tint: "#7f46b8".into(),
@@ -449,6 +441,10 @@ impl Room {
         }
         let mut items = vec![heading("Age limit for"), Item::Chips(of), heading("Ages"), Item::Chips(ages)];
         if let Some(limit) = now {
+            let through = lets_through(&self.ratings, kind, limit.age);
+            if !through.is_empty() {
+                items.push(quiet(format!("Lets through up to: {through}")));
+            }
             items.push(switch("Show titles without a rating", limit.unrated, true, Do::Unrated(!limit.unrated)));
         }
         items.push(heading("More"));
@@ -634,6 +630,48 @@ fn does(draft: &Draft) -> Vec<Item> {
     items.push(switch("Only a parent can sign out or switch profile", kept, true, Do::KeptOnDevice(!kept)));
     items.push(quiet("Leaving this profile then takes the parents' PIN."));
     items
+}
+
+/// A picture and what it can be: the first letter or a shape, and the shape's colour.
+fn picture_choices(name: &str, now: Option<&Picture>) -> Vec<Item> {
+    let mut shapes = vec![chip("First letter", Do::Letter).chosen(now.is_none())];
+    shapes.extend(SHAPES.iter().map(|(shape, words, outline)| {
+        let chosen = now.is_some_and(|now| now.shape == *shape);
+        chip(*words, Do::Shape(*shape)).chosen(chosen).shape(outline)
+    }));
+    let described = if name.is_empty() { "The new picture".to_owned() } else { format!("{name}'s picture") };
+    let mut items =
+        vec![Item::Avatar(Avatar::new(name, now), described), heading("Picture"), Item::Chips(shapes)];
+    if let Some(now) = now {
+        items.push(heading("Color"));
+        let colours = COLOURS.iter().map(|(colour, words, _)| {
+            chip(*words, Do::Colour(*colour)).chosen(now.colour == *colour).swatch(&avatar::hex(colour))
+        });
+        items.push(Item::Chips(colours.collect()));
+    }
+    items
+}
+
+/// The highest rating of each system that an age lets through, such as "PG-13, 12A, FSK 12". For one kind of title,
+/// or for films and shows when the age is for everything.
+fn lets_through(systems: &[RatingSystem], kind: Option<Kind>, age: i32) -> String {
+    let kinds: &[RatedKind] = match kind {
+        None => &[RatedKind::Film, RatedKind::Tv],
+        Some(Kind::Films) => &[RatedKind::Film],
+        Some(Kind::Shows) => &[RatedKind::Tv],
+        Some(Kind::Games) => &[RatedKind::Game],
+        Some(Kind::Music) => &[RatedKind::Music],
+        Some(Kind::Books) => &[RatedKind::Book],
+    };
+    let mut labels: Vec<&str> = Vec::new();
+    for system in systems.iter().filter(|system| system.kinds.iter().any(|one| kinds.contains(one))) {
+        if let Some(top) = system.ratings.iter().rfind(|step| step.age <= age)
+            && !labels.contains(&top.label.as_str())
+        {
+            labels.push(&top.label);
+        }
+    }
+    labels.join(", ")
 }
 
 fn delete_page(person: &Account, idle: bool) -> Vec<Item> {
