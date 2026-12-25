@@ -252,3 +252,42 @@ fn an_age_says_which_ratings_it_lets_through() {
     room.told(Ask::Ratings, Told::Ratings(systems));
     assert!(room.enter(Page::Sees).is_none(), "they are asked for once");
 }
+
+fn asks_for_titles(room: &mut Room, may: bool) {
+    let json = format!(r#"{{"features":{{}},"mayAskForTitles":{may}}}"#);
+    let mine = crate::people::mine::Mine::read(json.as_bytes()).unwrap();
+    room.told(Ask::Mine, Told::Mine(mine));
+}
+
+#[test]
+fn a_child_not_allowed_to_ask_for_a_title_has_no_page_or_chip_for_it() {
+    let mut room = Room::new(false);
+    room.time_over(serde_json::from_value(json!({"allowed": false, "reason": "allowance", "usedSeconds": 600, "extraSeconds": 0})).unwrap());
+    asks_for_titles(&mut room, false);
+    let over = format!("{:?}", room.items(Page::Over, true));
+    assert!(!over.contains("Ask for a title"), "{over}");
+    assert!(room.enter(Page::AskTitle).is_none(), "nothing is asked for");
+    let page = format!("{:?}", room.items(Page::AskTitle, true));
+    assert!(!page.contains("The title") && page.contains("can't be asked for"), "{page}");
+    assert!(matches!(room.press(Do::SendTitle), Turn::Say(..)), "no request is sent");
+}
+
+#[test]
+fn a_title_is_asked_only_with_words_and_its_answer_shows_as_its_state() {
+    let mut room = Room::new(false);
+    asks_for_titles(&mut room, true);
+    assert!(matches!(room.enter(Page::AskTitle), Some(Ask::TitleRequests)));
+    assert!(matches!(room.press(Do::SendTitle), Turn::Say(..)), "nothing typed is nothing asked");
+    room.store(Line::Words, "   ".into());
+    assert!(matches!(room.press(Do::SendTitle), Turn::Say(..)), "only spaces is nothing asked");
+    room.store(Line::Words, " Heat ".into());
+    let Turn::Ask(ask) = room.press(Do::SendTitle) else { panic!("it is asked") };
+    assert!(matches!(&ask, Ask::RequestTitle(words, None) if words == "Heat"));
+    let one: crate::people::titles::Request =
+        serde_json::from_value(json!({"id": "7", "words": "Heat", "state": "yes", "once": true})).unwrap();
+    assert!(matches!(room.told(ask, Told::TitleAsked(one)), Turn::Say(..)));
+    let page = format!("{:?}", room.items(Page::AskTitle, true));
+    assert!(page.contains("Heat: yes, for one viewing"), "{page}");
+    assert!(room.text(Line::Words).is_empty(), "the words are cleared once asked");
+}
+
