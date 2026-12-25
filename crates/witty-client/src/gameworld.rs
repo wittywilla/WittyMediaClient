@@ -558,7 +558,8 @@ fn home_scene(
             return;
         }
         draw.words(&format!("gameworld/{name}"), Rect::new(left, *y, room, 60.0), list, title, TextStyle::new(46.0, TEXT).bold());
-        let tile = (room - gap * 5.0) / 6.0;
+        // Six across, but never so tall that a row's names run into the bottom margin.
+        let tile = ((room - gap * 5.0) / 6.0).min(viewport.size.1 * 320.0 / 1080.0 / 1.4);
         let high = tile * 1.4;
         // Room above for a cover that lifts when it has the focus.
         let strip = Rect::new(0.0, *y + 66.0, width, high + 140.0);
