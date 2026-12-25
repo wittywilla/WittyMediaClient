@@ -15,7 +15,7 @@ const BACK: f32 = TOP + 0.078;
 const WELL: Vec3 = Vec3::new(X + 0.085, BACK, -0.055);
 const HINGE: Vec3 = Vec3::new(X + 0.085, BACK + 0.008, -0.096);
 /// Where the floppy goes in.
-const SLOT: Vec3 = Vec3::new(X + 0.100, TOP + 0.047, 0.131);
+const SLOT: Vec3 = Vec3::new(X + 0.118, TOP + 0.047, 0.131);
 
 const DOCKS: &[Dock] = &[
     Dock {
@@ -127,23 +127,23 @@ fn build(form: &mut Form) {
     });
     // Keys: four rows on a sunken dark bed, and a space bar.
     form.skin(EXTRA, Lay::Grain(0));
-    block(form, Vec3::new(X - 0.030, TOP + 0.038, 0.055), Vec3::new(0.262, 0.004, 0.104), 0.006, 0.0015);
-    let pitch = 0.0212;
+    block(form, Vec3::new(X - 0.055, TOP + 0.038, 0.055), Vec3::new(0.245, 0.004, 0.104), 0.006, 0.0015);
+    let pitch = 0.0205;
     for row in 0..4 {
         let z = 0.018 + 0.0215 * row as f32;
         let high = 0.052 - 0.0026 * row as f32;
         for k in 0..11 {
-            let x = X - 0.030 - pitch * 5.0 + pitch * k as f32 + 0.003 * (row as f32 - 1.5);
+            let x = X - 0.055 - pitch * 5.0 + pitch * k as f32 + 0.003 * (row as f32 - 1.5);
             let skin = if (k == 10 && row > 0) || (k == 0 && row == 0) { ACCENT } else { SECOND };
             form.skin(skin, Lay::Grain(0));
             block(form, Vec3::new(x, TOP + high - 0.006, z), Vec3::new(0.0174, 0.012, 0.0174), 0.0035, 0.0028);
         }
     }
     form.skin(SECOND, Lay::Grain(0));
-    block(form, Vec3::new(X - 0.030, TOP + 0.038, 0.106), Vec3::new(0.120, 0.010, 0.0150), 0.004, 0.0028);
+    block(form, Vec3::new(X - 0.055, TOP + 0.038, 0.106), Vec3::new(0.120, 0.010, 0.0150), 0.004, 0.0028);
     // The floppy drive: a bulge on the right front with its slot.
     form.skin(EXTRA, Lay::Grain(0));
-    block(form, Vec3::new(SLOT.x + 0.004, SLOT.y + 0.001, 0.070), Vec3::new(0.114, 0.028, 0.124), 0.006, 0.004);
+    block(form, Vec3::new(SLOT.x + 0.004, SLOT.y + 0.001, 0.070), Vec3::new(0.104, 0.028, 0.124), 0.006, 0.004);
     form.skin(DARK, Lay::Grain(0));
     form.at(at(SLOT.x, SLOT.y, 0.1328), |form| form.slab(Vec3::new(0.100, 0.007, 0.0015), 0.003, 0.0005));
     plate(form, 0, place(Vec3::new(X - 0.072, BACK + 0.0004, -0.035), Quat::IDENTITY) * kit::up(), 0.160);
