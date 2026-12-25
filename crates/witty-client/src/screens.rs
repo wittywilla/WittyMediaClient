@@ -796,8 +796,8 @@ pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, as
     }
     let title = if pin { "Parents' PIN".to_owned() } else { name.to_owned() };
     let intro = if pin { "Leaving this profile takes a parent's PIN" } else { "Type the password to sign in" };
-    let page =
-        Entry { scene: "Secret", title: &title, intro: Some(intro), fields: &fields, problem, buttons: &buttons };
+    let scene = if pin { "Parents' PIN" } else { "Password" };
+    let page = Entry { scene, title: &title, intro: Some(intro), fields: &fields, problem, buttons: &buttons };
     let mut form = entry_top(viewport, theme, text, &page, server);
     entry_buttons(&mut form, theme, page.buttons);
     form.scene.default_focus = Some(NodeId::of("password"));

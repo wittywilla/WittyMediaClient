@@ -202,6 +202,8 @@ enum Done {
         Result<Box<(PageTheme, Typefaces, crate::finish::Finish)>, String>,
     ),
     Playback(String, Result<(Playback, Named), String>),
+    /// What was to be played is read instead: a book or a comic.
+    Read(String),
     /// Something a module's stream asked for.
     Streamed(streams::Came),
     /// The same title asked for again, at another quality or in another way.
@@ -678,6 +680,18 @@ fn clip_under_status(scene: &mut Scene, top: f32) {
     page.content = (page.content - by).max(page.viewport.h);
 }
 
+/// A page about one title says what it is called in its header alone. A screen reader and the window's title need a name
+/// for the whole page, so it takes that one.
+fn name_page(document: &mut witty_screens::Document) {
+    if !document.page.title.trim().is_empty() {
+        return;
+    }
+    let header = document.root.children.iter().find(|node| node.component == "DetailHeader");
+    if let Some(title) = header.and_then(|header| header.props.get("title")).and_then(serde_json::Value::as_str) {
+        document.page.title = title.to_owned();
+    }
+}
+
 fn form_for(viewport: &Viewport) -> FormFactor {
     let (width, height) = viewport.size;
     crate::keys_page::small(viewport.tv || width.min(height) < 600.0);
@@ -1133,6 +1147,13 @@ impl Client {
         self.browse();
     }
 
+    /// Shows the form with a name and a password, which a server without a list of profiles leads to. Only a test has a
+    /// use for going there at once.
+    #[doc(hidden)]
+    pub fn show_sign_in_form(&mut self) {
+        self.screen = Screen::Connect { problem: None, busy: false };
+    }
+
     /// The network is asked for servers while their list is on the screen, and not at any other time.
     fn browse(&mut self) {
         if !matches!(self.screen, Screen::Servers(_) | Screen::Enter(_)) {
@@ -1450,6 +1471,17 @@ impl Client {
         self.pull_frame();
     }
 
+    /// How far this person is in something changed, here or on another device: what a page says of it is out of date. It
+    /// comes every few seconds while something plays here, so then the page waits until that ends.
+    fn progressed(&mut self) {
+        for entry in &mut self.trail {
+            entry.changed = entry.changed.wrapping_add(1);
+        }
+        if self.film.is_none() && matches!(self.screen, Screen::Page) {
+            self.pull();
+        }
+    }
+
     /// When the page on screen is to be asked for again. One nobody is looking at waits until it is on screen.
     fn page_due(&self) -> Option<Instant> {
         let top = self.trail.last().filter(|top| !top.flying && matches!(self.screen, Screen::Page))?;
@@ -1531,12 +1563,7 @@ impl Client {
             return;
         };
         (top.flying, top.form, top.problem) = (true, Some(form), None);
-        let window = Window {
-            form,
-            size: viewport.size,
-            scale: viewport.scale,
-            views: !viewport.tv && self.modules.available(),
-        };
+        let window = self.window(&viewport);
         let folder = self.folder.clone();
         self.work.start(move || {
             let mut from_here = false;
@@ -1549,6 +1576,7 @@ impl Client {
             });
             // An album's page also lists its booklet and extras.
             let result = result.map(|mut document| {
+                name_page(&mut document);
                 if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
                     api.add_album_extras(item, &mut document);
                 }
@@ -1838,9 +1866,39 @@ impl Client {
         self.trail.iter().rev().find_map(|entry| entry.page.as_deref())
     }
 
+    /// The page on top as the server was asked for it. What it sends may call itself something else: an album's page is
+    /// asked for as `detail`, and is `detail-album`.
+    fn top_screen(&self) -> String {
+        let top = self.trail.iter().rev().find_map(|entry| Some((entry, entry.page.as_deref()?)));
+        top.map_or_else(
+            || "home".to_owned(),
+            |(entry, page)| {
+                let asked = router::resolve(&self.routes, &entry.route);
+                asked.map_or_else(|| page.document().page.id.clone(), |target| target.page)
+            },
+        )
+    }
+
+    /// What asks for the page on top once more. The server runs a command of the page it sent last, and that is another
+    /// one after somebody came back to this.
+    fn top_again(&self) -> Option<(router::Target, Window)> {
+        let entry = self.trail.iter().rev().find(|entry| entry.page.is_some())?;
+        Some((router::resolve(&self.routes, &entry.route)?, self.window(self.viewport.as_ref()?)))
+    }
+
+    /// The window as the server is told of it.
+    fn window(&self, viewport: &Viewport) -> Window {
+        Window {
+            form: form_for(viewport),
+            size: viewport.size,
+            scale: viewport.scale,
+            views: !viewport.tv && self.modules.available(),
+        }
+    }
+
     /// A button's command: asked about first when its action says to, then sent to the server, which knows every op.
     fn command(&mut self, (op, item, section): (&str, &str, &str), (params, confirm): (&str, &str)) {
-        let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
+        let screen = self.top_screen();
         let Some(pending) = Pending::of((op, item, section), (params, confirm), &screen) else {
             log::warn!("The params of {op} aren't an object");
             return;
@@ -1864,8 +1922,9 @@ impl Client {
 
     fn send(&mut self, pending: Pending, confirmed: bool) {
         let Some(api) = self.api.clone() else { return };
+        let again = self.top_again();
         self.work.start(move || {
-            let sent = api.command(&pending.op, &pending.request(confirmed));
+            let sent = api.command_on(again.as_ref(), &pending.op, &pending.request(confirmed));
             Done::Command(Box::new(pending), sent)
         });
     }
@@ -2340,6 +2399,10 @@ impl Client {
                     known.unwrap_or_else(|| Named { title: api.title(&item).unwrap_or_default(), ..Named::default() });
                 (playback, named)
             });
+            // Read on the page of a book says play as well, and the server has nothing to play for it.
+            if playback.is_err() && api.is_read(&item) {
+                return Done::Read(item);
+            }
             Done::Playback(item, playback)
         });
     }
@@ -3283,6 +3346,7 @@ impl Client {
             Done::Page { .. }
             | Done::Items { .. }
             | Done::Playback(..)
+            | Done::Read(_)
             | Done::Replayed(..)
             | Done::Playing(_)
             | Done::Filters(_)
@@ -3493,6 +3557,7 @@ impl Client {
             Done::Command(pending, result) => self.command_came(*pending, result, ask),
             Done::Sure(turn, pending, came) => self.sure_came(turn, *pending, *came, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
+            Done::Read(item) => self.go(&format!("/read/{item}")),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playing(got) => self.got_playing(got, ask),
             Done::Filters(Ok(())) => ask.refresh(),
@@ -4158,6 +4223,8 @@ impl App for Client {
             }
             Screen::Page => {
                 let away = self.away_status();
+                let closed = self.time_closed();
+                let above = away.is_some() || closed.is_some();
                 let want = self.corner_want();
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
@@ -4187,9 +4254,9 @@ impl App for Client {
                     here.size.1 -= cut;
                     here.insets.bottom = 0.0;
                 }
-                // The words about an away connection have a row of their own above the page.
+                // The words about an away connection, and those about a child's hours, have a row of their own above the page.
                 let strip = here.insets.top;
-                if away.is_some() {
+                if above {
                     here.insets.top += screens::bar_height(viewport) * 0.25;
                 }
                 // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
@@ -4203,7 +4270,7 @@ impl App for Client {
                 // A page with no app bar over it would scroll under the status bar.
                 let bare = !viewport.tv && strip <= viewport.insets.top + 1.0;
                 let mut scene = page.scene(&here, before, text);
-                if bare && away.is_none() {
+                if bare && !above {
                     clip_under_status(&mut scene, viewport.insets.top);
                 }
                 if std::mem::take(&mut self.settling) {
@@ -4235,6 +4302,9 @@ impl App for Client {
                 }
                 if let Some(words) = away {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);
+                }
+                if let Some(words) = closed {
+                    timing::strip(&mut scene, viewport, &self.theme, words, strip);
                 }
                 if let Some(chrome) = &mut self.chrome {
                     chrome.set_corner(want);
@@ -4835,6 +4905,7 @@ impl App for Client {
         while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
             match heard {
                 Heard::Changed => self.changed(),
+                Heard::Progress => self.progressed(),
                 Heard::Rules => {
                     self.changed();
                     self.time.look();
@@ -5067,6 +5138,10 @@ impl Client {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
             Action::App(name) if self.sure_act(name, ask) => {}
+            Action::App(timing::CLOSED) => {
+                self.time_over();
+                ask.refresh();
+            }
             Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name) if self.game_act(name, ask) => {}
             Action::App(name) if self.live_act(name, ask) => {}
@@ -5389,6 +5464,23 @@ mod tests {
 
     /// A film playing with nothing over it is looked at when its place is next due, and not on a clock: what the
     /// answer is depends on the instants given, never on how fast the machine is.
+    #[test]
+    fn a_page_about_one_title_is_named_after_it_and_a_named_page_keeps_its_name() {
+        let page = |title: &str| {
+            let json = serde_json::json!({
+                "version": 1, "page": {"id": "detail-album", "kind": "detail", "title": title},
+                "root": {"type": "Page", "id": "page", "children": [
+                    {"type": "DetailHeader", "id": "header", "props": {"title": "Quiet Tones"}},
+                ]},
+            });
+            let mut page = serde_json::from_value::<Document>(json).unwrap();
+            name_page(&mut page);
+            page.page.title
+        };
+        assert_eq!(page(""), "Quiet Tones");
+        assert_eq!(page("An album"), "An album");
+    }
+
     #[test]
     fn a_film_with_nothing_over_it_is_not_looked_at_until_its_place_is_due() {
         let now = Instant::now();
