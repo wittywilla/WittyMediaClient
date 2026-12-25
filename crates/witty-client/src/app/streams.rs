@@ -285,6 +285,7 @@ impl Client {
         let live = playing.list[playing.place].live;
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return false };
         film.url.clone_from(&url);
+        super::signs_in(player.as_mut(), self.api.as_ref());
         if let Err(problem) = player.open(&url, if live { 0.0 } else { film.status.position }) {
             log::warn!("The fresh address didn't open: {problem}");
             return false;

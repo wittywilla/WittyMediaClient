@@ -197,6 +197,9 @@ pub trait Engine {
         Err("This device can't play a live channel.".into())
     }
 
+    /// The server signed in to and the sign-in, for the streams it only gives to someone signed in.
+    fn sign_in(&mut self, _sign_in: Option<(&str, &str)>) {}
+
     /// What of the live channel is kept, to go back in. `None` when nothing live plays, or it hasn't started.
     fn live(&self) -> Option<LiveWindow> {
         None

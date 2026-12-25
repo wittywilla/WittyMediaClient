@@ -614,6 +614,11 @@ fn typed(password: &str) -> Option<&str> {
 }
 
 /// The profile last signed in as on this server, if it was this one.
+/// Gives the player the sign-in, which a module's stream (a live channel) is only given to.
+fn signs_in(player: &mut dyn Engine, api: Option<&Api>) {
+    player.sign_in(api.and_then(|api| api.token().map(|token| (api.server(), token.expose()))));
+}
+
 fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> {
     last.as_ref().filter(|last| last.server == server).map(|last| last.name.as_str())
 }
