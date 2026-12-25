@@ -57,7 +57,9 @@ pub fn only_shown(document: &mut Document, route: &str) {
     // Nobody keeps files on a television: there is nowhere to open them.
     fn no_download(node: &mut Node) {
         if let Some(actions) = node.props.get_mut("actions").and_then(serde_json::Value::as_array_mut) {
-            actions.retain(|button| button.pointer("/action/type").and_then(serde_json::Value::as_str) != Some("download"));
+            // The server offers it as the app's own action, or as a file to fetch.
+            let is = |button: &serde_json::Value, at: &str| button.pointer(at).and_then(serde_json::Value::as_str) == Some("download");
+            actions.retain(|button| !is(button, "/action/type") && !is(button, "/action/to"));
         }
         node.children.iter_mut().for_each(no_download);
     }
@@ -967,5 +969,17 @@ impl Client {
             television::card(viewport, theme, text, &card)
         });
         Some(screens::reaching::fits(viewport, before, scene))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_television_is_offered_no_download() {
+        let page = witty_mock_server::page("detail", "tv", "101").expect("a page");
+        let mut document = witty_page::parse(&page).expect("a page");
+        super::only_shown(&mut document, "/item/101");
+        let said = serde_json::to_string(&document.root).expect("words");
+        assert!(said.contains("\"Play\"") && !said.contains("\"Download\""), "{said}");
     }
 }
