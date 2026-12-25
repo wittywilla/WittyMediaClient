@@ -12,6 +12,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
+import android.service.notification.StatusBarNotification;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 
@@ -29,20 +30,34 @@ public final class Notices extends BroadcastReceiver {
     private static int unread;
 
     private static final String LATER_EXTRA = "later";
+    /** A kind's group, under which the system folds its notices together. */
+    private static final String GROUP_TAG = "notice-group";
+    private static final int DISMISSED = 0;
+    private static final int PUT_OFF = 1;
+    private static final int OPENED = 2;
 
     /** Asks the servers and shows what is new: for {@link NotesJob}, in its own process. */
     static native void check(Context app, String folder);
 
     /** Keeps what was done with one, to tell its server at the next connection. */
-    private static native void did(String folder, long id, boolean later);
+    private static native void did(String folder, long id, int what);
 
     /** "Later" or a swipe: the notice goes, nothing opens, and the server is told. */
     @Override
     public void onReceive(Context context, Intent intent) {
         long id = intent.getLongExtra(PRESSED, 0);
-        withdraw(context, id);
+        done(context, id, intent.getBooleanExtra(LATER_EXTRA, false) ? PUT_OFF : DISMISSED);
+    }
+
+    /** It or one of its buttons was pressed, which opened the app: it is read, here and on every device. */
+    static void opened(Context app, long id) {
+        done(app, id, OPENED);
+    }
+
+    private static void done(Context app, long id, int what) {
+        withdraw(app, id);
         System.loadLibrary("witty_client");
-        did(context.getFilesDir().getPath(), id, intent.getBooleanExtra(LATER_EXTRA, false));
+        did(app.getFilesDir().getPath(), id, what);
     }
 
     static void post(Context from, long id, String category, String title, String body, String link,
@@ -65,11 +80,14 @@ public final class Notices extends BroadcastReceiver {
         NotificationManager all = app.getSystemService(NotificationManager.class);
         String channel = channel(all, category);
         Notification.Builder one = new Notification.Builder(app, channel)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.status_icon)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
+                // The same one again (a count that grew) changes its words without another sound.
+                .setOnlyAlertOnce(true)
+                .setGroup(channel)
                 .setNumber(Math.max(count, 1))
                 .setContentIntent(open(app, link, id, 0))
                 .setDeleteIntent(gone(app, id, false));
@@ -82,17 +100,17 @@ public final class Notices extends BroadcastReceiver {
             one.setVisibility(Notification.VISIBILITY_SECRET);
         } else if (lock != null) {
             one.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(new Notification.Builder(app, channel)
-                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setSmallIcon(R.drawable.status_icon)
                     .setContentTitle(lock)
                     .build());
         }
         if (left > 0) {
             one.setTimeoutAfter(left);
         }
-        // Quiet by the server's say (quiet hours, the person's choices) or while something plays: only a group's
-        // summary would make a sound, and there is none.
+        // Quiet by the server's say (quiet hours, the person's choices) or while something plays: only its group's
+        // summary would make a sound, and the summary never does.
         if (!sound || Playing.going()) {
-            one.setGroup("quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+            one.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
         }
         if ((actions & PLAY) != 0) {
             one.addAction(button(app, "Play", open(app, play.isEmpty() ? link : play, id, 1)));
@@ -104,6 +122,34 @@ public final class Notices extends BroadcastReceiver {
             one.addAction(button(app, "Later", gone(app, id, true)));
         }
         all.notify(TAG, (int) id, one.build());
+        all.notify(GROUP_TAG, channel.hashCode(), new Notification.Builder(app, channel)
+                .setSmallIcon(R.drawable.status_icon)
+                .setSubText(named(category))
+                .setGroup(channel)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                .setAutoCancel(true)
+                .setVisibility(lock == null ? Notification.VISIBILITY_PUBLIC : Notification.VISIBILITY_PRIVATE)
+                .build());
+    }
+
+    /** Takes away the groups with nothing left in them, but for one being taken away now. */
+    private static void tidy(NotificationManager all, int leaving) {
+        StatusBarNotification[] shown = all.getActiveNotifications();
+        for (StatusBarNotification group : shown) {
+            if (!GROUP_TAG.equals(group.getTag())) {
+                continue;
+            }
+            String key = group.getNotification().getGroup();
+            boolean left = false;
+            for (StatusBarNotification one : shown) {
+                left |= TAG.equals(one.getTag()) && one.getId() != leaving
+                        && key != null && key.equals(one.getNotification().getGroup());
+            }
+            if (!left) {
+                all.cancel(GROUP_TAG, group.getId());
+            }
+        }
     }
 
     private static PendingIntent gone(Context app, long id, boolean later) {
@@ -113,7 +159,9 @@ public final class Notices extends BroadcastReceiver {
     }
 
     static void withdraw(Context app, long id) {
-        app.getSystemService(NotificationManager.class).cancel(TAG, (int) id);
+        NotificationManager all = app.getSystemService(NotificationManager.class);
+        all.cancel(TAG, (int) id);
+        tidy(all, (int) id);
     }
 
     /** Android has no count to set on an icon: the launcher shows what the notices say, and none when all are read. */
@@ -121,9 +169,9 @@ public final class Notices extends BroadcastReceiver {
         unread = (int) Math.min(count, 999);
         if (unread == 0) {
             NotificationManager all = app.getSystemService(NotificationManager.class);
-            for (android.service.notification.StatusBarNotification shown : all.getActiveNotifications()) {
-                if (TAG.equals(shown.getTag())) {
-                    all.cancel(TAG, shown.getId());
+            for (StatusBarNotification shown : all.getActiveNotifications()) {
+                if (TAG.equals(shown.getTag()) || GROUP_TAG.equals(shown.getTag())) {
+                    all.cancel(shown.getTag(), shown.getId());
                 }
             }
         }
@@ -143,9 +191,7 @@ public final class Notices extends BroadcastReceiver {
         if (!link.isEmpty()) {
             open.setAction(Intent.ACTION_VIEW).setData(Uri.parse(link));
         }
-        if (which != 0) {
-            open.putExtra(PRESSED, id);
-        }
+        open.putExtra(PRESSED, id);
         return PendingIntent.getActivity(app, code(id, which), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
@@ -174,6 +220,7 @@ public final class Notices extends BroadcastReceiver {
             case "invites":
             case "signins":
             case "messages":
+            case "people":
                 importance = NotificationManager.IMPORTANCE_HIGH;
                 break;
             case "scans":
@@ -192,7 +239,7 @@ public final class Notices extends BroadcastReceiver {
     static void channels(Context app) {
         NotificationManager all = app.getSystemService(NotificationManager.class);
         for (String kind : new String[] {"titles", "episodes", "recordings", "downloads", "invites", "signins",
-                "scans", "modules", "server", "messages"}) {
+                "scans", "modules", "server", "messages", "requests", "people"}) {
             channel(all, kind);
         }
     }
@@ -220,6 +267,10 @@ public final class Notices extends BroadcastReceiver {
                 return "Server";
             case "messages":
                 return "Messages";
+            case "requests":
+                return "Wishes";
+            case "people":
+                return "From people here";
             case "":
                 return "Other";
             default:

@@ -108,7 +108,7 @@ public final class Views {
         }
         one.setContentTitle(title)
                 .setContentText(body)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.status_icon)
                 .setAutoCancel(true)
                 .setContentIntent(android.app.PendingIntent.getActivity(
                         activity, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE));
