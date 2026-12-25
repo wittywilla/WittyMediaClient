@@ -12,6 +12,7 @@ pub struct Tray {
     icon: TrayIcon,
     play: MenuItem,
     next: MenuItem,
+    previous: MenuItem,
 }
 
 /// Hears what is chosen in the app's menus: the icon's, and a Mac's menu bar.
@@ -21,6 +22,7 @@ pub(super) fn listen() {
             "show" => Heard::Front,
             "play" => Heard::PlayPause,
             "next" => Heard::Next,
+            "previous" => Heard::Previous,
             "quit" => Heard::Quit,
             "size" => Heard::Words(0),
             "larger" => Heard::Words(1),
@@ -45,14 +47,15 @@ impl Tray {
     pub fn new() -> Result<Self, String> {
         let menu = Menu::new();
         let item = |id: &str, words: &str, on: bool| MenuItem::with_id(id, words, on, None);
-        let (show, play, next, quit) = (
+        let (show, play, previous, next, quit) = (
             item("show", "Show WittyMediaClient", true),
             item("play", "Play", false),
+            item("previous", "Previous", false),
             item("next", "Next", false),
             item("quit", "Quit", true),
         );
         let lines = [PredefinedMenuItem::separator(), PredefinedMenuItem::separator()];
-        menu.append_items(&[&show, &lines[0], &play, &next, &lines[1], &quit]).map_err(|error| error.to_string())?;
+        menu.append_items(&[&show, &lines[0], &play, &previous, &next, &lines[1], &quit]).map_err(|error| error.to_string())?;
         listen();
         TrayIconEvent::set_event_handler(Some(|event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
@@ -67,12 +70,13 @@ impl Tray {
             .with_icon(picture)
             .build()
             .map_err(|error| error.to_string())?;
-        Ok(Self { icon, play, next })
+        Ok(Self { icon, play, next, previous })
     }
 
     pub fn now(&mut self, now: Option<&Now>) {
         self.play.set_enabled(now.is_some());
         self.play.set_text(if now.is_some_and(|now| now.playing) { "Pause" } else { "Play" });
+        self.previous.set_enabled(now.is_some_and(|now| now.previous));
         self.next.set_enabled(now.is_some_and(|now| now.next));
         let words = now.map_or_else(|| "WittyMediaClient".to_owned(), |now| now.title.clone());
         if let Err(error) = self.icon.set_tooltip(Some(words)) {

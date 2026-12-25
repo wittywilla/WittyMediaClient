@@ -148,7 +148,7 @@ impl System for Computer {
 
     fn now(&mut self, now: Option<&Now>) {
         if let Some(controls) = &mut self.controls {
-            let same = |a: &Now, b: &Now| (&a.title, &a.line, &a.picture, a.duration) == (&b.title, &b.line, &b.picture, b.duration);
+            let same = |a: &Now, b: &Now| (&a.title, &a.line, &a.album, &a.picture, a.duration) == (&b.title, &b.line, &b.album, &b.picture, b.duration);
             let result = match now {
                 None => controls.set_playback(MediaPlayback::Stopped),
                 Some(now) => {
@@ -164,7 +164,7 @@ impl System for Computer {
                         controls.set_metadata(MediaMetadata {
                             title: Some(&now.title),
                             artist: Some(&now.line).filter(|line| !line.is_empty()).map(String::as_str),
-                            album: None,
+                            album: Some(&now.album).filter(|album| !album.is_empty()).map(String::as_str),
                             cover_url: picture.as_deref(),
                             duration: now.duration.map(|all| Duration::from_secs_f64(all.clamp(0.0, 1e8))),
                         })
