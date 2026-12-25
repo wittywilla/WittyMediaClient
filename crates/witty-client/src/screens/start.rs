@@ -771,8 +771,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let dots = if viewport.tv { 64.0 * viewport.size.1 / 1296.0 } else { 48.0 };
     let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller, dots };
     let first_node = scene.nodes.len();
-    let left_edge = insets.left + at.x;
-    let second = insets.left + at.second;
+    // What scrolls is placed from the corner of the room the system leaves free, which the list starts at.
+    let (left_edge, second) = (at.x, at.second);
 
     let y = page.lockup(&mut scene, text, (left_edge, 0.0, at.width));
     let words = ("Find your server", "Pick your WittyMediaServer, or add one.");
@@ -1028,6 +1028,30 @@ mod tests {
             let lines = (all / width).ceil().max(1.0);
             TextSize { width: all.min(width), height: lines * style.size * 1.25, lines: lines as _ }
         }
+    }
+
+    #[test]
+    fn a_televisions_margin_is_left_once_on_each_side() {
+        let list = Servers {
+            saved: &[],
+            found: &[],
+            saved_first: true,
+            scrolled: None,
+            undo: None,
+            search: Search::Looked,
+            chosen: None,
+            back: false,
+            typed: "",
+        };
+        let mut insets = witty_scene::Insets::default();
+        (insets.left, insets.right) = (115.0, 115.0);
+        let viewport = Viewport { size: (2304.0, 1296.0), scale: 1.0, insets, tv: true, comfort: Default::default() };
+        let scene = servers(&viewport, &Theme::default(), &mut Even, &list);
+        let inside = 2304.0 - 230.0;
+        let scrolled: Vec<_> = scene.nodes.iter().filter(|node| node.scroller.is_some()).collect();
+        let left = scrolled.iter().map(|node| node.rect.x).fold(f32::MAX, f32::min);
+        let right = scrolled.iter().map(|node| node.rect.right()).fold(0.0, f32::max);
+        assert!((left - (inside - right)).abs() < 2.0, "{left} and {right} of {inside}");
     }
 
     #[test]

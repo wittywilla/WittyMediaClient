@@ -2618,7 +2618,7 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
         let asked = logo_for(&url, light(self.theme.background));
-        self.work.start(move || {
+        self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
