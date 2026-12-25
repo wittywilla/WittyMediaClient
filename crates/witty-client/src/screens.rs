@@ -3836,7 +3836,12 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
 
 /// The room for it where it only offers to carry on from another device: a television has its button beside the words.
 pub fn bar_room(viewport: &Viewport, carries_on: bool) -> f32 {
-    if viewport.tv && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
+    if slim(viewport) && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
+}
+
+/// Wide enough for the offer to carry on to be one slim row, its buttons beside the words.
+fn slim(viewport: &Viewport) -> bool {
+    viewport.tv || viewport.size.0 >= base(viewport) * 40.0
 }
 
 /// The round Back over a page that was opened from another, on a device that is touched: at the start edge, under
@@ -3877,7 +3882,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let size = base(viewport);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
-    let beside = viewport.tv && matches!(bar.kind, BarKind::Continue { .. });
+    let beside = slim(viewport) && matches!(bar.kind, BarKind::Continue { .. });
     let high = size * if beside { 5.2 } else { 8.2 };
     let rect = Rect::new(
         inset.left + size,

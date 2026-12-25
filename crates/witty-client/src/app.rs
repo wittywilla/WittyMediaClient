@@ -2292,6 +2292,11 @@ impl Client {
         if self.sure_back() {
             return true;
         }
+        // Escape, or Back, puts the offer to carry on away, as its Not now does.
+        if matches!(self.screen, Screen::Page) && self.bar_nodes.contains(&NodeId::of(BAR_DISMISS)) {
+            self.put_offer_away();
+            return true;
+        }
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
         }
@@ -4652,11 +4657,14 @@ impl App for Client {
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
                 if bar.is_some() && !corner {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
-                    here.insets.bottom += if folded && !carries_on {
-                        screens::folded_room(viewport)
+                    if carries_on {
+                        // An offer nobody asked for never lies over the page: the page ends where it begins.
+                        here.size.1 -= screens::bar_room(viewport, true) + here.insets.bottom;
+                        here.insets.bottom = 0.0;
                     } else {
-                        screens::bar_room(viewport, carries_on)
-                    };
+                        here.insets.bottom +=
+                            if folded { screens::folded_room(viewport) } else { screens::bar_room(viewport, false) };
+                    }
                 }
                 if cast_here {
                     // With the line for what is on it, while something is.
