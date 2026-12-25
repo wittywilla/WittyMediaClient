@@ -538,6 +538,11 @@ impl Stage {
         self.hosted.close();
     }
 
+    /// Takes the app's panel away, or brings it back.
+    pub fn hide_panel(&mut self, hidden: bool) {
+        self.hidden = hidden;
+    }
+
     pub fn open_menu(&mut self, tab: menu::Tab) {
         (self.menu.tab, self.menu_open, self.cards_new) = (tab, true, true);
         self.hint = false;

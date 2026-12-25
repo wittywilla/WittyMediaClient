@@ -598,11 +598,23 @@ impl Menu {
         label(ui, "tv/picture", (RIGHT, y, COLUMN), "Picture", quiet);
         y += 36.0;
         let calm = self.prefs.calm;
-        let kinds: Vec<(String, &str, bool)> = Reception::ALL
-            .into_iter()
-            .map(|one| (format!("reception:{}", one.words()), one.words(), !calm && tv.reception == one))
-            .collect();
-        chips(ui, text, "tv/reception", (RIGHT, y), &kinds, !calm);
+        // The long word has the room it needs.
+        let short = (COLUMN - APART * 2.0) * 0.28;
+        let mut x = RIGHT;
+        for (one, wide) in Reception::ALL.into_iter().zip([short, short, COLUMN - APART * 2.0 - short * 2.0]) {
+            let on = !calm && tv.reception == one;
+            let button = Button {
+                look: if on { Look::Main } else { Look::Plain },
+                radius: 30.0,
+                role: Role::Radio,
+                on: Some(on),
+                works: !calm,
+                ..Button::new(one.words(), press_of(format!("reception:{}", one.words())))
+            };
+            let rect = Rect::new(x, y, wide, TARGET);
+            ui.button(text, &format!("tv/reception/{}", one.words()), rect, Some("tv/reception"), button);
+            x += wide + APART;
+        }
         y += TARGET + 8.0;
         let about = if calm {
             "Calm mode (under Music) keeps static and interference off."
