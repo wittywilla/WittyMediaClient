@@ -215,7 +215,7 @@ pub(super) fn grid(
     let tile = room * 0.132;
     let gap = (room - tile * 6.0) / 5.0;
     let high = tile * 1.4;
-    let pitch = high + size * 0.4 + small * 2.8 + size * 1.6;
+    let pitch = high + size * 0.4 + small * 4.2 + size * 1.6;
     let columns = 6;
     let rows = items.len().div_ceil(columns);
     let end = y + rows as f32 * pitch;
@@ -242,8 +242,9 @@ pub(super) fn grid(
         if waits {
             mark(draw, &key, rect);
         }
-        let title = Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, small * 1.4);
-        draw.words(&format!("{key}/title"), title, scroller, &game.title, TextStyle::new(small, TEXT).bold());
+        let lines = super::name_lines(&game.title, small, rect.w);
+        let title = Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, small * 1.4 * lines as f32);
+        draw.words(&format!("{key}/title"), title, scroller, &game.title, TextStyle::new(small, TEXT).bold().lines(lines));
         let under = Rect::new(rect.x, title.bottom(), rect.w, small * 1.4);
         draw.words(&format!("{key}/console"), under, scroller, &name, TextStyle::new(small, MUTED));
     }
