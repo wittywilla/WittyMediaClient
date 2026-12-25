@@ -654,7 +654,7 @@ impl Client {
                 let words = (crate::words::tr(picture), digits.join(" "));
                 ask.announce(format!("Does {} show {}, {}?", gives.state.name, words.0, words.1));
             }
-            Step::Handed => ask.announce("Now press OK on the TV."),
+            Step::Handed => ask.announce("Now choose Connect on the TV."),
             Step::Done => ask.announce(format!("{} is set up.", gives.state.name)),
             Step::Failed(words) => ask.announce(words.clone()),
             _ => {}

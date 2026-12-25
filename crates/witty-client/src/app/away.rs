@@ -986,8 +986,6 @@ impl Client {
         let view = &mut over.view;
         let (items, title, starts) = self.away.inviting.page(view, &cx);
         view.drawn = crate::settings::acts_of(&items);
-        let starts = starts.map(|what| Act::Press(Press::Away(what)));
-        let starts = starts.and_then(|act| view.drawn.iter().position(|one| *one == act));
         let fresh = std::mem::take(&mut view.fresh);
         if let Some(before) = before
             && !fresh
@@ -1003,14 +1001,13 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
-            leaving: "Back",
+            // A television's remote goes back by itself, and its code is only looked at.
+            leaving: if viewport.tv && view.what == For::Code { "" } else { "Back" },
         };
         let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
         });
-        if let Some(name) = starts.and_then(settings_screens::act_name) {
-            scene.default_focus = Some(NodeId::of(name));
-        }
+        settings_screens::start_on(&mut scene, &items, starts.map(Press::Away));
         scene
     }
 

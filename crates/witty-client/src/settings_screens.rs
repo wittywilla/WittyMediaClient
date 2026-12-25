@@ -14,7 +14,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed};
-use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tile, Tone};
+use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Tile, Tone};
 use crate::words::tr;
 
 /// What a button or line is named, with its place among the page's.
@@ -103,6 +103,19 @@ fn columns(viewport: &Viewport, size: f32, most: usize) -> Option<(usize, f32, f
         return Some((3, left, each, each + gutter));
     }
     split(viewport, size).map(|(left, second, each)| (2, left, each, second - left))
+}
+
+const TICK: &str = "outline:M9.2 19.2L2.8 12.8L5 10.6L9.2 14.8L19 5L21.2 7.2z";
+
+/// Has the button that does this in focus first, where that isn't simply the first one.
+pub fn start_on(scene: &mut Scene, items: &[Item], press: Option<Press>) {
+    let at = press.and_then(|press| {
+        let act = Act::Press(press);
+        crate::settings::acts_of(items).iter().position(|one| *one == act)
+    });
+    if let Some(name) = at.and_then(act_name) {
+        scene.default_focus = Some(NodeId::of(name));
+    }
 }
 
 /// The page is one question or one thing to compare, whose words stand in the middle with it.
@@ -221,7 +234,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     y += height + size * 0.8;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let mut foot = if at_top { viewport.size.1 - viewport.insets.bottom } else { bar_y };
+    let mut foot = if at_top || show.leaving.is_empty() { viewport.size.1 - viewport.insets.bottom } else { bar_y };
     let said = match (show.note, show.busy) {
         (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, note.bad)),
         (None, true) => Some(("Working…", theme.text_secondary, false)),
@@ -249,7 +262,8 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         scroller: None,
         plain: (theme.card, theme.text),
     };
-    if !at_top {
+    let bare = show.leaving.is_empty();
+    if !at_top && !bare {
         chip(&mut scene, theme, size, button);
     }
 
@@ -410,7 +424,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let most = (content - list.h).max(0.0);
     scene.scrollers[0].content = content;
     scene.scrollers[0].offset = show.scrolled.filter(|_| !show.fresh).unwrap_or(0.0).clamp(0.0, most);
-    scene.default_focus = Some(NodeId::of(first.unwrap_or(BACK)));
+    scene.default_focus = first.or((!bare).then_some(BACK)).map(NodeId::of);
     scene
 }
 
@@ -1116,10 +1130,10 @@ impl Laying<'_> {
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
         // Choices in words are all as wide as the widest of them, so that several lines stand in columns.
-        let plain = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
-        let even = (choosing && chips.len() > 1 && chips.iter().all(plain)).then(|| {
+        let plain_words = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
+        let even = (choosing && chips.len() > 1 && chips.iter().all(plain_words)).then(|| {
             let widest = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &style)).fold(0.0, f32::max);
-            let least = (widest + size * 1.6).max(size * 3.0).min(self.width);
+            let least = (widest + size * 2.1).max(size * 3.0).min(self.width);
             let fit = (((self.width + gap) / (least + gap)).floor() as usize).clamp(1, chips.len());
             // As even as the lines can be: six of which five fit are three and three.
             let per = chips.len().div_ceil(chips.len().div_ceil(fit));
@@ -1166,6 +1180,18 @@ impl Laying<'_> {
             };
             first_node.get_or_insert(self.scene.nodes.len());
             chip(self.scene, self.theme, size, button);
+            // What is chosen has a tick too, for whom its colour says nothing.
+            if choosing && chip_of.chosen && plain_words(chip_of) {
+                let (side, space) = (size * 0.9, size * 0.3);
+                let long = wide(self.text, &words, &style).min(wanted);
+                if let Some(label) = self.scene.nodes.last_mut() {
+                    label.rect.x += (side + space) / 2.0;
+                }
+                let left = rect.x + (wanted - long - side - space) / 2.0;
+                let square = Rect::new(left, rect.y + (height - side) / 2.0, side, side);
+                let paint = Paint::Icon { name: TICK.into(), color: self.theme.on_accent };
+                self.scene.push(&format!("{key}/tick"), square, self.scroller, paint);
+            }
             for (nth, hex) in chip_of.swatches.iter().enumerate() {
                 let left = rect.x + size * (0.5 + 0.7 * nth as f32);
                 let square = Rect::new(left, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);

@@ -102,6 +102,11 @@ fn about(offer: &Offer) -> Vec<Item> {
     out
 }
 
+/// It asks for a no unless the person knows better: the server isn't one of theirs, or it makes an administrator.
+fn unsure(offer: &Offer) -> bool {
+    offer.standing.warning().is_some() || offer.administrator()
+}
+
 pub fn opened(opened: &Opened, view: &View, cx: &Cx<'_>) -> Vec<Item> {
     match opened {
         Opened::Reading => vec![quiet("Reading the file…")],
@@ -132,15 +137,18 @@ pub fn opened(opened: &Opened, view: &View, cx: &Cx<'_>) -> Vec<Item> {
             }
             out.push(quiet(format!("It works until {}.", at_seconds(offer.until()))));
             let mut chips = Vec::new();
+            let unsure = unsure(offer);
             if cx.signed_in {
                 out.push(quiet("You are signed in to a server. To use this here, choose another server first."));
             } else {
-                chips.push(chip("Connect", Do::Accept).spoken(format!("Connect to {}", offer.server())).main());
+                let yes = chip("Connect", Do::Accept).spoken(format!("Connect to {}", offer.server()));
+                chips.push(if unsure { yes } else { yes.main() });
             }
             if *open {
                 chips.push(chip("Set up a TV with it", Do::GiveFile));
             }
-            chips.push(chip("Cancel", Do::Leave));
+            let no = chip("Cancel", Do::Leave);
+            chips.push(if unsure { no.main() } else { no });
             out.push(Item::Chips(chips));
             out
         }
@@ -209,14 +217,14 @@ pub fn code(showing: &Showing) -> Vec<Item> {
             out
         }
         Now::Compare { picture, digits } => vec![
-            plain("Does your phone show the same? Answer there."),
+            plain("Answer on your phone."),
             Item::Compare { picture: picture.clone(), digits: digits.clone() },
         ],
         Now::Offer { said: Some(true), .. } => vec![quiet("Finishing on the phone…")],
         Now::Offer { said: Some(false), .. } => vec![quiet("Turned down. Telling the phone…")],
         Now::Offer { offered, said: None } => {
             let mut out = Vec::new();
-            match offered {
+            let refuses = match offered {
                 Offered::File(offer) => {
                     let profile = match offer.profile() {
                         profile if profile.is_empty() => String::new(),
@@ -224,12 +232,15 @@ pub fn code(showing: &Showing) -> Vec<Item> {
                     };
                     out.push(plain(format!("Connect to {}{profile}? Sent by {}.", offer.server(), offer.from())));
                     out.extend(about(offer));
+                    unsure(offer)
                 }
                 Offered::Home { server, address, .. } => {
                     out.push(plain(format!("Connect to {server}, at {address}?")));
+                    true
                 }
-            }
-            out.push(Item::Chips(vec![chip("OK", Do::Answer(true)).main(), chip("No", Do::Answer(false))]));
+            };
+            let (yes, no) = (chip("Connect", Do::Answer(true)), chip("No", Do::Answer(false)));
+            out.push(Item::Chips(if refuses { vec![yes, no.main()] } else { vec![yes.main(), no] }));
             out
         }
     }
@@ -237,12 +248,11 @@ pub fn code(showing: &Showing) -> Vec<Item> {
 
 /// Which button has the focus first, where that isn't simply the first one: never the yes to something that is new.
 pub fn starts_on(showing: Option<&Showing>, giving: Option<&Giving>, file: Option<&Opened>) -> Option<Do> {
-    let new = |offer: &Offer| offer.standing.warning().is_some() || offer.administrator();
     match (showing.map(|showing| &showing.now), giving.map(|giving| &giving.step), file) {
-        (Some(Now::Offer { offered: Offered::File(offer), said: None }), ..) => new(offer).then_some(Do::Answer(false)),
+        (Some(Now::Offer { offered: Offered::File(offer), said: None }), ..) => unsure(offer).then_some(Do::Answer(false)),
         (Some(Now::Offer { said: None, .. }), ..) => Some(Do::Answer(false)),
         (_, Some(Step::Compare { .. }), _) => Some(Do::Same(false)),
-        (_, _, Some(Opened::Offer { offer, .. })) => new(offer).then_some(Do::Leave),
+        (_, _, Some(Opened::Offer { offer, .. })) => unsure(offer).then_some(Do::Leave),
         _ => None,
     }
 }
@@ -278,7 +288,7 @@ pub fn give(giving: Option<&Giving>, view: &View, cx: &Cx<'_>, own: bool) -> Vec
         ],
         Step::Making => vec![quiet("They are the same. Making an invitation for it…")],
         Step::Handed => vec![
-            Item::Text("Now press OK on the TV.".into(), Tone::Lead),
+            Item::Text("Now choose Connect on the TV.".into(), Tone::Lead),
             Item::Chips(vec![chip("Cancel", Do::Leave)]),
         ],
         Step::Done => vec![
@@ -322,11 +332,11 @@ fn find(view: &View, cx: &Cx<'_>, own: bool) -> Vec<Item> {
             Some(_) => {}
         }
         whose(view, cx, "The TV signs in as", &mut out);
-        if cx.admin && view.whose == 0 {
-            proof(view, &mut out, "The TV will be an administrator, so your password is asked again.");
-        }
     }
     out.push(Item::Field { field: Field::AwayCode, label: "Code on the TV".into(), value: view.code.clone() });
+    if !own && cx.admin && view.whose == 0 {
+        proof(view, &mut out, "The TV will be an administrator, so your password is asked again.");
+    }
     let whole = view.code.chars().count() == CODE;
     let mut chips = vec![chip("Set up the TV", Do::Find).works(!view.busy && whole).main()];
     if cx.can_scan {
@@ -660,6 +670,63 @@ mod tests {
         let mut giving = Giving::new(true);
         giving.step = Step::Compare { picture: "drum".into(), digits: "0561".into() };
         assert_eq!(starts_on(None, Some(&giving), None), Some(Do::Same(false)));
+    }
+
+    #[test]
+    fn a_server_that_is_new_or_only_looks_familiar_is_drawn_with_the_no_filled_and_in_focus() {
+        use crate::settings::{Act, acts_of};
+        let (theme, names) = (witty_page::app_theme(&names()), names());
+        let mut text = witty_paint::Text::default();
+        let alike = [Used { name: "Den".into(), id: Some("another".into()) }];
+        let known = [Used { name: "Den".into(), id: Some(super::super::opening::tests::id_of(&key(1))) }];
+        for (used, refuses) in [(&[][..], true), (&alike[..], true), (&known[..], false)] {
+            let showing =
+                Showing { now: Now::Offer { offered: Offered::File(offer(used)), said: None }, ..Showing::default() };
+            let file = Opened::Offer { offer: offer(used), open: true };
+            let view = View::new(super::super::pages::For::File);
+            let pages = [
+                (code(&showing), starts_on(Some(&showing), None, None), Do::Answer(true), Do::Answer(false)),
+                (opened(&file, &view, &Cx::empty()), starts_on(None, None, Some(&file)), Do::Accept, Do::Leave),
+            ];
+            for (tv, (items, starts, yes, no)) in [(true, &pages[0]), (false, &pages[0]), (true, &pages[1]), (false, &pages[1])] {
+                let main: Vec<Do> = items
+                    .iter()
+                    .filter_map(|item| if let Item::Chips(chips) = item { Some(chips) } else { None })
+                    .flatten()
+                    .filter(|chip| chip.main)
+                    .filter_map(|chip| if let Press::Away(what) = &chip.press { Some(what.clone()) } else { None })
+                    .collect();
+                let wanted = if refuses { no } else { yes };
+                assert_eq!(main, std::slice::from_ref(wanted));
+                let viewport = witty_shell::Viewport {
+                    size: if tv { (960.0, 540.0) } else { (393.0, 852.0) },
+                    scale: 1.0,
+                    insets: witty_scene::Insets::default(),
+                    tv,
+                    comfort: witty_shell::Comfort::default(),
+                };
+                let show = crate::settings_screens::Show {
+                    title: "Connect to this server?",
+                    items,
+                    note: None,
+                    busy: false,
+                    scrolled: None,
+                    fresh: true,
+                    names: &names,
+                    leaving: "Back",
+                };
+                let mut scene = crate::settings_screens::page(&viewport, &theme, &mut text, &show);
+                crate::settings_screens::start_on(&mut scene, items, starts.clone().map(Press::Away));
+                let at = acts_of(items).iter().position(|act| *act == Act::Press(Press::Away(wanted.clone())));
+                let name = at.and_then(crate::settings_screens::act_name).expect("the button");
+                assert_eq!(scene.default_focus, Some(witty_scene::NodeId::of(name)));
+                assert!(scene.node(witty_scene::NodeId::of(name)).is_some_and(|node| node.action.is_some()));
+            }
+        }
+    }
+
+    fn names() -> witty_screens::scene::Theme {
+        witty_screens::scene::Theme::named("default").expect("a built-in theme")
     }
 
     #[test]
