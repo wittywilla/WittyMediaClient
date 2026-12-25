@@ -102,6 +102,8 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         column_at(&mut form, left, each, top);
     }
     paragraph(&mut form, theme, "intro", "Enter the six digits from your authenticator app.");
+    // Room for the focus ring of the boxes under it.
+    form.y += size * 0.5;
     let mut letters = view.value.chars();
     let filled: Vec<Option<char>> = (0..DIGITS).map(|_| letters.next()).collect();
     let typed = view.value.chars().count();
@@ -111,6 +113,7 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         format!("{}, {typed} of {DIGITS}", view.value.chars().map(String::from).collect::<Vec<_>>().join(" "))
     };
     let row = Boxes { key: CODE, label: "Code", filled: &filled, spoken: &spoken, group: 3, aside: view.aside, caret: !view.busy };
+    let keys_top = form.y;
     boxes(&mut form, theme, &row);
     if view.busy {
         let style = TextStyle::new(size, theme.text_secondary).centered();
@@ -121,7 +124,7 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     // Side by side, the other ways stay under the boxes and the digits stand beside them.
     let first = form.y;
     if let Some((_, second, each)) = two {
-        column_at(&mut form, second, each, top);
+        column_at(&mut form, second, each, keys_top);
     }
     let (key_h, gap) = (size * 2.8, size * 0.4);
     let key = (form.width / 3.0).min(size * 6.0);

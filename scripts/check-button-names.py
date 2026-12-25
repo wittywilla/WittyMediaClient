@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""Every button has a name a screen reader can say: TalkBack on Android, VoiceOver on iPhone, iPad and Apple TV.
+"""Every button has a name a screen reader can say: VoiceOver on iPhone, iPad and Apple TV.
 
 Fails on a button whose only content is an icon, with no words and no label:
 
-  Android (Kotlin, Compose)  Pressable(...), IconButton(...), Modifier.clickable(...) and .combinedClickable(...) whose
-                             content is an Icon(..., null) or Image(..., null) with no Text, and with no label =,
-                             contentDescription or onClickLabel on the call or in a .semantics { } on it.
   Apple (Swift, SwiftUI)     Button { ... } whose label is only an Image, with no Text or Label inside and no
                              .accessibilityLabel(...) on it.
   Desktop (HTML)             <button> with no words inside and no aria-label, aria-labelledby or title.
@@ -22,7 +19,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES = [('android', '.kt'), ('apple', '.swift')]
+SOURCES = [('apple', '.swift')]
 SKIP_DIRS = {'build', '.gradle', 'DerivedData', '.build', 'Pods', 'node_modules'}
 
 
@@ -103,39 +100,6 @@ def line_of(text, i):
     return text.count('\n', 0, i) + 1
 
 
-KT_CALL = re.compile(r'(?<![\w.])(Pressable|IconButton|FilledIconButton|OutlinedIconButton|FilledTonalIconButton)\s*[({]')
-KT_CLICK = re.compile(r'\.(clickable|combinedClickable)\s*[({]')
-KT_NAMED = re.compile(r'\blabel\s*=|contentDescription\s*=\s*(?!null)|onClickLabel\s*=|\bsemantics\b|clearAndSetSemantics|stateDescription')
-KT_ICON_ONLY = re.compile(r'\b(Icon|Image|AsyncImage|TvIcon)\s*\(')
-KT_WORDS = re.compile(r'\b(Text|BasicText|Label|BrandText|[A-Z]\w*Text)\s*\(|\btext\s*=|\btitle\s*=')
-
-
-def kotlin_problems(path, text):
-    code = strip_comments_and_strings(text)
-    found = []
-    for m in KT_CALL.finditer(code):
-        if code[max(0, m.start() - 4):m.start()].endswith('fun '):
-            continue
-        args, body, end = call_extent(code, m.start())
-        if KT_NAMED.search(args) or KT_NAMED.search(body) or not KT_ICON_ONLY.search(body) or KT_WORDS.search(body):
-            continue
-        found.append((m.start(), m.group(1)))
-    for m in KT_CLICK.finditer(code):
-        # The element the modifier is on: the call the Modifier chain is an argument of, from the line it starts.
-        line_start = code.rfind('\n', 0, m.start()) + 1
-        owner = re.search(r'(Icon|Image|TvIcon|Box|Row|Column|Surface)\s*\(', code[line_start:m.start()])
-        if not owner:
-            continue
-        o = line_start + owner.start()
-        args, body, end = call_extent(code, o)
-        chain = code[o:end]
-        if KT_NAMED.search(chain) or KT_WORDS.search(chain):
-            continue
-        if owner.group(1) in ('Icon', 'Image', 'TvIcon') or KT_ICON_ONLY.search(body):
-            found.append((m.start(), owner.group(1) + '.' + m.group(1)))
-    return found
-
-
 SW_BUTTON = re.compile(r'(?<![\w.])Button\s*[({]')
 # Words: Text, Label (either form), the app's own rows and texts that take a title (RowLabel(title:), BusyText("…")).
 SW_WORDS = re.compile(r'\b(Text|Label|LabeledContent|[A-Z]\w*Text)\s*[({]|\btitle\s*:')
@@ -192,7 +156,7 @@ def main():
                     text = f.read()
                 files += 1
                 lines = text.split('\n')
-                check = {'.kt': kotlin_problems, '.swift': swift_problems, '.html': html_problems}[ext]
+                check = {'.swift': swift_problems, '.html': html_problems}[ext]
                 for at, what in check(path, text):
                     n = line_of(text, at)
                     if 'a11y-ok' in lines[n - 1]:
@@ -200,7 +164,7 @@ def main():
                     rel = os.path.relpath(path, ROOT).replace(os.sep, '/')
                     problems.append(f'{rel}:{n}  {what}: {lines[n - 1].strip()[:110]}')
     if problems:
-        print(f'{len(problems)} button(s) with no name. Give each a label (label =, contentDescription, '
+        print(f'{len(problems)} button(s) with no name. Give each a label ('
               f'.accessibilityLabel) a screen reader can say:')
         for p in problems:
             print('  ' + p)

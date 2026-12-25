@@ -671,6 +671,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
 dependencies = [
  "aws-lc-sys",
+ "untrusted 0.7.1",
  "zeroize",
 ]
 
@@ -805,6 +806,9 @@ name = "bit-vec"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "bit-vec"
@@ -1861,6 +1865,7 @@ dependencies = [
  "aes",
  "aes-gcm",
  "arrayvec",
+ "aws-lc-rs",
  "ccm",
  "chacha20",
  "chacha20poly1305",
@@ -1875,6 +1880,7 @@ dependencies = [
  "p384",
  "pkcs8",
  "rand 0.10.5",
+ "rcgen 0.14.12",
  "sec1",
  "sha2",
  "signature",
@@ -4804,7 +4810,7 @@ dependencies = [
  "futures-rustls",
  "libp2p-core",
  "libp2p-identity",
- "rcgen",
+ "rcgen 0.13.2",
  "ring",
  "rustls",
  "rustls-webpki",
@@ -4825,6 +4831,28 @@ dependencies = [
  "libp2p-core",
  "libp2p-swarm",
  "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "libp2p-webrtc-utils"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf673509ef78e313d1e1e17e8589e2bdd10a074692e2f11bbc32f1e480aa74b6"
+dependencies = [
+ "asynchronous-codec",
+ "bytes",
+ "futures",
+ "hex",
+ "libp2p-core",
+ "libp2p-identity",
+ "libp2p-noise",
+ "prost",
+ "prost-codec",
+ "rand 0.10.5",
+ "serde",
+ "sha2",
+ "tinytemplate",
  "tracing",
 ]
 
@@ -7349,6 +7377,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcgen"
+version = "0.14.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
+dependencies = [
+ "aws-lc-rs",
+ "rustls-pki-types",
+ "time",
+ "x509-parser",
+ "yasna 0.6.0",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7548,7 +7589,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -7729,7 +7770,7 @@ dependencies = [
  "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -8464,11 +8505,24 @@ dependencies = [
  "is",
  "sctp-proto",
  "serde",
+ "str0m-aws-lc-rs",
  "str0m-proto",
  "str0m-rust-crypto",
  "subtle",
  "time",
  "tracing",
+]
+
+[[package]]
+name = "str0m-aws-lc-rs"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ec90dfd6ceb4b82131b494e21ee555ad35d565bdf9ab4077fd67924a0e8a5fe"
+dependencies = [
+ "aws-lc-rs",
+ "dimpl",
+ "str0m-proto",
+ "time",
 ]
 
 [[package]]
@@ -9114,6 +9168,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinytemplate"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be4d6b5f19ff7664e8c98d03e2139cb510db9b0a60b55f8e8709b689d939b6bc"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9516,6 +9580,12 @@ name = "unsigned-varint"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb066959b24b5196ae73cb057f45598450d2c5f71460e98c49b738086eff9c06"
+
+[[package]]
+name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
 
 [[package]]
 name = "untrusted"
@@ -11080,7 +11150,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1#3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
 dependencies = [
  "bytes",
  "http",
@@ -11297,7 +11367,7 @@ dependencies = [
 [[package]]
 name = "witty-voice"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1#3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
 dependencies = [
  "realfft",
 ]
@@ -11375,7 +11445,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1#3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -11407,7 +11477,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
 dependencies = [
  "asynchronous-codec",
  "base64 0.23.1",
@@ -11433,13 +11503,15 @@ dependencies = [
  "tokio",
  "tracing",
  "wittyrelay-code",
+ "wittyrelay-flow",
  "wittyrelay-quic",
+ "wittyrelay-web",
 ]
 
 [[package]]
 name = "wittyrelay-code"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
 dependencies = [
  "bs58",
  "sha2",
@@ -11449,7 +11521,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-file"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -11467,9 +11539,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wittyrelay-flow"
+version = "0.3.0"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+dependencies = [
+ "futures",
+]
+
+[[package]]
 name = "wittyrelay-quic"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
 dependencies = [
  "futures",
  "futures-timer",
@@ -11485,6 +11565,26 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "wittyrelay-web"
+version = "0.3.0"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+dependencies = [
+ "aws-lc-rs",
+ "bytes",
+ "futures",
+ "if-watch",
+ "libp2p-core",
+ "libp2p-identity",
+ "libp2p-webrtc-utils",
+ "p256",
+ "str0m",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wittyrelay-quic",
 ]
 
 [[package]]
@@ -11539,7 +11639,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1#3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -11551,7 +11651,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1#3533c79f5e3e254d9cfddd8d50dc9d0f3282b7a1"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -11740,6 +11840,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d43b0f71ce057da06bc0851b23ee24f3f86190b07203dd8f567d0b706a185202"
 dependencies = [
  "asn1-rs",
+ "aws-lc-rs",
  "data-encoding",
  "der-parser",
  "lazy_static",
@@ -11834,6 +11935,10 @@ name = "yasna"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b5f6765e852b9b4dc8e2a76843e4d64d1cea8e79bcde0b6901aea8e7c7f08282"
+dependencies = [
+ "bit-vec 0.9.1",
+ "time",
+]
 
 [[package]]
 name = "yeslogic-fontconfig-sys"

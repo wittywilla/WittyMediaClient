@@ -2,8 +2,9 @@
 # Builds WittyMediaClient.apk, with no Gradle: build.sh [arm64-v8a|armeabi-v7a|x86_64 ...] (all three if none is named).
 # With more than one, there is also a WittyMediaClient-<kind>.apk for each: a third of the size for a device that is
 # known. javac, d8 and apksigner need Java 17 or newer on the PATH.
-# It is signed with a debug key (Android's own, or the one $WITTY_DEBUG_KEY names, made there if it is missing). The
-# store's key comes later; see docs/RUST-REBUILD.md.
+# It is signed with the release key when $WMC_ANDROID_KEYSTORE names one (PKCS12, with $WMC_ANDROID_KEYSTORE_PASSWORD
+# and $WMC_ANDROID_KEY_ALIAS; make-release-key.sh makes it), else with a debug key (Android's own, or the one
+# $WITTY_DEBUG_KEY names, made there if it is missing).
 # FFmpeg is built for each kind of device by scripts/ffmpeg.sh (LGPL only, with MediaCodec), kept in
 # $WITTY_FFMPEG (default ~/.witty-ffmpeg), and its libraries go in the package beside the app's.
 set -euo pipefail
@@ -43,7 +44,8 @@ done
 . "$target_dir/$target/release/witty-version.env"
 "$tools/aapt2" compile --dir packaging/android/res -o "$out/res.zip"
 "$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" "$out/res.zip" \
-	--java "$out/gen" --version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
+	--java "$out/gen" --rename-manifest-package com.wittywilla.wittymediaclient \
+	--version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
 # The classes the library calls into (the module views' web views), as the one dex the app has.
 mkdir -p "$out/classes"
 # The on-screen keyboard's Java is WittyMediaSDK's, beside its shell.
@@ -53,7 +55,7 @@ javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -
 	$(find packaging/android/java "$(dirname "$shell")/android/java" "$out/gen" -name '*.java')
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 key=${WITTY_DEBUG_KEY:-$HOME/.android/debug.keystore}
-if [ ! -f "$key" ]; then
+if [ -z "${WMC_ANDROID_KEYSTORE:-}" ] && [ ! -f "$key" ]; then
 	mkdir -p "$(dirname "$key")"
 	keytool -genkeypair -keystore "$key" -storepass android -alias androiddebugkey -keypass android \
 		-keyalg RSA -validity 10000 -dname "CN=Android Debug"
@@ -64,7 +66,13 @@ package() {
 	# Stored, not squeezed, so the system can run the libraries straight from the file.
 	(cd "$out/apk" && zip -q -0 -r ../part.apk "$2" && zip -q ../part.apk classes.dex)
 	"$tools/zipalign" -f -P 16 4 "$out/part.apk" "$out/$1.apk"
-	"$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$out/$1.apk"
+	if [ -n "${WMC_ANDROID_KEYSTORE:-}" ]; then
+		"$tools/apksigner" sign --ks "$WMC_ANDROID_KEYSTORE" --ks-key-alias "${WMC_ANDROID_KEY_ALIAS:-wittymediaclient}" \
+			--ks-pass env:WMC_ANDROID_KEYSTORE_PASSWORD "$out/$1.apk"
+	else
+		"$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$out/$1.apk"
+	fi
+	rm -f "$out/$1.apk.idsig"
 	rm "$out/part.apk"
 	ls -lh "$out/$1.apk"
 }
