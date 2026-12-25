@@ -3446,6 +3446,18 @@ fn an_offer_to_carry_on_that_was_put_away_stays_away() {
 }
 
 #[test]
+fn escape_puts_the_offer_to_carry_on_away() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().other_device(NAME, "Made-up Kitchen Speaker", &["song-5-1"], 0);
+    sam.signs_in();
+    let offered = |scene: &Scene| words(scene).iter().any(|text| text.starts_with("Continue from"));
+    sam.until("the offer", offered);
+    sam.app.event(Event::Back, &mut Ask::default());
+    sam.until("no offer", move |scene| !offered(scene));
+}
+
+#[test]
 fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() {
     mock_only!();
     let mut sam = Person::new();
