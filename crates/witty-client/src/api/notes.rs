@@ -12,7 +12,7 @@ use witty_client_api::types::{
 use super::{Api, Failed};
 use crate::notes::outbox::{self, Did};
 use crate::notes::system::{Action, Button};
-use crate::notes::{Ask, Changes, Choice, List, Note, INVITED};
+use crate::notes::{is_invited, Ask, Changes, Choice, List, Note};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -35,16 +35,22 @@ fn note_of(note: Notification) -> Option<Note> {
             NotificationActionKind::Later => Action::Later,
             NotificationActionKind::Accept => Action::Accept,
             NotificationActionKind::Dismiss => Action::Dismiss,
+            NotificationActionKind::Answer => Action::Answer,
             NotificationActionKind::Unknown => return None,
         };
+        // An answer button with nothing to send is not offered.
+        let answer = offer.answer.filter(|answer| !answer.is_empty());
+        if action == Action::Answer && answer.is_none() {
+            return None;
+        }
         // Pressing the notice goes where its button does, when it names no page itself.
         link = link.take().or(offer.link);
-        Some(Button { action, label: offer.title, item: offer.item.or_else(|| note.item.clone()) })
+        Some(Button { action, label: offer.title, item: offer.item.or_else(|| note.item.clone()), answer })
     });
     let mut actions: Vec<Button> = actions.take(3).collect();
     // Who comes in is decided only where the number is asked for, so a notice of it offers that page or nothing.
-    if link.as_deref() == Some(INVITED) {
-        let button = |action, label: &str| Button { action, label: label.into(), item: None };
+    if is_invited(link.as_deref()) {
+        let button = |action, label: &str| Button { action, label: label.into(), item: None, answer: None };
         actions = vec![button(Action::Open, "Open"), button(Action::Later, "Not now")];
     }
     Some(Note {
@@ -105,6 +111,16 @@ impl Api {
     pub fn note_dismissed(&self, id: i64) -> bool {
         let id = id.to_string();
         had(self.attempt_within(LIMIT, async |client| client.remove_notification(&id).await)).is_ok()
+    }
+
+    /// The answer a notice's button gives, as the server takes it. Says whether the server heard.
+    pub fn note_answer(&self, id: i64, answer: &str) -> bool {
+        if answer.is_empty() || answer.len() > 20 {
+            return false;
+        }
+        let path = format!("/api/v2/me/notifications/{id}/answer");
+        let body = serde_json::json!({ "answer": answer });
+        self.within(LIMIT, "POST", &path, Some(&body)).is_ok()
     }
 
     /// Put off: the server brings it again. Says whether the server heard.

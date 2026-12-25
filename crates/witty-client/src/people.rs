@@ -13,6 +13,7 @@ pub mod over;
 mod pages;
 pub mod report;
 pub mod switches;
+pub mod titles;
 pub mod when;
 #[cfg(test)]
 mod tests;
@@ -236,6 +237,10 @@ pub enum Ask {
     Extra(String, i32),
     /// Asks those who look after this profile for more time today.
     Request(i32),
+    /// What this profile has asked a parent for, one title at a time.
+    TitleRequests,
+    /// Asks a parent for one title, by the words it is called and the title the app means, when it knows one.
+    RequestTitle(String, Option<String>),
     Sessions,
     SignOut(Vec<String>),
     /// A parent who is here gives this account more time.
@@ -284,6 +289,8 @@ pub enum Told {
     /// The parent's account wants a code as well.
     CodeNeeded,
     Asked(mine::Asked),
+    Titles(Vec<titles::Request>),
+    TitleAsked(titles::Request),
     Mine(mine::Mine),
     History(history::Part),
     Activity(Box<Activity>),

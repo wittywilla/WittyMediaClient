@@ -41,6 +41,8 @@ pub enum Action {
     Later,
     Accept,
     Dismiss,
+    /// Sends `answer` to the server. Only in the app's own card: the system's buttons open the app instead.
+    Answer,
 }
 
 /// One button of a notice, with the server's words.
@@ -50,6 +52,8 @@ pub struct Button {
     pub label: String,
     /// What `Play` starts.
     pub item: Option<String>,
+    /// What `Answer` sends.
+    pub answer: Option<String>,
 }
 
 /// One notice, the same on every device. A device's part shows as much of it as its system has room for.
@@ -309,6 +313,7 @@ mod imp {
             Action::Later => "later",
             Action::Accept => "accept",
             Action::Dismiss => "dismiss",
+            Action::Answer => "answer",
         }
     }
 
@@ -330,7 +335,7 @@ mod imp {
                     // Neither of these opens the app.
                     Action::Later => UNNotificationActionOptions::empty(),
                     Action::Dismiss => UNNotificationActionOptions::Destructive,
-                    Action::Open | Action::Play | Action::Accept => UNNotificationActionOptions::Foreground,
+                    Action::Open | Action::Play | Action::Accept | Action::Answer => UNNotificationActionOptions::Foreground,
                 };
                 UNNotificationAction::actionWithIdentifier_title_options(
                     &NSString::from_str(word(button.action)),
@@ -683,7 +688,7 @@ mod imp {
                 Action::Later => 2,
                 Action::Accept => 4,
                 // Pressing the notice opens it, and a swipe dismisses it.
-                Action::Open | Action::Dismiss => 0,
+                Action::Open | Action::Dismiss | Action::Answer => 0,
             };
         }
         // Play goes straight to playing when the notice is about a title.
