@@ -1,0 +1,918 @@
+//! A television that stands in the room, virtual or real: chosen from five of their time (`sets/`), carried, turned and
+//! resized, worked by its own knobs and by the remote in the other hand, and showing the app's live channel.
+//!
+//! What it shows is `glass.rs`, its aerial `aerial.rs`, what can be touched `touch.rs`, and where it stands `place.rs`.
+//! `stage.rs` gives it the hands and does what they came to; [`Tv::hand_over`] gives it to the painter.
+
+use std::thread::JoinHandle;
+
+use glam::{Mat4, Quat, Vec2, Vec3};
+use serde::{Deserialize, Serialize};
+use witty_paint::{Gpu, Marks, Pictures, Text, Video, Views};
+use witty_scene::{Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle};
+
+use crate::board::{Board, Kit};
+use crate::plate::{self, Ui};
+use crate::render::{Behind, Painter};
+use crate::rooms;
+use crate::sets::draw::{Light, Standing};
+use crate::sets::probe::Probe;
+use crate::sets::{self, Era, Set, level_at, parts};
+use crate::sheet::{PAINT, Plain, Sheet};
+use crate::space::{Pose, Shape, Which};
+
+mod aerial;
+mod glass;
+mod place;
+mod touch;
+
+pub use aerial::Aerial;
+pub use glass::{Glass, Shown, Want, number};
+pub use place::Spot;
+pub use touch::{Deed, Target, Touch, Works};
+
+/// How large it can be made, of the size it was built in.
+pub const SIZES: (f32, f32) = (0.5, 2.0);
+/// The static that belongs to an old set, while the person has it on.
+const USUAL_FUZZ: f32 = 0.16;
+/// How far a wrist turns for one click of a knob, in radians.
+const CLICK: f32 = 0.38;
+/// How long the set is held before a tap becomes carrying it, in seconds, and how far a hand may stray meanwhile.
+const HELD: f32 = 0.30;
+const STRAY: f32 = 0.05;
+/// How long a thump is seen, in seconds.
+const SHAKES: f32 = 0.5;
+/// The remote's name plate, over it.
+const TAG_SCALE: f32 = plate::NAME_SCALE;
+/// How long the words on its picture stay, in seconds.
+const SAID: f32 = 1.8;
+/// How far it may be moved before what is around it is looked at again, in metres.
+const ELSEWHERE: f32 = 0.6;
+
+mod era_words {
+    use super::Era;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde gives a reference")]
+    pub fn serialize<S: Serializer>(era: &Era, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(era.file())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Era, D::Error> {
+        let name = String::deserialize(from)?;
+        Ok(Era::ALL.into_iter().find(|era| era.file() == name).unwrap_or(Era::Fifties))
+    }
+}
+
+/// What the person chose of it, kept with the headset's other settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Choice {
+    /// It stands there.
+    pub stands: bool,
+    #[serde(with = "era_words")]
+    pub era: Era,
+    pub size: f32,
+    /// A little static over the picture, as an old set has.
+    pub fuzz: bool,
+    /// The remote is in the hand that doesn't point.
+    pub remote: bool,
+    /// How much colour there is.
+    pub colour: f32,
+    /// Where it was put in each room, and in the real one.
+    pub spots: [Option<Spot>; 4],
+}
+
+impl Default for Choice {
+    fn default() -> Self {
+        Self {
+            stands: false,
+            era: Era::Seventies,
+            size: 1.0,
+            fuzz: true,
+            remote: true,
+            colour: 1.0,
+            spots: [None; 4],
+        }
+    }
+}
+
+impl Choice {
+    pub fn within(mut self) -> Self {
+        let usual = Self::default();
+        let keep = |value: f32, (least, most): (f32, f32), usual: f32| {
+            if value.is_finite() { value.clamp(least, most) } else { usual }
+        };
+        self.size = keep(self.size, SIZES, usual.size);
+        self.colour = keep(self.colour, (0.0, 1.0), usual.colour);
+        for spot in &mut self.spots {
+            *spot = spot.filter(Spot::is_sound);
+        }
+        self
+    }
+
+    pub fn spot(&self, behind: Behind) -> Spot {
+        place::index(behind).and_then(|at| self.spots[at]).unwrap_or_else(|| place::first(behind))
+    }
+
+    pub fn put(&mut self, behind: Behind, spot: Spot) {
+        if let Some(at) = place::index(behind) {
+            self.spots[at] = Some(spot);
+        }
+    }
+}
+
+/// When a set is from, as the menu says it.
+pub const fn years(era: Era) -> &'static str {
+    match era {
+        Era::Fifties => "1950s",
+        Era::Seventies => "1970s",
+        Era::Eighties => "1980s",
+        Era::Nineties => "1990s",
+        Era::Today => "Today",
+    }
+}
+
+/// What a hand points at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aim {
+    pub target: Target,
+    pub remote: bool,
+    /// How far along the ray.
+    pub far: f32,
+}
+
+/// What a hand has hold of.
+#[derive(Clone, Copy, Debug)]
+enum Grip {
+    Key { target: Target, remote: bool },
+    Turn { target: Target, roll: f32, clicks: i32, ever: bool },
+    Slide { target: Target, from: f32, clicks: i32 },
+    Rod { which: usize, was: Quat, from: Vec3, far: f32 },
+    Body { since: f32, ray: Pose, far: f32, off: Vec3, roll: f32, carries: bool, squeezed: bool },
+}
+
+/// What came of a hand on the set.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Came {
+    pub deed: Option<Deed>,
+    /// A buzz in that hand, from 0 to 1.
+    pub buzz: f32,
+    /// Where it stands or how large it is changed, and is to be kept.
+    pub moved: bool,
+}
+
+struct Loaded {
+    era: Era,
+    set: Set,
+    touch: Touch,
+}
+
+/// The set, whether it is there or not.
+pub struct Tv {
+    glass: Glass,
+    aerial: Aerial,
+    on: bool,
+    /// The set that is there, and what can be touched on it.
+    here: Option<(Era, Touch)>,
+    loading: Option<JoinHandle<Option<Box<Loaded>>>>,
+    fresh: Option<Box<Loaded>>,
+    /// Which the painter has.
+    given: Option<usize>,
+    probing: Option<JoinHandle<Probe>>,
+    probed: Option<(Behind, Vec3)>,
+    probe: Option<Probe>,
+    grips: [Option<Grip>; 2],
+    /// How far each part is moved: turned, or pushed along, in parts of its way.
+    turned: Vec<f32>,
+    flap: bool,
+    shaken: f32,
+    time: f32,
+    said: Option<(String, f32)>,
+    /// The picture, and what it was drawn from.
+    painter: Option<(Gpu, (u32, u32))>,
+    sheet: Option<Sheet>,
+    drawn: Option<(u64, Vec<String>, Option<String>)>,
+    tag: Board,
+    tagged: Option<(&'static str, Vec3)>,
+}
+
+impl Default for Tv {
+    fn default() -> Self {
+        Self {
+            glass: Glass::default(),
+            aerial: Aerial::default(),
+            on: false,
+            here: None,
+            loading: None,
+            fresh: None,
+            given: None,
+            probing: None,
+            probed: None,
+            probe: None,
+            grips: [None; 2],
+            turned: Vec::new(),
+            flap: false,
+            shaken: 0.0,
+            time: 0.0,
+            said: None,
+            painter: None,
+            sheet: None,
+            drawn: None,
+            tag: Board::new(Which::Bar, TAG_SCALE),
+            tagged: None,
+        }
+    }
+}
+
+/// Where everything about the set is, for one frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Room {
+    pub behind: Behind,
+    /// The room's origin on the floor, as the person sits.
+    pub origin: Pose,
+    /// The hand that holds the remote.
+    pub hand: Option<Pose>,
+}
+
+/// How far a hand is rolled about what it points along.
+fn roll(ray: &Pose) -> f32 {
+    ((ray.turn * Vec3::X).y).atan2((ray.turn * Vec3::Y).y)
+}
+
+/// The smallest turn from one angle to another.
+fn round(by: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    (by + PI).rem_euclid(TAU) - PI
+}
+
+/// Where the remote lies in a hand: its keys up, and its end to where the hand points.
+fn in_hand(hand: &Pose) -> Pose {
+    let lies = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2 + 0.35);
+    hand.then(&Pose::new(Vec3::new(0.0, 0.025, -0.055), lies))
+}
+
+impl Tv {
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// It is there to be seen and touched.
+    pub fn is_here(&self) -> bool {
+        self.here.is_some()
+    }
+
+    pub fn aerial(&self) -> &Aerial {
+        &self.aerial
+    }
+
+    /// Whether the set that stands there has rods.
+    pub fn has_rods(&self) -> bool {
+        self.here.as_ref().is_some_and(|(_, touch)| touch.rods.is_some())
+    }
+
+    pub fn switch(&mut self, on: bool) {
+        self.on = on;
+    }
+
+    pub fn reset_aerial(&mut self) {
+        self.aerial.reset();
+    }
+
+    /// Says something on the picture for a moment.
+    pub fn say(&mut self, words: String) {
+        self.said = Some((words, 0.0));
+    }
+
+    pub fn show_number(&mut self, words: &str) {
+        self.glass.show_number(number(words));
+    }
+
+    /// The person or the room moved, so nothing is held any more.
+    pub fn let_go(&mut self, hand: usize) {
+        self.grips[hand] = None;
+    }
+
+    pub fn holds(&self, hand: usize) -> bool {
+        self.grips[hand].is_some()
+    }
+
+    /// A hand carries the whole of it.
+    pub fn is_carried(&self) -> bool {
+        self.grips.iter().flatten().any(|grip| matches!(grip, Grip::Body { carries: true, .. }))
+    }
+
+    fn pose(&self, choice: &Choice, room: &Room) -> Pose {
+        let spot = choice.spot(room.behind);
+        room.origin.then(&spot.pose(place::floor(room.behind, &spot)))
+    }
+
+    /// A ray as the set sees it, whatever its size.
+    fn inside(&self, ray: &Pose, choice: &Choice, room: &Room) -> Pose {
+        let ray = self.pose(choice, room).inverse().then(ray);
+        Pose::new(ray.at / choice.size, ray.turn)
+    }
+
+    /// What a hand points at, if that is nearer than `before`.
+    pub fn aim(&self, ray: &Pose, choice: &Choice, room: &Room, before: Option<f32>) -> Option<Aim> {
+        let (_, touch) = self.here.as_ref()?;
+        let held = room.hand.filter(|_| choice.remote).and_then(|hand| {
+            let (target, far) = touch.on_remote(&in_hand(&hand).inverse().then(ray))?;
+            Some(Aim { target, remote: true, far })
+        });
+        let aim = held.or_else(|| {
+            let tips = touch.rods.map(|rods| {
+                [0, 1].map(|which| rods[which].0 + self.aerial.rod(which) * (rods[which].1 - rods[which].0))
+            });
+            let (target, far) = touch.on_set(&self.inside(ray, choice, room), tips)?;
+            Some(Aim { target, remote: false, far: far * choice.size })
+        })?;
+        before.is_none_or(|before| aim.far < before).then_some(aim)
+    }
+
+    /// A hand closed on what it aims at. `squeezed`: with its grip, which carries the set at once.
+    pub fn press(
+        &mut self,
+        hand: usize,
+        ray: &Pose,
+        aim: &Aim,
+        squeezed: bool,
+        (choice, room): (&Choice, &Room),
+    ) -> Came {
+        let target = aim.target;
+        let mut came = Came { buzz: 0.45, ..Came::default() };
+        let within = self.inside(ray, choice, room);
+        let grip = if squeezed || target.deed == Deed::Body {
+            if squeezed && aim.remote {
+                return Came::default();
+            }
+            let along = ray.at + ray.ahead() * aim.far;
+            let off = self.pose(choice, room).at - along;
+            Grip::Body { since: 0.0, ray: *ray, far: aim.far, off, roll: roll(ray), carries: squeezed, squeezed }
+        } else {
+            match (target.deed, target.works) {
+                (Deed::Rod(which), _) => {
+                    let Some(rods) = self.here.as_ref().and_then(|(_, touch)| touch.rods) else { return came };
+                    let far = aim.far / choice.size;
+                    let from = within.at + within.ahead() * far - rods[which].0;
+                    Grip::Rod { which, was: self.aerial.rod(which), from, far }
+                }
+                (_, Works::Turn) => Grip::Turn { target, roll: roll(ray), clicks: 0, ever: false },
+                (_, Works::Slide) => {
+                    Grip::Slide { target, from: (within.at + within.ahead() * (aim.far / choice.size)).x, clicks: 0 }
+                }
+                (deed, Works::Press) => {
+                    came.deed = Some(deed);
+                    if deed == Deed::Flap {
+                        self.flap = !self.flap;
+                    }
+                    Grip::Key { target, remote: aim.remote }
+                }
+            }
+        };
+        self.grips[hand] = Some(grip);
+        came
+    }
+
+    /// A frame later, still held. `stick`: across turns a set that is carried, along pushes it away and pulls it near.
+    pub fn held(
+        &mut self,
+        hand: usize,
+        ray: &Pose,
+        stick: Vec2,
+        bare: bool,
+        (choice, room): (&mut Choice, &Room),
+        dt: f32,
+    ) -> Came {
+        let mut came = Came::default();
+        let within = self.inside(ray, choice, room);
+        let origin = room.origin.inverse();
+        let Some(grip) = &mut self.grips[hand] else { return came };
+        match grip {
+            Grip::Key { .. } => {}
+            Grip::Turn { target, roll: from, clicks, ever } => {
+                let turned = round(*from - roll(ray));
+                let now = (turned / CLICK).round() as i32;
+                if let Some(part) = self.turned.get_mut(target.part) {
+                    *part = -turned;
+                }
+                if now != *clicks {
+                    let by = (now - *clicks).signum();
+                    (*clicks, *ever) = (*clicks + by, true);
+                    came.buzz = 0.5;
+                    came.deed = Some(if target.deed == Deed::Power { Deed::Volume(by) } else { Deed::Channel(by) });
+                }
+            }
+            Grip::Slide { target, from, clicks } => {
+                let along = within.at + within.ahead() * ((target.at.z - within.at.z) / within.ahead().z.min(-0.05));
+                let by = along.x - *from;
+                let travel = self.here.as_ref().map_or(0.05, |(era, _)| parts(*era)[target.part].slides.max(0.01));
+                if let Some(part) = self.turned.get_mut(target.part) {
+                    *part = (by / travel).clamp(-0.7, 0.7);
+                }
+                let now = (by / travel * 10.0).round() as i32;
+                if now != *clicks {
+                    let step = (now - *clicks).signum();
+                    *clicks += step;
+                    came.buzz = 0.2;
+                    if target.deed == Deed::Colour {
+                        choice.colour = (choice.colour + step as f32 * 0.1).clamp(0.0, 1.0);
+                        came.moved = true;
+                    } else {
+                        came.deed = Some(Deed::Volume(step));
+                    }
+                }
+            }
+            Grip::Rod { which, was, from, far } => {
+                let Some(rods) = self.here.as_ref().and_then(|(_, touch)| touch.rods) else { return came };
+                let to = within.at + within.ahead() * *far - rods[*which].0;
+                let before = self.aerial.loss();
+                self.aerial.lean(*which, *was, *from, to);
+                // It rustles in the hand as the picture goes.
+                came.buzz = ((self.aerial.loss() - before).abs() * 6.0).min(0.3);
+            }
+            Grip::Body { since, ray: first, far, off, roll: before, carries, .. } => {
+                *since += dt;
+                let strayed = ray.ahead().angle_between(first.ahead()) > STRAY || (ray.at - first.at).length() > STRAY;
+                if !*carries && (*since > HELD || strayed) {
+                    *carries = true;
+                    came.buzz = 0.3;
+                }
+                if !*carries {
+                    return came;
+                }
+                if stick.y.abs() > 0.2 {
+                    let by = (stick.y * 1.4 * dt).exp();
+                    (*far, *off) = ((*far * by).clamp(0.4, 7.0), *off * by);
+                }
+                let mut spot = choice.spot(room.behind);
+                // Bare hands have no stick: their wrist turns it.
+                let wrist = roll(ray);
+                if bare {
+                    spot.turn += round(wrist - *before) * 1.5;
+                }
+                *before = wrist;
+                if stick.x.abs() > 0.2 {
+                    spot.turn += stick.x * 1.8 * dt;
+                }
+                spot.turn = round(spot.turn);
+                let to = origin.point(ray.at + ray.ahead() * *far + *off);
+                let share = 1.0 - (-18.0 * dt).exp();
+                (spot.x, spot.z) = (spot.x + (to.x - spot.x) * share, spot.z + (to.z - spot.z) * share);
+                choice.put(room.behind, spot.about(origin.point(Vec3::ZERO)));
+            }
+        }
+        came
+    }
+
+    /// Let go. A tap on the box is a thump, and a knob that wasn't turned was pressed.
+    pub fn release(&mut self, hand: usize) -> Came {
+        let mut came = Came::default();
+        match self.grips[hand].take() {
+            Some(Grip::Turn { target, ever: false, .. }) => came.deed = Some(target.deed),
+            Some(Grip::Body { carries: false, .. }) => {
+                self.aerial.thump();
+                (self.shaken, came.buzz) = (SHAKES, 0.8);
+                came.deed = Some(Deed::Body);
+            }
+            Some(Grip::Body { .. }) => came.moved = true,
+            _ => {}
+        }
+        came
+    }
+
+    /// Two hands that both carry it pull it larger or smaller.
+    pub fn is_pulled(&self) -> bool {
+        self.grips.iter().all(|grip| matches!(grip, Some(Grip::Body { carries: true, .. })))
+    }
+
+    /// Whether this hand's grip on it was taken by squeezing.
+    pub fn is_squeezed(&self, hand: usize) -> bool {
+        matches!(self.grips[hand], Some(Grip::Body { squeezed: true, .. }))
+    }
+
+    /// Lets time go by. `picture`: a channel has a picture to show.
+    pub fn step(&mut self, choice: &Choice, picture: bool, calm: bool, dt: f32) {
+        self.time = (self.time + dt).rem_euclid(3600.0);
+        self.shaken = (self.shaken - dt).max(0.0);
+        self.aerial.step(dt);
+        if let Some((_, since)) = &mut self.said {
+            *since += dt;
+        }
+        if self.said.as_ref().is_some_and(|(_, since)| *since > SAID) {
+            self.said = None;
+        }
+        let tube = choice.era.has_tube();
+        let loss = if self.has_rods() { self.aerial.loss() } else { 0.0 };
+        let usual = if choice.fuzz { USUAL_FUZZ } else { 0.0 };
+        let fuzz = usual + (1.0 - usual) * loss;
+        let on = self.on && self.is_here();
+        self.glass.step(Want { on, picture, fuzz, tube, calm }, dt);
+        // A set that isn't there costs nothing.
+        if !choice.stands {
+            *self = Self { given: None, ..Self::default() };
+            return;
+        }
+        if self.here.as_ref().is_none_or(|(era, _)| *era != choice.era)
+            && self.fresh.as_ref().is_none_or(|fresh| fresh.era != choice.era)
+            && self.loading.is_none()
+        {
+            let era = choice.era;
+            self.loading = Some(std::thread::spawn(move || {
+                let set = Set::load(era)?;
+                let touch = Touch::of(era, &set);
+                Some(Box::new(Loaded { era, set, touch }))
+            }));
+        }
+        if self.loading.as_ref().is_some_and(JoinHandle::is_finished)
+            && let Some(done) = self.loading.take()
+        {
+            match done.join() {
+                Ok(Some(loaded)) => {
+                    self.grips = [None; 2];
+                    self.aerial = Aerial::default();
+                    (self.turned, self.flap) = (vec![0.0; parts(loaded.era).len()], false);
+                    // Its picture has another shape.
+                    (self.sheet, self.drawn) = (None, None);
+                    self.fresh = Some(loaded);
+                }
+                _ => log::error!("The television {} couldn't be made", choice.era.name()),
+            }
+        }
+    }
+
+    /// Looks at the room from where the set stands, away from the frame, whenever that is somewhere else.
+    fn look_around(&mut self, choice: &Choice, behind: Behind, lamps: f32) {
+        if self.probing.as_ref().is_some_and(JoinHandle::is_finished) {
+            self.probe = self.probing.take().and_then(|done| done.join().ok());
+        }
+        let spot = choice.spot(behind);
+        let at = Vec3::new(spot.x, place::floor(behind, &spot), spot.z);
+        let same = |(before, was): (Behind, Vec3)| before == behind && was.distance(at) < ELSEWHERE;
+        if self.probing.is_some() || self.is_carried() || self.probed.is_some_and(same) || behind == Behind::Dark {
+            return;
+        }
+        self.probed = Some((behind, at));
+        let eye = at + Quat::from_rotation_y(spot.turn) * Vec3::new(0.0, 0.8 * choice.size, 0.6);
+        self.probing = Some(std::thread::spawn(move || match behind {
+            Behind::Room(kind) => Probe::in_room(&rooms::load(kind, true), eye, lamps),
+            _ => {
+                let (least, most) = (eye + Vec3::new(-2.5, -eye.y, -2.5), eye + Vec3::new(2.5, 2.6 - eye.y, 2.5));
+                Probe::new(256, eye, (least, most), place::unseen)
+            }
+        }));
+    }
+
+    /// The picture's middle and size, as the person sits, for the light it throws.
+    pub fn screen(&self, choice: &Choice, room: &Room) -> Option<(Pose, Shape)> {
+        let (_, touch) = self.here.as_ref()?;
+        let (middle, half) = touch.screen;
+        let pose = self.pose(choice, room).then(&Pose::new(middle * choice.size, Quat::IDENTITY));
+        Some((pose, Shape::Panel { size: half * 2.0 * choice.size, radius: f32::INFINITY }))
+    }
+
+    pub fn shown(&self) -> Shown {
+        self.glass.shown()
+    }
+
+    /// The glass gives any light.
+    pub fn is_lit(&self) -> bool {
+        self.is_here() && !self.glass.is_dark()
+    }
+
+    /// Whether the picture has to be drawn at all.
+    pub fn wants_picture(&self) -> bool {
+        self.is_here() && self.on
+    }
+
+    /// Draws the channel's picture for the glass, with its words. Returns it when it is a new one.
+    pub fn draw(
+        &mut self,
+        kit: &mut Kit<'_>,
+        text: &mut Text,
+        video: Option<Video<'_>>,
+        captions: &[String],
+    ) -> Result<Option<wgpu::TextureView>, String> {
+        let Some((era, touch)) = &self.here else { return Ok(None) };
+        let (Some(video), true) = (video, self.on) else { return Ok(None) };
+        let half = touch.screen.1;
+        let high = if era.has_tube() { 540.0 } else { 720.0 };
+        let size = (((high * half.x / half.y) as u32).next_multiple_of(2), high as u32);
+        let said = self.said.as_ref().map(|(words, _)| words.clone());
+        let now = (video.serial, captions.to_vec(), said);
+        if self.drawn.as_ref() == Some(&now) && self.sheet.is_some() {
+            return Ok(None);
+        }
+        if self.sheet.as_ref().is_none_or(|sheet| sheet.size != size) {
+            self.sheet = Some(Sheet::own(kit.device, size));
+            self.painter = Some((Gpu::new(kit.device, kit.queue, PAINT, size.0, size.1), size));
+        }
+        let (Some(sheet), Some((painter, _))) = (&mut self.sheet, &mut self.painter) else { return Ok(None) };
+        let scene = picture((size.0 as f32, size.1 as f32), captions, now.2.as_deref(), text);
+        let target = sheet.begin()?;
+        painter.render(
+            &scene,
+            1.0,
+            Marks::default(),
+            text,
+            &mut Pictures::default(),
+            kit.device,
+            kit.queue,
+            kit.encoder,
+            &target,
+            Some(video),
+            &Views::default(),
+            1.0,
+        )?;
+        (sheet.drawn, self.drawn) = (true, Some(now));
+        Ok(Some(target))
+    }
+
+    /// Draws the name of what a hand points at.
+    pub fn draw_tag(
+        &mut self,
+        kit: &mut Kit<'_>,
+        text: &mut Text,
+        aim: Option<(&Aim, Vec3)>,
+        choice: &Choice,
+        room: &Room,
+    ) -> Result<(), String> {
+        let found = aim.map(|(aim, _)| aim).filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
+        let Some(aim) = found else {
+            self.tagged = None;
+            return Ok(());
+        };
+        let at = if aim.remote {
+            let Some(hand) = room.hand else { return Ok(()) };
+            in_hand(&hand).point(aim.target.at + Vec3::new(0.0, 0.030, 0.035))
+        } else {
+            self.pose(choice, room).point((aim.target.at + Vec3::Y * (aim.target.reach + 0.05)) * choice.size)
+        };
+        let words = aim.target.words;
+        if self.tagged.is_none_or(|(before, _)| before != words) {
+            self.tag.show(plate::label(words, text));
+        }
+        self.tagged = Some((words, at));
+        let mut own = Kit { device: kit.device, queue: kit.queue, encoder: &mut *kit.encoder, sheets: &mut Plain };
+        self.tag.draw(&mut own, text, &Shape::Panel { size: Vec2::ONE, radius: f32::INFINITY })
+    }
+
+    /// How each part of the set is moved now.
+    fn moves(&self, era: Era, touch: &Touch) -> Vec<Mat4> {
+        let all = parts(era);
+        let mut out = vec![Mat4::IDENTITY; all.len()];
+        let about = |pivot: Vec3, turn: Quat| {
+            Mat4::from_translation(pivot) * Mat4::from_quat(turn) * Mat4::from_translation(-pivot)
+        };
+        for (part, by) in self.turned.iter().enumerate() {
+            let what = &all[part];
+            out[part] = if what.slides > 0.0 {
+                Mat4::from_translation(what.along * what.slides * *by)
+            } else {
+                about(what.about, Quat::from_axis_angle(what.along.normalize_or(Vec3::Z), *by))
+            };
+        }
+        for grip in self.grips.iter().flatten() {
+            if let Grip::Key { target, .. } = grip {
+                let what = &all[target.part];
+                if what.slides > 0.0 {
+                    out[target.part] = Mat4::from_translation(what.along * what.slides);
+                }
+            }
+        }
+        for (part, what) in all.iter().enumerate() {
+            if what.name == "flap" && self.flap {
+                out[part] = about(what.about, Quat::from_axis_angle(what.along, 1.25));
+            }
+            for (which, side) in ["left rod", "right rod"].into_iter().enumerate() {
+                if what.name.starts_with(side)
+                    && let Some(rods) = touch.rods
+                {
+                    out[part] = about(rods[which].0, self.aerial.rod(which));
+                }
+            }
+        }
+        out
+    }
+
+    /// Hands what there is of the set to the painter: called once a frame before the room is drawn. `average` is the light
+    /// of its picture as `around.rs` lets it through.
+    pub fn hand_over(
+        &mut self,
+        painter: &mut Painter,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        (choice, room): (&Choice, &Room),
+        (head, lamps, average): (Vec3, f32, Vec3),
+    ) {
+        let light = cfg!(target_os = "android");
+        if choice.stands {
+            self.look_around(choice, room.behind, lamps.max(0.25));
+        }
+        if let Some(fresh) = self.fresh.take() {
+            let sets = painter.sets(device, queue);
+            sets.clear();
+            self.given = Some(sets.put(device, queue, &fresh.set, light));
+            self.here = Some((fresh.era, fresh.touch));
+        }
+        if let Some(probe) = self.probe.take() {
+            painter.sets(device, queue).surround(device, queue, &probe);
+        }
+        let (Some(set), Some((era, touch)), true) = (self.given, &self.here, room.behind != Behind::Dark) else {
+            painter.stand(None);
+            painter.tag(None);
+            return;
+        };
+        let spot = choice.spot(room.behind);
+        let floor = place::floor(room.behind, &spot);
+        let at = Vec3::new(spot.x, floor, spot.z);
+        let back = room.origin.inverse();
+        let shown = self.glass.shown();
+        // A thump: a small shake that dies away at once.
+        let shake = (self.shaken / SHAKES).powi(2) * 0.012 * ((SHAKES - self.shaken) * 55.0).sin();
+        let place = spot.matrix(floor, choice.size) * Mat4::from_rotation_z(shake);
+        let moved = self.moves(*era, touch);
+        let grey = if era.tube_is_grey() { 1.0 } else { 1.0 - choice.colour };
+        let film = average.lerp(Vec3::splat(average.element_sum() / 3.0), grey) * shown.on * shown.film;
+        let screen = Standing {
+            set,
+            place,
+            remote: false,
+            level: level_at(back.point(head).distance(at + Vec3::Y * 0.6), light),
+            moved,
+            picture: self.sheet.as_ref().filter(|sheet| sheet.drawn).map(|sheet| sheet.view().clone()),
+            shine: film + Vec3::splat(shown.snow_light()),
+            on: shown.on,
+            film: shown.film,
+            snow: shown.snow,
+            open: shown.open,
+            dot: shown.dot,
+            grey: 1.0 - choice.colour,
+            channel: self.glass.number(),
+            shade: 1.0,
+        };
+        let mut standing = vec![screen];
+        if let Some(hand) = room.hand.filter(|_| choice.remote) {
+            let place = back.then(&in_hand(&hand)).matrix();
+            let (moved, shine) = (standing[0].moved.clone(), Vec3::ZERO);
+            standing.push(Standing { remote: true, place, moved, shine, picture: None, on: 0.0, dot: 0.0, shade: 0.0, channel: None, ..standing[0].clone() });
+        }
+        let light = Light { time: self.time, ..place::light(room.behind, at, choice.size, lamps) };
+        painter.stand(Some((light, standing)));
+        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size));
+        painter.tag(tag);
+    }
+}
+
+/// The channel's picture as the glass has it, with its words and what is said over it.
+fn picture(size: (f32, f32), captions: &[String], said: Option<&str>, text: &mut Text) -> Scene {
+    let theme = plate::over_the_room();
+    let mut ui = Ui::new("Television", size, &theme);
+    ui.scene.background = Rgba([0, 0, 0, 255]);
+    ui.scene.push("film", Rect::new(0.0, 0.0, size.0, size.1), None, Paint::Video);
+    let high = size.1 / 17.0;
+    let mut foot = size.1 * 0.93;
+    for (at, line) in captions.iter().enumerate().rev() {
+        let style = TextStyle::new(high, Rgba([255; 4])).bold().centered().lines(3);
+        let room = size.0 * 0.84;
+        let measured = text.measure(line, &style, room);
+        foot -= measured.height;
+        let wide = (measured.width + high).min(room + high);
+        let ground = Rect::new((size.0 - wide) / 2.0, foot - high * 0.1, wide, measured.height + high * 0.2);
+        ui.boxed(&format!("words/{at}/ground"), ground, Rgba([0, 0, 0, 170]), high * 0.25, None);
+        let place = Rect::new((size.0 - room) / 2.0, foot, room, measured.height);
+        ui.words(&format!("words/{at}"), place, line, style, Role::Text);
+        foot -= high * 0.2;
+    }
+    if let Some(said) = said {
+        let green = Rgba([120, 255, 140, 255]);
+        let place = Rect::new(size.0 * 0.07, size.1 * 0.07, size.0 * 0.7, high * 1.6);
+        ui.words("said", place, said, TextStyle::new(high * 1.2, green).bold(), Role::Text);
+    }
+    ui.scene
+}
+
+/// The sound of a hand on the box: short and low, as samples at [`sets::sound::RATE`].
+pub fn thump() -> Vec<f32> {
+    let rate = sets::sound::RATE as f32;
+    (0..(rate * 0.22) as usize)
+        .map(|k| {
+            let t = k as f32 / rate;
+            let low = (std::f32::consts::TAU * (92.0 * t - 90.0 * t * t)).sin() * (-t * 26.0).exp();
+            let slap = (std::f32::consts::TAU * 410.0 * t).sin() * (-t * 120.0).exp() * 0.25;
+            // Begins from nothing, so that it doesn't click.
+            (low + slap) * (t * 900.0).min(1.0) * 0.30
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DT: f32 = 1.0 / 72.0;
+
+    /// A set that is there, without a card to draw it.
+    fn standing(era: Era) -> (Tv, Choice, Room) {
+        let set = Set::load(era).expect("a set in the program");
+        let touch = Touch::of(era, &set);
+        let tv = Tv { here: Some((era, touch)), turned: vec![0.0; parts(era).len()], ..Tv::default() };
+        let choice = Choice { stands: true, era, ..Choice::default() };
+        (tv, choice, Room { behind: Behind::Real, origin: Pose::IDENTITY, hand: None })
+    }
+
+    fn towards(from: Vec3, to: Vec3) -> Pose {
+        Pose::new(from, Quat::from_rotation_arc(Vec3::NEG_Z, (to - from).normalize()))
+    }
+
+    #[test]
+    fn a_knob_is_pressed_or_turned() {
+        let (mut tv, mut choice, room) = standing(Era::Fifties);
+        let knob = tv.here.as_ref().unwrap().1.targets[0];
+        let at = choice.spot(room.behind).pose(0.0).point(knob.at);
+        let ray = towards(Vec3::new(0.0, 1.0, 0.0), at);
+        let aim = tv.aim(&ray, &choice, &room, None).expect("the knob");
+        assert_eq!(aim.target.deed, Deed::Channel(1));
+        assert_eq!(tv.press(1, &ray, &aim, false, (&choice, &room)).deed, None);
+        assert_eq!(tv.release(1).deed, Some(Deed::Channel(1)), "a press");
+        tv.press(1, &ray, &aim, false, (&choice, &room));
+        let turned = Pose::new(ray.at, ray.turn * Quat::from_rotation_z(0.5));
+        let came = tv.held(1, &turned, Vec2::ZERO, false, (&mut choice, &room), DT);
+        assert_eq!(came.deed, Some(Deed::Channel(-1)), "to the left is down");
+        assert_eq!(tv.release(1).deed, None, "a turn is no press as well");
+    }
+
+    #[test]
+    fn it_is_carried_and_a_tap_is_a_thump() {
+        let (mut tv, mut choice, room) = standing(Era::Eighties);
+        let from = Vec3::new(1.5, 1.0, -1.0);
+        let side = Vec3::new(tv.here.as_ref().unwrap().1.body.1.x, 0.75, -2.0);
+        let ray = towards(from, side);
+        let aim = tv.aim(&ray, &choice, &room, None).expect("its side");
+        assert_eq!(aim.target.deed, Deed::Body);
+        tv.press(1, &ray, &aim, false, (&choice, &room));
+        assert_eq!(tv.release(1).deed, Some(Deed::Body));
+        let before = choice.spot(room.behind);
+        tv.press(1, &ray, &aim, true, (&choice, &room));
+        let aside = Pose::new(ray.at + Vec3::Z * -0.8, ray.turn);
+        for _ in 0..120 {
+            tv.held(1, &aside, Vec2::X, false, (&mut choice, &room), DT);
+        }
+        let after = choice.spot(room.behind);
+        assert!((after.z - before.z + 0.8).abs() < 0.02 && after.turn > 1.0, "{after:?}");
+        assert!(tv.release(1).moved);
+    }
+
+    #[test]
+    fn the_aerial_takes_the_picture_and_gives_it_back() {
+        let (mut tv, mut choice, room) = standing(Era::Seventies);
+        choice.fuzz = false;
+        tv.switch(true);
+        let run = |tv: &mut Tv, choice: &Choice| (0..500).for_each(|_| tv.step(choice, true, true, DT));
+        run(&mut tv, &choice);
+        assert!(tv.shown().film > 0.99 && tv.shown().snow < 0.01);
+        let rods = tv.here.as_ref().unwrap().1.rods.unwrap();
+        let home = choice.spot(room.behind).pose(0.0);
+        for (which, to) in [(0, Vec3::new(0.6, 1.0, -2.0)), (1, Vec3::new(-0.6, 1.0, -2.0))] {
+            let ray = towards(Vec3::new(0.0, 1.2, 0.0), home.point(rods[which].0.lerp(rods[which].1, 0.9)));
+            let aim = tv.aim(&ray, &choice, &room, None).expect("a rod");
+            assert_eq!(aim.target.deed, Deed::Rod(which));
+            tv.press(1, &ray, &aim, false, (&choice, &room));
+            tv.held(1, &towards(ray.at, to), Vec2::ZERO, false, (&mut choice, &room), DT);
+            tv.release(1);
+        }
+        run(&mut tv, &choice);
+        assert!(tv.shown().film < 0.01 && tv.shown().snow > 0.99, "{:?}", tv.shown());
+        tv.reset_aerial();
+        run(&mut tv, &choice);
+        assert!(tv.shown().film > 0.99, "{:?}", tv.shown());
+    }
+
+    #[test]
+    fn the_remote_is_worked_in_the_other_hand() {
+        let (tv, choice, mut room) = standing(Era::Nineties);
+        let hand = Pose::new(Vec3::new(-0.2, 0.9, -0.35), Quat::IDENTITY);
+        room.hand = Some(hand);
+        let key = tv.here.as_ref().unwrap().1.keys.iter().find(|key| key.deed == Deed::Mute).copied().unwrap();
+        let ray = towards(Vec3::new(0.1, 1.2, -0.05), in_hand(&hand).point(key.at));
+        let aim = tv.aim(&ray, &choice, &room, None).expect("a key");
+        assert!(aim.remote && aim.target.deed == Deed::Mute);
+        assert_eq!(tv.aim(&ray, &choice, &room, Some(0.05)), None, "what is before it comes first");
+    }
+
+    #[test]
+    fn a_choice_is_kept_as_it_was() {
+        let mut choice = Choice { stands: true, era: Era::Nineties, size: 1.3, ..Choice::default() };
+        choice.put(Behind::Real, Spot { x: 1.0, z: -2.0, turn: 0.3 });
+        let words = serde_json::to_string(&choice).unwrap();
+        assert_eq!(serde_json::from_str::<Choice>(&words).unwrap().within(), choice);
+        let broken = Choice { size: f32::NAN, spots: [Some(Spot { x: f32::NAN, ..Spot::default() }); 4], ..choice };
+        assert_eq!(broken.within().spots, [None; 4]);
+    }
+
+    #[test]
+    fn a_thump_is_short_and_soft() {
+        let sound = thump();
+        assert!(sound.iter().all(|x| x.abs() < sets::sound::LOUDEST));
+        assert!(sound.last().unwrap().abs() < 0.01 && sound[0] == 0.0);
+    }
+}

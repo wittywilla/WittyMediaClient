@@ -277,6 +277,20 @@ pub fn name_plate(name: &str, colour: [u8; 3], state: &str, text: &mut Text) -> 
     ui.scene
 }
 
+/// The name of what a hand points at in the room: large words on a dark plate.
+pub fn label(words: &str, text: &mut Text) -> Scene {
+    let theme = over_the_room();
+    let style = TextStyle::new(BODY, theme.text).bold().centered();
+    let wide = text.measure(words, &style, 10_000.0).width.ceil() + 4.0;
+    let size = (wide + 48.0, 64.0);
+    let mut ui = Ui::new("Name", size, &theme);
+    ui.scene.background = Rgba::TRANSPARENT;
+    let whole = Rect::new(0.0, 0.0, size.0, size.1);
+    ui.boxed("plate", whole, Rgba([15, 17, 21, 230]), 22.0, Some((1.0, theme.border)));
+    ui.line("plate/name", Rect::new(24.0, 0.0, wide, size.1), words, style);
+    ui.scene
+}
+
 const HINT_WIDTH: f32 = 820.0;
 /// The column of what to do, beside what it does.
 const HINT_WHAT: f32 = 260.0;

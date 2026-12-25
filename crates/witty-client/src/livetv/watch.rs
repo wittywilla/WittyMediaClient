@@ -374,6 +374,8 @@ pub struct Tv {
     pub picking: bool,
     /// The channel watched before this one.
     pub last: Option<String>,
+    /// Any channel is wanted, once it is known which there are.
+    pub first: bool,
     /// Channel up and down were pressed, so the next one opened waits for the pressing to stop.
     pub zapping: bool,
     /// The guide is on its way with the channel going on for its box.
@@ -462,6 +464,7 @@ impl Tv {
             channels: Vec::new(),
             listed: None,
             listing: false,
+            first: false,
             set_asked: false,
             list_problem: None,
             sets: Vec::new(),

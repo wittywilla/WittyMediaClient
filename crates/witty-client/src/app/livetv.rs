@@ -152,6 +152,119 @@ impl Client {
         if allowed.any() && self.live.reminded.is_none() {
             self.live_reminders();
         }
+        self.live_first();
+    }
+
+    // ---- For a host with a television of its own (`outside.rs`) --------------------------------------------------
+
+    /// Why there is no channel to watch, in a few words. `None` when there is, or that isn't known yet.
+    pub fn live_missing(&self) -> Option<&'static str> {
+        if self.api.is_none() {
+            return Some("Sign in to a server to watch channels");
+        }
+        if self.live.allowed.is_some_and(|allowed| !allowed.any()) {
+            return Some("Live TV isn't turned on for this profile");
+        }
+        if self.live.list_problem.is_some() {
+            return Some("The channels can't be reached");
+        }
+        (self.live.listed.is_some() && self.live.channels.is_empty()).then_some("This server has no channels")
+    }
+
+    /// Puts live TV on: the channel that is on already, else the one watched last, else the first there is.
+    pub fn watch_live(&mut self) {
+        if let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.refusal.is_none()) {
+            let (key, when) = (watch.key.clone(), watch.when);
+            return self.live_watch(&key, when, Place::Full);
+        }
+        self.live.first = true;
+        if self.live.allowed.is_none() {
+            if !self.live.asking {
+                self.live_rules();
+            }
+            return;
+        }
+        self.live_list();
+        self.live_first();
+    }
+
+    /// Goes to the channel that was asked for before there was a list of them.
+    fn live_first(&mut self) {
+        if !self.live.first || self.live.allowed.is_none() {
+            return;
+        }
+        if self.live.listed.is_none() {
+            return self.live_list();
+        }
+        self.live.first = false;
+        let kept = self.here.get(HERE, "tvLast").and_then(serde_json::Value::as_str);
+        let there = |key: &&str| self.live.channel(key).is_some();
+        let key = kept.filter(there).or_else(|| self.live.channels.first().map(|channel| channel.key.as_str()));
+        if let Some(key) = key.map(str::to_owned) {
+            self.live_watch(&key, When::Now, Place::Full);
+        }
+        self.waker.wake();
+    }
+
+    /// Switches live TV off, wherever it plays.
+    pub fn stop_live(&mut self) {
+        self.live.first = false;
+        if self.live.watch.is_some() {
+            self.live_stop();
+            self.waker.wake();
+        }
+    }
+
+    /// So many channels up or down, whatever page the app is on.
+    pub fn zap_live(&mut self, by: i64) {
+        if self.live.watch.is_none() {
+            return self.watch_live();
+        }
+        self.live_zap(by);
+        self.waker.wake();
+    }
+
+    /// The channel watched before this one.
+    pub fn last_live(&mut self) {
+        self.live_go_last();
+        self.waker.wake();
+    }
+
+    /// Makes what plays louder or quieter, and says how loud it is now.
+    pub fn turn_volume(&mut self, by: f64) -> f64 {
+        if let Some(player) = &mut self.player {
+            player.set_volume((player.volume() + by).clamp(0.0, 1.0));
+        }
+        if std::mem::take(&mut self.live.hushed) {
+            self.live_sound();
+        }
+        self.loudness()
+    }
+
+    /// Turns a channel's sound off or on again. Returns whether it is off.
+    pub fn hush_live(&mut self) -> bool {
+        self.live.hushed = !self.live.hushed;
+        self.live_sound();
+        self.waker.wake();
+        self.live.hushed
+    }
+
+    /// Has the channel take the app's screen, with its controls up when nothing else is over it.
+    pub fn show_live(&mut self) {
+        let Some(watch) = &self.live.watch else { return };
+        if watch.place != Place::Full || !matches!(self.screen, Screen::Live) {
+            let (key, when) = (watch.key.clone(), watch.when);
+            self.live_watch(&key, when, Place::Full);
+        }
+        self.waker.wake();
+    }
+
+    /// Brings the channel's controls.
+    pub fn show_live_controls(&mut self) {
+        self.show_live();
+        if let Some(watch) = &mut self.live.watch {
+            watch.show();
+        }
     }
 
     // ---- Opening and leaving -------------------------------------------------------------------------------------
@@ -396,8 +509,10 @@ impl Client {
             self.waker.wake();
             return;
         }
-        let corner = self.viewing.corner_on_back && !self.tv && !self.trail.is_empty();
-        let previews = self.top_page().is_some_and(|page| page.grid_preview().is_some());
+        // On a television of the host's own the channel simply goes on.
+        let own = self.host.television;
+        let corner = (own || self.viewing.corner_on_back && !self.tv) && !self.trail.is_empty();
+        let previews = !own && self.top_page().is_some_and(|page| page.grid_preview().is_some());
         let Some(watch) = &mut self.live.watch else { return self.settle() };
         if let Some(panel) = watch.panel.take() {
             if matches!(panel, Panel::Audio | Panel::Subtitles | Panel::Quality) {
@@ -560,6 +675,7 @@ impl Client {
                     }
                     Err(problem) => self.live.list_problem = Some(problem),
                 }
+                self.live_first();
             }
             Arrived::Number(typed, result) => {
                 let allowed = self.live.allowed.unwrap_or_default();

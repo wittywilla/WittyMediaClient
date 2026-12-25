@@ -401,6 +401,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
         reach: 1.05,
         around: 1.0,
         whole: 1.0,
+        time: 0.0,
     };
     let size = (1200, 1200);
     for era in Era::ALL {
@@ -414,7 +415,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
         let less = sets.put(&card.device, &card.queue, &read, true);
         let set = sets.put(&card.device, &card.queue, &read, false);
         println!("{name}: {} bytes on the card, {} on a headset's own", sets.bytes(set), sets.bytes(less));
-        let stand = |turn: f32, on: bool, channel: Option<(u32, f32)>| {
+        let stand = |turn: f32, on: bool, channel: Option<((u32, Option<u32>), f32)>| {
             let plain = Standing {
                 set: floor,
                 place: Mat4::IDENTITY,
@@ -424,6 +425,11 @@ pub fn look(folder: &Path, only: &str, level: usize) {
                 picture: None,
                 shine: Vec3::ZERO,
                 on: 0.0,
+                film: 1.0,
+                snow: 0.0,
+                open: 1.0,
+                dot: 0.0,
+                grey: 0.0,
                 channel: None,
                 shade: 0.0,
             };
@@ -432,7 +438,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
                 place: Mat4::from_rotation_y(turn),
                 picture: on.then(|| picture.clone()),
                 shine: if era.tube_is_grey() { Vec3::splat(shine.element_sum() / 3.0) } else { shine },
-                on: 1.0,
+                on: if on { 1.0 } else { 0.0 },
                 channel,
                 shade: 1.0,
                 ..plain.clone()
@@ -489,7 +495,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
                     open: 34.0,
                     size,
                 },
-                stand(0.0, true, Some((7, 1.0))),
+                stand(0.0, true, Some(((7, None), 1.0))),
             ),
             (
                 Shot {

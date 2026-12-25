@@ -106,10 +106,33 @@ pub struct PartyNow {
     pub members: Vec<MemberNow>,
 }
 
+/// The live channel that is on.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChannelNow {
+    pub key: String,
+    /// As the server writes it, such as "5.1"; empty while it isn't known.
+    pub number: String,
+    pub name: String,
+    pub programme: Option<String>,
+    pub run: Run,
+    /// Its picture has come.
+    pub started: bool,
+    /// It has the app's whole screen, rather than a corner of a page or the guide's box.
+    pub full: bool,
+    /// Something stands over the picture that is to be seen or answered: the controls, a panel, or why it can't be watched.
+    pub open: bool,
+    /// Why it can't be watched.
+    pub trouble: Option<&'static str>,
+    pub captions: Vec<String>,
+    /// The digits of a channel's number typed so far.
+    pub typed: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct Now {
-    /// A title with a picture. Discs and live channels aren't told here.
+    /// A title with a picture. Discs aren't told here.
     pub film: Option<FilmNow>,
+    pub channel: Option<ChannelNow>,
     /// What is only heard.
     pub music: Option<MusicNow>,
     /// `Some` while this device is in a party.
@@ -122,6 +145,8 @@ pub struct Now {
 #[derive(Default)]
 pub(super) struct Host {
     pub(super) calm: bool,
+    /// The host shows live channels on a screen of its own, whatever page the app is on.
+    pub(super) television: bool,
     held: Held,
 }
 
@@ -158,6 +183,7 @@ impl Client {
     pub fn now(&self) -> Now {
         Now {
             film: self.film_now(),
+            channel: self.channel_now(),
             music: self.music_now(),
             party: self.party_now(),
             theme: self.theme.clone(),
@@ -203,6 +229,7 @@ impl Client {
                 (film.visible() && !self.own.small, &film.captions, self.place_now()).hash(&mut hash);
             }
         }
+        self.channel_now().hash(&mut hash);
         if let Some(room) = self.party.room() {
             (&room.name, room.state.paused).hash(&mut hash);
             for member in &room.members {
@@ -386,6 +413,52 @@ impl Client {
             self.party.come_back();
         }
         self.waker.wake();
+    }
+
+    fn channel_now(&self) -> Option<ChannelNow> {
+        let watch = self.live.watch.as_ref()?;
+        let channel = self.live.channel(&watch.key);
+        let (number, name) = channel
+            .map(|one| (one.number.clone(), one.name.clone()))
+            .or_else(|| watch.tuned.as_ref().map(|one| (one.number.clone(), one.name.clone())))
+            .unwrap_or_default();
+        let open = watch.panel.is_some()
+            || watch.controls()
+            || watch.refusal.is_some()
+            || watch.break_now().is_some()
+            || self.live.card.is_some();
+        Some(ChannelNow {
+            key: watch.key.clone(),
+            number,
+            name,
+            programme: watch.programme(channel).map(|programme| programme.title.clone()),
+            run: self.run_now(),
+            started: watch.started && watch.refusal.is_none(),
+            full: watch.place == crate::livetv::watch::Place::Full && matches!(self.screen, Screen::Live),
+            open,
+            trouble: watch.refusal.as_ref().map(crate::livetv::Refusal::heading),
+            captions: watch.captions.clone(),
+            typed: self.live.typed.clone(),
+        })
+    }
+
+    /// Whether the host shows live channels on a screen of its own. They then go on while the app shows another page.
+    pub fn set_television(&mut self, on: bool) {
+        self.host.television = on;
+        self.waker.wake();
+    }
+
+    /// How loud what plays is, from 0 to 1, as the person has it: 0 while it is muted.
+    pub fn loudness(&self) -> f64 {
+        if self.muted || self.live.hushed { 0.0 } else { self.player.as_ref().map_or(1.0, |player| player.volume()) }
+    }
+
+    /// Plays a short sound of the host's own (one channel, `rate` samples a second) over what plays, as loud as that is.
+    /// Muted, it isn't played, and the host's sounds end when the sound is turned off.
+    pub fn play_short(&self, rate: u32, samples: impl FnOnce() -> Vec<f32> + Send + 'static) {
+        if let Some(sound) = self.listening.sound() {
+            sound.short(rate, self.loudness(), samples);
+        }
     }
 
     /// `true` has the visualizer's surroundings calm whatever else says; `false` leaves it to the person's own settings
