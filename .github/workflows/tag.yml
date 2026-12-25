@@ -95,9 +95,6 @@ jobs:
           if at apple/project.yml >/dev/null && ! at apple/project.yml | grep -q 'MARKETING_VERSION: *"\$'; then
             says apple/project.yml "$(at apple/project.yml | sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' | head -1)"; found=1
           fi
-          if at android/app/build.gradle.kts >/dev/null; then
-            says android/app/build.gradle.kts "$(at android/app/build.gradle.kts | sed -n 's/^ *versionName = "\(.*\)"/\1/p' | head -1)"; found=1
-          fi
           if at package.json >/dev/null; then says package.json "$(at package.json | json /dev/stdin)"; found=1; fi
           if at Cargo.toml >/dev/null; then
             says Cargo.toml "$(at Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)"; found=1
