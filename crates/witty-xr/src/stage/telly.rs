@@ -149,6 +149,7 @@ impl Stage {
     /// headset or a server.
     pub(crate) fn show_demo_page(&mut self, document: &str, cast: Option<&str>) {
         self.hosted.app_mut().show_demo_page(document, cast);
+        self.hosted.refresh();
     }
 
     fn tv_power(&mut self, on: bool) {
@@ -162,6 +163,7 @@ impl Stage {
             app.play_short(sets::sound::RATE, move || sets::sound::off(era));
             if app.casting() {
                 app.stop_casting();
+                self.hosted.refresh();
             }
             self.telly.channel = None;
         }
@@ -268,6 +270,8 @@ impl Stage {
             })),
             Deed::Back => self.back(),
         }
+        // What the remote did shows on the window too.
+        self.hosted.refresh();
     }
 
     /// A key of the cable box, with the channel on the app's screen to take it.
