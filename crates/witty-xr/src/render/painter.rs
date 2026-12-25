@@ -138,7 +138,7 @@ pub struct Painter {
     sets: Option<Box<Sets>>,
     standing: Option<(Light, Vec<Standing>)>,
     /// The name of what a hand points at, with where it is.
-    tag: Option<(Vec3, wgpu::TextureView, (u32, u32))>,
+    tag: Option<(Vec3, wgpu::TextureView, (u32, u32), f32)>,
     /// A screen that isn't one of the surfaces, and throws the room's light instead of them.
     lamp: Option<(Pose, Shape)>,
     buffers: Option<Buffers>,
@@ -644,7 +644,7 @@ impl Painter {
     }
 
     /// Shows a name in the room from now on, turned to the eyes, before everything that stands there.
-    pub fn tag(&mut self, tag: Option<(Vec3, wgpu::TextureView, (u32, u32))>) {
+    pub fn tag(&mut self, tag: Option<(Vec3, wgpu::TextureView, (u32, u32), f32)>) {
         self.tag = tag;
     }
 
@@ -956,10 +956,10 @@ impl Painter {
                 put(Step::Mark { own: true, group: plain }, [item; 2]);
             }
         }
-        if let Some((at, view, (wide, tall))) = self.tag.clone() {
+        if let Some((at, view, (wide, tall), large)) = self.tag.clone() {
             let group = self.item_group(device, Some(&view));
             let (wide, tall) = (wide as f32, tall.max(1) as f32);
-            let high = at.distance(head) * (tall / plate::NAME_SCALE * plate::NAME_DEGREES).to_radians();
+            let high = at.distance(head) * (tall / plate::NAME_SCALE * plate::NAME_DEGREES * large).to_radians();
             let item = Item {
                 a: at.extend(0.0),
                 b: Vec4::W * 4.0,
