@@ -931,9 +931,9 @@ impl Painter {
                 put(Step::Mark { own: true, group: plain }, [item; 2]);
             }
         }
-        if let Some((at, view, (wide, tall))) = &self.tag {
-            let group = self.item_group(device, Some(view));
-            let (wide, tall) = (*wide as f32, (*tall).max(1) as f32);
+        if let Some((at, view, (wide, tall))) = self.tag.clone() {
+            let group = self.item_group(device, Some(&view));
+            let (wide, tall) = (wide as f32, tall.max(1) as f32);
             let high = at.distance(head) * (tall / plate::NAME_SCALE * plate::NAME_DEGREES).to_radians();
             let item = Item {
                 a: at.extend(0.0),
