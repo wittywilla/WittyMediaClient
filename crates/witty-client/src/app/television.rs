@@ -772,7 +772,7 @@ impl Client {
                 {
                     scene.claim = scene.claim.or(Some(id));
                 }
-                let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
+                let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Live | Screen::Photo(_) | Screen::Module(_));
                 // A server's page has its hints in it.
                 let told = matches!(self.screen, Screen::Page);
                 if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
