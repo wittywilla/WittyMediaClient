@@ -2215,6 +2215,13 @@ impl Client {
             self.leave_world();
             return true;
         }
+        // A television waiting for its server: Back goes to choose another.
+        if self.tv && self.offline.is_some() && matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
+            self.offline = None;
+            self.downloads.set_account(None, None);
+            self.screen = Screen::Connect { problem: None, busy: false };
+            return true;
+        }
         // On what is kept, with no server to go back to, Back leaves the app.
         if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
             return false;
@@ -5570,6 +5577,7 @@ mod tests {
 
     fn film(now: Instant) -> Film {
         Film {
+            series: None,
             item: String::new(),
             url: String::new(),
             declined: false,

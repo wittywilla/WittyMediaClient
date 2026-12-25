@@ -165,7 +165,9 @@ fn certificate_words(kind: Certificate, server: &str) -> String {
         Certificate::Unknown => {
             "Its certificate was made by someone this device doesn't know. That is what a look-alike server does, and also a home server that made its own."
         }
-        Certificate::Expired => "Its certificate has run out. The server's owner has to renew it.",
+        Certificate::Expired => {
+            "Its certificate has run out. The server's owner has to renew it, unless this device's date is wrong."
+        }
         Certificate::NotYet => "Its certificate isn't valid yet. Check that this device's date and time are right.",
         Certificate::WrongName => "Its certificate is for another name than the one in the address.",
         Certificate::Handshake => {

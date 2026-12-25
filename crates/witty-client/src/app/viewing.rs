@@ -259,7 +259,7 @@ impl Client {
             film.sheet = None;
         }
         let item = film.item.clone();
-        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         film.view.asked = want;
         self.replaying = Some(Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         ask.announce("Asking the server again…");

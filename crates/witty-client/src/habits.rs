@@ -154,6 +154,7 @@ mod tests {
             recent_subtitles: Vec::new(),
             back: 5.0,
             forward: 45.0,
+            shows: Vec::new(),
         };
         save(&folder, &habits);
         assert_eq!(load(&folder), habits);
