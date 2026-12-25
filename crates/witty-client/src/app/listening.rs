@@ -724,6 +724,11 @@ impl Client {
         self.hear_apply();
     }
 
+    /// Whether the music is shown as something to look at: words being followed, or a picture that moves.
+    pub(super) fn hear_watched(&self) -> bool {
+        matches!(self.screen, Screen::Player) && (self.listening.face != Face::Cover || self.show.is_some())
+    }
+
     fn hear_face(&mut self, face: Face, ask: &mut Ask) {
         let before = std::mem::replace(&mut self.listening.face, face);
         if before == face {
