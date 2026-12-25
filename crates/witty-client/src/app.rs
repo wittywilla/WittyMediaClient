@@ -4506,8 +4506,8 @@ impl App for Client {
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
             Screen::Party(_) => self.party_scene(viewport, before, text),
             Screen::Away(_) => self.away_scene(viewport, before, text),
-            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::message(viewport, theme, text, "Loading…", false, false)
+            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                screens::skeleton(viewport, theme)
             }),
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 let again = self.play_failed.as_ref() == Some(words);
@@ -4538,8 +4538,8 @@ impl App for Client {
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
-                    return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                        screens::message(viewport, theme, text, "Loading…", false, false)
+                    return screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                        screens::skeleton(viewport, theme)
                     });
                 };
                 page.set_theme(&shown, text);

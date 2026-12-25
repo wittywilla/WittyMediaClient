@@ -182,7 +182,7 @@ fn all(
                 screens::servers(viewport, theme, text, &new)
             }),
         ),
-        ("loading", own(text, &|theme, text| screens::message(viewport, theme, text, "Loading…", false, false))),
+        ("loading", own(text, &|theme, _| screens::skeleton(viewport, theme))),
         (
             "failed",
             own(text, &|theme, text| {
