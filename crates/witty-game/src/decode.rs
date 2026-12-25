@@ -12,6 +12,10 @@ use ffmpeg_next::{Packet, codec, frame};
 
 use crate::stream::Wake;
 
+#[cfg(target_vendor = "apple")]
+#[path = "videotoolbox.rs"]
+mod hardware;
+
 /// More packets than this waiting means this device can't keep up: the rest are left out up to a whole picture.
 const MOST_WAITING: u64 = 6;
 
@@ -122,6 +126,9 @@ impl Decoder {
 fn run(packets: &Receiver<Coded>, seen: &Seen, wake: &Wake) {
     let mut open: Option<(Kind, codec::decoder::Video)> = None;
     let mut scaler = None;
+    // The graphics hardware decodes where it can. After one failure the processor does, for the rest of this stream.
+    #[cfg(target_vendor = "apple")]
+    let mut software = false;
     let mut spare = Vec::new();
     let mut serial = 0;
     while let Ok(coded) = packets.recv() {
@@ -133,7 +140,11 @@ fn run(packets: &Receiver<Coded>, seen: &Seen, wake: &Wake) {
         }
         let started = Instant::now();
         if open.as_ref().is_none_or(|(kind, _)| *kind != coded.kind) {
-            open = decoder(coded.kind).map(|decoder| (coded.kind, decoder));
+            #[cfg(target_vendor = "apple")]
+            let made = decoder(coded.kind, !software);
+            #[cfg(not(target_vendor = "apple"))]
+            let made = decoder(coded.kind, false);
+            open = made.map(|decoder| (coded.kind, decoder));
         }
         let Some((_, decoder)) = &mut open else { continue };
         let mut packet = Packet::copy(&coded.data);
@@ -143,6 +154,11 @@ fn run(packets: &Receiver<Coded>, seen: &Seen, wake: &Wake) {
         if let Err(error) = decoder.send_packet(&packet) {
             log::debug!("A picture of the game can't be read: {error}");
             seen.lost.store(true, Ordering::Release);
+            #[cfg(target_vendor = "apple")]
+            if !software && coded.kind == Kind::H264 {
+                (software, open) = (true, None);
+                continue;
+            }
             decoder.flush();
             continue;
         }
@@ -152,6 +168,12 @@ fn run(packets: &Receiver<Coded>, seen: &Seen, wake: &Wake) {
             newest = Some(std::mem::replace(&mut frame, frame::Video::empty()));
         }
         let Some(frame) = newest else { continue };
+        #[cfg(target_vendor = "apple")]
+        let Some(frame) = hardware::in_memory(frame) else {
+            (software, open) = (true, None);
+            seen.lost.store(true, Ordering::Release);
+            continue;
+        };
         serial += 1;
         let Some(picture) = picture(&frame, &mut scaler, std::mem::take(&mut spare), serial) else { continue };
         let picture = turned(picture, seen.turns.load(Ordering::Relaxed));
@@ -163,7 +185,8 @@ fn run(packets: &Receiver<Coded>, seen: &Seen, wake: &Wake) {
     }
 }
 
-fn decoder(kind: Kind) -> Option<codec::decoder::Video> {
+#[cfg_attr(not(target_vendor = "apple"), allow(unused_variables, unused_mut))]
+fn decoder(kind: Kind, graphics: bool) -> Option<codec::decoder::Video> {
     let id = match kind {
         Kind::H264 => codec::Id::H264,
         Kind::Vp8 => codec::Id::VP8,
@@ -175,6 +198,10 @@ fn decoder(kind: Kind) -> Option<codec::decoder::Video> {
     // Threads that share one picture add no delay; threads with a picture each would.
     let count = std::thread::available_parallelism().map_or(2, |cores| cores.get().clamp(1, 4));
     context.set_threading(codec::threading::Config { count, ..codec::threading::Config::kind(codec::threading::Type::Slice) });
+    #[cfg(target_vendor = "apple")]
+    if graphics && kind == Kind::H264 {
+        hardware::use_on(&mut context);
+    }
     context.decoder().video().map_err(|error| log::warn!("No decoder for the game's picture: {error}")).ok()
 }
 
@@ -188,6 +215,18 @@ fn picture(frame: &frame::Video, scaler: &mut Scaler, mut bytes: Vec<u8>, serial
         return None;
     }
     bytes.clear();
+    if frame.format() == Pixel::NV12 {
+        let pairs = w.div_ceil(2) * 2;
+        bytes.reserve(w * h + pairs * h.div_ceil(2));
+        for row in frame.data(0).chunks(frame.stride(0)).take(h) {
+            bytes.extend_from_slice(&row[..w]);
+        }
+        for row in frame.data(1).chunks(frame.stride(1)).take(h.div_ceil(2)) {
+            bytes.extend_from_slice(&row[..pairs]);
+        }
+        let full_range = frame.color_range() == color::Range::JPEG;
+        return Some(Picture { width, height, bytes, rgba: false, full_range, serial });
+    }
     // A JPEG's colours are those of standard television, which the scaler knows and the window doesn't.
     if frame.format() == Pixel::YUV420P {
         bytes.reserve(w * h + w.div_ceil(2) * h.div_ceil(2) * 2);
@@ -288,6 +327,28 @@ mod tests {
         out.clear();
         turn::<1>(&[1, 2, 3, 4, 5, 6], 3, 2, 2, &mut out);
         assert_eq!(out, [6, 5, 4, 3, 2, 1]);
+    }
+
+    /// Three plain blue pictures, through whatever this computer decodes H.264 with.
+    #[test]
+    fn a_picture_of_h264_comes_out() {
+        wmp_media::init();
+        let data = include_bytes!("three-pictures.h264");
+        let mut decoder = decoder(Kind::H264, true).expect("a decoder");
+        decoder.send_packet(&Packet::copy(data)).expect("read");
+        decoder.send_eof().expect("ended");
+        let mut frame = frame::Video::empty();
+        decoder.receive_frame(&mut frame).expect("a picture");
+        #[cfg(target_vendor = "apple")]
+        let frame = {
+            assert_eq!(frame.format(), Pixel::VIDEOTOOLBOX, "the graphics hardware decodes it");
+            hardware::in_memory(frame).expect("brought to memory")
+        };
+        let picture = picture(&frame, &mut None, Vec::new(), 1).expect("a picture");
+        assert_eq!((picture.width, picture.height), (320, 240));
+        let (y, uv) = picture.planes();
+        assert_eq!((y.len(), uv.len()), (320 * 240, 320 * 120));
+        assert!(y[0].abs_diff(98) < 8 && uv[0] > 160 && uv[1] < 110, "blue: {} {} {}", y[0], uv[0], uv[1]);
     }
 
     #[test]
