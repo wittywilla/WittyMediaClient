@@ -38,7 +38,7 @@ struct Item {
     /// The channel, how much of it is seen, how it is drawn (0 as white light, 1 as green), and one more than what comes after
     /// its point (0: nothing does).
     channel: vec4f,
-    /// How strong the band of interference is; the rest is free.
+    /// How strong the band of interference is, and 1 for a remote; the rest is free.
     more: vec4f,
     /// The floor's shade: how far it reaches, and how dark it is.
     shade: vec4f,
@@ -62,6 +62,10 @@ struct Item {
 @group(1) @binding(7) var numbers: texture_2d<f32>;
 
 const PI: f32 = 3.14159265;
+/// How light the set's own key, fill and back light are.
+const KEY: f32 = 0.85;
+const FILL: f32 = 0.30;
+const RIM: f32 = 0.40;
 
 struct Point {
     @location(0) at: vec3f,
@@ -314,6 +318,34 @@ fn lighten(seen: Seen, front: bool) -> vec4f {
     let lamp = frame.lamp_colour.rgb * (lit / far);
     let narrow = rough + 0.04;
     light += lamp * (matte / PI * max(nl, 0.0) + lamp_mirrored(normal, v, l, narrow, f0));
+
+    // A soft key and fill of the set's own, so that its materials can be read in any room: from before it, high to the
+    // left and low to the right, and a little from behind for who walks round it. A remote has them from the eye's side,
+    // however it is held. Nothing else in the room gets them.
+    var front = normalize(item.place[2].xyz);
+    var side = normalize(item.place[0].xyz);
+    if item.more.y > 0.5 {
+        front = v;
+        side = normalize(cross(vec3f(0.0, 1.0, 0.0), v) + vec3f(1e-4, 0.0, 0.0));
+    }
+    let up = vec3f(0.0, 1.0, 0.0);
+    let soft_narrow = max(rough, 0.34);
+    var from = array<vec3f, 3>(
+        front * 0.80 - side * 0.70 + up * 0.70,
+        front * 0.70 + side * 0.90 + up * 0.10,
+        -front * 0.80 + side * 0.35 + up * 0.60,
+    );
+    var strong = array<vec3f, 3>(
+        vec3f(1.0, 0.93, 0.83) * KEY,
+        vec3f(0.84, 0.90, 1.0) * FILL,
+        vec3f(1.0, 0.96, 0.92) * RIM,
+    );
+    for (var k = 0; k < 3; k++) {
+        let to = normalize(from[k]);
+        // Wrapped a little past the edge, as light from something wide is.
+        let wide = clamp((dot(normal, to) + 0.25) / 1.25, 0.0, 1.0);
+        light += strong[k] * (matte * wide + lamp_mirrored(normal, v, to, soft_narrow, f0)) * open;
+    }
 
     // The picture.
     light += seen.shine * (matte + f0 * 0.35 * (1.0 - rough));

@@ -263,6 +263,100 @@ impl Looking {
     }
 }
 
+/// Our own drawing of an evening by the water, for the set's glass: there is no server here to send a channel.
+fn demo_frame() -> (u32, u32, Vec<u8>) {
+    const WIDE: u32 = 640;
+    const HIGH: u32 = 480;
+    let mut rgba = Vec::with_capacity((WIDE * HIGH * 4) as usize);
+    for row in 0..HIGH {
+        for column in 0..WIDE {
+            let (x, y) = (column as f32 / WIDE as f32, row as f32 / HIGH as f32);
+            let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t.clamp(0.0, 1.0));
+            let mut colour = mix([52.0, 96.0, 168.0], [250.0, 176.0, 104.0], y / 0.62);
+            if ((x - 0.70) * 1.333).hypot(y - 0.34) < 0.105 {
+                colour = [255.0, 236.0, 172.0];
+            }
+            if y > 0.52 - 0.10 * (x * 6.0 + 0.4).sin() - 0.03 * (x * 17.0).sin() {
+                colour = [96.0, 70.0, 112.0];
+            }
+            if y > 0.60 - 0.07 * (x * 4.0 + 2.6).sin() - 0.015 * (x * 29.0).sin() {
+                colour = [44.0, 84.0, 62.0];
+            }
+            if y > 0.68 {
+                colour = mix([222.0, 146.0, 96.0], [22.0, 54.0, 96.0], (y - 0.68) / 0.30);
+                if (y * 150.0 + (x * 23.0).sin() * 4.0).sin() > 0.82 && (x - 0.70).abs() < 0.06 + (y - 0.68) * 0.3 {
+                    colour = [255.0, 214.0, 140.0];
+                }
+            }
+            // A sailing boat.
+            if (0.45..0.74).contains(&y) && x < 0.32 && x > 0.32 - (y - 0.45) * 0.45
+                || (0.52..0.74).contains(&y) && x > 0.34 && x < 0.34 + (y - 0.52) * 0.40
+            {
+                colour = [250.0, 246.0, 232.0];
+            }
+            if (0.76..0.80).contains(&y) && (x - 0.31).abs() < 0.11 - (y - 0.76) {
+                colour = [150.0, 48.0, 40.0];
+            }
+            rgba.extend([colour[0] as u8, colour[1] as u8, colour[2] as u8, 255]);
+        }
+    }
+    (WIDE, HIGH, rgba)
+}
+
+/// Each set where it first comes to stand, seen from the seat and then looked at with its remote in the hand; one with
+/// static, one in calm mode after the same choice, and one in the theatre.
+fn television(look: &mut Looking) -> Result<(), String> {
+    use crate::tv::Reception;
+    let hands = look.input.hands.clone();
+    look.stage.open_menu(Tab::Tv);
+    look.settle()?;
+    look.take("11-tv-menu", false)?;
+    look.stage.back();
+    let mut views: Vec<(String, crate::sets::Era, Kind, bool, Reception)> = crate::sets::Era::ALL
+        .into_iter()
+        .map(|era| (era.file().to_owned(), era, Kind::Living, true, Reception::Static))
+        .collect();
+    let early = crate::sets::Era::Seventies;
+    views.push(("static".into(), early, Kind::Living, false, Reception::Static));
+    views.push(("calm".into(), early, Kind::Living, true, Reception::Static));
+    views.push(("theatre".into(), early, Kind::Theatre, true, Reception::Clean));
+    for (name, era, room, calm, reception) in views {
+        look.head = Pose::new(EYE, Quat::IDENTITY);
+        look.input.hands = hands.clone();
+        look.prefs(|prefs| {
+            (prefs.room, prefs.calm) = (room, calm);
+            (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, era, reception);
+        });
+        let (wide, high, frame) = demo_frame();
+        look.stage.tv_stand_in(wide, high, frame.clone(), "7");
+        look.settle()?;
+        look.take_nothing();
+        look.wait(5.0)?;
+        look.stage.tv_stand_in(wide, high, frame, "7");
+        look.wait(0.8)?;
+        look.take(&format!("11-tv-{name}-seat"), false)?;
+        look.stage.hide_panel(true);
+        let spot = look.stage.prefs.tv.spot(crate::render::Behind::Room(room));
+        let at = crate::cinema::room(&look.stage.prefs).point(Vec3::new(spot.x, 0.0, spot.z));
+        let to = Vec3::new(at.x, at.y + 0.62, at.z) - EYE;
+        let turn = Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x((to.y / to.length()).asin());
+        look.head = Pose::new(EYE, turn);
+        // The remote where it is looked at: low, to the left, before the set.
+        let point = |v: Vec3| look.head.point(v);
+        let left = hand(true, point(Vec3::new(-0.15, -0.17, -0.40)), point(Vec3::new(-0.45, -0.05, -1.4)));
+        look.input.hands = [Some(left), None];
+        look.wait(0.6)?;
+        look.stage.tv_stand_in(wide, high, demo_frame().2, "7");
+        look.wait(0.8)?;
+        look.take(&format!("11-tv-{name}"), false)?;
+        look.stage.hide_panel(false);
+    }
+    look.input.hands = hands;
+    look.head = Pose::new(EYE, Quat::IDENTITY);
+    look.prefs(|prefs| (prefs.tv.stands, prefs.calm, prefs.room) = (false, true, Kind::Living));
+    look.wait(0.5)
+}
+
 pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
@@ -325,31 +419,9 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     look.settle()?;
     look.take("06-real-room", false)?;
     look.prefs(|prefs| prefs.place = Place::Room);
-    // The television, in each of its times, seen from a step nearer. `WITTY_TV` asks for it.
+    // The television, in each of its times. `WITTY_TV` asks for it.
     if std::env::var_os("WITTY_TV").is_some() {
-        look.stage.open_menu(Tab::Tv);
-        look.settle()?;
-        look.take("11-tv-menu", false)?;
-        look.stage.back();
-        look.stage.hide_panel(true);
-        for era in crate::sets::Era::ALL {
-            look.prefs(|prefs| (prefs.tv.stands, prefs.tv.era) = (true, era));
-            // The set is made away from the frame and handed over as one is drawn; then it warms up.
-            look.wait(1.0)?;
-            look.take_nothing();
-            look.wait(3.0)?;
-            look.settle()?;
-            look.take(&format!("11-tv-{}", era.file()), false)?;
-            let spot = look.stage.prefs.tv.spot(crate::render::Behind::Room(Kind::Living));
-            let to = crate::cinema::room(&look.stage.prefs).point(Vec3::new(spot.x, 0.6, spot.z)) - EYE;
-            look.head =
-                Pose::new(EYE + to * 0.45, Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x(-0.2));
-            look.settle()?;
-            look.take(&format!("11-tv-{}-near", era.file()), false)?;
-            look.head = Pose::new(EYE, Quat::IDENTITY);
-        }
-        look.prefs(|prefs| prefs.tv.stands = false);
-        look.stage.hide_panel(false);
+        television(&mut look)?;
     }
     let links = std::env::var("WITTY_SHOW").unwrap_or_default();
     for (at, link) in links.split_whitespace().enumerate() {

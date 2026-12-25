@@ -58,16 +58,16 @@ pub fn index(behind: Behind) -> Option<usize> {
     }
 }
 
-/// Where it stands until somebody moves it, beside the cinema's screen or before the seat.
-pub fn first(behind: Behind) -> Spot {
-    match behind {
-        // In the corner by the window's far wall, turned to the sofa.
-        Behind::Room(Kind::Living) => Spot { x: 2.10, z: -2.95, turn: -0.42 },
-        // Before the first row, in the middle.
-        Behind::Room(Kind::Theatre) => Spot { x: 0.0, z: -4.3, turn: 0.0 },
-        Behind::Room(Kind::Night) => Spot { x: 0.0, z: -2.3, turn: 0.0 },
-        Behind::Real | Behind::Dark => Spot { x: 0.0, z: -2.0, turn: 0.0 },
-    }
+/// How far before the person a set is first put, and how far to the right of where they look, in radians: near enough
+/// to read its words and to see what it is made of, and out of the middle, where the app's own pages are.
+const AHEAD: f32 = 1.75;
+const ASIDE: f32 = 0.42;
+
+/// Where a set stands until somebody moves it: before somebody at `at` who looks `heading`, a little aside, turned to
+/// them.
+pub fn first(at: Vec3, heading: f32) -> Spot {
+    let to = Spot::before(at, heading - ASIDE, AHEAD);
+    Spot { turn: heading - ASIDE, ..to }
 }
 
 /// How high the floor is there. In the theatre each row stands on its step, and before the first the floor falls away
@@ -146,8 +146,15 @@ mod tests {
     fn every_place_has_a_floor_and_room_for_it() {
         for kind in Kind::ALL {
             let behind = Behind::Room(kind);
-            let spot = first(behind);
-            assert_eq!(spot, spot.about(Vec3::ZERO), "{kind:?}");
+            let spot = first(Vec3::ZERO, 0.0);
+            assert!(spot.x > 0.3 && spot.z < -1.3, "{spot:?}");
+            assert!(
+                Vec3::new(spot.x, 0.0, spot.z).distance(Vec3::new(
+                    spot.about(Vec3::ZERO).x,
+                    0.0,
+                    spot.about(Vec3::ZERO).z
+                )) < 1e-5
+            );
             assert!(floor(behind, &spot) <= 0.0);
         }
         let row = plan(Kind::Theatre).rows[3].at;

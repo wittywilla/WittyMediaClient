@@ -572,7 +572,7 @@ impl Sets {
                 channel: one.channel.map_or(Vec4::ZERO, |((whole, part), seen)| {
                     Vec4::new(whole as f32, seen, tube.green, part.map_or(0.0, |part| part as f32 + 1.0))
                 }),
-                more: Vec4::new(one.bars, 0.0, 0.0, 0.0),
+                more: Vec4::new(one.bars, f32::from(u8::from(one.remote)), 0.0, 0.0),
                 shade: here.reach.extend(one.shade).extend(one.shade * light.dark),
                 parts,
                 skins: here.skins,

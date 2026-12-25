@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
-use witty_paint::{Gpu, Marks, Pictures, Text, Video, Views};
+use witty_paint::{Fit, Gpu, Marks, Matrix, Pictures, Pixels, Placement, Text, Video, Views};
 use witty_scene::{Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle};
 
 use crate::board::{Board, Kit};
@@ -158,7 +158,17 @@ impl Choice {
     }
 
     pub fn spot(&self, behind: Behind) -> Spot {
-        place::index(behind).and_then(|at| self.spots[at]).unwrap_or_else(|| place::first(behind))
+        place::index(behind).and_then(|at| self.spots[at]).unwrap_or_else(|| place::first(Vec3::ZERO, 0.0))
+    }
+
+    /// Puts a set that was never put anywhere in this place before the person, who is at `at` in it and looks
+    /// `heading`. Returns whether it did.
+    pub fn welcome(&mut self, behind: Behind, at: Vec3, heading: f32) -> bool {
+        let new = place::index(behind).is_some_and(|k| self.spots[k].is_none());
+        if new {
+            self.put(behind, place::first(at, heading));
+        }
+        new
     }
 
     pub fn put(&mut self, behind: Behind, spot: Spot) {
@@ -243,6 +253,10 @@ pub struct Tv {
     probing: Option<JoinHandle<Probe>>,
     probed: Option<(Behind, Vec3)>,
     probe: Option<Probe>,
+    /// The painter has something around the set, if only an ordinary room's light.
+    surrounded: bool,
+    /// A frame that stands in for a channel, for pictures drawn without a headset or a server.
+    stand_in: Option<(u32, u32, Vec<u8>)>,
     grips: [Option<Grip>; 2],
     /// How far each part is moved: turned, or pushed along, in parts of its way.
     turned: Vec<f32>,
@@ -592,7 +606,8 @@ impl Tv {
         self.glass.step(Want { on, picture, fuzz, bars, tube, calm }, dt);
         // A set that isn't there costs nothing.
         if !choice.stands {
-            *self = Self { given: None, ..Self::default() };
+            let stand_in = self.stand_in.take();
+            *self = Self { given: None, stand_in, ..Self::default() };
             return;
         }
         let wanted = (choice.era, choice.remote_era());
@@ -675,6 +690,15 @@ impl Tv {
         self.is_here() && self.on
     }
 
+    /// Has this RGBA frame on the glass as though a channel played. Only for pictures drawn without a headset.
+    pub(crate) fn stand_in(&mut self, wide: u32, high: u32, rgba: Vec<u8>) {
+        (self.stand_in, self.drawn) = (Some((wide, high, rgba)), None);
+    }
+
+    pub(crate) fn has_stand_in(&self) -> bool {
+        self.stand_in.is_some()
+    }
+
     /// Draws the channel's picture for the glass, with its words. Returns it when it is a new one.
     pub fn draw(
         &mut self,
@@ -684,6 +708,19 @@ impl Tv {
         captions: &[String],
     ) -> Result<Option<wgpu::TextureView>, String> {
         let Some((era, touch)) = &self.here else { return Ok(None) };
+        let video = video.or_else(|| {
+            self.stand_in.as_ref().map(|(width, height, rgba)| Video {
+                width: *width,
+                height: *height,
+                pixels: Pixels::Rgba(rgba),
+                hdr: None,
+                full_range: true,
+                matrix: Matrix::Bt709,
+                serial: 1,
+                placement: Placement { fit: Fit::Cover, ..Placement::default() },
+                subtitles: &[],
+            })
+        });
         let said = self.said.as_ref().map(|(words, _)| words.clone());
         if !self.on || video.is_none() && said.is_none() {
             return Ok(None);
@@ -812,6 +849,17 @@ impl Tv {
         }
         if let Some(probe) = self.probe.take() {
             painter.sets(device, queue).surround(device, queue, &probe);
+            self.surrounded = true;
+        }
+        // Looking at the room takes a few seconds, and a set can't be drawn with nothing around it: until then it has an
+        // ordinary room's light, so that it is there as soon as it is put there.
+        if !self.surrounded && self.here.is_some() {
+            let spot = choice.spot(room.behind);
+            let eye = Vec3::new(spot.x, room.floor_at(&spot) + 0.8 * choice.size, spot.z);
+            let (least, most) = (eye + Vec3::new(-2.5, -0.8, -2.5), eye + Vec3::new(2.5, 1.8, 2.5));
+            let plain = Probe::new(64, eye, (least, most), place::unseen);
+            painter.sets(device, queue).surround(device, queue, &plain);
+            self.surrounded = true;
         }
         let (Some((set, remote)), Some((era, touch)), true) = (self.given, &self.here, room.behind != Behind::Dark)
         else {
@@ -882,7 +930,8 @@ fn picture(size: (f32, f32), video: bool, captions: &[String], said: Option<&str
     if video {
         ui.scene.push("film", Rect::new(0.0, 0.0, size.0, size.1), None, Paint::Video);
     }
-    let high = size.1 / 17.0;
+    // Large: on a set two steps away the whole picture is only some fifteen degrees high.
+    let high = size.1 / 12.0;
     let mut foot = size.1 * 0.93;
     for (at, line) in captions.iter().enumerate().rev() {
         let style = TextStyle::new(high, Rgba([255; 4])).bold().centered().lines(3);
@@ -898,8 +947,8 @@ fn picture(size: (f32, f32), video: bool, captions: &[String], said: Option<&str
     }
     if let Some(said) = said {
         let green = Rgba([120, 255, 140, 255]);
-        let style = TextStyle::new(high * 1.2, green).bold().lines(3);
-        let room = size.0 * 0.80;
+        let style = TextStyle::new(high * 1.15, green).bold().lines(4);
+        let room = size.0 * 0.86;
         let tall = text.measure(said, &style, room).height;
         ui.words("said", Rect::new(size.0 * 0.07, size.1 * 0.09, room, tall), said, style, Role::Text);
     }

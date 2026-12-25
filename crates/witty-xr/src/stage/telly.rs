@@ -84,6 +84,16 @@ impl Stage {
         }
         let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
         let mut started = false;
+        // Where nobody has put it yet, it comes to stand before the person.
+        if stands && self.base.is_some() {
+            let room = self.tv_room();
+            let back = room.origin.inverse();
+            let at = back.point(self.base().point(self.head.at));
+            let ahead = back.turn * (self.base().turn * (self.head.turn * Vec3::NEG_Z));
+            if self.prefs.tv.welcome(self.behind, at, (-ahead.x).atan2(-ahead.z)) {
+                self.menu.prefs = self.prefs.clone();
+            }
+        }
         if stands && self.telly.set.is_on() {
             match channel {
                 Some(channel) => {
@@ -105,8 +115,14 @@ impl Stage {
                 }
             }
         }
-        let picture = started || self.telly.set.says();
+        let picture = started || self.telly.set.says() || self.telly.set.has_stand_in();
         self.telly.set.step(&self.prefs.tv, picture, self.prefs.calm, dt);
+    }
+
+    /// A frame and a channel's number on the set as though one played: only for pictures drawn without a headset.
+    pub(crate) fn tv_stand_in(&mut self, wide: u32, high: u32, rgba: Vec<u8>, number: &str) {
+        self.telly.set.stand_in(wide, high, rgba);
+        self.telly.set.show_number(number);
     }
 
     fn tv_power(&mut self, on: bool) {
