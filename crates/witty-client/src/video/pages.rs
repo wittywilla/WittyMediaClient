@@ -10,7 +10,7 @@ use super::sleep::{self, Sleep};
 use super::viewing::{Change, HIDES, Kept, MOST_DELAY, PAD_SIZES, Scope, Streaming, ZOOMS};
 use super::filters::{self, Act, Rule, Rules};
 use super::Session;
-use crate::engine::{Aspect, Features, Fit, Snapshot, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
+use crate::engine::{Aspect, Features, Fit, Snapshot, State, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
 use crate::screens::clock;
 
 /// Which page of More.
@@ -107,6 +107,8 @@ pub enum Pick {
     Elsewhere,
     /// Watching together with others.
     Party,
+    /// One picture back, or on.
+    Frame(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -548,6 +550,11 @@ pub const PARTY: &str = "Watch party";
 fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     let mine = ctx.kept.of(ctx.item);
     let session = ctx.session;
+    // A picture at a time, while it stands still.
+    if ctx.snapshot.state == State::Paused {
+        out.push(Line::does("Previous frame", None, Pick::Frame(false)));
+        out.push(Line::does("Next frame", None, Pick::Frame(true)));
+    }
     out.push(Line::link(Page::Quality.label(), Some(mine.quality.words().to_owned()), Page::Quality));
     out.push(Line::link(
         Page::Picture.label(),
@@ -603,7 +610,9 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     out.push(Line::link(Page::Controls.label(), None, Page::Controls));
     out.push(Line::link(Page::Info.label(), None, Page::Info));
     out.push(Line::link(Page::Viewing.label(), None, Page::Viewing));
-    out.push(Line::link(Page::Shortcuts.label(), None, Page::Shortcuts));
+    if crate::keys_page::offered() {
+        out.push(Line::link(Page::Shortcuts.label(), None, Page::Shortcuts));
+    }
 }
 
 /// The line for letting the file choose the shape, with what the file says.

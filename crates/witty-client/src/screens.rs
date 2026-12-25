@@ -500,6 +500,7 @@ fn entry_top<'a>(
 }
 
 pub use start::{servers, sign_in as connect};
+pub(crate) use start::back as back_at_top;
 
 /// One of the profiles to pick from.
 pub struct Who<'a> {
@@ -1348,8 +1349,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     }
     // A film on a phone or a small tablet has the simple bar and its Options sheet.
     let simple = !playing.music && !viewport.tv && !player_bar::fits(viewport);
-    if simple && let Some(scrolled) = playing.options {
-        let rows = player_sheet::rows(playing);
+    // A television's "…" opens the same sheet.
+    if (simple || viewport.tv && !playing.music)
+        && let Some(scrolled) = playing.options
+    {
+        let rows = player_sheet::rows(playing, viewport.tv);
         player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
         return scene;
     }
@@ -1641,7 +1645,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         (playing::OPEN_QUALITY, ("Quality", "Choose the quality"), 6.0, 17, film && view.served),
         (playing::OPEN_SCENES, ("Scenes", "Choose a scene"), 6.0, 18, film && view.scenes),
         (playing::OPEN_INFO, ("Info", "How this is playing"), 4.5, 19, film),
-        (playing::OPEN_KEYS, ("?", "Keys of the player"), 3.0, 20, film),
+        (playing::OPEN_KEYS, ("?", "Keys of the player"), 3.0, 20, film && crate::keys_page::offered()),
         (playing::SAID, ("What did they say?", "What did they say?"), 11.0, 21, view.said),
     ]);
     for (key, (words, spoken), wide, order, there) in ends {

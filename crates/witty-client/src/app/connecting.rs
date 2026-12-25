@@ -1636,6 +1636,7 @@ impl Client {
                             secure: *trouble == Trouble::PublicPlain,
                             by_itself: shown.due.is_some(),
                             busy: shown.busy,
+                            no_steps: matches!(trouble, Trouble::SetupNeeded { .. }),
                             can_show_logs: self.folder.is_some()
                                 && crate::diagnostics::outside::get().can_show_folder(),
                         })

@@ -352,6 +352,7 @@ fn entering(
         brand: &face,
         steps,
         what: reaching::What::Trouble(reaching::Trouble {
+            no_steps: false,
             title: "The server didn't answer",
             body: "Check that it is switched on and on the same network as this device.",
             code: None,

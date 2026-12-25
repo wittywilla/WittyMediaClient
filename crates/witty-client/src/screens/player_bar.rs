@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use super::safe as screens_safe;
 use super::*;
 
 /// Outlines on a 24 by 24 grid.
@@ -192,6 +193,10 @@ fn row_middle(viewport: &Viewport, u: f32) -> f32 {
 
 /// Where the Quality chip stands, for what opens over it.
 pub(super) fn quality_chip(viewport: &Viewport, playing: &Playing<'_>) -> Option<Rect> {
+    // A television's bar has none: its sizes are a page of the settings.
+    if viewport.tv {
+        return None;
+    }
     let u = unit(viewport, base(viewport))?;
     let (left, right) = across(viewport, u);
     let gap = u * 0.25;
@@ -209,6 +214,9 @@ pub(super) fn quality_chip(viewport: &Viewport, playing: &Playing<'_>) -> Option
 
 pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, playing: &Playing<'_>) {
     let Some(u) = unit(viewport, size) else { return };
+    if viewport.tv {
+        return across_the_room(scene, viewport, theme, u, playing);
+    }
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let view = &playing.view;
@@ -366,6 +374,93 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
                 style.align = Align::Right;
             }
         }
+    }
+}
+
+/// The most controls in a television's row.
+const TV_MOST: usize = 9;
+
+/// A television's bar: the title, the timeline, and one row of large targets with words. The rest is behind "…", and
+/// the remote has its own way back.
+fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32, playing: &Playing<'_>) {
+    let (width, height) = viewport.size;
+    let view = &playing.view;
+    let inset = screens_safe(viewport).insets;
+    let (left, right) = (inset.left, width - inset.right);
+    let film = !playing.music;
+    // At least 64 of a screen 1080 high, and words of 24.
+    let tall = (u * 2.6).max(64.0 * height / 1080.0);
+    let letters = u.max(24.0 * height / 1080.0);
+    let gap = letters * 0.6;
+    let row = height - inset.bottom - tall / 2.0;
+
+    let shade = Rect::new(0.0, height * 0.6, width, height * 0.4);
+    let paint = Paint::Box { fill: Fill::Vertical(black(0), black(225)), radius: 0.0, border: None };
+    scene.push("shade", shade, None, paint);
+    let paint = Paint::Box { fill: Fill::Vertical(black(180), black(0)), radius: 0.0, border: None };
+    scene.push("shade/top", Rect::new(0.0, 0.0, width, inset.top + tall * 2.0), None, paint);
+    title(scene, letters * 1.3, Rect::new(left, inset.top, right - left, letters * 3.4), playing);
+
+    let steps = playing.steps;
+    let (back, on) = (format!("−{}", playing.back), format!("+{}", playing.forward));
+    let (back_spoken, on_spoken) = (format!("Back {} seconds", playing.back), format!("Forward {} seconds", playing.forward));
+    let (play, play_spoken) = if playing.paused { ("Play", "Play") } else { ("Pause", "Pause") };
+    let mut keys: Vec<(&'static str, String, String, bool)> = Vec::new();
+    let mut key = |key, words: &str, spoken: &str, works| keys.push((key, words.to_owned(), spoken.to_owned(), works));
+    if steps.is_some() {
+        key(PREVIOUS, "Previous", "Previous", true);
+    }
+    key(REWIND, &back, &back_spoken, true);
+    key(PLAY_PAUSE, play, play_spoken, true);
+    key(FORWARD, &on, &on_spoken, true);
+    if let Some(steps) = steps {
+        key(NEXT, "Next", "Next", steps.next);
+    }
+    if film && view.audio {
+        key(playing::OPEN_AUDIO, "Audio", "Choose the sound track", true);
+    }
+    if film && view.subtitles {
+        key(playing::OPEN_SUBTITLES, "Subtitles", "Choose subtitles", true);
+    }
+    if steps.is_some() && !view.no_queue {
+        key(UP_NEXT, "Up next", "Up next", true);
+    }
+    // Music has its settings; a film its Options, which lead to them.
+    key(if film { player_sheet::OPTIONS } else { SETTINGS }, "…", "More: speed, quality, chapters and more", true);
+    keys.truncate(TV_MOST);
+
+    let wide_of = |words: &str| (words.chars().count() as f32 * letters * 0.6 + letters * 1.6).max(tall * 1.5);
+    let all: f32 = keys.iter().map(|one| wide_of(&one.1)).sum::<f32>() + gap * keys.len().saturating_sub(1) as f32;
+    let mut x = (width - all) / 2.0;
+    for (order, (key, words, spoken, works)) in keys.into_iter().enumerate() {
+        let wide = wide_of(&words);
+        let rect = Rect::new(x, row - tall / 2.0, wide, tall);
+        x += wide + gap;
+        let main = key == PLAY_PAUSE;
+        let fade = |colour: Rgba| if works { colour } else { colour.with_opacity(0.5) };
+        let fill = if main { theme.accent } else { black(150) };
+        let ink = fade(if main { theme.on_accent } else { WHITE });
+        let border = (!main).then_some((1.0, WHITE.with_opacity(0.24)));
+        let node = scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: letters * 0.5, border });
+        node.focus = Some(Focus { order: order as u32 + 1, group: Some("player/row".to_owned()) });
+        node.action = works.then_some(Action::App(key));
+        node.access = Some(Access::new(Role::Button, spoken).disabled(!works));
+        let inside = Rect::new(x - wide - gap, row - letters * 0.65, wide, letters * 1.3);
+        let style = TextStyle::new(letters, ink).bold().centered();
+        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words, style });
+    }
+    scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
+
+    let time = match playing.duration {
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
+        _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
+    };
+    let track_y = row - tall / 2.0 - letters * 1.4;
+    let paint = Paint::Text { text: time.clone(), style: TextStyle::new(letters, WHITE) };
+    scene.push("time", Rect::new(left, track_y - letters * 2.0, right - left, letters * 1.3), None, paint).access =
+        Some(Access::new(Role::Text, time));
+    if !view.no_bar {
+        timeline(scene, theme, letters, Rect::new(left, track_y, right - left, letters * 0.35), playing);
     }
 }
 
