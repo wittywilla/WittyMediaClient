@@ -1037,6 +1037,7 @@ mod tests {
             chosen: None,
             back: false,
             typed: "",
+            finger: false,
         };
         let mut insets = witty_scene::Insets::default();
         (insets.left, insets.right) = (115.0, 115.0);
