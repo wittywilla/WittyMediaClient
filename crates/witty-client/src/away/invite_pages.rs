@@ -64,8 +64,7 @@ pub struct Ending {
 pub enum Opened {
     Reading,
     Locked { wrong: Option<String>, working: bool },
-    /// Whether the file itself can go to a television, which only one without a password can.
-    Offer { offer: Box<Offer>, open: bool },
+    Offer { offer: Box<Offer> },
     Refused(String),
 }
 
@@ -124,7 +123,7 @@ pub fn opened(opened: &Opened, view: &View, cx: &Cx<'_>) -> Vec<Item> {
             out.push(Item::Chips(vec![chip("Open", Do::Unlock).works(ready).main(), chip("Cancel", Do::Leave)]));
             out
         }
-        Opened::Offer { offer, open } => {
+        Opened::Offer { offer } => {
             let mut out = vec![plain(format!(
                 "Only open files from someone you know. This one is from {}, sent by {}.",
                 offer.server(),
@@ -144,9 +143,7 @@ pub fn opened(opened: &Opened, view: &View, cx: &Cx<'_>) -> Vec<Item> {
                 let yes = chip("Connect", Do::Accept).spoken(format!("Connect to {}", offer.server()));
                 chips.push(if unsure { yes } else { yes.main() });
             }
-            if *open {
-                chips.push(chip("Set up a TV with it", Do::GiveFile));
-            }
+            chips.push(chip("Set up a TV with it", Do::GiveFile));
             let no = chip("Cancel", Do::Leave);
             chips.push(if unsure { no.main() } else { no });
             out.push(Item::Chips(chips));
@@ -220,6 +217,7 @@ pub fn code(showing: &Showing) -> Vec<Item> {
             plain("Answer on your phone."),
             Item::Compare { picture: picture.clone(), digits: digits.clone() },
         ],
+        Now::Opening(_) => vec![quiet("Opening the file. This takes a moment.")],
         Now::Offer { said: Some(true), .. } => vec![quiet("Finishing on the phone…")],
         Now::Offer { said: Some(false), .. } => vec![quiet("Turned down. Telling the phone…")],
         Now::Offer { offered, said: None } => {
@@ -291,14 +289,25 @@ pub fn give(giving: Option<&Giving>, view: &View, cx: &Cx<'_>, own: bool) -> Vec
             Item::Text("Now choose Connect on the TV.".into(), Tone::Lead),
             Item::Chips(vec![chip("Cancel", Do::Leave)]),
         ],
-        Step::Done => vec![
-            Item::Text(format!("{} is set up.", capital(name)), Tone::Lead),
-            Item::Chips(vec![chip("Done", Do::Leave).main(), chip("Set up another", Do::SetUpTv)]),
-        ],
+        Step::Done => {
+            let mut chips = vec![chip("Done", Do::Leave).main()];
+            if !giving.spent {
+                chips.push(chip("Set up another", Do::SetUpTv));
+            }
+            vec![Item::Text(format!("{} is set up.", capital(name)), Tone::Lead), Item::Chips(chips)]
+        }
         Step::Asking => vec![quiet("The TV isn't on this network. Giving its code to the server…")],
         Step::Waiting => vec![
             plain("The TV isn't on this network, so the server has its code now and waits for it. It signs in by itself."),
             Item::Chips(vec![chip("Done", Do::Leave).main(), chip("Set up another", Do::SetUpTv)]),
+        ],
+        Step::Failed(words) if giving.spent => vec![
+            bad(words.clone()),
+            plain(
+                "A TV with an older app can't open a file with a password. Update the app on the TV, then open the file \
+                 here again.",
+            ),
+            Item::Chips(vec![chip("Close", Do::Leave).main()]),
         ],
         Step::Failed(words) => vec![
             bad(words.clone()),
@@ -644,7 +653,7 @@ mod tests {
     }
 
     fn offer(used: &[Used]) -> Box<Offer> {
-        Box::new(Offer::handed(&wittyrelay(&key(1), None), used).ok().expect("an offer"))
+        Box::new(super::super::opening::tests::opened(&wittyrelay(&key(1), None), used).ok().expect("an offer"))
     }
 
     #[test]
@@ -658,17 +667,29 @@ mod tests {
         ] {
             assert!(!presses(&opened(&shut, &view, &cx)).contains(&Do::Accept));
         }
-        let mine = Opened::Offer { offer: offer(&[]), open: true };
+        let mine = Opened::Offer { offer: offer(&[]) };
         let items = opened(&mine, &view, &cx);
         assert!(presses(&items).contains(&Do::Accept));
         assert!(words(&items).contains("This is a new server for you."));
         assert_eq!(starts_on(None, None, Some(&mine)), Some(Do::Leave));
-        // Signed in it can only go to a television, and one that was locked not even there.
+        // Signed in it can only go to a television.
         let cx = Cx { signed_in: true, ..Cx::empty() };
         let all = presses(&opened(&mine, &view, &cx));
         assert!(!all.contains(&Do::Accept) && all.contains(&Do::GiveFile));
-        let locked = Opened::Offer { offer: offer(&[]), open: false };
-        assert!(!presses(&opened(&locked, &view, &cx)).contains(&Do::GiveFile));
+    }
+
+    #[test]
+    fn a_file_with_a_password_is_given_once() {
+        let view = View::new(For::Give);
+        let mut giving = Giving::new(false);
+        for spent in [false, true] {
+            giving.spent = spent;
+            for step in [Step::Done, Step::Failed("No.".into())] {
+                giving.step = step;
+                let again = presses(&give(Some(&giving), &view, &Cx::empty(), true)).contains(&Do::SetUpTv);
+                assert_eq!(again, !spent);
+            }
+        }
     }
 
     #[test]
@@ -704,7 +725,7 @@ mod tests {
         for (used, refuses) in [(&[][..], true), (&alike[..], true), (&known[..], false)] {
             let showing =
                 Showing { now: Now::Offer { offered: Offered::File(offer(used)), said: None }, ..Showing::default() };
-            let file = Opened::Offer { offer: offer(used), open: true };
+            let file = Opened::Offer { offer: offer(used) };
             let view = View::new(super::super::pages::For::File);
             let pages = [
                 (code(&showing), starts_on(Some(&showing), None, None), Do::Answer(true), Do::Answer(false)),

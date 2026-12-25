@@ -11159,7 +11159,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a818148e9f0781bf1d6cd58d3faa11c61634bfaf#a818148e9f0781bf1d6cd58d3faa11c61634bfaf"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
 dependencies = [
  "bytes",
  "http",
@@ -11376,7 +11376,7 @@ dependencies = [
 [[package]]
 name = "witty-voice"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a818148e9f0781bf1d6cd58d3faa11c61634bfaf#a818148e9f0781bf1d6cd58d3faa11c61634bfaf"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
 dependencies = [
  "realfft",
 ]
@@ -11454,7 +11454,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a818148e9f0781bf1d6cd58d3faa11c61634bfaf#a818148e9f0781bf1d6cd58d3faa11c61634bfaf"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -11665,7 +11665,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a818148e9f0781bf1d6cd58d3faa11c61634bfaf#a818148e9f0781bf1d6cd58d3faa11c61634bfaf"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -11677,7 +11677,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a818148e9f0781bf1d6cd58d3faa11c61634bfaf#a818148e9f0781bf1d6cd58d3faa11c61634bfaf"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
 dependencies = [
  "argon2",
  "base64 0.23.1",

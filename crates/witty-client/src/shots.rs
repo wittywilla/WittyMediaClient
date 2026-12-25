@@ -419,12 +419,12 @@ fn invitations(
         (
             "invite-offer",
             "Connect to this server?",
-            invites::opened(&Opened::Offer { offer: offer(&[], false), open: true }, &typed, &out_there),
+            invites::opened(&Opened::Offer { offer: offer(&[], false) }, &typed, &out_there),
         ),
         (
             "invite-offer-alike",
             "Connect to this server?",
-            invites::opened(&Opened::Offer { offer: offer(&mine, true), open: false }, &typed, &out_there),
+            invites::opened(&Opened::Offer { offer: offer(&mine, true) }, &typed, &out_there),
         ),
         ("invite-number", "Waiting to be let in", invites::asking(&Entry::Waiting("482913".into()), "Sam")),
         ("invite-turned-away", "Not connected", invites::asking(&failed, "Sam")),

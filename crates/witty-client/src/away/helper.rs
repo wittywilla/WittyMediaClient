@@ -35,11 +35,13 @@ pub struct Answer {
     pub server_id: String,
 }
 
-/// What a phone hands a television: a file, or an address at home with a code that works there once.
+/// What a phone hands a television: a file (with its password where it has one), or an address at home with a code that works there once.
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Gift {
     pub file: String,
+    /// Typed on the phone, only ever with a file, and never shown.
+    pub password: String,
     pub address: String,
     pub code: String,
     pub server: String,
@@ -205,8 +207,10 @@ impl Helper {
     pub fn hand(&self, gift: &Gift) {
         self.tell(&if gift.file.is_empty() {
             json!({"type": "give", "address": gift.address, "code": gift.code, "server": gift.server})
-        } else {
+        } else if gift.password.is_empty() {
             json!({"type": "give", "file": gift.file})
+        } else {
+            json!({"type": "give", "file": gift.file, "password": gift.password})
         });
     }
 

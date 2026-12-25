@@ -3,7 +3,7 @@
 //! `wittyrelay-file` and by nothing else. Its signature says that nobody changed it, never who made it, so nothing here
 //! calls a server "verified".
 
-use wittyrelay_file::{Bad, Contents, Kind, Opened};
+use wittyrelay_file::{Bad, Contents, Kind};
 
 /// The most of a name that is shown.
 const LONGEST: usize = 60;
@@ -100,15 +100,6 @@ impl Offer {
         }
         let standing = Standing::of(&contents.server.id, &contents.server.name, used);
         Ok(Self { contents, standing })
-    }
-
-    /// One that a phone handed over, which has to be open.
-    pub fn handed(file: &[u8], used: &[Used]) -> Result<Self, String> {
-        match wittyrelay_file::open(file) {
-            Ok(Opened::Open(contents)) => Self::new(*contents, used),
-            Ok(Opened::Locked(_)) => Err("The phone sent a file with a password, which can't be used here.".into()),
-            Err(bad) => Err(bad.to_string()),
-        }
     }
 
     pub fn server(&self) -> String {
@@ -255,13 +246,22 @@ pub mod tests {
         contents(key).write(password, |words| key.sign(words).to_bytes()).expect("a file")
     }
 
+    /// The offer of a file without a password.
+    pub fn opened(file: &[u8], used: &[Used]) -> Result<Offer, String> {
+        match wittyrelay_file::open(file) {
+            Ok(wittyrelay_file::Opened::Open(contents)) => Offer::new(*contents, used),
+            Ok(wittyrelay_file::Opened::Locked(_)) => Err("locked".into()),
+            Err(bad) => Err(bad.to_string()),
+        }
+    }
+
     pub fn key(seed: u8) -> SigningKey {
         SigningKey::from_bytes(&[seed; 32])
     }
 
     #[test]
     fn a_file_says_whose_it_is_and_gives_its_secret_only_for_a_yes() {
-        let offer = Offer::handed(&file(&key(1), None), &[]).ok().expect("an offer");
+        let offer = opened(&file(&key(1), None), &[]).ok().expect("an offer");
         assert_eq!((offer.server(), offer.from(), offer.profile()), ("Den".into(), "Sam".into(), "Kim".into()));
         assert_eq!(offer.standing, Standing::New);
         let pass = offer.accept().expect("a pass");
@@ -274,9 +274,9 @@ pub mod tests {
         let mut changed = good.clone();
         let at = good.windows(3).position(|part| part == b"Den").expect("its name");
         changed[at] = b'P';
-        assert_eq!(Offer::handed(&changed, &[]).err(), Some(Bad::Damaged.to_string()));
-        assert!(Offer::handed(&file(&key(1), Some("six made up words go here")), &[]).is_err());
-        assert!(Offer::handed(b"hello", &[]).is_err());
+        assert_eq!(opened(&changed, &[]).err(), Some(Bad::Damaged.to_string()));
+        assert!(opened(&file(&key(1), Some("six made up words go here")), &[]).is_err());
+        assert!(opened(b"hello", &[]).is_err());
         let relay = Contents { kind: Kind::Relay, ..contents(&key(1)) };
         assert_eq!(Offer::new(relay, &[]).err().as_deref(), Some(FOR_A_SERVER));
         assert!(Offer::new(Contents { invite: None, ..contents(&key(1)) }, &[]).is_err());
