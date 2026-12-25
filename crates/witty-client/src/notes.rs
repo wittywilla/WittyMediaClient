@@ -222,6 +222,7 @@ fn kind_words(kind: &str) -> (String, &'static str) {
         "requests" => ("Requests for titles", "When someone asks for a title, or one you asked for is answered or here."),
         "people" => ("From people here", "What someone here sent you, or did for you."),
         "scans" => ("Failed scans", "When looking through a library stops on an error."),
+        "weekly" => ("A weekly letter", "On Friday evening: what is new this week, and what you are part way through."),
         "modules" => ("Module updates", "When modules you have get new versions."),
         "server" => ("Server updates", "When a new version of the server is out."),
         "messages" => ("Messages of modules", "What an installed module has to say."),

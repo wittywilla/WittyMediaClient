@@ -121,6 +121,16 @@ pub fn load(folder: &Path, server: &str) -> Option<Kept> {
     Some(Kept { server: named.server, name: named.name, token, grown_up: named.grown_up })
 }
 
+/// Whether what is kept can't be read yet: an iPhone or an iPad that wasn't unlocked since it started keeps its
+/// files and its secrets shut.
+pub fn shut(folder: &Path, server: Option<&str>) -> bool {
+    let apple = cfg!(any(target_os = "ios", target_os = "visionos", target_os = "tvos"));
+    let closed = |file: &Path| {
+        std::fs::File::open(file).is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+    };
+    apple && closed(&folder.join(crate::servers::FILE)) || server.is_some_and(|server| Vault::open(folder).shut(server))
+}
+
 /// Keeps it: the token in the secret store, and who it is for in a file for only its owner to read where the system has
 /// owners. Says where the token went.
 pub fn save(folder: &Path, kept: &Kept) -> Put {

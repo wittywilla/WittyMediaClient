@@ -126,6 +126,13 @@ pub fn pointer(picture: Rect, (x, y): (f32, f32), pressed: bool, turns: u8) -> P
     Pointer { pressed, x: (x * 32767.0) as i16, y: (y * 32767.0) as i16 }
 }
 
+/// A controller's touchpad standing in for the game's own touch screen: the whole pad is the whole screen, and a click
+/// is a press. `x` and `y` are -1 to 1, down above zero.
+pub fn touchpad(([x, y], pressed): ([f32; 2], bool)) -> Pointer {
+    let whole = |at: f32| (at.clamp(-1.0, 1.0) * 32767.0) as i16;
+    Pointer { pressed, x: whole(x), y: whole(y) }
+}
+
 /// Moves a control by points, and keeps its middle on the screen.
 pub fn moved(at: &mut Placement, dx: f32, dy: f32, area: Rect) {
     at.x = (at.x + dx / area.w.max(1.0)).clamp(0.02, 0.98);
@@ -186,5 +193,11 @@ mod tests {
         assert_eq!(pointer(PICTURE, (300.0, 900.0), true, 0), Pointer { pressed: true, x: -32767, y: 32767 });
         // Turned with the clock, the seen top right is the game's own top left.
         assert_eq!(pointer(PICTURE, (700.0, 0.0), true, 1), Pointer { pressed: true, x: -32767, y: -32767 });
+    }
+
+    #[test]
+    fn a_touchpad_is_the_whole_of_the_games_screen() {
+        assert_eq!(touchpad(([-1.0, 1.0], true)), Pointer { pressed: true, x: -32767, y: 32767 });
+        assert_eq!(touchpad(([0.0, 2.0], false)), Pointer { pressed: false, x: 0, y: 32767 });
     }
 }

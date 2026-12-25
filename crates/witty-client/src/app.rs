@@ -32,7 +32,7 @@ mod pref;
 
 use crate::address::{self, host_of};
 use crate::api::{Api, Left, Loaded, Refused, SignIn, Switch, Window};
-use crate::artwork::{Artwork, decode};
+use crate::artwork::{Artwork, decode, decode_reflection};
 use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
@@ -49,7 +49,8 @@ use crate::party::wire::Command as PartyCommand;
 use crate::queue::{self, Edit};
 use crate::router;
 use crate::screens::{
-    self, Secrecy, BAR_CONTINUE, BAR_DISMISS, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
+    self, Secrecy, BAR_COLLAPSE, BAR_CONTINUE, BAR_DISMISS, BAR_EXPAND, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE,
+    BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
@@ -767,6 +768,10 @@ fn theme_json(theme: &PageTheme) -> String {
 
 /// The theme worn last, among what this device keeps for the app.
 const THEME: &str = "theme";
+/// The device's own choice to keep the music bar folded to a round button.
+const BAR_FOLDED: &str = "barCollapsed";
+/// How often a shut device is looked at.
+const LOOK_AGAIN_SHUT: Duration = Duration::from_secs(2);
 
 /// The whole app.
 pub struct Client {
@@ -882,7 +887,12 @@ pub struct Client {
     pack: Option<Arc<Pack>>,
     /// The person's visualizer settings, as the module's settings page had them when the files came.
     visualizer_settings: Settings,
+    /// What is kept on the device is shut until its first unlock: when to look again.
+    shut_until: Option<Instant>,
     pack_asked: bool,
+    /// The server has no visualizer: the app's own Bars, Waves and Drift stand in.
+    pack_missing: bool,
+    spectrum: Option<Box<crate::spectrum::Spectrum>>,
     show: Option<Show>,
     /// The window can't be seen: the visualizer makes no frames.
     unseen: bool,
@@ -1125,7 +1135,10 @@ impl Client {
             views: None,
             pack: None,
             visualizer_settings: visualizer::defaults(),
+            shut_until: None,
             pack_asked: false,
+            pack_missing: false,
+            spectrum: None,
             show: None,
             unseen: false,
             last: folder_last,
@@ -1177,20 +1190,49 @@ impl Client {
             player.wake_with(Box::new(move || waker.wake()));
         }
         client.settle_pending_removal();
-        // What's given wins over what's kept.
-        if !client.password.is_empty() {
-            client.sign_in();
-        } else if let Some(latest) = client.book.latest().cloned() {
-            // The server used last, signed in to again if it was kept; otherwise the list of servers to choose from.
-            match client.folder.as_deref().and_then(|folder| keep::load(folder, &latest.url)) {
-                Some(kept) => client.resume(kept),
-                None => client.choose_server(),
-            }
-        } else if client.address.is_empty() && client.name.is_empty() {
-            // A new install starts where servers are found and chosen.
-            client.choose_server();
-        }
+        client.take_up();
         client
+    }
+
+    /// Goes on from where the app was left: signs in again, or asks which server.
+    fn take_up(&mut self) {
+        let latest = self.book.latest().map(|latest| latest.url.clone());
+        // Woken before the first unlock after a restart, the sign-in can't be read yet: it is waited for, rather than
+        // taking "nothing read" for "signed out".
+        if self.password.is_empty()
+            && self.folder.as_deref().is_some_and(|folder| keep::shut(folder, latest.as_deref()))
+        {
+            self.screen = Screen::Loading;
+            self.shut_until = Some(Instant::now() + LOOK_AGAIN_SHUT);
+            return;
+        }
+        // What's given wins over what's kept.
+        if !self.password.is_empty() {
+            self.sign_in();
+        } else if let Some(url) = latest {
+            // The server used last, signed in to again if it was kept; otherwise the list of servers to choose from.
+            match self.folder.as_deref().and_then(|folder| keep::load(folder, &url)) {
+                Some(kept) => self.resume(kept),
+                None => self.choose_server(),
+            }
+        } else if self.address.is_empty() && self.name.is_empty() {
+            // A new install starts where servers are found and chosen.
+            self.choose_server();
+        }
+    }
+
+    /// Looks whether the device was unlocked, and reads what was shut then.
+    fn shut_wake(&mut self, ask: &mut Ask) {
+        if self.shut_until.is_none_or(|due| due > Instant::now()) {
+            return;
+        }
+        self.shut_until = None;
+        if let Some(folder) = self.folder.clone() {
+            self.here = Here::load(&folder);
+            self.book = Book::load(&folder);
+        }
+        self.take_up();
+        ask.refresh();
     }
 
     /// Looks for servers somewhere other than the network, which only a test has a use for.
@@ -2490,6 +2532,7 @@ impl Client {
         // A disc or a game is played by its module, and the server says where instead of sending a film.
         let by_module = |route: &&str| route.starts_with(crate::disc::ROUTE) || route.starts_with(crate::modview::GAME);
         if let Some(route) = playback.route.as_deref().filter(by_module) {
+            self.remote_loudness(&item);
             let rules = self.filters_for(false);
             if route.starts_with(crate::disc::ROUTE) && video::filters::hides_any(playback.filters.as_deref(), &rules) {
                 let words = "This disc has parts your content filters are for. They do nothing on a disc.";
@@ -2501,6 +2544,7 @@ impl Client {
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
         self.hear_engine(!playback.has_video);
+        self.remote_loudness(&item);
         self.around_starting(&item, !playback.has_video);
         // A copy on this device has no name of the server's.
         let own = playback.id.is_empty();
@@ -2702,9 +2746,12 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
-        let asked = logo_for(&url, light(self.theme.background));
+        let of = url.strip_prefix(crate::screens::music::MIRROR);
+        let mirrored = of.is_some();
+        let asked = logo_for(of.unwrap_or(&url), light(self.theme.background));
         self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let decode = if mirrored { decode_reflection } else { decode };
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -3745,7 +3792,11 @@ impl Client {
                 self.visualizer_settings = settings;
                 self.show_if_music();
             }
-            Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
+            Done::Visualizer(Err(error)) => {
+                log::info!("No visualizer: {error}");
+                self.pack_missing = true;
+                ask.refresh();
+            }
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Gallery(library, brought) => self.gallery_brought(&library, *brought, ask),
             Done::PhotoSaid(item, result) => self.photo_said(&item, result, ask),
@@ -4063,6 +4114,7 @@ impl App for Client {
         let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
         self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
         self.live_focus_on(id);
+        self.hear_focused(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film
@@ -4153,6 +4205,7 @@ impl App for Client {
         let cast_here = self.cast_offered();
         let bar = matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner();
         let bar = if bar && !cast_here { self.bar() } else { None };
+        let folded = self.here.get("app", BAR_FOLDED).and_then(serde_json::Value::as_bool) == Some(true);
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
@@ -4461,6 +4514,9 @@ impl App for Client {
                 let closed = self.time_closed();
                 let above = away.is_some() || closed.is_some();
                 let want = self.corner_want();
+                // Touch devices have no key or button that goes back where the eye is.
+                let touched = cfg!(any(target_os = "ios", target_os = "android")) || self.playing.finger;
+                let goes_back = touched && !viewport.tv && self.trail.len() > 1;
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
@@ -4502,7 +4558,11 @@ impl App for Client {
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
                 if bar.is_some() && !corner {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
-                    here.insets.bottom += screens::bar_room(viewport, carries_on);
+                    here.insets.bottom += if folded && !carries_on {
+                        screens::folded_room(viewport)
+                    } else {
+                        screens::bar_room(viewport, carries_on)
+                    };
                 }
                 if cast_here {
                     // With the line for what is on it, while something is.
@@ -4575,6 +4635,9 @@ impl App for Client {
                     let server = self.api.as_ref().map(Api::server);
                     chrome.set_logo(server.and_then(|server| connecting::logo_peek(&self.artwork, server)));
                     chrome.paint(&mut scene, before, text);
+                    if self.paging.waits {
+                        paging::dot_on_you(&mut scene, chrome, self.theme.danger);
+                    }
                     corner_at = chrome.corner_view();
                     if let Some(view) = corner_at {
                         corner_placeholder(&mut scene, view, &self.theme);
@@ -4596,7 +4659,9 @@ impl App for Client {
                         let shown = screens::Bar {
                             kind: match &bar.device {
                                 Some(device) => screens::BarKind::Continue { device },
-                                None => screens::BarKind::Now { paused: bar.paused, steps: bar.steps },
+                                None => {
+                                    screens::BarKind::Now { paused: bar.paused, steps: bar.steps, collapsed: folded }
+                                }
                             },
                             title: &bar.title,
                             subtitle: bar.subtitle.as_deref(),
@@ -4626,6 +4691,14 @@ impl App for Client {
                     self.host.found = found;
                     self.cast_strip()
                 });
+                // A page with a way back of its own keeps that one only.
+                if goes_back && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
+                    let side = 44.0 * viewport.comfort.text_scale.max(1.0);
+                    let rtl = space(viewport, 0).right_to_left;
+                    let x = if rtl { viewport.size.0 - here.insets.right - side - 8.0 } else { here.insets.left + 8.0 };
+                    screens::page_back(&mut scene, &self.theme, (x, here.insets.top + 8.0), side, rtl);
+                    ringed(&mut scene, NodeId::of(screens::PAGE_BACK), &self.theme);
+                }
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
                 self.doing_button(&mut scene, viewport, foot + dock);
                 if let Some(strip) = &strip {
@@ -5283,6 +5356,8 @@ impl App for Client {
             self.show = None;
         }
         self.visual_wake(ask);
+        self.spectrum_wake(ask);
+        self.shut_wake(ask);
         // Only when the engine says there's a new picture: a film that's paused, or isn't there, draws nothing. The
         // subtitles are looked at with each picture, and the scene is made again when their words change.
         if let Some(player) = self.player.as_ref().filter(|player| player.waiting()) {
@@ -5362,6 +5437,8 @@ impl App for Client {
             .chain(self.time_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
+            .chain(self.spectrum_alarm())
+            .chain(self.shut_until)
             .min()
     }
 }
@@ -5505,6 +5582,13 @@ impl Client {
                 }
                 self.show_if_music();
             }
+            Action::App(name @ (BAR_COLLAPSE | BAR_EXPAND)) => {
+                let fold = name == BAR_COLLAPSE;
+                self.here.set(self.folder.as_deref(), "app", BAR_FOLDED, fold.into());
+                ask.focus(NodeId::of(if fold { BAR_EXPAND } else { BAR_COLLAPSE }));
+                ask.refresh();
+            }
+            Action::App(covers::PLAY_COVER) => self.covers_play(),
             Action::App(BAR_STOP) => {
                 self.host.casting = false;
                 self.stop_film();

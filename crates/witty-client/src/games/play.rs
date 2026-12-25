@@ -634,6 +634,18 @@ impl Game {
                 // Also after a break that was too short to be said.
                 (self.due, self.lost_at, self.tries) = (None, None, 0);
                 if matches!(self.stage, Stage::Coming(_) | Stage::Again) {
+                    // As a game starts, whose profile plays it is said once.
+                    if matches!(self.stage, Stage::Coming(_)) {
+                        let used: Vec<String> = self
+                            .pads
+                            .iter()
+                            .filter(|pad| !pad.way.profile.is_empty())
+                            .map(|pad| format!("Player {}: {}", pad.port + 1, pad.way.profile))
+                            .collect();
+                        if !used.is_empty() {
+                            self.say(used.join(". "), false);
+                        }
+                    }
                     self.stage = Stage::Playing;
                     changed = true;
                     self.hold(self.menu.is_some());
@@ -1233,6 +1245,17 @@ impl Game {
         }
         for held in held {
             if let Some(pad) = self.pads.iter_mut().find(|pad| pad.held.id == held.id) {
+                let was = pad.held.touchpad;
+                if let Some(now) = held.touchpad.filter(|now| Some(*now) != was)
+                    && (self.controls.pad.pointer || self.controls.pad.aim)
+                    && let Some(stream) = &self.stream
+                {
+                    // A lost release would hold the stylus down: it goes more than once.
+                    let times = if was.is_some_and(|(_, pressed)| pressed) && !now.1 { 3 } else { 1 };
+                    for _ in 0..times {
+                        stream.pointer(touch::touchpad(now));
+                    }
+                }
                 pad.held = held;
                 continue;
             }
@@ -1249,7 +1272,11 @@ impl Game {
             let way = keys::Way::controller(&self.controls, &held);
             if self.playing() {
                 let name = if held.name.is_empty() { "Controller" } else { &held.name };
-                self.say(format!("{name}: Player {}", port + 1), false);
+                let words = match way.profile.as_str() {
+                    "" => format!("{name}: Player {}", port + 1),
+                    profile => format!("Player {}: {profile}", port + 1),
+                };
+                self.say(words, false);
             }
             self.pads.push(Hooked { held, port, way, motors: [0.0; 2], warned: false });
             changed = true;

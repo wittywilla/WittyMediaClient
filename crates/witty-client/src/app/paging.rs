@@ -33,6 +33,8 @@ pub(super) struct State {
     views: Vec<SavedView>,
     /// A newer server is ready, which an administrator hasn't been told of here.
     newer: Option<Box<UpdateStatus>>,
+    /// A server update waits for an administrator: "You" has a dot until it is installed.
+    pub(super) waits: bool,
     /// The colour the window's title bar was last set to go with.
     dark: Option<(bool, [u32; 3])>,
     /// The covers of a music library, where a page has room for them.
@@ -83,6 +85,16 @@ pub(super) fn stations(page: &Page, scene: &mut Scene) {
             });
         }
     }
+}
+
+/// The dot on the menu's way to "You", over its top right corner.
+pub(super) fn dot_on_you(scene: &mut Scene, chrome: &witty_page::Chrome, colour: witty_scene::Rgba) {
+    let you = chrome.menu().items.iter().find(|entry| entry.screen == "profiles");
+    let Some(id) = you.and_then(|entry| chrome.stop_for(&entry.route)) else { return };
+    let Some(at) = scene.node(id).map(|node| node.rect) else { return };
+    let paint = Paint::Box { fill: Fill::Solid(colour), radius: 5.0, border: None };
+    let dot = scene.push("you/dot", Rect::new(at.right() - 12.0, at.y + 2.0, 10.0, 10.0), None, paint);
+    dot.access = Some(witty_scene::Access::new(witty_scene::Role::Status, "A server update is waiting"));
 }
 
 impl Client {
@@ -358,6 +370,8 @@ impl Client {
                 self.list_views(ask);
             }
             Arrived::Newer(Ok(status)) => {
+                // "Later" puts away the message, not the dot.
+                self.paging.waits = status.latest.is_some() && status.withdrawn.is_none();
                 let new = status.latest.as_ref().is_some_and(|latest| {
                     status.withdrawn.is_none()
                         && status.phase == UpdatePhase::Idle
@@ -528,6 +542,8 @@ impl Client {
 
     /// Asks whether there is a newer server, for an administrator.
     pub(super) fn look_for_newer(&mut self) {
+        // What was said of the last server, or the last profile, isn't this one's.
+        self.paging.waits = false;
         let Some(api) = self.api.clone().filter(Api::admin) else { return };
         self.work.start(move || Done::Paged(Box::new(Arrived::Newer(api.newer().map(Box::new)))));
     }

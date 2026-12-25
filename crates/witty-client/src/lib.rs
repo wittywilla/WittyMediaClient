@@ -74,6 +74,7 @@ mod style;
 mod settings_screens;
 #[cfg(test)]
 mod shots;
+mod spectrum;
 mod tracks;
 mod typefaces;
 mod updates;

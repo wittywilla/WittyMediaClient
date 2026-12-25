@@ -229,6 +229,8 @@ pub struct Shape {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Profile {
+    /// What its person called it.
+    pub name: String,
     pub kind: String,
     /// The controller it is for; empty is any.
     pub controller: String,
