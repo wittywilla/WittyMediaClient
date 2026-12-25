@@ -57,7 +57,9 @@ pub fn only_shown(document: &mut Document, route: &str) {
     // Nobody keeps files on a television: there is nowhere to open them.
     fn no_download(node: &mut Node) {
         if let Some(actions) = node.props.get_mut("actions").and_then(serde_json::Value::as_array_mut) {
-            actions.retain(|button| button.pointer("/action/type").and_then(serde_json::Value::as_str) != Some("download"));
+            // The server offers it as the app's own action, or as a file to fetch.
+            let is = |button: &serde_json::Value, at: &str| button.pointer(at).and_then(serde_json::Value::as_str) == Some("download");
+            actions.retain(|button| !is(button, "/action/type") && !is(button, "/action/to"));
         }
         node.children.iter_mut().for_each(no_download);
     }
