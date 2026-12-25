@@ -49,7 +49,7 @@ fn every_403_is_a_no_and_an_encrypted_channel_names_another() {
     let plain = Refusal::of(403, b"", false);
     assert!(matches!(plain, Refusal::NotAllowed(_)));
     let rated = Refusal::of(403, br#"{"error":"this programme isn't for you","code":"programme-rating"}"#, false);
-    assert_eq!(rated, Refusal::NotAllowed("This program isn't for you.".into()));
+    assert_eq!(rated, Refusal::NotAllowed("This programme isn't for you.".into()));
     let body = br#"{"error":"protected","encrypted":true,"alternative":{"key":"tun-4","number":"4","name":"Four"}}"#;
     let Refusal::Encrypted { instead: Some(other), .. } = Refusal::of(403, body, false) else { panic!("encrypted") };
     assert_eq!(other.key, "tun-4");
