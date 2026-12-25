@@ -1208,7 +1208,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
 /// A page of the server as a television draws it.
 fn tv_page(
     viewport: &Viewport,
-    theme: &Theme,
+    _theme: &Theme,
     names: &witty_screens::scene::Theme,
     text: &mut Text,
     kind: &str,
@@ -1217,7 +1217,8 @@ fn tv_page(
     let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
     let mut document = witty_page::parse(&witty_mock_server::page(kind, "tv", item).expect("a page")).expect("a page");
-    crate::app::television::only_shown(&mut document, &document.page.route.clone());
+    let route = document.page.route.clone();
+    crate::app::television::only_shown(&mut document, &route);
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
