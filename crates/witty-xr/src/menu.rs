@@ -429,7 +429,7 @@ impl Menu {
                 self.changed(|p| p.tv.reception = reception)
             }
             "aerial" => Some(Did::ResetAerial),
-            "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], 1.0)),
+            "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], crate::tv::USUAL_SIZE)),
             "close" => Some(Did::Close),
             "hide" => Some(Did::HidePanel),
             "leave" => Some(Did::Leave),
@@ -441,7 +441,9 @@ impl Menu {
     pub fn scene(&self, theme: &Theme, text: &mut Text) -> Scene {
         let mut ui = Ui::new("Headset menu", SIZE, theme);
         self.tabs(&mut ui, text);
-        match self.tab {
+        // Its tab is gone where no TV can stand.
+        let tab = if self.tab == Tab::Tv && !self.prefs.takes_tv() { Tab::Place } else { self.tab };
+        match tab {
             Tab::Place => self.place(&mut ui, text),
             Tab::Screen => self.screen(&mut ui, text),
             Tab::Picture => self.picture(&mut ui, text),
@@ -464,8 +466,10 @@ impl Menu {
         let theme = ui.theme;
         let strip = Rect::new(EDGE, 16.0, SIZE.0 - EDGE * 2.0, TARGET + 12.0);
         ui.boxed("tabs", strip, theme.card.with_opacity(0.6), strip.h / 2.0, Some((1.0, theme.border)));
-        let each = (strip.w - 12.0) / Tab::ALL.len() as f32;
-        for (at, tab) in Tab::ALL.into_iter().enumerate() {
+        // No TV's tab where no TV can stand.
+        let shown: Vec<Tab> = Tab::ALL.into_iter().filter(|tab| *tab != Tab::Tv || self.prefs.takes_tv()).collect();
+        let each = (strip.w - 12.0) / shown.len() as f32;
+        for (at, tab) in shown.into_iter().enumerate() {
             let rect = Rect::new(strip.x + 6.0 + at as f32 * each, strip.y + 6.0, each, TARGET);
             let key = format!("tab/{}", tab.words());
             let chosen = tab == self.tab;
@@ -553,8 +557,10 @@ impl Menu {
         let y = TOP + 44.0 + SLIDER + 12.0;
         let about = "The film lights the walls, as in a real cinema.";
         let high = switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
-        let about = "A television set of its own, to walk around.";
-        switch(ui, text, "tv", (RIGHT, y + high + 24.0), "Physical TV", about, self.prefs.tv.stands, true);
+        if self.prefs.takes_tv() {
+            let about = "A television set in this room, to cast to.";
+            switch(ui, text, "tv", (RIGHT, y + high + 24.0), "TV", about, self.prefs.tv.stands, true);
+        }
     }
 
     fn television(&self, ui: &mut Ui<'_>, text: &mut Text) {

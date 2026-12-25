@@ -441,7 +441,7 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             let main = trouble.again.is_none() && !trouble.secure;
             list.push((CHANGE_SERVER, "Change server", main, true));
             list.push((CHECK, "Run a connection check", false, true));
-            if trouble.can_show_logs {
+            if trouble.can_show_logs && !crate::host::in_headset() {
                 list.push((LOGS, "Open logs folder", false, true));
             }
             if let Some(words) = view.copy {

@@ -309,8 +309,9 @@ pub fn name_shown(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: O
     let wide = (label.chars().count() as f32 * size * 0.6 + size * 1.6).min(viewport.size.0);
     let high = size * 2.0;
     let x = (rect.x + (rect.w - wide) / 2.0).clamp(0.0, viewport.size.0 - wide);
-    let above = rect.y - high - size * 0.4;
-    let y = if above < 0.0 { rect.bottom() + size * 0.4 } else { above };
+    // Under the button, where the hand that points at it doesn't cover it; over it where the panel ends first.
+    let below = rect.bottom() + size * 0.4;
+    let y = if below + high > viewport.size.1 { rect.y - high - size * 0.4 } else { below };
     let plate = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.5, border: Some((1.0, theme.border)) };
     scene.push("player/name", Rect::new(x, y, wide, high), None, plate);
     let inside = Rect::new(x, y + (high - size * 1.3) / 2.0, wide, size * 1.3);

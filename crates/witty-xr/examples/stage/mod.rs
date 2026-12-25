@@ -331,7 +331,8 @@ impl Card {
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
-                    format: COLOUR,
+                    // As the app's own picture for the glass is: the set's shader reads it as sent to a screen.
+                    format: COLOUR.remove_srgb_suffix(),
                     usage: wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 },
