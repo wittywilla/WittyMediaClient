@@ -78,12 +78,13 @@ impl Stage {
             (self.spot.turn, self.changed) = (if stands { WINDOW_ASIDE } else { 0.0 }, true);
             self.tv_power(stands);
         }
-        // Where nobody has put it yet, it comes to stand before the person.
+        // Where nobody has put it yet, it comes to stand before the person: ahead of where the window was centred, so
+        // that the two are beside each other wherever the head is turned.
         if stands && self.base.is_some() {
             let room = self.tv_room();
             let back = room.origin.inverse();
             let at = back.point(self.base().point(self.head.at));
-            let ahead = back.turn * (self.base().turn * (self.head.turn * Vec3::NEG_Z));
+            let ahead = back.turn * (self.base().turn * Vec3::NEG_Z);
             if self.prefs.tv.welcome(self.behind, at, (-ahead.x).atan2(-ahead.z)) {
                 self.menu.prefs = self.prefs.clone();
             }
