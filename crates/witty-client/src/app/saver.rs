@@ -50,6 +50,10 @@ impl Client {
 
     pub(super) fn saver_wake(&mut self, ask: &mut Ask) {
         let now = Instant::now();
+        // The wait starts when the film ends, not at the last press before it.
+        if !self.may_save() {
+            self.saver.last = now;
+        }
         if self.saver_alarm().is_none_or(|at| at > now) {
             return;
         }
