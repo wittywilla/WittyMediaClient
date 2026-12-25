@@ -299,15 +299,17 @@ struct Named {
     title: String,
     subtitle: Option<String>,
     picture: Option<String>,
+    /// The series an episode is of, which keeps its own sound and subtitles.
+    series: Option<String>,
 }
 
 impl Named {
     fn of(entry: &QueueEntry) -> Self {
-        Self { title: entry.title.clone(), subtitle: entry.subtitle.clone(), picture: entry.picture.clone() }
+        Self { title: entry.title.clone(), subtitle: entry.subtitle.clone(), picture: entry.picture.clone(), series: None }
     }
 
     fn next(next: &NextUp) -> Self {
-        Self { title: next.title.clone(), subtitle: next.subtitle.clone(), picture: next.picture.clone() }
+        Self { title: next.title.clone(), subtitle: next.subtitle.clone(), picture: next.picture.clone(), series: None }
     }
 }
 
@@ -541,6 +543,7 @@ struct Film {
     /// The subtitles' words on the picture now.
     captions: Vec<String>,
     title: String,
+    series: Option<String>,
     subtitle: Option<String>,
     picture: Option<String>,
     /// What the server says plays after it, and how far the count to it has got.
@@ -2402,8 +2405,11 @@ impl Client {
         (self.play_asked, self.play_failed) = (Some((item.clone(), resume)), None);
         self.work.start(move || {
             let playback = api.play(&item, resume, want, None).map(|playback| {
-                let named =
+                let mut named =
                     known.unwrap_or_else(|| Named { title: api.title(&item).unwrap_or_default(), ..Named::default() });
+                if playback.has_video && named.series.is_none() {
+                    named.series = api.series(&item);
+                }
                 (playback, named)
             });
             // Read on the page of a book says play as well, and the server has nothing to play for it.
@@ -2484,6 +2490,7 @@ impl Client {
                     next_tick: now + TICK,
                     captions: Vec::new(),
                     title: named.title,
+                    series: named.series,
                     subtitle: named.subtitle,
                     picture: named.picture,
                     next: playback.next,
@@ -3025,7 +3032,10 @@ impl Client {
     /// Puts what this device likes to the film: the language of its sound and subtitles. Speed went in as it opened.
     fn habits_apply(&mut self) {
         let mut quiet = Ask::default();
-        if let Some(language) = self.habits.audio.clone() {
+        let series = self.film.as_ref().and_then(|film| film.series.clone());
+        let (audio, wanted) = self.habits.wanted(series.as_deref());
+        let (audio, wanted) = (audio.map(str::to_owned), wanted.clone());
+        if let Some(language) = audio {
             let audio = self.audio_choices();
             if let Some(choice) = tracks::speaking(&audio, &language).filter(|choice| !choice.chosen) {
                 // What only the server can switch to is asked for once.
@@ -3034,7 +3044,7 @@ impl Client {
                 }
             }
         }
-        match self.habits.subtitles.clone() {
+        match wanted {
             _ if self.playing.said.is_some() => {}
             Subtitles::Server => {}
             Subtitles::Off => {
@@ -3109,6 +3119,13 @@ impl Client {
         film.view.sent(film.status.position, to, Instant::now());
         film.status.position = to;
         film.show_controls();
+    }
+
+    /// Whether nothing is over the picture, and it has tracks of this kind to choose among.
+    fn bare_picture_with(&self, tab: Tab) -> bool {
+        let Some(film) = &self.film else { return false };
+        let tracks = if tab == Tab::Audio { film.audio.len() > 1 } else { !film.subtitles.is_empty() };
+        film.controls_until.is_none() && !film.audio_only && tracks
     }
 
     fn open_sheet(&mut self, tab: Tab) {
@@ -3236,6 +3253,17 @@ impl Client {
         }
         // What the engine now says is chosen.
         self.fresh_tracks();
+        // On a television choosing a track is the end of it: a size is often tried against another, so it stays.
+        let sizes_from = self.film.as_ref().and_then(|film| {
+            let sheet = film.sheet.as_ref().filter(|sheet| sheet.tab == Tab::Subtitles)?;
+            Some(1 + usize::from(Self::find_row(film, &sheet.subtitles).is_some()) + Self::shown_tracks(film, &sheet.subtitles).len())
+        });
+        if self.tv && sizes_from.is_none_or(|sizes| at < sizes)
+            && let Some(film) = &mut self.film
+            && film.sheet.as_ref().is_some_and(|sheet| matches!(sheet.tab, Tab::Audio | Tab::Subtitles))
+        {
+            film.sheet = None;
+        }
     }
 
     /// Words typed into, or erased from, a field of a settings page. `false` when it isn't one.
@@ -4854,6 +4882,16 @@ impl App for Client {
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
+            // A television's remote reaches the words and the sound in one press while the picture plays: Down the
+            // subtitles, Menu the sound.
+            Event::Down if playing && !sheet && self.tv && self.bare_picture_with(Tab::Subtitles) => {
+                self.open_sheet(Tab::Subtitles);
+            }
+            Event::Key { key: witty_shell::Key::Named(witty_shell::NamedKey::ContextMenu), .. }
+                if playing && !sheet && self.tv && self.bare_picture_with(Tab::Audio) =>
+            {
+                self.open_sheet(Tab::Audio);
+            }
             // A television's remote has its own volume keys: these bring the controls, to go along them.
             Event::Up | Event::Down if playing && !sheet && self.tv => {
                 if let Some(film) = &mut self.film {

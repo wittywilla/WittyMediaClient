@@ -831,6 +831,17 @@ impl Api {
         self.call(async |client| client.get_item(item).await).ok().map(|item| item.title)
     }
 
+    /// The series an episode is of: what its season is in. Nothing for a title that is not an episode.
+    pub fn series(&self, item: &str) -> Option<String> {
+        let own = self.call(async |client| client.get_item(item).await).ok()?;
+        if own.kind != ItemKind::Episode {
+            return None;
+        }
+        let season = own.parent_id?;
+        let above = self.call(async |client| client.get_item(&season).await).ok().and_then(|season| season.parent_id);
+        Some(above.unwrap_or(season))
+    }
+
     pub fn stop(&self, playback: &str) -> Result<(), String> {
         self.call(async |client| client.stop_playback(playback, &Default::default()).await)
     }

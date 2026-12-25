@@ -230,6 +230,13 @@ impl Client {
                 (Kind::Subtitles, None) if choice.is_none() => self.habits.subtitles = Subtitles::Off,
                 _ => {}
             }
+            if let Some(series) = self.film.as_ref().and_then(|film| film.series.clone()) {
+                let (audio, subtitles) = (self.habits.audio.clone(), self.habits.subtitles.clone());
+                self.habits.chose(&series, |show| match kind {
+                    Kind::Audio => show.audio = audio,
+                    Kind::Subtitles => show.subtitles = subtitles,
+                });
+            }
             self.keep_habits();
             ask.announce(choice.map_or_else(|| "Subtitles off".to_owned(), |choice| choice.label.clone()));
         }
@@ -272,7 +279,7 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let item = film.item.clone();
-        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         film.view.asked = want;
         self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         let at = (place * 1000.0) as i64;
@@ -732,7 +739,7 @@ impl Client {
                     return true;
                 }
                 let named =
-                    Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+                    Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
                 let item = film.item.clone();
                 self.play(item, false, Some(named));
             }

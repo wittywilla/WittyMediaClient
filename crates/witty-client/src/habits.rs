@@ -31,6 +31,17 @@ pub struct Habits {
     /// The languages chosen lately, the last one first.
     pub recent_audio: Vec<String>,
     pub recent_subtitles: Vec<String>,
+    /// What was chosen for a series, which holds for all its episodes; the one chosen last first.
+    pub shows: Vec<Show>,
+}
+
+/// The sound and subtitles someone chose while watching a series.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct Show {
+    pub id: String,
+    pub audio: Option<String>,
+    pub subtitles: Subtitles,
 }
 
 impl Default for Habits {
@@ -43,12 +54,16 @@ impl Default for Habits {
             forward: 30.0,
             recent_audio: Vec::new(),
             recent_subtitles: Vec::new(),
+            shows: Vec::new(),
         }
     }
 }
 
 /// How many languages are remembered.
 const RECENT: usize = 5;
+
+/// How many series are remembered.
+const SHOWS: usize = 200;
 
 /// Puts a language that was just chosen at the head of the ones chosen lately.
 pub fn used(recent: &mut Vec<String>, language: &str) {
@@ -58,6 +73,23 @@ pub fn used(recent: &mut Vec<String>, language: &str) {
 }
 
 impl Habits {
+    /// The sound and subtitles wanted for a title: its series' where one was chosen, else what was chosen last.
+    pub fn wanted(&self, series: Option<&str>) -> (Option<&str>, &Subtitles) {
+        let kept = series.and_then(|id| self.shows.iter().find(|show| show.id == id));
+        let audio = kept.and_then(|show| show.audio.as_deref()).or(self.audio.as_deref());
+        let subtitles = kept.map(|show| &show.subtitles).filter(|chosen| **chosen != Subtitles::Server);
+        (audio, subtitles.unwrap_or(&self.subtitles))
+    }
+
+    /// Something was chosen while watching an episode: kept for its series, at the head of the list.
+    pub fn chose(&mut self, series: &str, change: impl FnOnce(&mut Show)) {
+        let at = self.shows.iter().position(|show| show.id == series);
+        let mut show = at.map_or_else(|| Show { id: series.to_owned(), ..Show::default() }, |at| self.shows.remove(at));
+        change(&mut show);
+        self.shows.insert(0, show);
+        self.shows.truncate(SHOWS);
+    }
+
     /// Whatever the file said, held to what the controls can do.
     fn sane(mut self) -> Self {
         let held =
@@ -98,6 +130,16 @@ fn write(folder: &Path, habits: &Habits) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_series_keeps_its_own_choice_and_others_take_the_last_one() {
+        let mut habits = super::Habits::default();
+        habits.subtitles = super::Subtitles::Off;
+        habits.chose("show", |show| show.subtitles = super::Subtitles::Language("en".into()));
+        assert_eq!(habits.wanted(Some("show")).1, &super::Subtitles::Language("en".into()));
+        assert_eq!(habits.wanted(Some("other")).1, &super::Subtitles::Off);
+        assert_eq!(habits.wanted(None).1, &super::Subtitles::Off);
+    }
+
     use super::*;
 
     #[test]
