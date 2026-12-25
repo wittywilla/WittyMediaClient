@@ -603,8 +603,8 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
     assert_ne!(sam.scene.background, dawn);
     go(&mut sam, "native:settings");
-    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
-    sam.press("Look and theme");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.press("Layout");
     sam.until("the themes", |scene| words(scene).contains(&"Dawn, light"));
     // The look the server drew with is the one chosen, and the theme its own.
     let chosen = |scene: &Scene| -> Vec<String> {
@@ -659,8 +659,8 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     // And the server's own choice comes back when asked for.
     sam.until("Home", home);
     go(&mut sam, "native:settings");
-    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
-    sam.press("Look and theme");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.press("Layout");
     sam.until("the button", |scene| words(scene).contains(&"Use the server's choice"));
     sam.press("Use the server's choice");
     sam.until("the house theme", |scene| {
@@ -733,8 +733,8 @@ fn a_theme_with_typefaces_of_its_own_sets_the_text_in_them() {
     let [house, serif] = [Family::Body, Family::Serif].map(|family| wide(&mut sam.text, family));
     assert_ne!(house, serif);
     go(&mut sam, "native:settings");
-    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
-    sam.press("Look and theme");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.press("Layout");
     sam.until("the themes", |scene| words(scene).contains(&"Forest, dark"));
     sam.press("Forest, dark");
     sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
@@ -2580,11 +2580,11 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     sam.signs_in_as(ADULT);
     sam.until("Home", home);
     sam.waits_for_the_menu();
-    if !sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label.starts_with("Profiles"))) {
+    if !sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label.starts_with("People and parental limits"))) {
         eprintln!("skipped: the server's menu has no profile button");
         return;
     }
-    sam.press("Profiles");
+    sam.press("People and parental limits");
     sam.until("the profiles", |scene| {
         words(scene).contains(&WHO) || words(scene).iter().any(|s| s.contains("other profiles"))
     });
@@ -2600,13 +2600,13 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     // Cancel goes back to where it was left, from the list. The profile that's signed in is marked, and using its tile
     // is no move at all.
     sam.waits_for_the_menu();
-    sam.press("Profiles");
+    sam.press("People and parental limits");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
     assert!(drawn(&sam.scene, "Watching now"), "{:?}", words(&sam.scene));
     assert!(words(&sam.scene).iter().any(|said| *said == format!("{}, watching now", called(KIDS))));
     sam.press(&format!("{}, watching now", called(KIDS)));
     sam.until("the page again", |scene| !words(scene).contains(&WHO) && home(scene));
-    sam.press("Profiles");
+    sam.press("People and parental limits");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
     sam.press("Cancel");
     sam.until("the page again", |scene| !words(scene).contains(&WHO) && home(scene));
@@ -2623,7 +2623,7 @@ fn leaving_a_profile_that_takes_the_parents_pin_asks_for_it_and_a_wrong_one_asks
     kit.signs_in_as(KIDS);
     kit.until("Home", home);
     assert!(kit.waits_for_the_menu(), "the made-up menu is drawn");
-    kit.press("Profiles");
+    kit.press("People and parental limits");
     kit.until("the profiles", |scene| words(scene).contains(&WHO));
     kit.picks(GUEST);
     kit.until("the PIN", |scene| words(scene).contains(&"Leaving this profile takes a parent's PIN"));
@@ -2647,7 +2647,7 @@ fn opens_the_profiles(name: &str) -> Person {
     person.signs_in_as(name);
     person.until("Home", home);
     assert!(person.waits_for_the_menu(), "the made-up menu is drawn");
-    person.press("Profiles");
+    person.press("People and parental limits");
     person.until("the profiles", |scene| words(scene).contains(&WHO));
     person
 }
@@ -2692,7 +2692,7 @@ fn the_server_refusing_a_sign_out_that_the_limits_allowed_is_told_as_switching()
     kit.signs_in_as(KIDS);
     kit.until("Home", home);
     assert!(kit.waits_for_the_menu());
-    kit.press("Profiles");
+    kit.press("People and parental limits");
     kit.until("the profiles", |scene| words(scene).contains(&WHO));
     kit.press("Sign out");
     kit.until("the word on it", |scene| {

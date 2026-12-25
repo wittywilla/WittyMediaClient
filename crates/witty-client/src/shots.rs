@@ -572,6 +572,7 @@ fn entering(
         looks_after: true,
         features: &Default::default(),
         mine: &Default::default(),
+        find: "",
     };
     let items = crate::settings_home::items(&home, &cx);
     let show = Show {
@@ -1293,4 +1294,152 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
             break;
         }
     }
+}
+
+/// A made-up picture of a place at dusk, or a plain poster of it: sky, a sun and two ridges.
+fn view_of(wide: u32, high: u32, turn: u32) -> Vec<u8> {
+    const SKIES: [([u32; 3], [u32; 3]); 4] =
+        [([28, 36, 82], [222, 132, 96]), ([16, 58, 74], [142, 198, 180]), ([52, 26, 74], [214, 120, 150]), ([30, 44, 60], [200, 178, 120])];
+    let (top, low) = SKIES[turn as usize % SKIES.len()];
+    let (w, h) = (wide as f32, high as f32);
+    let sun = (w * (0.62 + 0.08 * (turn % 3) as f32), h * 0.5, h.min(w) * 0.13);
+    let mut rgba = Vec::new();
+    for y in 0..high {
+        for x in 0..wide {
+            let (fx, fy) = (x as f32 / w, y as f32 / h);
+            let mix = (fy * 256.0) as u32;
+            let mut ink: [u32; 3] = std::array::from_fn(|at| (top[at] * (256 - mix) + low[at] * mix) / 256);
+            if (x as f32 - sun.0).hypot(y as f32 - sun.1) < sun.2 {
+                ink = [248, 226, 176];
+            }
+            let far = 0.68 + 0.07 * (fx * 7.0 + turn as f32).sin();
+            let near = 0.82 + 0.08 * (fx * 4.0 + 2.0 + turn as f32).sin();
+            if fy > far {
+                ink = std::array::from_fn(|at| top[at] * 3 / 4 + low[at] / 8);
+            }
+            if fy > near {
+                ink = std::array::from_fn(|at| top[at] / 3);
+            }
+            rgba.extend([ink[0].min(255) as u8, ink[1].min(255) as u8, ink[2].min(255) as u8, 255]);
+        }
+    }
+    rgba
+}
+
+/// The made-up server's page or menu, with its titles called movies.
+fn movies(json: &[u8]) -> Vec<u8> {
+    String::from_utf8_lossy(json).replace("Film", "Movie").into_bytes()
+}
+
+/// Home, a movie's page, playing, Live TV and the settings, as a computer shows them in the house theme: the pictures
+/// that are put side by side with the web's. Only where `WITTY_PAGES` names a folder.
+#[test]
+fn the_pages_put_beside_the_webs() {
+    let Some(folder) = std::env::var_os("WITTY_PAGES").map(std::path::PathBuf::from) else { return };
+    let names = witty_screens::scene::Theme::sample();
+    let theme = witty_page::app_theme(&names);
+    let viewport = Viewport { size: (1440.0, 900.0), scale: 1.0, insets: Insets::default(), tv: false, comfort: Comfort::default() };
+    let mut text = Text::default();
+    let mut pictures = Pictures::default();
+    let add = |pictures: &mut Pictures, name: &str, wide: u32, high: u32, turn: u32| {
+        pictures.insert(name, Pictures::from_rgba(wide, high, &view_of(wide, high, turn)).expect("a made-up picture"));
+    };
+    add(&mut pictures, "frame", 1440, 900, 0);
+    add(&mut pictures, "cover", 512, 512, 2);
+    let space = witty_page::Space { size: viewport.size, ..witty_page::Space::default() };
+    let menu = movies(&witty_mock_server::menu("desktop", "lumen").expect("a menu"));
+    let menu = witty_page::parse_menu(&menu).expect("a menu");
+    let name = witty_screens::ServerName::plain("Den");
+    let mut chrome = witty_page::Chrome::new(menu, name, &space, &names, &mut text).expect("a frame");
+
+    let page = |screen: &str, about: &str| {
+        let json = movies(&witty_mock_server::page(screen, "desktop", about).expect("a page"));
+        witty_page::parse(&json).expect("a page")
+    };
+    for (file, document) in [("home", page("home", "")), ("movie", page("detail", "101"))] {
+        let around = chrome.page_space(&document);
+        let mut shown = witty_page::Page::new(document.clone(), around.clone(), &names, &mut text);
+        let mut scene = shown.scene(&around, None, &mut text);
+        chrome.show(&document, false);
+        chrome.paint(&mut scene, None, &mut text);
+        let urls: Vec<(String, bool)> = scene
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.paint {
+                Paint::Image { url, .. } => Some((url.clone(), node.rect.h > node.rect.w)),
+                _ => None,
+            })
+            .collect();
+        for (url, tall) in urls {
+            let turn = url.bytes().map(u32::from).sum::<u32>();
+            let (wide, high) = if tall { (320, 480) } else { (640, 360) };
+            add(&mut pictures, &url, wide, high, turn);
+        }
+        write(&folder, file, &mut scene, 1.0, &mut text, &pictures);
+    }
+
+    let mut playing = film(None, None);
+    (playing.title, playing.subtitle) = ("The Paper Lighthouse", Some("1993"));
+    let mut scene = player_one(&viewport, &theme, &mut text, &playing);
+    write(&folder, "playing", &mut scene, 1.0, &mut text, &pictures);
+
+    let live = watching_live(&viewport, &theme, &names, &mut text);
+    let (_, mut scene) = live.into_iter().find(|(name, _)| name == "live-controls").expect("live TV");
+    write(&folder, "livetv", &mut scene, 1.0, &mut text, &pictures);
+
+    let account: witty_client_api::types::Account = serde_json::from_value(serde_json::json!({
+        "id": "1", "name": "sam", "role": "admin", "hasPassword": true, "twoFactor": false,
+        "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
+    }))
+    .expect("an account");
+    let (prefs, habits) = (crate::prefs::Prefs::default(), crate::habits::Habits::default());
+    let cx = crate::settings::Context {
+        prefs: &prefs,
+        habits: &habits,
+        viewing: &Default::default(),
+        destinations: &[],
+        who: "sam",
+        server_name: "Den",
+        address: "https://media.example",
+        version: "1.0",
+        look: "",
+        form: witty_client_api::types::FormFactor::Desktop,
+        arranged: None,
+        shows: Default::default(),
+        fingerprint: None,
+        reach: Reach::AtHome,
+        unread: 0,
+    };
+    let mine = crate::people::mine::Mine::read(
+        br#"{"features":{"sharing":true,"watchParties":true,"remoteControl":true,"away":true,"editLayout":true,"activity":true,"games":true}}"#,
+    )
+    .expect("what may be done");
+    let home = crate::settings_home::Home {
+        account: Some(&account),
+        admin: true,
+        looks_after: true,
+        features: &Default::default(),
+        mine: &mine,
+        find: "",
+    };
+    let items = crate::settings_home::items(&home, &cx);
+    let show = Show {
+        title: "Settings",
+        items: &items,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names: &names,
+        leaving: "",
+    };
+    let mut around = page("home", "");
+    around.page.route = "/settings".into();
+    let room = chrome.page_space(&around);
+    let room = Viewport { size: room.size, insets: room.insets, ..viewport };
+    let mut scene =
+        screens::own(&viewport.comfort, &theme, &mut text, |theme, text| settings_screens::page(&room, theme, text, &show));
+    chrome.show(&around, false);
+    chrome.paint(&mut scene, None, &mut text);
+    write(&folder, "settings", &mut scene, 1.0, &mut text, &pictures);
 }

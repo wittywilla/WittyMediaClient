@@ -5213,6 +5213,12 @@ impl Client {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
                 self.corner_ended();
                 if let Some(action) = picked {
+                    // From the settings, the top menu leads on as from the page under them.
+                    if matches!(self.screen, Screen::Preferences(_))
+                        && matches!(&action, Action::Navigate(to) if to != "/settings")
+                    {
+                        self.settle();
+                    }
                     self.television.enter = self.tv && matches!(action, Action::Navigate(_));
                     return self.act(action, ask);
                 }

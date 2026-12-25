@@ -155,7 +155,7 @@ fn the_settings_reach_the_credits_through_about() {
     let mut sam = Person::framed(DESKTOP, "lumen");
     sam.press("Settings");
     sam.until("the settings", |scene| words(scene).contains(&"Account"));
-    sam.press("About and licences");
+    sam.press("About and licenses");
     sam.until("About", |scene| {
         words(scene).iter().any(|said| said.contains("Licensed under the GNU General Public License"))
     });

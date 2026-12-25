@@ -68,7 +68,7 @@ fn signed_in_framed() -> Person {
 fn the_settings_open_from_the_menu_and_back_leaves_them() {
     mock_only!();
     let mut sam = signed_in_framed();
-    for row in ["Password", "Two-step sign-in", "This device", "While watching", "Server name and badge", "Network"] {
+    for row in ["Password", "Two-step sign-in", "This device", "Playing on this device", "Name and logo", "Network"] {
         assert!(
             words(&sam.scene).iter().any(|said| said.starts_with(row)),
             "{row} is missing: {:?}",
@@ -90,7 +90,7 @@ fn an_adult_is_not_offered_the_servers_own_pages() {
     kim.until("Home", home);
     kim.app.act(Action::Navigate("native:settings".into()), &mut Ask::default());
     until_said(&mut kim, "Account");
-    assert!(!said(&kim, "Server name and badge"));
+    assert!(!said(&kim, "Name and logo"));
     assert!(!said(&kim, "Network"));
     assert!(said(&kim, "This device"));
 }
@@ -170,7 +170,7 @@ fn two_step_sign_in_is_turned_on_with_the_password_again_and_off_again() {
 fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
     mock_only!();
     let mut sam = signed_in_framed();
-    open_page(&mut sam, "Server name and badge", "Preview");
+    open_page(&mut sam, "Name and logo", "Preview");
     clear(&mut sam, "Name");
     write(&mut sam, "Name", "Moon");
     sam.press("Rainbow");
@@ -229,7 +229,7 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
 fn a_badge_of_its_own_is_chosen_and_kept() {
     mock_only!();
     let mut sam = signed_in_framed();
-    open_page(&mut sam, "Server name and badge", "Preview");
+    open_page(&mut sam, "Name and logo", "Preview");
     sam.press("Your own");
     write(&mut sam, "One or two characters", "WM");
     sam.press("Save");
@@ -348,7 +348,7 @@ fn choices_are_radio_groups_switches_have_a_state_and_letters_are_tick_boxes() {
     assert!(sam.scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.role == Role::Status));
     sam.back();
     // The name's letters are tick boxes.
-    open_page(&mut sam, "Server name and badge", "Preview");
+    open_page(&mut sam, "Name and logo", "Preview");
     assert_eq!(access(&sam, Role::Checkbox, "T, letter 1").checked, Some(Checked::No));
     sam.press("T, letter 1");
     assert_eq!(access(&sam, Role::Checkbox, "T, letter 1").checked, Some(Checked::Yes));
