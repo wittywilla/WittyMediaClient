@@ -33,6 +33,8 @@ pub const FRAME_BACK: &str = "video/frame/back";
 pub const FRAME_ON: &str = "video/frame/on";
 pub const ROTATE: &str = "video/rotate";
 pub const SMALL: &str = "video/small";
+/// The system's own player, for AirPlay.
+pub const AIRPLAY: &str = "video/airplay";
 /// The field for words to look for, in the tracks and in the subtitles.
 pub const FIND: &str = "video/find";
 /// Back a little, with subtitles.

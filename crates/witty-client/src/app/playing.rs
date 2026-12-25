@@ -755,6 +755,12 @@ impl Client {
             screens::OPEN_KEYS => self.open_page(More::Shortcuts),
             screens::ROTATE => self.turn_film(ask),
             screens::SMALL => self.float(ask),
+            screens::AIRPLAY => {
+                if let Some(film) = &mut self.film {
+                    film.sheet = None;
+                }
+                self.air(ask);
+            }
             screens::PAD_CARD | screens::FIND => {}
             screens::SAID => self.what_was_said(ask),
             screens::KEEP_WATCHING => self.keep_watching(),

@@ -32,7 +32,7 @@ const LINKS_WITHIN: Duration = Duration::from_secs(30);
 
 /// What is kept of the system.
 pub(super) struct Own {
-    system: Box<dyn System>,
+    pub(super) system: Box<dyn System>,
     pub prefs: OwnPrefs,
     /// What the system was last told plays, and when.
     told: Option<(Now, Instant)>,
@@ -638,6 +638,7 @@ impl Client {
         if let Some(film) = &mut self.film {
             film.view.turns = has.turns;
             film.view.pip = has.pip_button && !film.audio_only;
+            film.view.airplay = has.airplay && !film.audio_only && film.local.is_none() && !film.playback.is_empty();
         }
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
