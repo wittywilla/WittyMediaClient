@@ -9,6 +9,7 @@ use crate::readers::does;
 
 mod art;
 pub mod game;
+mod svg;
 
 const LIST: &str = "gameworld/list";
 
