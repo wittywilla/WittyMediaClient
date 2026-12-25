@@ -1130,9 +1130,9 @@ impl Laying<'_> {
         let style = TextStyle::new(size * 0.95, self.theme.text).bold().lines(1);
         let small = TextStyle::new(size * 0.9, self.theme.text).bold();
         let name = wide(self.text, &label, &style);
-        let all: f32 = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &small) + size * 3.0).sum::<f32>()
+        let all: f32 = chips.iter().map(|chip| self.inline_wide(chip, &small)).sum::<f32>()
             + gap * chips.len().saturating_sub(1) as f32;
-        let beside = name + size + all <= self.width;
+        let beside = name + size * 0.75 + all <= self.width;
         let place = Rect::new(0.0, self.top + if beside { (height - size * 1.3) / 2.0 } else { 0.0 }, name + 2.0, size * 1.3);
         let paint = Paint::Text { text: label.to_string(), style };
         let node = self.scene.push(&format!("pref/item/{at}/label"), place, self.scroller, paint);
@@ -1142,9 +1142,16 @@ impl Laying<'_> {
             self.chips_in(at, chips, Some((self.width - all, all)));
         } else {
             self.top += size * 1.6;
-            self.chips_in(at, chips, None);
+            // One line under the name, across the column, where that holds them.
+            self.chips_in(at, chips, (all <= self.width).then_some((0.0, self.width)));
         }
         self.heading = under;
+    }
+
+    /// How wide a choice is in a line of them: the chosen one has room for its tick.
+    fn inline_wide(&mut self, chip: &Chip, style: &TextStyle) -> f32 {
+        let pad = if chip.chosen { 2.9 } else { 1.6 };
+        (wide(self.text, &tr(&chip.words), style) + self.size * pad).max(self.size * 3.0)
     }
 
     fn chips(&mut self, at: usize, chips: &[Chip]) {
@@ -1179,6 +1186,11 @@ impl Laying<'_> {
             let per = chips.len().div_ceil(chips.len().div_ceil(fit));
             (((self.width - gap * (per - 1) as f32) / per as f32).min(size * 11.0).max(least), per)
         });
+        // What a line leaves over is shared out among its choices.
+        let spare = beside.map_or(0.0, |_| {
+            let taken: f32 = chips.iter().map(|chip| self.inline_wide(chip, &style)).sum();
+            ((room - taken - gap * chips.len().saturating_sub(1) as f32) / chips.len().max(1) as f32).max(0.0)
+        });
         for (nth, chip_of) in chips.iter().enumerate() {
             let words = tr(&chip_of.words);
             let swatch = if !chip_of.swatches.is_empty() || chip_of.shape.is_some() {
@@ -1186,10 +1198,10 @@ impl Laying<'_> {
             } else {
                 0.0
             };
-            // Beside their name they keep room for the tick.
-            let space = if beside.is_some() { 3.0 } else { 1.6 };
-            let wanted =
-                (wide(self.text, &words, &style) + size * space + swatch).max(size * 3.0).min(room);
+            let wanted = match beside {
+                Some(_) => self.inline_wide(chip_of, &style) + spare,
+                None => (wide(self.text, &words, &style) + size * 1.6 + swatch).max(size * 3.0).min(room),
+            };
             let ends = even.map_or(left + wanted > self.width, |(_, per)| nth % per == 0);
             let wanted = even.map_or(wanted, |(all, _)| all);
             if beside.is_none() && left > 0.0 && ends {
