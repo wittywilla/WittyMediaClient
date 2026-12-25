@@ -5,10 +5,10 @@
 # the app it starts can open as a TV app. Bigscreen needs no key or category of its own: its
 # applicationlistmodel.cpp lists every application that isn't hidden, isn't run in a terminal and has
 # something to run (Plasma Bigscreen). The TV interface comes from the app, which reads
-# the session's PLASMA_PLATFORM and takes --tv and --no-tv (desktop/tv.js), so the entry carries no flag:
+# the session's PLASMA_PLATFORM and takes --tv and --no-tv (crates/witty-client/src/app/television.rs), so the entry carries no flag:
 # the same entry has to open the desktop layout on a desk.
 #
-#   scripts/test/bigscreen-entry.sh desktop/out/wittymediaclient-<version>-linux-amd64.deb
+#   scripts/test/bigscreen-entry.sh out/wittymediaclient-<version>-linux-amd64.deb
 #   scripts/test/bigscreen-entry.sh some.desktop
 #
 # A .deb needs dpkg-deb. Anything else is read as the entry itself.
@@ -21,7 +21,7 @@ case "$from" in
   *.deb)
     entry=$(dpkg-deb --fsys-tarfile "$from" | tar -xO --wildcards '*usr/share/applications/*.desktop') || fail "$from has no launcher entry in usr/share/applications"
     # Not grep -q: it stops reading at the match, tar dies writing to it, and pipefail calls that a failure.
-    dpkg-deb --fsys-tarfile "$from" | tar -t | grep -E '(^|/)usr/share/icons/hicolor/[^/]+/apps/wittymediaclient\.png$' >/dev/null || fail "$from has no wittymediaclient icon for the launcher"
+    dpkg-deb --fsys-tarfile "$from" | tar -t | grep -E '(^|/)usr/share/icons/hicolor/[^/]+/apps/com\.wittywilla\.wittymediaclient\.png$' >/dev/null || fail "$from has no wittymediaclient icon for the launcher"
     ;;
   *) entry=$(cat "$from") ;;
 esac

@@ -1,0 +1,152 @@
+name: packages
+# The Rust app's unsigned packages, made by the scripts in packaging/. build.yml and release.yml call it; it publishes
+# nothing and reads no secrets. The version is Cargo.toml's.
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  # AppImage, tarball, .deb, .rpm, Arch package, Flatpak and Snap, from the app built in Ubuntu 22.04.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The release app, built in Ubuntu 22.04
+        run: |
+          bash scripts/linux-baseline.sh dist
+          sudo chown -R "$(id -u)" ~/.witty-baseline dist
+      - name: AppImage, .deb, .rpm and Arch package
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          bash packaging/linux/appimage.sh dist "$version" out
+          bash packaging/linux/package.sh dist "$version" out
+      # Plasma Bigscreen has no package of its own: it lists the Linux one, which opens as a TV app there.
+      - name: Plasma Bigscreen lists the package's launcher entry
+        run: bash scripts/test/bigscreen-entry.sh out/wittymediaclient-*-linux-amd64.deb
+      - name: Flatpak
+        run: |
+          sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder elfutils
+          # flatpak-builder's sandbox needs user namespaces, which Ubuntu 24.04 refuses a program
+          # it has no profile for. This machine is thrown away after the job.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive -y flathub org.gnome.Platform//49 org.gnome.Sdk//49
+          bash packaging/linux/stage.sh dist packaging/linux/stage
+          flatpak-builder --user --force-clean --repo=flatpak-repo build-flatpak packaging/linux/com.wittywilla.wittymediaclient.yaml
+          flatpak build-bundle flatpak-repo "out/wittymediaclient-$VERSION-linux-x86_64.flatpak" com.wittywilla.wittymediaclient
+      - name: Snap
+        run: |
+          # The Snap Store sometimes times out: after four tries the snap is skipped, with a warning.
+          for try in 1 2 3 4; do
+            if sudo snap install snapcraft --classic && { sudo snap install lxd || sudo snap refresh lxd; }; then break; fi
+            [ "$try" = 4 ] && { echo "::warning::The Snap Store didn't answer: the snap wasn't built"; exit 0; }
+            sleep 30
+          done
+          sudo lxd init --auto
+          sudo iptables -P FORWARD ACCEPT
+          sudo usermod --append --groups lxd "$USER"
+          mkdir -p "$RUNNER_TEMP/snap/snap"
+          cp packaging/linux/snapcraft.yaml "$RUNNER_TEMP/snap/snap/"
+          VERSION=$VERSION bash packaging/linux/stage.sh dist "$RUNNER_TEMP/snap/stage"
+          (cd "$RUNNER_TEMP/snap" && sg lxd -c snapcraft)
+          cp "$RUNNER_TEMP"/snap/*.snap "out/wittymediaclient-$VERSION-linux-x86_64.snap"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ffmpeg
+      - run: bash packaging/macos/build.sh out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos
+          path: out/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .\packaging\windows\build.ps1 -Out out
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows
+          path: |
+            out/*.exe
+            out/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # Cross-built from Linux, as rust.yml does, and packaged on FreeBSD.
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup target add x86_64-unknown-freebsd
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends patchelf
+      - uses: ./.github/actions/ffmpeg
+        with:
+          target: x86_64-unknown-freebsd
+      - name: The app, with FFmpeg beside it
+        env:
+          PKG_CONFIG_ALLOW_CROSS: 1
+        run: |
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev zstd
+          libs="$(bash scripts/freebsd-libs.sh ~/.witty-freebsd-libs)"
+          # Without this machine's own library folder, which the crates ask for: it has Linux's C library.
+          printf '#!/bin/sh\nunset PKG_CONFIG_ALLOW_SYSTEM_LIBS\nexec pkg-config "$@"\n' > ~/pkg-config-freebsd
+          chmod +x ~/pkg-config-freebsd
+          export PKG_CONFIG="$HOME/pkg-config-freebsd"
+          export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-L native=$libs"
+          cargo build --locked --release -p witty-client -p web-view-library --target x86_64-unknown-freebsd
+          mkdir -p dist
+          cp target/x86_64-unknown-freebsd/release/{witty-client,libwitty_webview_gtk.so} dist/
+          bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" dist/witty-client
+      - name: Package on FreeBSD
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: '14.5'
+          usesh: true
+          run: |
+            set -e
+            pkg install -y bash
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+            sh packaging/freebsd/package.sh dist "$version" out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-freebsd
+          path: out/*.pkg
+          if-no-files-found: error
+          retention-days: 7

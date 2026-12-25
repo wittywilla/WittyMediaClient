@@ -2,10 +2,7 @@
 #
 # Nothing here is signed with a real certificate, notarized, or published. No secrets are read.
 #
-#   Windows, macOS, Linux (AppImage), Debian (.deb), Fedora (.rpm), Arch (.pacman)   desktop
-#   Flatpak, Snap                                                                    desktop-sandboxed
-#   FreeBSD                                                                          desktop-freebsd
-#   Plasma Bigscreen                    the Linux packages: desktop checks the launcher entry it lists
+#   Windows, macOS, Linux, FreeBSD      desktop: packages.yml
 #   Android phones and Android TV       android: the same APKs serve both
 #   iPhone and iPad, Apple TV           apple
 #
@@ -35,288 +32,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: 26
   JAVA_VERSION: 17
   GRADLE_VERSION: 9.8.2
   XCODEGEN_VERSION: 2.49.1
   SWIFT_VERSION: '6.1'
 
-# A pull request runs a light set: each app's unit tests, the desktop checks and one phone smoke. The rest (other systems'
-# packages, FreeBSD, Flatpak and Snap, the TV smoke, installing over the last release) runs after the merge, by hand,
+# A pull request runs a light set: each app's unit tests and one phone smoke. The rest (the desktop packages, the TV smoke, installing over the last release) runs after the merge, by hand,
 # or on a pull request labelled full-ci or with [full-ci] in its title. GitHub's queue is shared by every repository.
 jobs:
-  # The shared assets (connect screen, wording) and the desktop unit tests. sync-shared.mjs only writes
-  # into desktop/connect, which each package script regenerates itself, so nothing is uploaded from here.
-  shared:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Install
-        working-directory: desktop
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Sync the shared assets
-        working-directory: desktop
-        run: npm run sync
-      - name: Unit tests
-        working-directory: desktop
-        run: npm test
-
-  # Electron, packaged by electron-builder into installers for each system. Unsigned everywhere: on macOS
-  # package.json sets identity "-", which is ad-hoc signing and needs no certificate; publish is null.
+  # The Rust app's packages for Windows, macOS, Linux and FreeBSD.
   desktop:
     if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, script: 'package:linux', artifact: linux }
-          - { os: windows-latest, script: 'package:win', artifact: windows }
-          - { os: macos-latest, script: 'package:mac', artifact: macos }
-    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: The tools that make the .rpm and .pacman
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
-      - name: Install
-        working-directory: desktop
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      # Wittyconnect, the helper that reaches a server from away (desktop/p2p.js), is built from the server's
-      # source into desktop/bin, where electron-builder picks it up. Required: no package leaves without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          path: .server
-          ref: ${{ startsWith(github.base_ref, 'v0.') && github.base_ref || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v0.') && github.ref_name) || '' }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect from the server's source
-        working-directory: desktop
-        env:
-          WITTYMEDIASERVER_SRC: ${{ github.workspace }}/.server
-        run: |
-          case "$RUNNER_OS" in
-            Windows) node scripts/build-wittyconnect.mjs win-x64 ;;
-            macOS) node scripts/build-wittyconnect.mjs mac-arm64 && node scripts/build-wittyconnect.mjs mac-x64 ;;
-            *) node scripts/build-wittyconnect.mjs linux-x64 ;;
-          esac
-      - name: Sync the shared assets
-        working-directory: desktop
-        run: npm run sync
-      - name: Package (unsigned)
-        working-directory: desktop
-        env:
-          # No certificate lookup on macOS or Windows; CSC_LINK and CSC_KEY_PASSWORD are deliberately unset.
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npm run ${{ matrix.script }}
-      - name: What was built
-        run: ls -la desktop/out
-      - name: The connection helper is in every package
-        run: bash scripts/test/helper-packaged.sh desktop/out
-      # Plasma Bigscreen has no package of its own: it lists the Linux one, which opens as a TV app there.
-      - name: Plasma Bigscreen lists the package's launcher entry
-        if: runner.os == 'Linux'
-        run: bash scripts/test/bigscreen-entry.sh desktop/out/wittymediaclient-*-linux-amd64.deb
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-desktop-${{ matrix.artifact }}
-          path: |
-            desktop/out/*.exe
-            desktop/out/*.msi
-            desktop/out/*.AppImage
-            desktop/out/*.deb
-            desktop/out/*.rpm
-            desktop/out/*.pacman
-            desktop/out/*.dmg
-            desktop/out/*.zip
-          if-no-files-found: error
-          retention-days: 7
-
-  # The same app as a Flatpak and as a Snap, each made by electron-builder from the configuration in
-  # desktop/package.json (its flatpak and snapcraft sections), so they hold what the other packages hold.
-  # They are jobs of their own because each needs its own tools, and so one failing leaves the others.
-  #
-  # Flatpak: flatpak-builder puts the app on Flathub's Electron base (which brings zypak, so Chromium's
-  # sandbox works inside Flatpak's), against the freedesktop runtime. The result is a one-file bundle.
-  # Snap: snapcraft builds a core24 snap in an LXD container. It is strictly confined; Chromium's own
-  # sandbox is off inside it, as the Snap Store only lets browsers keep theirs.
-  desktop-sandboxed:
-    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        format: [flatpak, snap]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Install
-        working-directory: desktop
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      # The runtime, SDK and base named in desktop/package.json's flatpak section, from Flathub, for this
-      # user only. electron-builder would fetch them itself, but only from a remote that is already set up.
-      - name: The tools that make the Flatpak
-        if: matrix.format == 'flatpak'
-        run: |
-          sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder elfutils
-          # flatpak-builder's sandbox needs user namespaces, which Ubuntu 24.04 refuses a program
-          # it has no profile for. This machine is thrown away after the job.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          version=$(node -p "require('./desktop/package.json').build.flatpak.runtimeVersion")
-          base=$(node -p "require('./desktop/package.json').build.flatpak.baseVersion")
-          flatpak install --user --noninteractive -y flathub \
-            "org.freedesktop.Platform//$version" "org.freedesktop.Sdk//$version" "org.electronjs.Electron2.BaseApp//$base"
-      # Docker's firewall rules on the runner stop LXD's containers reaching the network, hence FORWARD.
-      - name: The tools that make the Snap
-        if: matrix.format == 'snap'
-        run: |
-          # The Snap Store sometimes times out: after four tries the snap is skipped, with a
-          # warning, so the other packages are still built and checked. SNAP_OK guards the rest.
-          for try in 1 2 3 4; do
-            if sudo snap install snapcraft --classic && { sudo snap install lxd || sudo snap refresh lxd; }; then
-              echo "SNAP_OK=1" >> "$GITHUB_ENV"; break
-            fi
-            [ "$try" = 4 ] && { echo "::warning::The Snap Store didn't answer: the snap wasn't built"; exit 0; }
-            echo "::warning::snap install failed (try $try); trying again in 30s"; sleep 30
-          done
-          sudo lxd init --auto
-          sudo iptables -P FORWARD ACCEPT
-          sudo usermod --append --groups lxd "$USER"
-      # sg runs the Snap's build with the lxd group this shell was only just given.
-      - name: Package (unsigned)
-        if: matrix.format != 'snap' || env.SNAP_OK == '1'
-        working-directory: desktop
-        env:
-          DEBUG: ${{ matrix.format == 'flatpak' && '@malept/flatpak-bundler' || '' }}
-        run: |
-          if [ "${{ matrix.format }}" = snap ]; then
-            # Packaging asks the Snap Store again, for snapd in the build container. When the store is
-            # what failed, it's tried again; after three tries the snap is skipped, with a warning, as
-            # when the tools couldn't be installed. Any other failure fails the job.
-            for try in 1 2 3; do
-              set +e
-              sg lxd -c "npm run package:snap" 2>&1 | tee "$RUNNER_TEMP/snap.log"
-              status=${PIPESTATUS[0]}
-              set -e
-              [ "$status" = 0 ] && break
-              # The build container's own apt can stall on the archive (TimeoutExpired after ten
-              # minutes); trying again would run into the job's limit, so the snap is skipped now.
-              if grep -q 'TimeoutExpired' "$RUNNER_TEMP/snap.log"; then
-                echo "::warning::The snap's build container timed out installing its tools: the snap wasn't built"
-                echo "SNAP_OK=0" >> "$GITHUB_ENV"; exit 0
-              fi
-              grep -qE 'api\.snapcraft\.io|unable to contact snap store|cannot get nonce from store|store server|Error installing snap' "$RUNNER_TEMP/snap.log" || exit "$status"
-              if [ "$try" = 3 ]; then
-                echo "::warning::The Snap Store didn't answer while packaging: the snap wasn't built"
-                echo "SNAP_OK=0" >> "$GITHUB_ENV"; exit 0
-              fi
-              echo "::warning::packaging the snap couldn't reach the Snap Store (try $try); trying again in 30s"; sleep 30
-            done
-          else
-            npm run package:flatpak
-          fi
-      - name: What was built
-        if: matrix.format != 'snap' || env.SNAP_OK == '1'
-        run: |
-          ls -la desktop/out
-          file=$(ls desktop/out/wittymediaclient-*-linux-amd64.${{ matrix.format }})
-          if [ "${{ matrix.format }}" = snap ]; then
-            unsquashfs -d "$RUNNER_TEMP/snap" "$file" meta >/dev/null
-            cat "$RUNNER_TEMP/snap/meta/snap.yaml"
-            cat "$RUNNER_TEMP"/snap/meta/gui/*.desktop
-          else
-            flatpak install --user --noninteractive -y --bundle "$file"
-            flatpak info --show-permissions com.wittywilla.wittymediaclient
-            cat ~/.local/share/flatpak/exports/share/applications/com.wittywilla.wittymediaclient.desktop
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.format != 'snap' || env.SNAP_OK == '1'
-        with:
-          name: client-desktop-${{ matrix.format }}
-          path: desktop/out/*.${{ matrix.format }}
-          if-no-files-found: error
-          retention-days: 7
-
-  # Electron publishes nothing for FreeBSD, so this builds the package there, in a virtual machine on
-  # GitHub's Linux runner, as ci.yml and the release do. The package holds only the app.
-  desktop-freebsd:
-    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Wittyconnect for FreeBSD, cross-built here from the server's source into desktop/bin; the VM gets this
-      # folder, and package:freebsd refuses to make a package without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          path: .server
-          ref: ${{ startsWith(github.base_ref, 'v0.') && github.base_ref || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v0.') && github.ref_name) || '' }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect for FreeBSD
-        working-directory: desktop
-        env:
-          WITTYMEDIASERVER_SRC: ${{ github.workspace }}/.server
-        run: node scripts/build-wittyconnect.mjs freebsd-x64
-      - name: Package on FreeBSD
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
-        with:
-          release: '15.1'
-          usesh: true
-          # A FreeBSD release installs from the quarterly packages, and so does this: the image
-          # comes set to latest, whose Electron for amd64 can be missing for weeks while it builds.
-          # On FreeBSD 15 the packages are FreeBSD-ports; FreeBSD is the base system.
-          prepare: |
-            mkdir -p /usr/local/etc/pkg/repos
-            echo 'FreeBSD-ports: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/quarterly", mirror_type: "srv" }' > /usr/local/etc/pkg/repos/FreeBSD-ports.conf
-            pkg update -f
-            pkg install -y node22 npm-node22
-          run: |
-            set -e
-            cd desktop
-            npm ci --ignore-scripts --no-audit --no-fund
-            npm run package:freebsd
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-desktop-freebsd
-          path: desktop/out/*.pkg
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/packages.yml
 
   # There is no gradlew wrapper script in android/ (only gradle/wrapper/gradle-wrapper.properties), so
   # Gradle comes from setup-gradle at the version the wrapper properties name, as ci.yml does.
@@ -498,15 +227,12 @@ jobs:
           retention-days: 7
 
   summary:
-    needs: [shared, desktop, desktop-sandboxed, desktop-freebsd, android, wittykit-linux, apple]
+    needs: [desktop, android, wittykit-linux, apple]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
     env:
-      R_SHARED: ${{ needs.shared.result }}
       R_DESKTOP: ${{ needs.desktop.result }}
-      R_SANDBOXED: ${{ needs.desktop-sandboxed.result }}
-      R_FREEBSD: ${{ needs.desktop-freebsd.result }}
       R_ANDROID: ${{ needs.android.result }}
       R_WITTYKIT: ${{ needs.wittykit-linux.result }}
       R_APPLE: ${{ needs.apple.result }}
@@ -518,10 +244,7 @@ jobs:
             echo
             echo "| Job | Result |"
             echo "|---|---|"
-            echo "| shared (sync + unit tests) | $R_SHARED |"
-            echo "| desktop (Windows, macOS, AppImage, .deb, .rpm, .pacman; Plasma Bigscreen's launcher entry) | $R_DESKTOP |"
-            echo "| desktop-sandboxed (Flatpak, Snap) | $R_SANDBOXED |"
-            echo "| desktop-freebsd (.pkg) | $R_FREEBSD |"
+            echo "| desktop (Windows, macOS, Linux and FreeBSD packages) | $R_DESKTOP |"
             echo "| android (sideload + unsigned release APKs, for phones and Android TV alike) | $R_ANDROID |"
             echo "| wittykit-linux (swift build + test) | $R_WITTYKIT |"
             echo "| apple (iPhone and iPad IPA, Apple TV IPA, AltStore source) | $R_APPLE |"
@@ -529,7 +252,7 @@ jobs:
             echo "Nothing is signed with a real certificate, notarized, or published. Artifacts are kept for 7 days."
           } >> "$GITHUB_STEP_SUMMARY"
           failed=0
-          for r in "$R_SHARED" "$R_DESKTOP" "$R_SANDBOXED" "$R_FREEBSD" "$R_ANDROID" "$R_WITTYKIT" "$R_APPLE"; do
+          for r in "$R_DESKTOP" "$R_ANDROID" "$R_WITTYKIT" "$R_APPLE"; do
             case "$r" in failure|cancelled) failed=1 ;; esac
           done
           [ "$failed" -eq 0 ] || { echo "::error::A build job failed or was cancelled"; exit 1; }

@@ -101,6 +101,7 @@ Section
   File "..\..\NOTICE"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
+  CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
 
   ; Offered under "Open with"; what opens these files now stays as it is.
   WriteRegStr HKCU "Software\Classes\${CLASS}" "" "Film or music"
@@ -146,6 +147,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$DESKTOP\${NAME}.lnk"
   !insertmacro EveryEnding OpensNoMore
   DeleteRegKey HKCU "Software\Classes\${INVITE}"
   DeleteRegKey HKCU "Software\Classes\.wittyrelay"
