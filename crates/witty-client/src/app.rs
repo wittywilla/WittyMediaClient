@@ -82,6 +82,7 @@ mod livetv;
 mod modules;
 mod homing;
 mod gallery;
+mod gameworld;
 mod party;
 mod paging;
 mod photos;
@@ -254,6 +255,7 @@ enum Done {
     Offer(String, Result<Offer, String>),
     /// What a job for a photo library brought.
     Gallery(String, Box<gallery::Brought>),
+    GameWorld(Box<gameworld::Brought>),
     /// What was asked about a photo went well, or it didn't.
     PhotoSaid(String, Result<String, String>),
     /// What the server said about share links.
@@ -395,6 +397,8 @@ enum Screen {
     Module(Box<modules::Opened>),
     /// A photo library: its timeline, albums, folders and places.
     Gallery(Box<crate::gallery::Gallery>),
+    /// WittyPlay's own world, on a television.
+    GameWorld(Box<crate::gameworld::World>),
     /// A book or a comic, in the app's own reader.
     Reader(Box<crate::readers::Reader>),
     /// A photo, full screen: its neighbours are a swipe away.
@@ -828,6 +832,7 @@ pub struct Client {
     module_open: Option<crate::modview::Want>,
     /// The photo library a photo was opened from, to go back to.
     gallery_under: Option<Box<crate::gallery::Gallery>>,
+    gameworld_under: Option<Box<crate::gameworld::World>>,
     /// The panel of share links, over a photo or a photo library.
     sharing: Option<sharing::Sharing>,
     /// The photo whose video clip plays: the player goes back to it.
@@ -1093,6 +1098,7 @@ impl Client {
             modules: crate::modview::Views::new(waker),
             module_open: None,
             gallery_under: None,
+            gameworld_under: None,
             sharing: None,
             photo_under: None,
             pointing: (0.0, 0.0),
@@ -1959,7 +1965,7 @@ impl Client {
             self.screen = settings;
             return;
         }
-        if self.photo_again() {
+        if self.photo_again() || self.gameworld_again() {
             return;
         }
         self.screen = match self.trail.last() {
@@ -2282,6 +2288,10 @@ impl Client {
         if matches!(self.screen, Screen::Gallery(_)) {
             return self.gallery_back();
         }
+        if matches!(self.screen, Screen::GameWorld(_)) {
+            self.gameworld_back();
+            return true;
+        }
         if self.photo_back() {
             return true;
         }
@@ -2425,6 +2435,7 @@ impl Client {
             | Screen::Photo(_)
             | Screen::Reader(_)
             | Screen::Gallery(_)
+            | Screen::GameWorld(_)
             | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
@@ -2676,7 +2687,7 @@ impl Client {
         // These cover the page they were opened from: the order of their own stops says where focus goes.
         if matches!(
             self.screen,
-            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::Live | Screen::Game
+            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::GameWorld(_) | Screen::Live | Screen::Game
         ) {
             return None;
         }
@@ -3627,6 +3638,7 @@ impl Client {
             }
             // A photo library is the app's own screen, the same on every device.
             Done::Page { id, result: Ok(document), .. } if self.gallery_page(id, &document.page.id) => {}
+            Done::Page { id, result: Ok(document), .. } if self.gameworld_page(id, &document.page.id) => {}
             Done::Page { id, started, result, kept } => {
                 // Back may have left it while it was on its way.
                 let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
@@ -3812,6 +3824,7 @@ impl Client {
             }
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Gallery(library, brought) => self.gallery_brought(&library, *brought, ask),
+            Done::GameWorld(brought) => self.gameworld_brought(*brought),
             Done::PhotoSaid(item, result) => self.photo_said(&item, result, ask),
             Done::PhotoTurned(item, result) => self.photo_turned(&item, result, ask),
             Done::PhotoGone(item, result) => self.photo_gone(&item, result, ask),
@@ -4055,6 +4068,9 @@ impl App for Client {
         }
         if matches!(self.screen, Screen::Gallery(_)) {
             return self.gallery_scrolled(scene);
+        }
+        if matches!(self.screen, Screen::GameWorld(_)) {
+            return self.gameworld_scrolled(scene);
         }
         let moved = scene.scrollers.first().is_some_and(|page| page.offset > 0.0);
         if matches!(self.screen, Screen::Page) {
@@ -4492,6 +4508,7 @@ impl App for Client {
             Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Photo(_) => self.photo_scene(viewport, before, text),
             Screen::Gallery(_) => self.gallery_scene(viewport, before, text),
+            Screen::GameWorld(_) => self.gameworld_scene(viewport),
             Screen::Reader(_) => self.reader_scene(viewport, before, text),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
                 self.connect_scene(viewport, before, text)
@@ -4501,8 +4518,8 @@ impl App for Client {
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
             Screen::Party(_) => self.party_scene(viewport, before, text),
             Screen::Away(_) => self.away_scene(viewport, before, text),
-            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::message(viewport, theme, text, "Loading…", false, false)
+            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                screens::skeleton(viewport, theme)
             }),
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 let again = self.play_failed.as_ref() == Some(words);
@@ -4533,8 +4550,8 @@ impl App for Client {
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
-                    return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                        screens::message(viewport, theme, text, "Loading…", false, false)
+                    return screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                        screens::skeleton(viewport, theme)
                     });
                 };
                 page.set_theme(&shown, text);
@@ -5246,6 +5263,7 @@ impl App for Client {
             | Screen::Photo(_)
             | Screen::Reader(_)
             | Screen::Gallery(_)
+            | Screen::GameWorld(_)
             | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
@@ -5501,7 +5519,7 @@ impl Client {
             Action::Back => drop(self.back()),
             Action::App(witty_page::LEAVE_WORLD) => self.leave_world(),
             Action::Control { node, part } if node == crate::readers::NODE => {
-                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
+                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.gameworld_act(&part, ask) || self.photo_part(&part);
             }
             Action::Control { node, part } => self.control(&node, &part, ask),
             Action::App(paging::MENU) => self.open_page_menu(ask),

@@ -1563,7 +1563,9 @@ impl View {
             Item::Heading("Language of the sound".into()),
             Item::Chips(sound),
         ];
-        items.extend(watching::items(cx.viewing));
+        let adult = self.admin
+            || self.account.as_ref().is_some_and(|account| matches!(account.role, witty_client_api::types::Role::Adult | witty_client_api::types::Role::Admin));
+        items.extend(watching::items(cx.viewing, adult));
         if let Some(kept) = &self.preferences {
             let chip = |words: &str, choice| {
                 let chip = Chip::new(words, Press::Spoilers(choice)).chosen(kept.spoilers == choice);
