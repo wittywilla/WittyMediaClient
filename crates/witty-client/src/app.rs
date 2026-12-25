@@ -90,6 +90,7 @@ mod around;
 mod saver;
 mod searching;
 mod shortcuts;
+use shortcuts::KEYS_TITLE;
 mod sharing;
 mod streams;
 mod reach;
@@ -837,6 +838,8 @@ pub struct Client {
     newcomer_checked: bool,
     /// What there is to choose from, for somebody new, until Home is on the screen.
     welcome: Option<Box<crate::looks::Appearance>>,
+    /// The list of keys is over the screen.
+    keys_sheet: bool,
     /// The system asked for light colours when the frame was asked for.
     frame_light: bool,
     frame_form: Option<FormFactor>,
@@ -1079,6 +1082,7 @@ impl Client {
             frame_stale: false,
             newcomer_checked: false,
             welcome: None,
+            keys_sheet: false,
             frame_form: None,
             frame_light: false,
             in_frame: false,
@@ -1711,6 +1715,10 @@ impl Client {
             _ = self.customise();
             return;
         }
+        if to == "native:keys" {
+            self.keys_sheet = true;
+            return;
+        }
         if matches!(to, "native:settings" | "/settings") {
             self.open_preferences();
             return;
@@ -2177,6 +2185,9 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if std::mem::take(&mut self.keys_sheet) {
+            return true;
+        }
         if self.sure_back() {
             return true;
         }
@@ -3890,6 +3901,9 @@ impl App for Client {
         if let Some(saver) = self.saver_scene(&viewport) {
             return saver;
         }
+        if self.keys_sheet {
+            return self.keys_scene(&viewport, before, text);
+        }
         let mut scene = self.reached(scene, &viewport, before, text);
         self.stand_behind(&mut scene, &viewport);
         self.draw_title_art(&mut scene);
@@ -4071,7 +4085,7 @@ impl App for Client {
             self.modules_restyle();
         }
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
-        if let Some(before) = before {
+        if let Some(before) = before.filter(|before| before.id != NodeId::of(KEYS_TITLE)) {
             for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
                 page.leave(before);
             }
@@ -4860,6 +4874,13 @@ impl App for Client {
             return ask.refresh();
         }
         self.someone_there();
+        if self.keys_sheet {
+            if matches!(action, Action::Back) || matches!(action, Action::App(name) if name == settings_screens::BACK) {
+                self.keys_sheet = false;
+                ask.refresh();
+            }
+            return;
+        }
         // A programme that is on now is watched when it is pressed.
         if !(matches!(action, Action::Navigate(_)) && self.live_press_plays()) {
             self.acted(action, ask);
@@ -4894,6 +4915,9 @@ impl App for Client {
                 self.party_shown();
                 self.notes.look();
             }
+        }
+        if self.keys_event(&event, ask) {
+            return true;
         }
         if self.corner_event(&event, ask) || self.party_banner_key(&event, ask) {
             return true;
@@ -5060,7 +5084,7 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
-        if self.tv_goes_back() || self.cards.showing() {
+        if self.keys_sheet || self.tv_goes_back() || self.cards.showing() {
             return true;
         }
         match self.screen {
