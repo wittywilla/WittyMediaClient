@@ -88,6 +88,9 @@ and tint on the 1970s one, and behind the old sets the repairman's holds, height
 wrist or the stick, or pressed to step round. The 1970s remote's one key turns it on, then louder, then off; INPUT goes
 between the channels and the console's game.
 
+WittyPlay's world, where the server has it, shows on the window as it does on a television. A game started there takes the
+controllers; the row under the window leaves it.
+
 ## On a computer
 
 A small window takes the mouse and keyboard (`desk.rs`): a click gives the mouse to the headset, F12 gives it back, and
