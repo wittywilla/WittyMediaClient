@@ -42,9 +42,23 @@ done
 # The resources first: they name the R class the app's own classes use.
 # The version's numbers, as the build of the library wrote them.
 . "$target_dir/$target/release/witty-version.env"
-"$tools/aapt2" compile --dir packaging/android/res -o "$out/res.zip"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" "$out/res.zip" \
-	--java "$out/gen" --rename-manifest-package com.wittywilla.wittymediaclient \
+# The two content providers and the launcher's shortcuts go by the released id too. Under the classes' package a
+# shortcut opens nothing, and an earlier test build would stop this one from installing.
+app=com.wittywilla.wittymediaclient
+sed "s|$app\.next\.shelf|$app.shelf|; s|$app\.next\.shared|$app.shared|" packaging/android/AndroidManifest.xml > "$out/AndroidManifest.xml"
+rm -rf "$out/java" "$out/res"
+cp -R packaging/android/java "$out/java"
+cp -R packaging/android/res "$out/res"
+sed -i.bak "s|targetPackage=\"$app\.next\"|targetPackage=\"$app\"|" "$out/res/xml/shortcuts.xml"
+rm "$out/res/xml/shortcuts.xml.bak"
+grep -q "targetPackage=\"$app\"" "$out/res/xml/shortcuts.xml"
+sed -i.bak "s|$app\.next\.shelf/|$app.shelf/|" "$out/java/com/wittywilla/wittymediaclient/next/ShelfPictures.java"
+sed -i.bak "s|$app\.next\.shared\"|$app.shared\"|" "$out/java/com/wittywilla/wittymediaclient/next/Shared.java"
+grep -q "$app\.shelf/" "$out/java/com/wittywilla/wittymediaclient/next/ShelfPictures.java"
+grep -q "$app\.shared\"" "$out/java/com/wittywilla/wittymediaclient/next/Shared.java"
+"$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
+"$tools/aapt2" link -I "$platform/android.jar" --manifest "$out/AndroidManifest.xml" -o "$out/bare.apk" "$out/res.zip" \
+	--java "$out/gen" --rename-manifest-package "$app" \
 	--version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
 # The classes the library calls into (the module views' web views), as the one dex the app has.
 mkdir -p "$out/classes"
@@ -52,7 +66,7 @@ mkdir -p "$out/classes"
 shell=$(cargo metadata --format-version 1 |
 	python3 -c 'import json,sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "witty-shell"))')
 javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
-	$(find packaging/android/java "$(dirname "$shell")/android/java" "$out/gen" -name '*.java')
+	$(find "$out/java" "$(dirname "$shell")/android/java" "$out/gen" -name '*.java')
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 key=${WITTY_DEBUG_KEY:-$HOME/.android/debug.keystore}
 if [ -z "${WMC_ANDROID_KEYSTORE:-}" ] && [ ! -f "$key" ]; then
