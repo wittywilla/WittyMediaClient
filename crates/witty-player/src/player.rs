@@ -47,6 +47,15 @@ fn handed(url: &str) -> Option<(std::fs::File, String)> {
     Some((copy, name.clone()))
 }
 
+/// What is in a handed file, for one that isn't played: no more of it than `most`.
+pub fn handed_bytes(url: &str, most: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let (file, _) = handed(url).ok_or(std::io::ErrorKind::NotFound)?;
+    let mut bytes = Vec::new();
+    file.take(most).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 /// What was opened, as far as the client's side of it goes.
 #[derive(Default)]
 struct Opened {

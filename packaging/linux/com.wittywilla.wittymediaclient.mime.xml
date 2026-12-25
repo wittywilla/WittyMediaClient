@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+	<mime-type type="application/vnd.wittyrelay">
+		<comment>WittyRelay invitation</comment>
+		<glob pattern="*.wittyrelay"/>
+	</mime-type>
+</mime-info>

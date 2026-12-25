@@ -24,6 +24,9 @@ public final class PickImage extends Activity {
     /** Asks for a theme's file instead, with the most bytes one may have. */
     static final String THEME = "theme";
 
+    /** The same for an invitation's file, which no app has a type of its own for. */
+    private static final String ANY = "any";
+
     private boolean told;
 
     /** The type and bytes of the picture, or an empty type and no bytes. */
@@ -31,6 +34,11 @@ public final class PickImage extends Activity {
 
     /** The name and bytes of a theme's file. No name: nothing was chosen. {@code large}: it is over the limit, and wasn't read. */
     public static native void brought(String name, byte[] data, boolean large);
+
+    static void file(Activity activity, int most) {
+        activity.runOnUiThread(() -> activity.startActivity(
+                new Intent(activity, PickImage.class).putExtra(THEME, most).putExtra(ANY, true)));
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -40,7 +48,7 @@ public final class PickImage extends Activity {
         }
         Intent choose = new Intent(Intent.ACTION_GET_CONTENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(getIntent().hasExtra(THEME) ? "application/zip" : "image/*");
+                .setType(getIntent().hasExtra(ANY) ? "*/*" : getIntent().hasExtra(THEME) ? "application/zip" : "image/*");
         try {
             startActivityForResult(choose, 1);
         } catch (ActivityNotFoundException none) {

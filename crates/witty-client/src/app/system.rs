@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use super::away::inviting::Source;
 use super::*;
 use crate::system::links::{self, Link};
 use crate::remote::wire::Command as Asked;
@@ -399,6 +400,10 @@ impl Client {
             }
             Link::Invite(text) => self.away_offered(text, ask),
             Link::File(path) => self.play_path(&path),
+            Link::Invitation(path) => self.inviting_open(Source::Path(path)),
+            Link::Handed(url) if url.to_ascii_lowercase().ends_with(".wittyrelay") => {
+                self.inviting_open(Source::Handed(url));
+            }
             Link::Handed(url) => {
                 let name = url.split_once('/').map_or("", |(_, name)| name).to_owned();
                 self.play_file(url, std::path::Path::new(&name));
@@ -421,7 +426,7 @@ impl Client {
         match paths.into_iter().find_map(links::file) {
             Some(link) => self.follow(link, ask),
             None => {
-                let words = "That isn't a film or music this app plays.".to_owned();
+                let words = "That isn't a film, music or an invitation.".to_owned();
                 ask.announce(words.clone());
                 self.toast = Some((words, true, Instant::now() + TOAST));
             }

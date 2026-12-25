@@ -25,6 +25,10 @@ witty-screens.workspace = true
 witty-page.workspace = true
 witty-paint.workspace = true
 witty-away.workspace = true
+# The same node the server has: showing a code on a television, and setting one up from a phone.
+wms-connect.workspace = true
+wittyrelay-file.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "io-util", "net", "time", "sync"] }
 witty-player.workspace = true
 witty-sound.workspace = true
 tempfile = "3"

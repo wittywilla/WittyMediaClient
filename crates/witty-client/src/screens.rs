@@ -947,6 +947,8 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
 const INVITES: &str = "Type its address, or paste an invite link.";
 /// Shows a code that signs this device in with a server that isn't on this network.
 pub const AWAY_CODE: &str = "connect/away-code";
+/// Opens an invitation that came as a file.
+pub const OPEN_FILE: &str = "connect/open-file";
 
 /// An invitation at the top of whatever is on the screen, with its two buttons, `keys`: Join and Decline.
 pub fn invitation(

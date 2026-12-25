@@ -12,6 +12,7 @@ Unicode true
 !define EXE "witty-client.exe"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 !define CLASS "WittyMediaClient.Media"
+!define INVITE "WittyMediaClient.Invitation"
 
 Name "${NAME}"
 OutFile "${OUT}"
@@ -109,6 +110,13 @@ Section
   WriteRegStr HKCU "Software\${NAME}\Capabilities" "ApplicationDescription" "Connect to your WittyMediaServer"
   WriteRegStr HKCU "Software\RegisteredApplications" "${NAME}" "Software\${NAME}\Capabilities"
   !insertmacro EveryEnding Opens
+  ; An invitation's file is the app's own.
+  WriteRegStr HKCU "Software\Classes\${INVITE}" "" "WittyRelay invitation"
+  WriteRegStr HKCU "Software\Classes\${INVITE}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "Software\Classes\${INVITE}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\.wittyrelay" "" "${INVITE}"
+  WriteRegStr HKCU "Software\Classes\.wittyrelay" "Content Type" "application/vnd.wittyrelay"
+  WriteRegStr HKCU "Software\${NAME}\Capabilities\FileAssociations" ".wittyrelay" "${INVITE}"
   !insertmacro Scheme wittymedia
   !insertmacro Scheme wms
 
@@ -139,6 +147,8 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   !insertmacro EveryEnding OpensNoMore
+  DeleteRegKey HKCU "Software\Classes\${INVITE}"
+  DeleteRegKey HKCU "Software\Classes\.wittyrelay"
   DeleteRegKey HKCU "Software\Classes\${CLASS}"
   DeleteRegKey HKCU "Software\Classes\wittymedia"
   DeleteRegKey HKCU "Software\Classes\wms"

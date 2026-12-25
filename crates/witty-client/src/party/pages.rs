@@ -498,7 +498,7 @@ fn people(view: &View, room: &Room, cx: &Cx<'_>, out: &mut Vec<Item>) {
             ]));
         }
         Some(link) => {
-            out.push(Item::Code(link.clone()));
+            out.push(Item::Code(link.clone(), "A QR code that joins the watch party"));
             out.push(Item::Mono(vec![link.clone()]));
             out.push(quiet("Whoever has the link and a profile on this server can join, until it runs out."));
             let mut chips = Vec::new();

@@ -119,6 +119,72 @@ pub fn give(_: std::path::PathBuf, _: &str) -> Result<(), String> {
     Err("This device can't hand the file to other apps.".into())
 }
 
+/// Puts an invitation where the person says. On a computer it goes straight there, and `true` is that it was saved; a
+/// phone hands it to its share sheet, by way of a file in `folder` that [`tidy`] removes.
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
+pub fn save(_: Option<&std::path::Path>, name: &str, data: &[u8]) -> Result<bool, String> {
+    if cfg!(test) {
+        return Ok(true);
+    }
+    let Some(to) = rfd::FileDialog::new().set_title("Save the invitation").set_file_name(name).save_file() else {
+        return Ok(false);
+    };
+    std::fs::write(to, data).map(|()| true).map_err(|error| format!("The file couldn't be saved: {error}"))
+}
+
+#[cfg(any(target_os = "android", any(target_os = "ios", target_os = "visionos")))]
+pub fn save(folder: Option<&std::path::Path>, name: &str, data: &[u8]) -> Result<bool, String> {
+    let folder = folder.ok_or("This device has no place for the file.")?.join(HANDING);
+    let from = folder.join(name);
+    std::fs::create_dir_all(&folder)
+        .and_then(|()| std::fs::write(&from, data))
+        .map_err(|error| format!("The file couldn't be made: {error}"))?;
+    give(from, name).map(|()| true)
+}
+
+#[cfg(any(target_os = "tvos", vega))]
+pub fn save(_: Option<&std::path::Path>, _: &str, _: &[u8]) -> Result<bool, String> {
+    Err("This device can't save files.".into())
+}
+
+/// Where a phone has an invitation until it was handed over.
+const HANDING: &str = "handing";
+
+/// Removes what [`save`] left behind.
+pub fn tidy(folder: Option<&std::path::Path>) {
+    let shared = std::env::temp_dir().join("shared");
+    for folder in folder.map(|folder| folder.join(HANDING)).into_iter().chain([shared]) {
+        for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            if file.path().extension().is_some_and(|ending| ending == wittyrelay_file::ENDING) {
+                drop(std::fs::remove_file(file.path()));
+            }
+        }
+    }
+}
+
+/// Has an invitation's file chosen: any file, as a phone has no kind for it. Whether it is one is for its reader.
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
+pub fn invitation(done: File) {
+    if cfg!(test) {
+        return done(Ok(None));
+    }
+    file(&[format!(".{}", wittyrelay_file::ENDING)], Some(1024 * 1024), done);
+}
+
+#[cfg(any(target_os = "android", any(target_os = "ios", target_os = "visionos")))]
+pub fn invitation(done: File) {
+    let done: Brought = Box::new(move |brought| done(brought.map(|(_, _, data)| Some(data))));
+    #[cfg(target_os = "android")]
+    android::invitation(done);
+    #[cfg(not(target_os = "android"))]
+    ios::document(wittyrelay_file::ENDING, done);
+}
+
+#[cfg(any(target_os = "tvos", vega))]
+pub fn invitation(done: File) {
+    done(Err("This device can't choose files.".into()));
+}
+
 /// Whether pictures can be chosen here.
 pub const PICTURES: bool = cfg!(not(any(target_os = "tvos", vega)));
 
@@ -130,7 +196,7 @@ pub const FILES: bool = cfg!(not(any(target_os = "tvos", vega)));
 const LARGEST_THEME: u64 = 25 * 1024 * 1024;
 
 #[cfg(not(any(target_os = "tvos", vega)))]
-const TOO_LARGE: &str = "A theme's file may be up to 25 MB.";
+const TOO_LARGE: &str = "That file is too big.";
 #[cfg(any(target_os = "android", any(target_os = "ios", target_os = "visionos")))]
 const UNREAD: &str = "That file couldn't be read.";
 
@@ -250,6 +316,16 @@ mod android {
             *waiting = Some(done);
         }
         if !witty_webview::android::pick_theme(LARGEST_THEME as i32) {
+            brought(String::new(), Vec::new(), false);
+        }
+    }
+
+    /// The same chooser, for an invitation.
+    pub fn invitation(done: Brought) {
+        if let Ok(mut waiting) = THEME.lock() {
+            *waiting = Some(done);
+        }
+        if !crate::system::android::pick_file(1024 * 1024) {
             brought(String::new(), Vec::new(), false);
         }
     }
@@ -422,15 +498,20 @@ mod ios {
 
     /// The system's screen of files, for a theme's.
     pub fn theme(done: Brought) {
+        document("zip", done);
+    }
+
+    /// The same, for a file with this ending.
+    pub fn document(ending: &str, done: Brought) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let Some(front) = front(mtm) else { return };
-        let Some(zip) = UTType::typeWithFilenameExtension(&NSString::from_str("zip")) else { return };
+        let Some(kind) = UTType::typeWithFilenameExtension(&NSString::from_str(ending)) else { return };
         let this = ThemeDelegate::alloc(mtm).set_ivars(RefCell::new(Some(done)));
         // SAFETY: NSObject's `init` takes nothing and gives the object back.
         let delegate: Retained<ThemeDelegate> = unsafe { msg_send![super(this), init] };
         let picker = UIDocumentPickerViewController::initForOpeningContentTypes_asCopy(
             UIDocumentPickerViewController::alloc(mtm),
-            &NSArray::from_retained_slice(&[zip]),
+            &NSArray::from_retained_slice(&[kind]),
             true,
         );
         picker.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));

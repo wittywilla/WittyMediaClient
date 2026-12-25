@@ -6,11 +6,14 @@ use witty_away::{Heard as Told, Key, Limits, Node, Path, Route};
 use witty_player::way::{self, Carries, Fault};
 use witty_scene::{Access, Focus, Role, TextStyle};
 
+pub(super) mod inviting;
+
 use super::connecting::Next;
 use super::remote::uncovered;
 use super::*;
 use crate::api::away::Proof;
 use crate::away::pages::{self, Cx, For, Person, View};
+use crate::away::invite_pages;
 use crate::away::wire::{Device, Info, Invite};
 use crate::away::learn::{self, Learned};
 use crate::away::{self, Known};
@@ -67,6 +70,8 @@ const KEPT: &str = "away";
 pub(super) struct Over {
     view: View,
     under: Screen,
+    /// It was opened from the page of the settings, and goes back there.
+    home: bool,
 }
 
 /// What came back from the server.
@@ -81,8 +86,8 @@ pub(super) enum Arrived {
     Stopped(Result<(), String>),
     Removed(Result<(), String>),
     Invited(Result<Invite, String>),
-    /// A television's code was taken.
-    Joined(Result<(), String>),
+    /// About invitations and televisions.
+    Inviting(inviting::Arrived),
     /// Whether the server of this address answers where it lives.
     Home(String, bool),
     /// Why the node on this port has no way to the server of this address.
@@ -96,8 +101,6 @@ pub(super) enum Why {
     Probe(Next),
     /// A kept sign-in, and what is said when the server isn't reached.
     Verify(Kept, String),
-    /// An invite's secret, which the server is shown first.
-    Invite(String),
 }
 
 /// What a film is asked for at first over such a connection, held under what a relay says it allows.
@@ -155,17 +158,15 @@ pub(super) struct Away {
     road: Option<Road>,
     /// The app was put away, and the connection to this server with it.
     resting: Option<String>,
-    /// This device shows a code, and waits for a server that takes it.
-    joiner: Option<(Node, Key)>,
-    code: Option<String>,
-    problem: String,
+    /// Invitations: a file, being let in, this device's code, and setting up a television.
+    inviting: inviting::Inviting,
     /// When the server was last looked for at home, and the newest page then.
     looked: Option<(Instant, u64)>,
     looking: bool,
     info: Option<Info>,
     failed: Option<String>,
-    /// The camera was opened from the screen to read a television's code.
-    scanning: bool,
+    /// The screen the camera was opened from, to read a television's code.
+    scanning: Option<Box<Over>>,
     devices: Vec<Device>,
     people: Vec<Person>,
     turn: u32,
@@ -294,10 +295,7 @@ impl Client {
             self.away_heard(told, ask);
             ask.refresh();
         }
-        while let Some(told) = self.away.joiner.as_ref().and_then(|(node, _)| node.heard()) {
-            self.away_joining(told, ask);
-            ask.refresh();
-        }
+        self.inviting_wake(ask);
         let now = Instant::now();
         if self.away.road.as_ref().is_some_and(|road| road.why.is_some() && !road.failed && road.until <= now) {
             self.away_fail(ask);
@@ -318,7 +316,7 @@ impl Client {
         let server = road.server.clone();
         match told {
             Told::Ready { port, secret } => {
-                if !matches!(road.why, Some(Why::Invite(_) | Why::Probe(Next::Redeem(_)))) {
+                if !matches!(road.why, Some(Why::Probe(Next::Redeem(_)))) {
                     let (server, secret) = (server.clone(), secret.clone());
                     let turn = self.away.turn;
                     self.work.start(move || {
@@ -326,9 +324,6 @@ impl Client {
                     });
                 }
                 road.ready = Some((port, secret));
-                if let Some(Why::Invite(secret)) = &road.why {
-                    road.node.enrol(secret, device::name(), device::platform(self.tv));
-                }
                 if let Some(mut known) = self.away_known(&server).filter(|known| known.port != port) {
                     known.port = port;
                     self.away_remember(&server, &known);
@@ -365,22 +360,6 @@ impl Client {
                     self.away_remember(&server, &known);
                 }
             }
-            Told::Enrol(answer) if answer.ok => {
-                let mut known = self.away_known(&server).unwrap_or_default();
-                if !answer.addrs.is_empty() {
-                    known.addrs = answer.addrs;
-                }
-                known.on = true;
-                self.away_remember(&server, &known);
-                if let Some(road) = &mut self.away.road {
-                    (road.why, road.until) = (Some(Why::Probe(Next::Redeem(answer.code))), Instant::now() + PATIENCE);
-                }
-                self.away_through(ask);
-            }
-            Told::Enrol(answer) => {
-                road.error = refusal(&answer.reason, &answer.error);
-                self.away_fail(ask);
-            }
             Told::Error { message, fatal } => {
                 log::warn!("Reaching {server} from away: {message}");
                 if fatal {
@@ -388,7 +367,7 @@ impl Client {
                     self.away_fail(ask);
                 }
             }
-            Told::Code { .. } | Told::Joined(_) | Told::Other => {}
+            Told::Enrol(_) | Told::Code { .. } | Told::Joined(_) | Told::Other => {}
         }
     }
 
@@ -396,7 +375,7 @@ impl Client {
     fn away_through(&mut self, ask: &mut Ask) {
         let Some(road) = &mut self.away.road else { return };
         let (true, Some((port, secret))) = (road.path.through(), &road.ready) else { return };
-        if matches!(road.why, None | Some(Why::Invite(_))) {
+        if road.why.is_none() {
             return;
         }
         way::open(&road.server, *port, secret);
@@ -494,15 +473,6 @@ impl Client {
         match road.why.take() {
             Some(Why::Probe(next)) => self.reach_failed(road.server.clone(), next),
             Some(Why::Verify(_, words)) => self.go_offline(if error.is_empty() { words } else { error }),
-            Some(Why::Invite(_)) => {
-                let words = if error.is_empty() {
-                    "The server wasn't reached. Ask for a new invite, or try again later.".to_owned()
-                } else {
-                    error
-                };
-                ask.announce(words.clone());
-                self.screen = Screen::Connect { problem: Some(words), busy: false };
-            }
             Some(Why::Keep) | None => self.away_page_again(),
         }
         ask.refresh();
@@ -561,6 +531,7 @@ impl Client {
     /// The app is put away or on the screen again. A connection nobody uses is not held open meanwhile: a phone would
     /// stop it anyway.
     pub(super) fn away_shown(&mut self, shown: bool) {
+        self.inviting_shown(shown);
         if !shown {
             let plays = self.film.is_some() || self.disc.is_some();
             let idle = self.away.road.as_ref().is_some_and(|road| road.why.is_none()) && !plays;
@@ -607,36 +578,10 @@ impl Client {
     }
 
     pub(super) fn away_alarm(&self) -> Option<Instant> {
-        let road = self.away.road.as_ref()?;
-        if road.why.is_some() { Some(road.until).filter(|_| !road.failed) } else { road.settles }
-    }
-
-    /// The camera read a television's code, or anything while it was open for one: back to the screen, with the code
-    /// in its line. `false` when it isn't one.
-    pub(super) fn away_scanned(&mut self, read: &str) -> bool {
-        let code = away::code_in(read).or_else(|| {
-            let bare = self.away.scanning && read.len() <= pages::CODE + 2 && !read.contains("://");
-            bare.then(|| read.to_owned())
+        let road = self.away.road.as_ref().and_then(|road| {
+            if road.why.is_some() { Some(road.until).filter(|_| !road.failed) } else { road.settles }
         });
-        let (Some(code), true) = (code, self.api.is_some()) else { return false };
-        self.stop_camera();
-        self.away.scanning = false;
-        self.settle();
-        self.away_do(Asked::Show);
-        if let Screen::Away(over) = &mut self.screen {
-            over.view.typed_code(&code);
-        }
-        true
-    }
-
-    /// Back from the camera that was opened for a television's code: to that screen. `false` when it wasn't.
-    pub(super) fn away_scan_left(&mut self) -> bool {
-        if !std::mem::take(&mut self.away.scanning) {
-            return false;
-        }
-        self.settle();
-        self.away_do(Asked::Show);
-        true
+        road.into_iter().chain(self.inviting_alarm()).min()
     }
 
     /// The words that stand at the top of every page while the server is reached from away. `None` at home.
@@ -744,36 +689,6 @@ impl Client {
 
     // ---- Joining a server from away ---------------------------------------------------------------------------------
 
-    /// An invite's link was scanned, typed or pasted. `false` when the words are something else.
-    pub(super) fn away_invited(&mut self, words: &str) -> bool {
-        if self.api.is_some() || !witty_away::looks_like(words) {
-            return false;
-        }
-        let made = witty_away::invite(words).ok_or("That invite can't be read. Ask for a new one.".to_owned());
-        match made.and_then(|invite| new_key().map(|key| (invite, key))) {
-            Ok((invite, key)) => {
-                // With an address at home, the server goes by that, and is asked there once this device is home.
-                let home = invite.home.as_ref().and_then(|(url, _)| address::normalise(url).ok());
-                // Anyone can write an address into an invite: it never takes the place of the server this device
-                // already dials for that address.
-                let free = |url: &String| {
-                    self.away_known(url).is_none_or(|known| known.server_id.is_empty() || known.server_id == invite.server)
-                };
-                let server = home.filter(free).unwrap_or_else(|| away::address_of(&invite.server));
-                let known = Known { server_id: invite.server, addrs: invite.addrs, ..Known::default() };
-                self.away_keep_key(&server, &key);
-                self.away_remember(&server, &known);
-                // The link is a way in, and has done its job.
-                self.address.clone_from(&server);
-                self.away_start(&server, &key, &known, Why::Invite(invite.secret));
-                self.screen = Screen::Connect { problem: None, busy: false };
-                self.away_open(For::Joining);
-            }
-            Err(words) => self.screen = Screen::Connect { problem: Some(words), busy: false },
-        }
-        true
-    }
-
     /// An invite's link was opened outside the app. Whoever opened it may not have meant to join, so it only stands where
     /// the address is typed until they say so.
     pub(super) fn away_offered(&mut self, link: String, ask: &mut Ask) {
@@ -787,52 +702,6 @@ impl Client {
         ask.announce(words);
         self.toast = Some((words.into(), false, Instant::now() + TOAST));
         ask.refresh();
-    }
-
-    fn away_show_code(&mut self) {
-        (self.away.code, self.away.problem) = (None, String::new());
-        match new_key() {
-            Ok(key) => {
-                let waker = self.waker.clone();
-                let node =
-                    Node::show_code(&key, device::name(), device::platform(self.tv), move || waker.wake());
-                self.away.joiner = Some((node, key));
-            }
-            Err(words) => self.away.problem = words,
-        }
-        self.away_open(For::Code);
-    }
-
-    fn away_joining(&mut self, told: Told, ask: &mut Ask) {
-        match told {
-            Told::Code { code, .. } => {
-                ask.announce(format!("The code is {}", code.chars().map(|c| format!("{c} ")).collect::<String>()));
-                self.away.code = Some(code);
-            }
-            Told::Joined(answer) if answer.ok && witty_away::server_id(&answer.server_id).is_some() => {
-                let Some((_, key)) = self.away.joiner.take() else { return };
-                let server = away::address_of(&answer.server_id);
-                let known = Known { server_id: answer.server_id, addrs: answer.addrs, on: true, ..Known::default() };
-                self.away_keep_key(&server, &key);
-                self.away_remember(&server, &known);
-                self.away_put_away();
-                self.away_start(&server, &key, &known, Why::Probe(Next::Redeem(answer.code)));
-                self.away_open(For::Joining);
-            }
-            Told::Joined(answer) => self.away_code_over(refusal(&answer.reason, &answer.error)),
-            Told::Error { message, .. } if message == "expired" => {
-                self.away_code_over("The code ran out. Make a new one.".into());
-            }
-            Told::Error { message, .. } => {
-                log::warn!("Showing a code: {message}");
-                self.away_code_over("No code could be made. Check this device's network, then try again.".into());
-            }
-            _ => {}
-        }
-    }
-
-    fn away_code_over(&mut self, words: String) {
-        (self.away.joiner, self.away.code, self.away.problem) = (None, None, words);
     }
 
     // ---- What the server says ---------------------------------------------------------------------------------------
@@ -897,7 +766,12 @@ impl Client {
             &mut self.screen,
             matches!(
                 arrived,
-                Arrived::Info(..) | Arrived::Devices(_) | Arrived::People(_) | Arrived::Home(..) | Arrived::Why(..)
+                Arrived::Info(..)
+                    | Arrived::Devices(_)
+                    | Arrived::People(_)
+                    | Arrived::Home(..)
+                    | Arrived::Why(..)
+                    | Arrived::Inviting(inviting::Arrived::List(_))
             ),
         ) {
             over.view.busy = false;
@@ -942,18 +816,11 @@ impl Client {
                 }
                 ask.announce("The invite is ready");
             }
-            Arrived::Joined(Ok(())) => {
-                if let Screen::Away(over) = &mut self.screen {
-                    let view = &mut over.view;
-                    (view.password, view.second, view.code) = (String::new(), String::new(), String::new());
-                }
-                self.away_say("The server is waiting for the TV. It signs in by itself.", false, ask);
-            }
+            Arrived::Inviting(arrived) => self.inviting_arrived(arrived, ask),
             Arrived::Listed(_, Err(problem))
             | Arrived::Stopped(Err(problem))
             | Arrived::Removed(Err(problem))
-            | Arrived::Invited(Err(problem))
-            | Arrived::Joined(Err(problem)) => self.away_say(&problem, true, ask),
+            | Arrived::Invited(Err(problem)) => self.away_say(&problem, true, ask),
             Arrived::Home(server, home) => {
                 self.away.looking = false;
                 let away = self.away.road.as_ref().is_some_and(|road| road.server == server);
@@ -1015,20 +882,23 @@ impl Client {
     // ---- The screen -------------------------------------------------------------------------------------------------
 
     pub(super) fn away_route(&mut self, to: &str) -> bool {
-        let ours = matches!(to, "/away" | "native:away");
-        if ours {
-            self.away_do(Asked::Show);
+        match to {
+            "/away" | "native:away" => self.away_do(Asked::Show),
+            // Where the notice leads that somebody waits to be let in.
+            "/settings/p2p" => self.away_do(Asked::InvitePage),
+            _ => return false,
         }
-        ours
+        true
     }
 
     fn away_open(&mut self, what: For) {
         if let Screen::Away(over) = &mut self.screen {
             over.view = View::new(what);
+            over.home |= what == For::Settings;
             return;
         }
         let under = std::mem::replace(&mut self.screen, Screen::Loading);
-        self.screen = Screen::Away(Box::new(Over { view: View::new(what), under }));
+        self.screen = Screen::Away(Box::new(Over { view: View::new(what), under, home: what == For::Settings }));
     }
 
     /// Goes back to what the screen was opened over. `false` when it isn't open.
@@ -1044,16 +914,30 @@ impl Client {
 
     /// Back from it. Leaving what is being waited for gives that up.
     pub(super) fn away_back(&mut self) -> bool {
-        let Screen::Away(over) = &self.screen else { return false };
+        let Screen::Away(over) = &mut self.screen else { return false };
         match over.view.what {
-            For::Settings => {}
-            For::Code => self.away_code_over(String::new()),
+            For::Settings | For::Code | For::File | For::Asking => {}
+            For::Invite | For::Give => {
+                let view = &mut over.view;
+                // What isn't saved would be gone: that is asked first.
+                if view.made.as_ref().is_some_and(|made| !made.saved) && !view.leaving {
+                    view.leaving = true;
+                    return true;
+                }
+                if over.home {
+                    self.away_do(Asked::Show);
+                    self.inviting_tidy();
+                    return true;
+                }
+            }
             For::Reaching | For::Joining => {
                 self.away_give_up(&mut Ask::default());
                 return true;
             }
         }
-        self.away_put_away()
+        let away = self.away_put_away();
+        self.inviting_tidy();
+        away
     }
 
     pub(super) fn away_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
@@ -1066,6 +950,9 @@ impl Client {
             return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 reaching::from_away(viewport, theme, text, &view)
             });
+        }
+        if let Some(scene) = self.inviting_steps(viewport, text) {
+            return scene;
         }
         let server = match (&self.away.road, &self.api) {
             (Some(road), _) => Some(road.server.clone()),
@@ -1087,17 +974,17 @@ impl Client {
             path: road.map(|road| road.path),
             limits: road.and_then(|road| road.limits),
             can_scan: self.can_scan(),
-            error: road.map_or(self.away.problem.as_str(), |road| road.error.as_str()),
+            error: road.map_or("", |road| road.error.as_str()),
             devices: &self.away.devices,
             me: me.as_ref().map_or("", |key| key.id.as_str()),
             people: &self.away.people,
-            code: self.away.code.as_deref(),
+            can_save: crate::picker::FILES,
             can_copy: outside.can_copy(),
             can_share: outside.can_share(),
         };
         let Screen::Away(over) = &mut self.screen else { unreachable!("only asked for while it is open") };
         let view = &mut over.view;
-        let (items, title) = (pages::items(view, &cx), pages::title(view));
+        let (items, title, starts) = self.away.inviting.page(view, &cx);
         view.drawn = crate::settings::acts_of(&items);
         let fresh = std::mem::take(&mut view.fresh);
         if let Some(before) = before
@@ -1114,11 +1001,14 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
-            leaving: "Back",
+            // A television's remote goes back by itself, and its code is only looked at.
+            leaving: if viewport.tv && view.what == For::Code { "" } else { "Back" },
         };
-        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+        let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
-        })
+        });
+        settings_screens::start_on(&mut scene, &items, starts.map(Press::Away));
+        scene
     }
 
     /// A button of the screen. `true` when it was one.
@@ -1129,12 +1019,20 @@ impl Client {
             return true;
         }
         if name == screens::AWAY_CODE {
-            self.away_show_code();
+            self.away_do(Asked::ShowCode);
+            ask.refresh();
+            return true;
+        }
+        if name == screens::OPEN_FILE {
+            self.away_do(Asked::OpenFile);
             ask.refresh();
             return true;
         }
         let Screen::Away(over) = &self.screen else { return false };
         if name == settings_screens::BACK {
+            return self.back();
+        }
+        if name == reaching::AWAY_STOP && over.view.what == For::Asking {
             return self.back();
         }
         let again = name == reaching::AWAY_AGAIN;
@@ -1151,9 +1049,10 @@ impl Client {
         match over.view.drawn.get(at).cloned() {
             Some(Act::Press(Press::Away(what))) => self.away_do(what),
             Some(Act::Field(Typed::AwayCode)) if over.view.code.chars().count() == pages::CODE => {
-                self.away_do(Asked::Join);
+                self.away_do(Asked::Find);
             }
-            Some(Act::Field(Typed::AwaySecond)) => self.away_do(Asked::Invite),
+            Some(Act::Field(Typed::Invite(line))) => self.inviting_entered(line),
+            Some(Act::Field(Typed::AwaySecond)) if over.view.what == For::Invite => self.away_do(Asked::Invite),
             _ => {}
         }
         ask.refresh();
@@ -1171,6 +1070,11 @@ impl Client {
         let kept = match line {
             Some(Typed::AwayCode) => {
                 match words {
+                    // A television's link is only taken from the app's own camera: one that was sent may be anyone's.
+                    Some(words) if words.contains("://") => {
+                        let words = "Type the code itself, or scan it from the TV.".into();
+                        view.note = Some(Note { words, bad: true });
+                    }
                     Some(words) => view.typed_code(words),
                     None => drop(view.code.pop()),
                 }
@@ -1178,6 +1082,17 @@ impl Client {
             }
             Some(Typed::AwayPassword) => &mut view.password,
             Some(Typed::AwaySecond) => &mut view.second,
+            Some(Typed::Invite(line)) => {
+                let (kept, most) = (inviting::line_of(view, line), line.most());
+                match words {
+                    Some(words) => {
+                        kept.extend(words.chars().filter(|letter| line.takes(*letter)));
+                        *kept = kept.chars().take(most).collect();
+                    }
+                    None => drop(kept.pop()),
+                }
+                return true;
+            }
             _ => return false,
         };
         match words {
@@ -1205,7 +1120,16 @@ impl Client {
             over.view.note = None;
             over.view.busy = matches!(
                 what,
-                Asked::Connect | Asked::Stop | Asked::Remove(_) | Asked::Invite | Asked::Join
+                Asked::Connect
+                    | Asked::Stop
+                    | Asked::Remove(_)
+                    | Asked::RemoveAll(_)
+                    | Asked::Invite
+                    | Asked::MakeFile
+                    | Asked::LetIn
+                    | Asked::TurnAway(..)
+                    | Asked::End { .. }
+                    | Asked::EndAll
             );
         }
         let words = |failed: crate::api::Failed| failed.words;
@@ -1215,9 +1139,10 @@ impl Client {
                 self.away_learn();
                 self.away_lists();
             }
-            Asked::ShowCode => self.away_show_code(),
             Asked::Scan => {
-                self.away.scanning = true;
+                if let Screen::Away(over) = std::mem::replace(&mut self.screen, Screen::Loading) {
+                    self.away.scanning = Some(over);
+                }
                 self.open_scan();
             }
             Asked::Connect => {
@@ -1245,22 +1170,20 @@ impl Client {
             Asked::Stop => {
                 let me = self.api.as_ref().and_then(|api| self.away_key(api.server())).map(|key| key.id);
                 self.away_ask(move |api| {
-                    let gone = me.map_or(Ok(()), |me| api.remove_away_device(&me));
+                    let gone = me.map_or(Ok(()), |me| api.remove_away_device(&me, false));
                     // One that isn't on the list any more is what was asked for.
                     Arrived::Stopped(gone.or_else(|failed| if failed.status == 404 { Ok(()) } else { Err(failed.words) }))
                 });
             }
             Asked::Remove(id) => {
-                self.away_ask(move |api| Arrived::Removed(api.remove_away_device(&id).map_err(words)));
+                self.away_ask(move |api| Arrived::Removed(api.remove_away_device(&id, false).map_err(words)));
+            }
+            Asked::RemoveAll(id) => {
+                self.away_ask(move |api| Arrived::Removed(api.remove_away_device(&id, true).map_err(words)));
             }
             Asked::Invite => {
                 let Some(proof) = self.away_proof(None) else { return };
                 self.away_ask(move |api| Arrived::Invited(api.invite_from_away(&proof).map_err(words)));
-            }
-            Asked::Join => {
-                let code = if let Screen::Away(over) = &self.screen { over.view.code.clone() } else { return };
-                let Some(proof) = self.away_proof(Some(code)) else { return };
-                self.away_ask(move |api| Arrived::Joined(api.join_from_away(&proof).map(drop).map_err(words)));
             }
             Asked::Copy | Asked::Share => {
                 let Screen::Away(over) = &mut self.screen else { return };
@@ -1287,6 +1210,7 @@ impl Client {
                     _ => {}
                 }
             }
+            what => self.inviting_do(what),
         }
     }
 }
@@ -1300,21 +1224,5 @@ fn failure(error: &str, server: &str) -> String {
         "The server didn't answer in time. Check that it is switched on and that this device is online.".to_owned()
     } else {
         error.to_owned()
-    }
-}
-
-/// Why a server didn't take an invite or a code, in words.
-fn refusal(reason: &str, said: &str) -> String {
-    match reason {
-        "wrong" => "The server doesn't know that invite. Ask for a new one.".into(),
-        "used" => "That invite was used already. Each works once: ask for a new one.".into(),
-        "expired" => "That invite ran out. Ask for a new one.".into(),
-        "too-many-tries" => "There were too many tries. Wait a few minutes, then try again.".into(),
-        "off" => "Private connections are turned off on that server.".into(),
-        "unreachable" => "The server wasn't reached. Check that it is switched on, then try again.".into(),
-        _ => {
-            log::warn!("The server refused: {reason} {said}");
-            "The server didn't take it. Ask for a new one.".into()
-        }
     }
 }

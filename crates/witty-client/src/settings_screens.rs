@@ -14,7 +14,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed};
-use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tile, Tone};
+use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Tile, Tone};
 use crate::words::tr;
 
 /// What a button or line is named, with its place among the page's.
@@ -103,6 +103,31 @@ fn columns(viewport: &Viewport, size: f32, most: usize) -> Option<(usize, f32, f
         return Some((3, left, each, each + gutter));
     }
     split(viewport, size).map(|(left, second, each)| (2, left, each, second - left))
+}
+
+const TICK: &str = "outline:M9.2 19.2L2.8 12.8L5 10.6L9.2 14.8L19 5L21.2 7.2z";
+
+/// Has the button that does this in focus first, where that isn't simply the first one.
+pub fn start_on(scene: &mut Scene, items: &[Item], press: Option<Press>) {
+    let at = press.and_then(|press| {
+        let act = Act::Press(press);
+        crate::settings::acts_of(items).iter().position(|one| *one == act)
+    });
+    if let Some(name) = at.and_then(act_name) {
+        scene.default_focus = Some(NodeId::of(name));
+    }
+}
+
+/// The page is one question or one thing to compare, whose words stand in the middle with it.
+fn asks(items: &[Item]) -> bool {
+    let shows = items.iter().any(|item| matches!(item, Item::Compare { .. } | Item::Digits(_)));
+    let answers = matches!(items.last(), Some(Item::Chips(chips)) if chips.len() <= 3);
+    (shows || answers)
+        && items.iter().all(|item| match item {
+            Item::Text(..) | Item::Chips(_) | Item::Compare { .. } | Item::Digits(_) => true,
+            Item::Heading(_) | Item::Code(..) => shows,
+            _ => false,
+        })
 }
 
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
@@ -209,7 +234,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     y += height + size * 0.8;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let mut foot = if at_top { viewport.size.1 - viewport.insets.bottom } else { bar_y };
+    let mut foot = if at_top || show.leaving.is_empty() { viewport.size.1 - viewport.insets.bottom } else { bar_y };
     let said = match (show.note, show.busy) {
         (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, note.bad)),
         (None, true) => Some(("Working…", theme.text_secondary, false)),
@@ -237,7 +262,8 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         scroller: None,
         plain: (theme.card, theme.text),
     };
-    if !at_top {
+    let bare = show.leaving.is_empty();
+    if !at_top && !bare {
         chip(&mut scene, theme, size, button);
     }
 
@@ -365,6 +391,14 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let content = content + edge;
     let wider = &mut scene.scrollers[inside].viewport;
     (wider.x, wider.y, wider.w, wider.h) = (wider.x - edge, wider.y - edge, wider.w + edge * 2.0, wider.h + edge);
+    if asks(show.items) {
+        for at in (0..show.items.len()).filter(|at| matches!(show.items[*at], Item::Text(..))) {
+            let line = NodeId::of(&format!("pref/item/{at}"));
+            if let Some(Paint::Text { style, .. }) = scene.nodes.iter_mut().find(|node| node.id == line).map(|node| &mut node.paint) {
+                *style = style.clone().centered();
+            }
+        }
+    }
     // A page that only has something to say doesn't leave all its room under it.
     if let (Some(Item::Text(_, Tone::Lead)), None) = (show.items.first(), show.note) {
         let list = scene.scrollers[inside].viewport;
@@ -390,7 +424,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let most = (content - list.h).max(0.0);
     scene.scrollers[0].content = content;
     scene.scrollers[0].offset = show.scrolled.filter(|_| !show.fresh).unwrap_or(0.0).clamp(0.0, most);
-    scene.default_focus = Some(NodeId::of(first.unwrap_or(BACK)));
+    scene.default_focus = first.or((!bare).then_some(BACK)).map(NodeId::of);
     scene
 }
 
@@ -726,7 +760,7 @@ impl Laying<'_> {
             Item::Slider { label, value, range, .. } => self.slider(at, label, value, *range),
             Item::Letters(letters) => self.letters(at, letters),
             Item::Field { field, label, value } => self.field(at, *field, label, value),
-            Item::Code(words) => {
+            Item::Code(words, spoken) => {
                 let side = self.width.min(size * 15.0);
                 let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
                 let node = self.scene.push(
@@ -735,8 +769,12 @@ impl Laying<'_> {
                     self.scroller,
                     Paint::Code { text: words.clone() },
                 );
-                node.access = Some(Access::new(Role::Image, "A QR code for your authenticator app"));
+                node.access = Some(Access::new(Role::Image, tr(spoken)));
                 self.top += side + size * 0.6;
+            }
+            Item::Compare { picture, digits } => self.compare(at, picture, digits),
+            Item::Digits(digits) => {
+                self.digits(at, digits, None);
             }
             Item::Mono(lines) => {
                 for (number, line) in lines.iter().enumerate() {
@@ -771,6 +809,44 @@ impl Laying<'_> {
                 self.top += at_.h + self.size * 0.8;
             }
         }
+    }
+
+    /// The picture, its word and the digits, one under the other. A television's are seen from across a room.
+    fn compare(&mut self, at: usize, picture: &str, digits: &str) {
+        let size = self.size;
+        let side = if self.tv { self.scene.size.1 * 0.26 } else { size * 10.0 };
+        let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
+        if let Some(name) = crate::away::pictures::icon(picture) {
+            let paint = Paint::Icon { name, color: self.theme.text };
+            self.scene.push(&format!("pref/item/{at}/picture"), rect, self.scroller, paint);
+        }
+        self.top += side + size * 0.3;
+        let word = tr(picture);
+        let style = TextStyle::new(size * if self.tv { 1.6 } else { 1.3 }, self.theme.text).bold().centered().lines(1);
+        let height = self.text.measure(&word, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let paint = Paint::Text { text: word.to_string(), style };
+        self.scene.push(&format!("pref/item/{at}/word"), rect, self.scroller, paint);
+        self.top += height + size * 0.1;
+        self.digits(at, digits, Some(&word));
+    }
+
+    /// Digits as large as they fit, heard one by one, after the word of a picture where there is one.
+    fn digits(&mut self, at: usize, digits: &str, word: Option<&str>) {
+        let size = self.size;
+        let mut style = TextStyle::new(size * if self.tv { 3.6 } else { 3.0 }, self.theme.text).bold().centered().lines(1);
+        let wanted = self.text.measure(digits, &style, 10_000.0).width;
+        if wanted > self.width {
+            style.size *= self.width / wanted * 0.98;
+        }
+        let height = self.text.measure(digits, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let one_by_one: Vec<String> = digits.chars().filter(|c| c.is_alphanumeric()).map(String::from).collect();
+        let spoken = word.into_iter().map(str::to_owned).chain([one_by_one.join(" ")]).collect::<Vec<_>>().join(", ");
+        let key = format!("pref/item/{at}");
+        let node = self.scene.push(&key, rect, self.scroller, Paint::Text { text: digits.to_owned(), style });
+        node.access = Some(Access::new(Role::Text, spoken));
+        self.top += height + size * 0.5;
     }
 
     /// A line as it fits: what it holds goes under its name where it doesn't fit beside it.
@@ -1054,10 +1130,10 @@ impl Laying<'_> {
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
         // Choices in words are all as wide as the widest of them, so that several lines stand in columns.
-        let plain = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
-        let even = (choosing && chips.len() > 1 && chips.iter().all(plain)).then(|| {
+        let plain_words = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
+        let even = (choosing && chips.len() > 1 && chips.iter().all(plain_words)).then(|| {
             let widest = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &style)).fold(0.0, f32::max);
-            let least = (widest + size * 1.6).max(size * 3.0).min(self.width);
+            let least = (widest + size * 2.1).max(size * 3.0).min(self.width);
             let fit = (((self.width + gap) / (least + gap)).floor() as usize).clamp(1, chips.len());
             // As even as the lines can be: six of which five fit are three and three.
             let per = chips.len().div_ceil(chips.len().div_ceil(fit));
@@ -1085,7 +1161,7 @@ impl Laying<'_> {
             let Some(key) = self.take() else { return };
             let focus = self.focus(Some(group.clone()));
             let rect = Rect::new(left, self.top, wanted, height);
-            let plain = match (chip_of.main, chip_of.danger) {
+            let plain = match (chip_of.main && chip_of.works, chip_of.danger) {
                 (true, _) => (self.theme.accent, self.theme.on_accent),
                 (false, true) => (self.theme.card, self.theme.danger),
                 (false, false) => (self.theme.card, self.theme.text),
@@ -1104,6 +1180,18 @@ impl Laying<'_> {
             };
             first_node.get_or_insert(self.scene.nodes.len());
             chip(self.scene, self.theme, size, button);
+            // What is chosen has a tick too, for whom its colour says nothing.
+            if choosing && chip_of.chosen && plain_words(chip_of) {
+                let (side, space) = (size * 0.9, size * 0.3);
+                let long = wide(self.text, &words, &style).min(wanted);
+                if let Some(label) = self.scene.nodes.last_mut() {
+                    label.rect.x += (side + space) / 2.0;
+                }
+                let left = rect.x + (wanted - long - side - space) / 2.0;
+                let square = Rect::new(left, rect.y + (height - side) / 2.0, side, side);
+                let paint = Paint::Icon { name: TICK.into(), color: self.theme.on_accent };
+                self.scene.push(&format!("{key}/tick"), square, self.scroller, paint);
+            }
             for (nth, hex) in chip_of.swatches.iter().enumerate() {
                 let left = rect.x + size * (0.5 + 0.7 * nth as f32);
                 let square = Rect::new(left, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);

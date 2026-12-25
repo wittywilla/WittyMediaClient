@@ -318,6 +318,15 @@ note = "The thread library FFmpeg's libraries use, beside the app."
 targets = ["x86_64-pc-windows-msvc"]
 
 [[native]]
+name = "Noto Emoji"
+version = "5.3.3 of @fontsource/noto-emoji"
+licence = "OFL-1.1"
+texts = ["licenses/NotoEmoji.txt"]
+source = "https://github.com/googlefonts/noto-emoji"
+kind = "asset"
+note = "The pictures that a TV and a phone both show when one sets up the other."
+
+[[native]]
 name = "Nunito"
 version = "as Google Fonts has it"
 licence = "OFL-1.1"
