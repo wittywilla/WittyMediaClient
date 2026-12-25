@@ -180,6 +180,11 @@ impl Client {
         matches!(self.screen, Screen::Game) && self.game.as_ref().is_some_and(|game| game.takes_hands())
     }
 
+    pub(super) fn game_wants_pads(&self) -> Option<witty_shell::GamePads> {
+        let game = self.game.as_ref().filter(|_| matches!(self.screen, Screen::Game))?;
+        Some(game.wants_pads())
+    }
+
     pub(super) fn game_hand(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {
         let Some(game) = self.game.as_mut().filter(|_| matches!(self.screen, Screen::Game)) else { return false };
         // The drawn pad lights up under a finger, and the menu may have opened.

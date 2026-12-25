@@ -31,9 +31,21 @@ pub struct Mine {
     /// The parents have a PIN, so more time can be given with it.
     #[serde(default)]
     pub parents_pin_set: bool,
+    /// What was asked for in more time today, if anything.
+    #[serde(default)]
+    pub time_asked: Option<Asked>,
     /// Leaving this profile takes that PIN. `None`: the server didn't say, which counts as yes.
     #[serde(default)]
     pin_to_leave: Option<bool>,
+}
+
+/// A request for more time, as the server keeps it for the day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct Asked {
+    pub minutes: i32,
+    /// The minutes given: `None` while nobody has answered, 0 for no.
+    #[serde(default)]
+    pub given: Option<i32>,
 }
 
 impl Mine {
@@ -106,6 +118,17 @@ mod tests {
         for none in [r#"{}"#, r#"{"tunerChannels":true}"#, r#"{"liveTv":false,"libraryChannels":true}"#] {
             assert_eq!(channels(none), ChannelLimit { library: false, tuner: false }, "{none}");
         }
+    }
+
+    #[test]
+    fn asking_for_time_gives_none_and_allows_nothing_more() {
+        let answer = br#"{"features":{"games":false},"timeAsked":{"minutes":30,"askedAt":"2030-01-01T18:00:00Z","given":60}}"#;
+        let mine = Mine::read(answer).unwrap();
+        assert_eq!(mine.time_asked, Some(Asked { minutes: 30, given: Some(60) }));
+        assert!(!mine.may("games"));
+        let waiting = Mine::read(br#"{"features":{},"timeAsked":{"minutes":30,"askedAt":"x"}}"#).unwrap();
+        assert_eq!(waiting.time_asked, Some(Asked { minutes: 30, given: None }));
+        assert_eq!(Mine::read(br#"{"features":{"games":true},"timeAsked":"soon"}"#), None, "unreadable allows nothing");
     }
 
     #[test]

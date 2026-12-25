@@ -133,6 +133,10 @@ impl Engine for Wmp {
         self.player.stop();
     }
 
+    fn seen(&mut self, seen: bool) {
+        self.player.seen(seen);
+    }
+
     fn status(&self) -> Status {
         self.player.status()
     }

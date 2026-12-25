@@ -28,6 +28,8 @@ use limits::{Clock, Day, Draft, Genres, KIDS_AGE, Kind, Named, Treat};
 
 /// The most minutes given at once.
 const EXTRA: [i32; 4] = [15, 30, 60, 120];
+/// How much a child asks for from the page that says the time is up.
+const ASKED: i32 = 30;
 
 /// A page about people.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +139,7 @@ impl Line {
 /// What a button does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
+    ShowUsername,
     Open(Page),
     /// The page of one person.
     Person(String),
@@ -189,6 +192,8 @@ pub enum Do {
     ByPin(bool),
     Minutes(i32),
     Give,
+    /// Asks whoever looks after this profile for more time, from where they are.
+    AskMore,
     SwitchProfile,
     HistoryDays(i32),
     HistoryMore,
@@ -227,6 +232,8 @@ pub enum Ask {
     Find(String),
     ScreenTime(String),
     Extra(String, i32),
+    /// Asks those who look after this profile for more time today.
+    Request(i32),
     Sessions,
     SignOut(Vec<String>),
     /// A parent who is here gives this account more time.
@@ -273,6 +280,7 @@ pub enum Told {
     Sessions(Vec<Session>),
     /// The parent's account wants a code as well.
     CodeNeeded,
+    Asked(mine::Asked),
     Mine(mine::Mine),
     History(history::Part),
     Activity(Box<Activity>),
@@ -330,6 +338,8 @@ pub struct Room {
     whose: Option<String>,
     fresh: Fresh,
     picture: Option<Picture>,
+    /// Whether the name to sign in with shows beside the one that is shown.
+    show_username: bool,
     limits: Read<Draft>,
     switches: Read<switches::Set>,
     choices: Option<Choices>,
@@ -361,6 +371,7 @@ impl Room {
             whose: None,
             fresh: Fresh { role: Role::Kids, age: KIDS_AGE },
             picture: None,
+            show_username: false,
             limits: Read::Waiting,
             switches: Read::Waiting,
             choices: None,
@@ -432,6 +443,7 @@ impl Room {
                     .map(|person| (person.name.clone(), person.display_name.clone().unwrap_or_default()))?;
                 self.store(Line::Name, name);
                 self.store(Line::Shown, shown);
+                self.show_username = self.person().is_some_and(|person| person.show_username);
                 None
             }
             Page::Picture => {
@@ -536,6 +548,7 @@ impl Room {
             Do::NewAge(age) => self.fresh.age = age,
             Do::Create => return self.create(),
             Do::SaveNames => return self.save_names(),
+            Do::ShowUsername => self.show_username = !self.show_username,
             Do::Shape(shape) => {
                 let colour = self.picture.as_ref().map_or(PictureColour::Blue, |picture| picture.colour);
                 self.picture = Some(Picture { shape, colour });
@@ -554,7 +567,7 @@ impl Room {
                     name: person.name.clone(),
                     display_name: person.display_name.clone(),
                     picture: self.picture.clone(),
-                    show_username: None,
+                    show_username: Some(person.show_username),
                 };
                 return Turn::Ask(Ask::Change(person.id.clone(), Box::new(input)));
             }
@@ -655,6 +668,7 @@ impl Room {
                     set.undo();
                 }
             }
+            Do::AskMore => return Turn::Ask(Ask::Request(ASKED)),
             Do::Extra(minutes) => return self.about(|id| Ask::Extra(id, minutes)),
             Do::SignOutDevice(id) => return Turn::Ask(Ask::SignOut(vec![id])),
             Do::SignOutOthers => {
@@ -783,7 +797,7 @@ impl Room {
             name,
             display_name: Some(shown).filter(|shown| !shown.is_empty()),
             picture: person.picture.clone(),
-            show_username: None,
+            show_username: Some(self.show_username),
         };
         Turn::Ask(Ask::Change(person.id.clone(), Box::new(input)))
     }
@@ -963,6 +977,11 @@ impl Room {
                 return Turn::Back(format!("{} more today.", limits::length(minutes)));
             }
             (Ask::Mine, Told::Mine(mine)) => self.mine = mine,
+            // Nothing is given by asking: the time stays as the server says.
+            (Ask::Request(_), Told::Asked(asked)) => {
+                self.mine.time_asked = Some(asked);
+                return Turn::Say("Asked.".into(), false);
+            }
             // An answer about other days, or about somebody else, came too late.
             (Ask::History(want), Told::History(part)) if want.whose == self.watcher() && want.days == self.days => {
                 match (&mut self.watched, want.cursor) {

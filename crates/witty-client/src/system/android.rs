@@ -176,6 +176,14 @@ impl System for Phone {
         }
     }
 
+    fn screen_off(&self) -> bool {
+        with_java(|env, activity, class| {
+            let sig = jni_sig!("(Landroid/app/Activity;)Z");
+            env.call_static_method(class, jni_str!("screenOff"), sig, &[JValue::Object(activity)])?.z()
+        })
+        .unwrap_or(false)
+    }
+
     fn small_when_left(&mut self, shape: Option<(u32, u32)>) {
         if self.small == shape {
             return;

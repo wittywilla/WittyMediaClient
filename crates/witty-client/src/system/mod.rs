@@ -235,6 +235,11 @@ pub trait System {
     /// Whether a film may go on in a small window when the app is left, and the shape of its picture.
     fn small_when_left(&mut self, _shape: Option<(u32, u32)>) {}
 
+    /// Whether the app went out of sight because the screen was switched off or locked, not because it was left.
+    fn screen_off(&self) -> bool {
+        false
+    }
+
     /// Whether the film will be in a small window of the system's once the app is left, so it goes on.
     fn goes_small(&self) -> bool {
         false

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-const FILE: &str = "servers.json";
+pub const FILE: &str = "servers.json";
 /// How many servers are remembered. The oldest gives way to a new one past this.
 pub const LIMIT: usize = 8;
 /// A remembered server is marked "Not reached lately" after this long.
