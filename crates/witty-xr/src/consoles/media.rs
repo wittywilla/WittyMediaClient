@@ -162,6 +162,15 @@ fn stick(form: &mut Form, corner: Vec2, size: Vec2, half: Vec2) {
     form.four([put(-1.0, -1.0), put(1.0, -1.0), put(1.0, 1.0), put(-1.0, 1.0)]);
 }
 
+/// A screw head on what looks along +z, in the media's own skins.
+fn screw(form: &mut Form, x: f32, y: f32, z: f32, size: f32) {
+    form.at(at(x, y, z), |form| {
+        form.skin(METAL, Lay::Around);
+        form.turned(&[(size, 0.0), (size * 0.9, size * 0.3), (size * 0.55, size * 0.45), (0.0, size * 0.5)], 16);
+        plate(form, DARK, 0.0, 0.0, size * 0.45, Vec3::new(size * 1.3, size * 0.22, size * 0.2), 0.0001);
+    });
+}
+
 fn plate(form: &mut Form, skin: u8, x: f32, y: f32, z: f32, size: Vec3, corner: f32) {
     form.skin(skin, Lay::Grain(0));
     form.at(at(x, y, z), |form| form.slab(size, corner, (size.min_element() * 0.3).min(0.0012)));
@@ -251,7 +260,7 @@ fn shape(form: &mut Form, medium: Medium) {
             outlined(form, &points, size.z, 0.0028);
             plate(form, EDGE, 0.0, -h + 0.006, d, Vec3::new(0.112, 0.006, 0.0018), 0.002);
             for x in [-1.0, 1.0] {
-                form.at(at(x * (w - 0.009), h - 0.022, d), |form| kit::screw(form, 0.0, 0.0, 0.0, 0.0028));
+                form.at(at(x * (w - 0.009), h - 0.022, d), |form| screw(form, 0.0, 0.0, 0.0, 0.0028));
             }
             back(form, w - 0.024, h - 0.022, d);
             front(form, medium, d + 0.0003);
@@ -291,7 +300,7 @@ fn shape(form: &mut Form, medium: Medium) {
             for x in [-1.0, 1.0] {
                 plate(form, METAL, x * (w - 0.0025), 0.0, 0.0, Vec3::new(0.005, size.y - 0.008, size.z), 0.002);
                 for y in [-1.0, 1.0] {
-                    kit::screw(form, x * (w - 0.0025), y * (h - 0.0025), d, 0.0018);
+                    screw(form, x * (w - 0.0025), y * (h - 0.0025), d, 0.0018);
                 }
             }
             front(form, medium, 0.0018);
@@ -304,8 +313,8 @@ fn shape(form: &mut Form, medium: Medium) {
                 }
                 for x in [-0.064, 0.064] {
                     plate(form, METAL, x, 0.0, 0.0008, Vec3::new(0.016, 0.040, 0.0016), 0.002);
-                    kit::screw(form, x, 0.012, 0.0016, 0.0024);
-                    kit::screw(form, x, -0.012, 0.0016, 0.0024);
+                    screw(form, x, 0.012, 0.0016, 0.0024);
+                    screw(form, x, -0.012, 0.0016, 0.0024);
                 }
             });
         }
@@ -334,7 +343,7 @@ fn shape(form: &mut Form, medium: Medium) {
             plate(form, CLEAR, 0.0, -0.0105, d + 0.0022, Vec3::new(0.062, 0.017, 0.0006), 0.008);
             for x in [-1.0, 1.0] {
                 for y in [-1.0, 1.0] {
-                    kit::screw(form, x * (w - 0.0055), y * (h - 0.0055), d, 0.0019);
+                    screw(form, x * (w - 0.0055), y * (h - 0.0055), d, 0.0019);
                 }
             }
         }
@@ -374,7 +383,7 @@ fn back(form: &mut Form, x: f32, y: f32, d: f32) {
     form.at(at(0.0, 0.0, -d) * Affine3A::from_rotation_y(PI), |form| {
         for sx in [-1.0, 1.0] {
             for sy in [-1.0, 1.0] {
-                kit::screw(form, sx * x, sy * y, 0.0, 0.0028);
+                screw(form, sx * x, sy * y, 0.0, 0.0028);
             }
         }
         plate(form, PALE, 0.0, y * 0.30, 0.0, Vec3::new(x * 1.3, y * 0.70, 0.0007), 0.002);
@@ -498,6 +507,11 @@ mod tests {
         assert!(set.skins.len() <= crate::sets::SKINS);
         assert_eq!(set.vertices.iter().map(|p| p.kind[1]).max(), Some(6));
         assert!(set.corners.iter().all(|&c| (c as usize) < set.vertices.len()));
+        // No shape uses a skin that is another game's, or none.
+        for medium in Medium::ALL {
+            let own = super::super::bake::medium(medium).expect("its file").vertices;
+            assert!(own.iter().all(|p| p.kind[0] <= EDGE), "{medium:?}");
+        }
         // Each comes to stand where it is told to, wherever it was built.
         let to = Vec3::new(0.2, 0.6, 0.1);
         let moved = moved(&[(to, Quat::IDENTITY); 6]);
