@@ -17,7 +17,18 @@ fn a_computer_becomes_a_television_and_stays_one_until_back_leaves_home() {
     sam.until("the settings", |scene| words(scene).iter().any(|w| w.starts_with("This device")));
     sam.press("This device,");
     sam.until("TV mode", |scene| words(scene).contains(&"TV mode"));
-    sam.press("On");
+    let group = sam
+        .scene
+        .nodes
+        .iter()
+        .find(|node| node.access.as_ref().is_some_and(|a| a.role == Role::RadioGroup && a.label == "TV mode"))
+        .map(|node| node.id);
+    let turn_on = sam.scene.nodes.iter().find(|node| {
+        node.access.as_ref().is_some_and(|a| a.parent == group && a.label.starts_with("On"))
+    });
+    let turn_on = turn_on.and_then(|node| node.action.clone()).unwrap_or_else(|| panic!("no On in {:?}", words(&sam.scene)));
+    sam.app.act(turn_on, &mut Ask::default());
+    sam.look();
     assert!(sam.app.television());
     // The app remembers it, and asks the server for a television's menu and pages.
     sam.restart();
@@ -188,7 +199,7 @@ fn a_controllers_buttons_step_tabs_search_and_seek() {
     // Forward goes 10 seconds on.
     assert_eq!(sam.player.status().position, 20.0);
     assert!(press(&mut sam, Button::Menu));
-    sam.until("the settings sheet", |scene| words(scene).contains(&"Audio"));
+    sam.until("the settings sheet", |scene| words(scene).contains(&"Sound"));
 }
 
 #[test]

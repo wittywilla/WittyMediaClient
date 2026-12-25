@@ -2709,6 +2709,7 @@ impl Client {
         if matches!(
             self.screen,
             Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::GameWorld(_) | Screen::Live | Screen::Game
+                | Screen::Who { .. }
         ) {
             return None;
         }
@@ -3171,6 +3172,7 @@ impl Client {
         // The engine knows its tracks once it has loaded the film.
         if !film.applied && film.status.state != State::Loading {
             film.applied = true;
+            self.served_apply();
             self.habits_apply();
             self.apply_picture();
             self.apply_equalizer();
@@ -3200,6 +3202,19 @@ impl Client {
                 self.save();
             }
             _ => {}
+        }
+    }
+
+    /// Puts the sound the server picked to a file played as it is, which the engine starts with its first. What this
+    /// device likes comes after it, and wins.
+    fn served_apply(&mut self) {
+        let Some(picked) = self.film.as_ref().filter(|film| !film.by_server()).and_then(|film| film.view.served.audio)
+        else {
+            return;
+        };
+        let audio = self.audio_choices();
+        if let Some(choice) = audio.iter().find(|one| one.served == Some(picked) && !one.chosen && !one.asks) {
+            self.pick_track(Kind::Audio, Some(choice), true, &mut Ask::default());
         }
     }
 
@@ -5639,7 +5654,12 @@ impl Client {
             Action::App(screens::COMMAND_YES) => self.send_confirmed(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
-            Action::App(screens::television::BACK) => drop(self.back()),
+            // The card stands over a tab's first page too, with nothing under it: its Back goes Home then.
+            Action::App(screens::television::BACK) => {
+                if !self.back() {
+                    self.go("/");
+                }
+            }
             Action::App(screens::television::LEAVE) => self.leave_tv(ask),
             Action::App(CANCEL) => drop(self.back()),
             Action::App(PLAY_PAUSE) => self.play_pause(),
