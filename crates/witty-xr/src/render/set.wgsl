@@ -459,6 +459,8 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         // What the app paints is as a screen is sent it; the light it stands for is what is added up here.
         let sent = textureSampleLevel(picture, once, clamp(whole + leans, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
         var film = pow(sent, vec3f(2.2)) * item.screen_half.z;
+        // The set's own contrast and brightness knobs.
+        film = max((film - 0.2) * (1.0 + item.more.w) + 0.2, vec3f(0.0)) * (1.0 + item.more.z);
         film *= 1.0 - 0.16 * band;
         let grey = dot(film, vec3f(0.25, 0.65, 0.10));
         film = mix(film, grey * vec3f(0.90, 1.0, 1.10), item.screen.y);

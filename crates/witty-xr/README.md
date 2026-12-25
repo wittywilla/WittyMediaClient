@@ -83,6 +83,11 @@ right recent, up and down the channel, triggers pulled at nothing go back and on
 options while pointing at the set. Its knobs and the remote in the other hand work too; hold it to carry it, two hands
 resize it, a tap is a thump. Calm mode shows no static and no interference: a spoiled signal only dims the picture.
 
+Every knob does what it says: brightness, contrast, tone (bass or treble), focus and fine tuning on the 1950s set, color
+and tint on the 1970s one, and behind the old sets the repairman's holds, height and width. A knob is turned with the
+wrist or the stick, or pressed to step round. The 1970s remote's one key turns it on, then louder, then off; INPUT goes
+between the channels and the console's game.
+
 ## On a computer
 
 A small window takes the mouse and keyboard (`desk.rs`): a click gives the mouse to the headset, F12 gives it back, and

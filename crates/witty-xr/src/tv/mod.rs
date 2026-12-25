@@ -29,7 +29,7 @@ mod touch;
 pub use aerial::Aerial;
 pub use glass::{Glass, Shown, Want, number};
 pub use place::Spot;
-pub use touch::{Deed, Target, Touch, Works};
+pub use touch::{Deed, Knob, Target, Touch, Works};
 
 /// How large it can be made, of the size it was built in.
 pub const SIZES: (f32, f32) = (0.5, 2.0);
@@ -271,6 +271,12 @@ pub struct Tv {
     /// A frame that stands in for a channel, for pictures drawn without a headset or a server.
     stand_in: Option<(u32, u32, Vec<u8>)>,
     grips: [Option<Grip>; 2],
+    /// Where the knobs of picture and sound stand, from -1 to 1 (`Knob`).
+    knobs: [f32; Knob::COUNT],
+    /// Calm was asked for: a picture off its hold stands still.
+    calm: bool,
+    /// The stick is over while a hand holds a knob, and has to come back.
+    flicked: [bool; 2],
     /// How far each part is moved: turned, or pushed along, in parts of its way.
     turned: Vec<f32>,
     flap: bool,
@@ -283,6 +289,8 @@ pub struct Tv {
     drawn: Option<(u64, Vec<String>, Option<String>)>,
     tag: Board,
     tagged: Option<(&'static str, Vec3)>,
+    /// How much larger the person asks text to be: the names of what is pointed at grow with it.
+    large: f32,
 }
 
 impl Default for Tv {
@@ -303,6 +311,9 @@ impl Default for Tv {
             surrounded: false,
             stand_in: None,
             grips: [None; 2],
+            knobs: [0.0; Knob::COUNT],
+            calm: false,
+            flicked: [false; 2],
             turned: Vec::new(),
             flap: false,
             shaken: 0.0,
@@ -314,6 +325,7 @@ impl Default for Tv {
             drawn: None,
             tag: Board::new(Which::Bar, TAG_SCALE),
             tagged: None,
+            large: 1.0,
         }
     }
 }
@@ -335,6 +347,25 @@ impl Room {
     pub fn floor_at(&self, spot: &Spot) -> f32 {
         if self.behind == Behind::Real { self.floor } else { place::floor(self.behind, spot) }
     }
+}
+
+/// What a knob or a slider does when it goes `by` clicks.
+fn worked(deed: Deed, by: i32) -> Deed {
+    match deed {
+        Deed::Power | Deed::Volume(_) => Deed::Volume(by),
+        Deed::Knob(knob, _) => Deed::Knob(knob, by),
+        _ => Deed::Channel(by),
+    }
+}
+
+/// A push of the stick to a side, once until it comes back.
+fn flick(flicked: &mut bool, stick: f32) -> Option<i32> {
+    if *flicked {
+        *flicked = stick.abs() > 0.35;
+        return None;
+    }
+    *flicked = stick.abs() > 0.7;
+    flicked.then_some(if stick > 0.0 { 1 } else { -1 })
 }
 
 /// How far a hand is rolled about what it points along.
@@ -379,6 +410,23 @@ impl Tv {
 
     pub fn switch(&mut self, on: bool) {
         self.on = on;
+    }
+
+    pub fn knob(&self, knob: Knob) -> f32 {
+        self.knobs[knob as usize]
+    }
+
+    /// Turns a knob by so many quarters, or with 0 presses it: a quarter on, and from the end round to the other one.
+    /// Returns what the glass says of it.
+    pub fn turn_knob(&mut self, knob: Knob, by: i32) -> String {
+        let steps = (self.knobs[knob as usize] * 4.0).round() as i32;
+        let now = match by {
+            0 if steps >= 4 => -4,
+            0 => steps + 1,
+            by => (steps + by).clamp(-4, 4),
+        };
+        self.knobs[knob as usize] = now as f32 / 4.0;
+        format!("{} {}", knob.words(), if now == 0 { "0".to_owned() } else { format!("{now:+}") })
     }
 
     pub fn reset_aerial(&mut self) {
@@ -511,17 +559,32 @@ impl Tv {
             Grip::Turn { target, roll: from, clicks, ever } => {
                 let turned = round(*from - roll(ray));
                 let now = (turned / CLICK).round() as i32;
-                if let Some(part) = self.turned.get_mut(target.part) {
+                // Part 0 is the case itself, with knobs too small to be seen turning.
+                if let Some(part) = self.turned.get_mut(target.part).filter(|_| target.part > 0) {
                     *part = -turned;
+                }
+                if let Some(by) = flick(&mut self.flicked[hand], stick.x) {
+                    *ever = true;
+                    came.buzz = 0.5;
+                    came.deed = Some(worked(target.deed, by));
                 }
                 if now != *clicks {
                     let by = (now - *clicks).signum();
                     (*clicks, *ever) = (*clicks + by, true);
                     came.buzz = 0.5;
-                    came.deed = Some(if target.deed == Deed::Power { Deed::Volume(by) } else { Deed::Channel(by) });
+                    came.deed = Some(worked(target.deed, by));
                 }
             }
             Grip::Slide { target, from, clicks } => {
+                if let Some(by) = flick(&mut self.flicked[hand], stick.x) {
+                    came.buzz = 0.3;
+                    if target.deed == Deed::Colour {
+                        choice.colour = (choice.colour + by as f32 * 0.1).clamp(0.0, 1.0);
+                        came.moved = true;
+                    } else {
+                        came.deed = Some(worked(target.deed, by));
+                    }
+                }
                 let along = within.at + within.ahead() * ((target.at.z - within.at.z) / within.ahead().z.min(-0.05));
                 let by = along.x - *from;
                 let travel = self.here.as_ref().map_or(0.05, |(era, _)| parts(*era)[target.part].slides.max(0.01));
@@ -537,7 +600,7 @@ impl Tv {
                         choice.colour = (choice.colour + step as f32 * 0.1).clamp(0.0, 1.0);
                         came.moved = true;
                     } else {
-                        came.deed = Some(Deed::Volume(step));
+                        came.deed = Some(worked(target.deed, step));
                     }
                 }
             }
@@ -620,6 +683,7 @@ impl Tv {
         if self.said.as_ref().is_some_and(|(_, since)| *since > SAID) {
             self.said = None;
         }
+        self.calm = calm;
         let tube = choice.era.has_tube();
         let loss = if self.has_rods() { self.aerial.loss() } else { 0.0 };
         let usual = match choice.reception {
@@ -628,6 +692,7 @@ impl Tv {
             Reception::Static => USUAL_FUZZ,
             Reception::Interference => USUAL_FUZZ / 3.0,
         };
+        let loss = loss.max(self.knob(Knob::FineTuning).abs() * 0.7);
         let fuzz = usual + (1.0 - usual) * loss;
         let bars = if choice.reception == Reception::Interference { 1.0 } else { 0.0 };
         let on = self.on && self.is_here();
@@ -656,6 +721,8 @@ impl Tv {
                     if self.here.as_ref().is_none_or(|(era, _)| *era != loaded.era) {
                         self.aerial = Aerial::default();
                         (self.turned, self.flap) = (vec![0.0; parts(loaded.era).len()], false);
+                        // Another set has its own knobs, as it left the works.
+                        self.knobs = [0.0; Knob::COUNT];
                         // Its picture has another shape.
                         (self.sheet, self.drawn) = (None, None);
                     }
@@ -755,10 +822,18 @@ impl Tv {
             return Ok(None);
         }
         let half = touch.screen.1;
-        let high = if era.has_tube() { 540.0 } else { 720.0 };
+        // Out of focus, the picture is drawn with fewer points and spread over the same glass.
+        let soft = 1.0 / (1.0 + 4.0 * self.knob(Knob::Focus).abs());
+        let high: f32 = if era.has_tube() { 540.0 } else { 720.0 };
+        let high = (high * soft).round();
         let size = (((high * half.x / half.y) as u32).next_multiple_of(2), high as u32);
         let has = video.is_some();
-        let now = (video.as_ref().map_or(0, |video| video.serial), captions.to_vec(), said);
+        // A picture that rolls is drawn again as it goes.
+        let rolls = self.knob(Knob::VerticalHold) != 0.0 && !self.calm;
+        let rolled = if rolls { (self.time * 36.0) as u64 } else { 0 };
+        let knobs = self.knobs.iter().fold(rolled, |all, knob| all.wrapping_mul(17) ^ u64::from(knob.to_bits()));
+        let serial = video.as_ref().map_or(0, |video| video.serial);
+        let now = (serial ^ knobs.rotate_left(32), captions.to_vec(), said);
         if self.drawn.as_ref() == Some(&now) && self.sheet.is_some() {
             return Ok(None);
         }
@@ -767,7 +842,17 @@ impl Tv {
             self.painter = Some((Gpu::new(kit.device, kit.queue, PAINT, size.0, size.1), size));
         }
         let (Some(sheet), Some((painter, _))) = (&mut self.sheet, &mut self.painter) else { return Ok(None) };
-        let scene = picture((size.0 as f32, size.1 as f32), has, captions, now.2.as_deref(), text);
+        let (wide, tall) = (size.0 as f32, size.1 as f32);
+        let lies = lies((wide, tall), &self.knobs, self.time, self.calm);
+        let tint = self.knobs[Knob::Tint as usize];
+        let video = video.map(|mut video| {
+            // Pulled by its own knobs, the picture changes shape with them.
+            if self.knobs[Knob::Height as usize] != 0.0 || self.knobs[Knob::Width as usize] != 0.0 {
+                video.placement.fit = Fit::Stretch;
+            }
+            video
+        });
+        let scene = picture((wide, tall), has.then_some(&lies), tint, captions, now.2.as_deref(), text);
         let target = sheet.begin()?;
         painter.render(
             &scene,
@@ -795,7 +880,9 @@ impl Tv {
         aim: Option<(&Aim, Vec3)>,
         choice: &Choice,
         room: &Room,
+        large: f32,
     ) -> Result<(), String> {
+        self.large = large.clamp(1.0, 1.5);
         let found =
             aim.map(|(aim, _)| aim).filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
         let Some(aim) = found else {
@@ -923,6 +1010,7 @@ impl Tv {
             open: shown.open,
             dot: shown.dot,
             grey: 1.0 - choice.colour,
+            levels: Vec2::new(self.knob(Knob::Brightness) * 0.6, self.knob(Knob::Contrast) * 0.5),
             channel: self.glass.number(),
             shade: 1.0,
         };
@@ -947,18 +1035,56 @@ impl Tv {
         }
         let light = Light { time: self.time, ..place::light(room.behind, at, choice.scale(), lamps) };
         painter.stand(Some((light, standing)));
-        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size));
+        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size, self.large));
         painter.tag(tag);
     }
 }
 
+/// Where the picture lies on the glass with these knobs, and where it is seen again as it goes off one edge and comes in
+/// at the other. With both at their places the two are one.
+fn lies(size: (f32, f32), knobs: &[f32; Knob::COUNT], time: f32, calm: bool) -> [Rect; 2] {
+    let knob = |knob: Knob| knobs[knob as usize];
+    let (wide, high) = (size.0 * (1.0 + 0.35 * knob(Knob::Width)), size.1 * (1.0 + 0.35 * knob(Knob::Height)));
+    let (mut x, mut y) = ((size.0 - wide) / 2.0, (size.1 - high) / 2.0);
+    let (across, down) = (knob(Knob::HorizontalHold), knob(Knob::VerticalHold));
+    let mut second = None;
+    if down != 0.0 {
+        // Under half a picture a second at the worst, and standing still where calm is asked for.
+        let by = if calm { down * 0.4 } else { (time * down * 0.45).rem_euclid(1.0) };
+        y += by.rem_euclid(1.0) * size.1;
+        second = Some((0.0, -size.1));
+    }
+    if across != 0.0 {
+        x += across * 0.3 * size.0;
+        second = second.or(Some((-size.0 * across.signum(), 0.0)));
+    }
+    let first = Rect::new(x, y, wide, high);
+    let again = second.map_or(first, |(dx, dy)| Rect::new(x + dx, y + dy, wide, high));
+    [first, again]
+}
+
 /// The channel's picture as the glass has it, with its words and what is said over it.
-fn picture(size: (f32, f32), video: bool, captions: &[String], said: Option<&str>, text: &mut Text) -> Scene {
+fn picture(
+    size: (f32, f32),
+    video: Option<&[Rect; 2]>,
+    tint: f32,
+    captions: &[String],
+    said: Option<&str>,
+    text: &mut Text,
+) -> Scene {
     let theme = plate::over_the_room();
     let mut ui = Ui::new("Television", size, &theme);
     ui.scene.background = Rgba([0, 0, 0, 255]);
-    if video {
-        ui.scene.push("film", Rect::new(0.0, 0.0, size.0, size.1), None, Paint::Video);
+    if let Some(&[at, again]) = video {
+        ui.scene.push("film", at, None, Paint::Video);
+        if again != at {
+            ui.scene.push("film/again", again, None, Paint::Video);
+        }
+        if tint != 0.0 {
+            let ink = if tint < 0.0 { [40, 255, 60] } else { [255, 40, 190] };
+            let ink = Rgba([ink[0], ink[1], ink[2], (tint.abs() * 70.0) as u8]);
+            ui.boxed("tint", Rect::new(0.0, 0.0, size.0, size.1), ink, 0.0, None);
+        }
     }
     // Large: on a set two steps away the whole picture is only some fifteen degrees high.
     let high = size.1 / 12.0;
