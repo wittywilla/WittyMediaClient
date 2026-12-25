@@ -85,7 +85,7 @@ fn a_server_that_has_no_account_yet_says_to_set_it_up_and_shows_a_code_for_it() 
     let mut sam = Person::new();
     sam.server().api_says("2.0.0", true);
     sam.tries_to_sign_in();
-    sam.until("the setup", |scene| said(scene, "This server isn't set up yet"));
+    sam.until("the setup", |scene| said(scene, "Set this server up first"));
     assert!(sam.scene.nodes.iter().any(|node| matches!(node.paint, Paint::Code { .. })), "a QR code to scan");
     assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Change server")));
 }
@@ -471,8 +471,10 @@ fn a_scanned_code_signs_in_at_the_server_it_names() {
     mock_only!();
     let mut tv = Person::new();
     let link = format!("wms://pair?v=1&u={}&c={REDEEM_CODE}", tv.address().replace(':', "%3A").replace('/', "%2F"));
+    // Scanning is offered where servers are chosen, which a new start comes to.
+    tv.restart();
     tv.with_camera(Some(picture(&link)), false);
-    tv.at_the_form();
+    tv.look();
     tv.press("Scan a QR code");
     tv.until("Home", home);
     assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);
@@ -482,8 +484,10 @@ fn a_scanned_code_signs_in_at_the_server_it_names() {
 fn a_camera_that_is_not_allowed_says_so_and_the_code_can_be_typed_instead() {
     mock_only!();
     let mut tv = Person::new();
+    // Scanning is offered where servers are chosen, which a new start comes to.
+    tv.restart();
     tv.with_camera(None, true);
-    tv.at_the_form();
+    tv.look();
     tv.press("Scan a QR code");
     tv.until("the camera is off", |scene| said(scene, "The camera is off for this app"));
     tv.press("Type the code instead");
@@ -494,7 +498,7 @@ fn a_camera_that_is_not_allowed_says_so_and_the_code_can_be_typed_instead() {
 fn a_device_with_no_camera_says_so() {
     mock_only!();
     let mut tv = Person::new();
-    tv.at_the_form();
+    tv.restart();
     tv.press("Scan a QR code");
     tv.until("no camera", |scene| said(scene, "no camera"));
 }
@@ -518,16 +522,30 @@ fn removing_all_servers_can_be_taken_back_and_otherwise_stands() {
     sam.signs_in();
     sam.app.sign_out();
     sam.restart();
+    // Removing them all is offered once there is more than one.
+    let second = Mock::start("127.0.0.1:0", None).unwrap();
+    sam.at_the_form();
+    sam.type_in("Server address", &second.url());
+    sam.type_in("Name", NAME);
+    sam.type_in("Password", PASSWORD);
+    sam.press("Sign in");
+    sam.until("Home", home);
+    sam.app.sign_out();
+    sam.restart();
     assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
-    sam.press("Remove servers");
-    sam.press("Remove all servers");
+    let remove_all = |sam: &mut Person| {
+        sam.press("More for");
+        sam.press("Remove all servers");
+        sam.press("Remove all");
+    };
+    remove_all(&mut sam);
     assert!(!words(&sam.scene).contains(&"Used before"));
     assert!(said(&sam.scene, "Removed"), "{:?}", words(&sam.scene));
     sam.press("Undo");
     assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     assert!(!said(&sam.scene, "Removed"));
 
-    sam.press("Remove all servers");
+    remove_all(&mut sam);
     // The app stops before the way back closes: the removal stands, with what was kept for the server.
     sam.restart();
     assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
@@ -546,7 +564,7 @@ fn a_server_of_the_list_that_does_not_answer_says_so() {
         scene
             .node(NodeId::of("server/0"))
             .and_then(|node| node.access.clone())
-            .is_some_and(|a| a.label.contains("Not answering"))
+            .is_some_and(|a| a.label.ends_with("Offline"))
     });
 }
 
