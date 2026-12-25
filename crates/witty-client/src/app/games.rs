@@ -77,7 +77,15 @@ impl Client {
     }
 
     fn clear_for_game(&mut self) {
-        self.stop_film();
+        // Music waits in its bar for the game to be over; a film is left.
+        if self.film.as_ref().is_some_and(|film| film.audio_only) {
+            if let Some(player) = &mut self.player {
+                player.pause();
+            }
+            self.save();
+        } else {
+            self.stop_film();
+        }
         self.end_disc(false);
         self.end_game();
     }

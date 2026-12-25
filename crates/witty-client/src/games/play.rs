@@ -234,6 +234,8 @@ pub struct Game {
     ports: Vec<u8>,
     started: Instant,
     menu_held: bool,
+    /// Each port's buttons that were down when the menu closed: the game hears them once they were let go.
+    spent: [u16; 8],
     start_hold: keys::StartHold,
     /// How often the menu was opened here.
     pub menus: u32,
@@ -352,6 +354,7 @@ impl Game {
             ports: Vec::new(),
             started: Instant::now(),
             menu_held: false,
+            spent: [0; 8],
             start_hold: keys::StartHold::default(),
             menus: 0,
             rumbles: Vec::new(),
@@ -1214,7 +1217,8 @@ impl Game {
     }
 
     pub fn touch_shown(&self) -> bool {
-        self.touch.unwrap_or(self.finger_seen && self.pads.is_empty())
+        // An iPhone or iPad has nothing else in hand, so they are there before the first touch.
+        self.touch.unwrap_or((self.finger_seen || cfg!(target_os = "ios")) && self.pads.is_empty())
     }
 
     /// The controls that are drawn and pressed now, for lighting them up.
@@ -1393,6 +1397,8 @@ impl Game {
                 now[port] = keys::both(now[port], pad.way.read(&pad.held, ms));
             }
             for (port, pad) in now.iter_mut().enumerate() {
+                self.spent[port] &= pad.buttons;
+                pad.buttons &= !self.spent[port];
                 pad.buttons = self.hotkeys.filter(port, pad.buttons, &mut fired);
             }
         }
@@ -1689,6 +1695,8 @@ impl Game {
             // What is still held from the menu isn't pressed in the game until it is pressed again.
             self.menu_held = true;
             self.start_hold.spent();
+            // Down until seen otherwise.
+            self.spent = [u16::MAX; 8];
         }
     }
 
