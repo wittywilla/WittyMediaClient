@@ -421,9 +421,9 @@ impl Person {
         let field = self.scene.nodes.iter().find(|node| {
             node.access.as_ref().is_some_and(|access| access.role == Role::TextField && access.label == label)
         });
-        if field.is_none() { eprintln!("DBG type {label} {:?}", super::words(&self.scene)); }
+        if field.is_none() { eprintln!("DBG type {label} {:?}", crate::words(&self.scene)); }
         let field: NodeId = field.unwrap().id;
-        eprintln!("DBG type into {label} on {} {:?}", self.scene.title, super::words(&self.scene).iter().take(6).collect::<Vec<_>>());
+        eprintln!("DBG type into {label} on {} {:?}", self.scene.title, crate::words(&self.scene).iter().take(6).collect::<Vec<_>>());
         assert!(self.app.event(Event::Type(field, words.into()), &mut Ask::default()));
     }
 
