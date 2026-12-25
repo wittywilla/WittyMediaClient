@@ -5,11 +5,31 @@ use std::time::Duration;
 
 use super::*;
 use crate::api::games::Refused;
+use crate::gameworld::game::{self as page, Detail, Page};
 use crate::gameworld::{self, Home, Top};
 use crate::games::pc::MODULE;
 use crate::modview;
 
 const USUAL: Duration = Duration::from_secs(20);
+
+/// What came for the world.
+pub(super) enum Brought {
+    Home(Result<Home, String>),
+    Game(String, Result<Box<Detail>, String>),
+}
+
+fn ask_game(api: &Api, id: &str, console: impl Fn(&str) -> Option<String>) -> Result<Box<Detail>, String> {
+    let base = format!("/api/v2/modules/{MODULE}/games/{}", crate::api::encode(id));
+    let get = |what: &str| -> Option<serde_json::Value> {
+        let bytes = api.games_call(USUAL, "GET", &format!("{base}{what}"), None).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    };
+    let item = get("").ok_or("This game didn't arrive. Trying again often helps.")?;
+    let beside = |what: &str| get(what).unwrap_or_default();
+    let name = console(item["console"].as_str().unwrap_or_default());
+    let detail = page::read(&item, &beside("/check"), &beside("/saves"), &beside("/metadata"), &beside("/meta"), name.as_deref());
+    detail.map(Box::new).ok_or_else(|| "This game didn't arrive. Trying again often helps.".to_owned())
+}
 
 fn ask(api: &Api) -> Result<Home, String> {
     let base = format!("/api/v2/modules/{MODULE}/games");
@@ -45,22 +65,56 @@ impl Client {
 
     fn gameworld_ask(&mut self) {
         let Some(api) = self.api.clone() else { return };
-        self.work.start(move || Done::GameWorld(Box::new(ask(&api))));
+        self.work.start(move || Done::GameWorld(Box::new(Brought::Home(ask(&api)))));
     }
 
-    pub(super) fn gameworld_brought(&mut self, brought: Result<Home, String>) {
+    fn gameworld_ask_game(&mut self, id: String) {
+        let Some(api) = self.api.clone() else { return };
+        let Screen::GameWorld(world) = &self.screen else { return };
+        let consoles: Vec<(String, String)> = world
+            .home
+            .iter()
+            .flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.name.clone())))
+            .collect();
+        self.work.start(move || {
+            let name = |id: &str| consoles.iter().find(|(own, _)| own == id).map(|(_, name)| name.clone());
+            let got = ask_game(&api, &id, name);
+            Done::GameWorld(Box::new(Brought::Game(id, got)))
+        });
+    }
+
+    pub(super) fn gameworld_brought(&mut self, brought: Brought) {
         let Screen::GameWorld(world) = &mut self.screen else { return };
         match brought {
-            Ok(home) => (world.home, world.problem) = (Some(home), None),
+            Brought::Home(Ok(home)) => (world.home, world.problem) = (Some(home), None),
             // What is shown already stays.
-            Err(words) if world.home.is_none() => world.problem = Some(words),
-            Err(_) => {}
+            Brought::Home(Err(words)) if world.home.is_none() => world.problem = Some(words),
+            Brought::Home(Err(_)) => {}
+            Brought::Game(id, got) => {
+                let Some(open) = world.open.as_mut().filter(|open| open.id == id) else { return };
+                match got {
+                    Ok(detail) => (open.detail, open.problem) = (Some(*detail), None),
+                    Err(words) if open.detail.is_none() => open.problem = Some(words),
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+
+    /// Back from a game's page goes to Home, and from Home to where the world was opened.
+    pub(super) fn gameworld_back(&mut self) {
+        match &mut self.screen {
+            Screen::GameWorld(world) if world.open.is_some() => world.open = None,
+            _ => self.settle(),
         }
     }
 
     pub(super) fn gameworld_scrolled(&mut self, scene: &Scene) -> bool {
         if let (Screen::GameWorld(world), Some(list)) = (&mut self.screen, scene.scrollers.first()) {
-            world.offset = list.offset;
+            match &mut world.open {
+                Some(open) => open.offset = list.offset,
+                None => world.offset = list.offset,
+            }
         }
         false
     }
@@ -72,24 +126,76 @@ impl Client {
         ask.refresh();
         match part.split_once('/').unwrap_or((part, "")) {
             ("leave", _) => self.settle(),
-            ("again", _) => {
-                self.screen = Screen::GameWorld(Box::default());
-                self.gameworld_ask();
-            }
-            ("play", item) => {
-                let mut params = witty_webview::Params::new();
-                params.insert("item".into(), modview::param(item));
-                params.insert("resume".into(), true.into());
-                // Leaving the game comes back here.
-                let under = std::mem::replace(&mut self.screen, Screen::Loading);
-                if let Screen::GameWorld(world) = under {
-                    self.gameworld_under = Some(world);
+            ("up", _) => self.gameworld_back(),
+            ("open", id) => {
+                let id = id.to_owned();
+                if let Screen::GameWorld(world) = &mut self.screen {
+                    world.open = Some(Box::new(Page::of(&id)));
                 }
-                self.play_game(&modview::Want::game(params));
+                self.gameworld_ask_game(id);
+            }
+            ("again", _) => match &mut self.screen {
+                Screen::GameWorld(world) if world.open.is_some() => {
+                    let id = world.open.as_mut().map(|open| {
+                        open.problem = None;
+                        open.id.clone()
+                    });
+                    if let Some(id) = id {
+                        self.gameworld_ask_game(id);
+                    }
+                }
+                _ => {
+                    self.screen = Screen::GameWorld(Box::default());
+                    self.gameworld_ask();
+                }
+            },
+            ("favorite", _) => self.gameworld_favorite(),
+            ("play", item) => self.gameworld_play(item, true, None),
+            ("fresh", item) => self.gameworld_play(item, false, None),
+            ("save", slot) => {
+                let item = match &self.screen {
+                    Screen::GameWorld(world) => world.open.as_ref().map(|open| open.id.clone()),
+                    _ => None,
+                };
+                if let (Some(item), Ok(slot)) = (item, slot.parse()) {
+                    self.gameworld_play(&item, false, Some(slot));
+                }
             }
             _ => return false,
         }
         true
+    }
+
+    fn gameworld_favorite(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        let Screen::GameWorld(world) = &mut self.screen else { return };
+        let Some(open) = &mut world.open else { return };
+        let Some(detail) = &mut open.detail else { return };
+        detail.favorite = !detail.favorite;
+        let (id, favorite) = (open.id.clone(), detail.favorite);
+        self.work.start(move || {
+            let path = format!("/api/v2/modules/{MODULE}/games/{}/meta", crate::api::encode(&id));
+            let body = serde_json::json!({ "favourite": favorite });
+            // Asked for again either way, so the page shows what the server kept.
+            _ = api.games_call(USUAL, "PUT", &path, Some(&body));
+            let got = ask_game(&api, &id, |_| None);
+            Done::GameWorld(Box::new(Brought::Game(id, got)))
+        });
+    }
+
+    fn gameworld_play(&mut self, item: &str, resume: bool, slot: Option<i64>) {
+        let mut params = witty_webview::Params::new();
+        params.insert("item".into(), modview::param(item));
+        params.insert("resume".into(), resume.into());
+        if let Some(slot) = slot {
+            params.insert("slot".into(), slot.into());
+        }
+        // Leaving the game comes back here.
+        let under = std::mem::replace(&mut self.screen, Screen::Loading);
+        if let Screen::GameWorld(world) = under {
+            self.gameworld_under = Some(world);
+        }
+        self.play_game(&modview::Want::game(params));
     }
 
     /// The world the game was started from, where there was one.
@@ -97,7 +203,14 @@ impl Client {
         let Some(world) = self.gameworld_under.take() else { return false };
         self.screen = Screen::GameWorld(world);
         // What was just played is first now.
+        let open = match &self.screen {
+            Screen::GameWorld(world) => world.open.as_ref().map(|open| open.id.clone()),
+            _ => None,
+        };
         self.gameworld_ask();
+        if let Some(id) = open {
+            self.gameworld_ask_game(id);
+        }
         true
     }
 

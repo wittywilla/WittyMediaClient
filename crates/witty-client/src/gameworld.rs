@@ -7,6 +7,8 @@ use witty_shell::Viewport;
 
 use crate::readers::does;
 
+pub mod game;
+
 const LIST: &str = "gameworld/list";
 
 /// The "Glow" look of the module's own list of themes.
@@ -162,6 +164,8 @@ pub struct World {
     pub home: Option<Home>,
     pub problem: Option<String>,
     pub offset: f32,
+    /// The game whose page is open over Home.
+    pub open: Option<Box<game::Page>>,
 }
 
 /// What the top of the screen says.
@@ -285,6 +289,11 @@ pub fn scene(
     draw.words("gameworld/clock", at, None, top.clock, style);
 
     let top_edge = y + round + size * 0.6;
+    if let Some(page) = &mut world.open {
+        draw.scene.id = NodeId::of(&format!("Games/{}", page.id));
+        game::draw(&mut draw, page, viewport, left, room, top_edge);
+        return draw.scene;
+    }
     let view = Rect::new(0.0, top_edge, width, height - top_edge);
     draw.scene.scrollers.push(Scroller {
         id: NodeId::of(LIST),
@@ -347,6 +356,8 @@ pub fn scene(
         let words = if game.saved { "Continue" } else { "Play" };
         let at = Rect::new(x, cover.y + size * 7.2, size * 8.0, size * 2.4);
         draw.button("gameworld/continue", at, list, words, true, "hero", format!("play/{}", game.id));
+        let more = Rect::new(at.right() + size, at.y, size * 7.0, at.h);
+        draw.button("gameworld/details", more, list, "Details", false, "hero", format!("open/{}", game.id));
         y = card.bottom() + size * 1.4;
     }
 
@@ -364,7 +375,7 @@ pub fn scene(
         for (at, game) in games.iter().enumerate() {
             let rect = Rect::new(left + at as f32 * (row.tile + row.gap), row.top, row.tile, row.high);
             let key = format!("gameworld/{name}/{at}");
-            draw.press(&key, rect, list, Paint::None, name, format!("play/{}", game.id), &game.title);
+            draw.press(&key, rect, list, Paint::None, name, format!("open/{}", game.id), &game.title);
             draw.cartridge(&key, rect, list, game);
             let below = Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, size * 1.3);
             draw.words(&format!("{key}/title"), below, list, &game.title, TextStyle::new(size * 0.9, TEXT).bold());
