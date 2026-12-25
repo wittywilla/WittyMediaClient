@@ -409,6 +409,8 @@ pub struct Tv {
     pub minute: Option<Instant>,
     /// The buttons the app put on the guide, in order.
     pub nodes: Vec<witty_scene::NodeId>,
+    /// The tools the guide's page has, offered from its menu.
+    pub tools: Vec<(String, witty_page::Deed)>,
     /// What has focus.
     pub focused: Option<witty_scene::NodeId>,
     /// The channel stopped because the app went out of sight, and is to come back with it.
@@ -487,6 +489,7 @@ impl Tv {
             land: None,
             minute: None,
             nodes: Vec::new(),
+            tools: Vec::new(),
             focused: None,
             away: false,
             paused: None,

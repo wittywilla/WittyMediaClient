@@ -3842,6 +3842,9 @@ impl App for Client {
                 *step = (*step).max(12);
             }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
+            if let Some(tools) = livetv::guide_tools(&mut document) {
+                self.live.tools = tools;
+            }
             let entry = &mut self.trail[at];
             entry.world = document.layout.as_ref().and_then(|layout| layout.shell.as_ref()).is_some_and(|shell| shell.world.is_some());
             if let Some(chrome) = &mut self.chrome {

@@ -65,6 +65,8 @@ pub const PREVIEW_SMALLER: &str = "live/preview/smaller";
 pub const PREVIEW_LARGER: &str = "live/preview/larger";
 pub const PREVIEW_HIDE: &str = "live/preview/hide";
 pub const PREVIEW_SHOW: &str = "live/preview/show";
+/// The guide's menu, beside the times.
+pub const TOOLS: &str = "live/guide/tools";
 
 /// The scene of a channel, by which the app knows its own last one.
 pub const SCENE: &str = "Live TV";
@@ -1342,65 +1344,44 @@ pub fn mini(
 /// What the box in the guide is doing.
 pub struct Preview<'a> {
     pub rect: Rect,
-    /// Where its buttons go. Empty: under the picture's own foot.
-    pub controls: Rect,
     /// The part of the page it scrolls with. None: it stays where it is in the window.
     pub scroller: Option<usize>,
     pub playing: bool,
     pub muted: bool,
-    pub off: bool,
     /// What is said in place of the picture: that nothing is on for a moment and what comes, or why it doesn't play.
     pub words: &'a str,
     pub name: &'a str,
 }
 
-/// The highlighted channel's box in the guide, with its buttons, in the order they are reached.
+/// The highlighted channel's picture in the guide: pressing it fills the screen, and its one button is for the sound.
+/// What else there is to say of it (its size, hiding it) is in the guide's menu, so that nothing stands over the guide.
 pub fn preview(scene: &mut Scene, viewport: &Viewport, theme: &Theme, shown: &Preview<'_>) -> Vec<NodeId> {
     let size = (base(viewport) * 0.8).max(12.0);
     let rect = shown.rect;
-    let mut presses = Vec::new();
-    if shown.off {
-        presses.push(press(PREVIEW_SHOW, "Show preview", "Show the highlighted channel here"));
-    } else {
-        let node = scene.push("live/preview", rect, shown.scroller, boxed(black(255), size * 0.4, None));
+    let node = scene.push("live/preview", rect, shown.scroller, boxed(black(255), size * 0.4, None));
+    node.action = Some(Action::App(PREVIEW_OPEN));
+    node.access = Some(Access::new(Role::Button, format!("Watch {} full screen", shown.name)));
+    if shown.playing && shown.words.is_empty() {
+        let node = scene.push("live/preview/video", rect, shown.scroller, Paint::Video);
         node.action = Some(Action::App(PREVIEW_OPEN));
-        node.access = Some(Access::new(Role::Button, format!("Watch {} full screen", shown.name)));
-        if shown.playing && shown.words.is_empty() {
-            let node = scene.push("live/preview/video", rect, shown.scroller, Paint::Video);
-            node.action = Some(Action::App(PREVIEW_OPEN));
-        } else {
-            let words = if shown.words.is_empty() { "Tuning…" } else { shown.words };
-            let style = TextStyle::new(size, WHITE).lines(3).centered();
-            let middle = rect.y + rect.h / 2.0 - size * 2.0;
-            let inside = Rect::new(rect.x + size, middle, rect.w - size * 2.0, size * 4.0);
-            say(scene, "live/preview/words", inside, shown.scroller, words, style, Role::Status);
-        }
-        presses.push(press(PREVIEW_OPEN, "Full screen", "Watch full screen"));
-        let sound = if shown.muted { "Sound on" } else { "Sound off" };
-        presses.push(press(PREVIEW_SOUND, sound, format!("Preview: {sound}")));
-        presses.push(press(PREVIEW_SMALLER, "−", "Smaller preview"));
-        presses.push(press(PREVIEW_LARGER, "+", "Larger preview"));
-        presses.push(press(PREVIEW_HIDE, "Hide", "Hide the preview"));
-    }
-    let place = if shown.controls.w > 0.0 {
-        shown.controls
     } else {
-        Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, size * 2.8)
-    };
-    let room = place.w.max(size * 12.0);
-    // In a narrow column (a television's) the buttons would run down over the guide: the two that size the picture go.
-    if shown.controls.h > 0.0 && rows_high(&presses, size, room) > shown.controls.h {
-        presses.retain(|press| press.key != PREVIEW_SMALLER && press.key != PREVIEW_LARGER);
+        let words = if shown.words.is_empty() { "Tuning…" } else { shown.words };
+        let style = TextStyle::new(size, WHITE).lines(3).centered();
+        let middle = rect.y + rect.h / 2.0 - size;
+        let inside = Rect::new(rect.x + size, middle, rect.w - size * 2.0, size * 4.0);
+        say(scene, "live/preview/words", inside, shown.scroller, words, style, Role::Status);
     }
+    let sound = if shown.muted { "Sound on" } else { "Sound off" };
+    let presses = [press(PREVIEW_SOUND, sound, format!("Preview: {sound}"))];
     let first = scene.nodes.len();
     let spot = Spot {
-        left: place.x,
-        top: place.y,
-        room,
+        left: rect.x,
+        top: rect.y + size * 0.5,
+        room: (rect.w - size * 0.5).max(size * 8.0),
         order: 90_000,
         group: "live/preview",
         card: true,
-        side: Side::Left,
+        side: Side::Right,
     };
     flow(scene, theme, size, &spot, &presses);
     for node in &mut scene.nodes[first..] {

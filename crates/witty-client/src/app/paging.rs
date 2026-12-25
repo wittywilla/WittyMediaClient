@@ -7,6 +7,7 @@ use witty_client_api::types::{EpisodeLayout, SavedView, SavedViewChange, SavedVi
 use witty_page::{Deed, Outcome};
 use witty_screens::PropsExt;
 
+use super::livetv;
 use super::*;
 use crate::api::{encode, filter_of};
 use crate::given::{Given, Way};
@@ -631,7 +632,9 @@ impl Client {
     /// The server's version, small and quiet, after the last of a page.
     fn tag_version(&self, scene: &mut Scene) {
         let tag = crate::frame::tag();
-        if tag.is_empty() || !matches!(self.screen, Screen::Page) {
+        // A guide fills its window: every row is a channel's.
+        let guide = self.page().and_then(witty_page::Page::grid).is_some();
+        if tag.is_empty() || guide || !matches!(self.screen, Screen::Page) {
             return;
         }
         let Some(page) = scene.scrollers.first_mut().filter(|page| page.axis == witty_scene::Axis::Vertical) else {
@@ -649,6 +652,10 @@ impl Client {
     /// The app's own buttons at the foot of a page.
     pub(super) fn foot_of(document: &Document) -> Vec<(&'static str, &'static str)> {
         let mut foot = Vec::new();
+        // A guide keeps the room for channels: these are in its own menu.
+        if livetv::is_guide(document) {
+            return foot;
+        }
         if document.personal.as_ref().is_some_and(|info| info.editable) {
             foot.push(("Customise", CUSTOMISE));
         }
@@ -694,7 +701,7 @@ impl Client {
         self.paging.views.iter().find(|view| view.id == id).cloned()
     }
 
-    fn open_menu(&mut self, title: String, entries: Vec<(String, Deed)>, ask: &mut Ask) {
+    pub(super) fn open_menu(&mut self, title: String, entries: Vec<(String, Deed)>, ask: &mut Ask) {
         let outcomes = self.page_mut().map(|page| page.menu(title, entries)).unwrap_or_default();
         self.do_page(outcomes, ask);
     }
@@ -730,6 +737,7 @@ impl Client {
         match op {
             "app.signOut" => self.ask_to_leave(leaving::Then::Out, ask),
             "app.stay" => {}
+            "app.guide" => self.live_guide_own(item, ask),
             "app.menu.pin" => {
                 let open = self.prefs.menu_open != Some(true);
                 self.keep_prefs(Prefs { menu_open: open.then_some(true), ..self.prefs.clone() }, ask);
