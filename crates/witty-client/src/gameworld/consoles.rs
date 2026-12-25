@@ -168,7 +168,6 @@ fn explain(machine: &Machine, admin: bool) -> (String, Option<&Offer>) {
 
 fn tile(draw: &mut Drawing, machine: &Machine, rect: Rect) -> String {
     let size = draw.size;
-    let small = SMALL;
     let key = format!("gameworld/machine/{}", machine.id);
     let color = hue(&machine.id);
     let fill = Paint::Box { fill: Fill::Vertical(color.with_opacity(0.55), RAISED), radius: size, border: None };
@@ -312,7 +311,7 @@ pub(super) fn one(
         };
         let at = Rect::new(x, y + size * 3.0, across, small * 4.2);
         draw.words("gameworld/why", at, Some(0), &words, TextStyle::new(small, TEXT).lines(3));
-        if let Some(offer) = button {
+        if button.is_some() {
             let words = if failed.is_some() { "Try again" } else { "Get it" };
             let at = Rect::new(x, card.bottom() - size * 3.4, size * 12.0, size * 2.6);
             draw.button("gameworld/install", at, Some(0), words, true, "hero", format!("install/{}", machine.id));
