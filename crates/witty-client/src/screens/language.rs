@@ -87,7 +87,7 @@ pub fn languages(
         order += 1;
         Some(Focus { order, group: None })
     };
-    // A television is chosen on with its remote alone, in one column, with nothing to type.
+    // A television is chosen on with its remote alone, with nothing to type.
     if !viewport.tv {
         let words = said("Search languages");
         let rect = Rect::new(middle(wide), y, wide, size * 2.75);
@@ -116,15 +116,12 @@ pub fn languages(
     let area = Rect::new(insets.left, y, free, (button.y - y - size * 0.75).max(size * 6.0));
     let scroller = Some(scene.scrollers.len());
 
-    let columns = if viewport.tv { 1 } else { (((avail + gap) / (size * 10.0 + gap)) as usize).clamp(1, 5) };
-    let cell = if viewport.tv {
-        avail.min(size * 22.0)
-    } else {
-        ((avail - gap * (columns - 1) as f32) / columns as f32).min(size * 13.0)
-    };
+    // A television has the same grid, with room for the longest names from the sofa.
+    let columns = (((avail + gap) / (size * 10.0 + gap)) as usize).clamp(1, 5);
+    let cell = ((avail - gap * (columns - 1) as f32) / columns as f32).min(size * 13.0);
     let inner = cell - size;
     let own = |ink| TextStyle::new(size * 1.1, ink).bold().centered().lines(2);
-    let note = |ink| TextStyle::new(size * 0.8, ink).centered().lines(2);
+    let note = |ink| TextStyle::new(if viewport.tv { size } else { size * 0.8 }, ink).centered().lines(2);
     let groups = groups(device, view.typed);
     let mut down = size * 0.25;
     let listed = |key: &str, words: &str, down: &mut f32, scene: &mut Scene, text: &mut dyn TextMeasure| {
@@ -207,8 +204,12 @@ pub fn languages(
     let inside = Rect::new(button.x, button.y + (button.h - size * 1.3) / 2.0, button.w, size * 1.3);
     let style = TextStyle::new(size, theme.on_accent).bold().centered();
     scene.push("language/continue/label", inside, None, Paint::Text { text: words.into(), style });
-    // Most often the language is right already: one press and on.
-    scene.default_focus = Some(NodeId::of(DONE));
+    // Most often the language is right already: one press and on. A remote starts on the device's own language.
+    let mine = groups[0].1.first().and_then(|one| LANGUAGES.iter().position(|known| known.tag == one.tag));
+    scene.default_focus = Some(match mine {
+        Some(index) if viewport.tv => NodeId::of(CHOICES[index]),
+        _ => NodeId::of(DONE),
+    });
     if words::mirrored() {
         search::mirror(&mut scene);
     }
@@ -287,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn every_language_is_a_button_and_a_television_has_one_column_and_no_typing() {
+    fn every_language_is_a_button_and_a_television_has_a_grid_and_no_typing() {
         let phone = drawn((393.0, 852.0), false, "");
         assert_eq!(choices(&phone).len(), LANGUAGES.len());
         assert!(phone.node(NodeId::of(FIND)).is_some());
@@ -295,7 +296,8 @@ mod tests {
         let tv = drawn((2304.0, 1296.0), true, "");
         assert!(tv.node(NodeId::of(FIND)).is_none());
         let columns: std::collections::BTreeSet<_> = choices(&tv).iter().map(|rect| rect.x as i32).collect();
-        assert_eq!(columns.len(), 1);
+        assert_eq!(columns.len(), 5 + 2, "five across, and the device's two centred above");
+        assert_ne!(tv.default_focus, Some(NodeId::of(DONE)));
     }
 
     #[test]
