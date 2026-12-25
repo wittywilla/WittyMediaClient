@@ -569,8 +569,10 @@ pub fn who(
     }
     // The choice between the views.
     {
-        let (wide, tall, gap) = (size * 6.0, size * 2.3, size * 0.4);
+        let (tall, gap) = (size * 2.3, size * 0.4);
         let all = WhoView::ALL.len() as f32;
+        // With large text the three still stand within the page.
+        let wide = (size * 6.0).min((form.width - gap * (all - 1.0)) / all);
         let mut at = form.x + (form.width - wide * all - gap * (all - 1.0)) / 2.0;
         for one in WhoView::ALL {
             let focus = form.focus().unwrap_or(Focus { order: 0, group: None });
