@@ -450,6 +450,11 @@ fn page<'a>(
     (draw, Place { left, room, view })
 }
 
+/// How many lines a game's name gets under its cover: a long one has two, and is cut after those.
+fn name_lines(name: &str, size: f32, width: f32) -> usize {
+    if name.chars().count() as f32 * size * 0.55 > width { 2 } else { 1 }
+}
+
 /// Draws the world's screen. `picture` gives the address of a game's picture at a width in pixels.
 pub fn scene(
     world: &mut World,
@@ -563,7 +568,7 @@ fn home_scene(
         let tile = ((room - gap * 5.0) / 6.0).min(viewport.size.1 * 300.0 / 1080.0 / 1.4);
         let high = tile * 1.4;
         // Room above for a cover that lifts when it has the focus.
-        let strip = Rect::new(0.0, *y + 66.0, width, high + 140.0);
+        let strip = Rect::new(0.0, *y + 66.0, width, high + 186.0);
         let content = left * 2.0 + games.len() as f32 * (tile + gap) - gap;
         let row = Some(draw.row(name, strip, content, across));
         for (at, game) in games.iter().enumerate() {
@@ -571,8 +576,9 @@ fn home_scene(
             let key = format!("gameworld/{name}/{at}");
             draw.press(&key, rect, row, Paint::None, name, format!("open/{}", game.id), &game.title);
             draw.cartridge(&key, rect, row, game);
-            let below = Rect::new(rect.x, rect.bottom() + 14.0, rect.w, 46.0);
-            draw.words(&format!("{key}/title"), below, row, &game.title, TextStyle::new(SMALL, TEXT).bold());
+            let lines = name_lines(&game.title, SMALL, rect.w);
+            let below = Rect::new(rect.x, rect.bottom() + 14.0, rect.w, 46.0 * lines as f32);
+            draw.words(&format!("{key}/title"), below, row, &game.title, TextStyle::new(SMALL, TEXT).bold().lines(lines));
             let under = Rect::new(rect.x, below.bottom(), rect.w, 46.0);
             draw.words(&format!("{key}/console"), under, row, &console_name(&game.console), TextStyle::new(SMALL, MUTED));
         }

@@ -228,7 +228,8 @@ impl Client {
     pub(super) fn gameworld_scene(&mut self, viewport: &Viewport) -> Scene {
         let theme = self.theme.clone();
         let api = self.api.clone();
-        let person = api.as_ref().and_then(|api| api.name()).unwrap_or_default().to_owned();
+        // A kept sign-in may not have said who it is yet: then the name it was made with.
+        let person = api.as_ref().and_then(|api| api.name()).map_or_else(|| self.name.clone(), str::to_owned);
         let server = self.server.name.clone();
         let clock = crate::frame::clock().map(|(clock, _)| clock).unwrap_or_default();
         let Screen::GameWorld(world) = &mut self.screen else { return Scene::new("Games", viewport.size, &theme) };
