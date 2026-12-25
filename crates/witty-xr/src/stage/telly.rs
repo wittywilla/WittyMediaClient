@@ -164,6 +164,12 @@ impl Stage {
         }
     }
 
+    /// WittyPlay's world on the app's window with made-up games, only for pictures drawn without a server.
+    pub(crate) fn show_demo_world(&mut self, home: &str, consoles: &str) {
+        self.hosted.app_mut().show_demo_world(home, consoles);
+        self.hosted.refresh();
+    }
+
     /// A frame and a channel's number on the set as though one played: only for pictures drawn without a headset.
     pub(crate) fn tv_stand_in(&mut self, wide: u32, high: u32, rgba: Vec<u8>, number: &str) {
         self.telly.set.stand_in(wide, high, rgba);
