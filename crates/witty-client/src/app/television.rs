@@ -58,7 +58,10 @@ pub fn only_shown(document: &mut Document, route: &str) {
     fn no_download(node: &mut Node) {
         if let Some(actions) = node.props.get_mut("actions").and_then(serde_json::Value::as_array_mut) {
             // The server offers it as the app's own action, or as a file to fetch.
-            let is = |button: &serde_json::Value, at: &str| button.pointer(at).and_then(serde_json::Value::as_str) == Some("download");
+            // Nor can anything be shared from one.
+            let is = |button: &serde_json::Value, at: &str| {
+                matches!(button.pointer(at).and_then(serde_json::Value::as_str), Some("download" | "share"))
+            };
             actions.retain(|button| !is(button, "/action/type") && !is(button, "/action/to"));
         }
         node.children.iter_mut().for_each(no_download);
