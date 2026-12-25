@@ -25,6 +25,7 @@ use crate::video::shortcuts;
 
 /// The keys that work everywhere, then those of pages, and of arranging.
 const ANYWHERE: &[(&str, &str)] = &[
+    ("Question mark", "This list"),
     ("Arrows", "Move between things"),
     ("Tab and Shift Tab", "Next and previous thing"),
     ("Enter or Space", "Press what has focus"),

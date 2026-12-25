@@ -48,8 +48,15 @@ const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on y
 const TO_TRY: &str = "Check that your server is on and on the same network as this device; a guest Wi-Fi often keeps devices apart. A server elsewhere is reached by its address.";
 /// What to do about a server on the list that doesn't answer.
 const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
-/// For someone who has no server here yet.
-const NEW_HERE: &str = "This app shows what is on a WittyMediaServer, run by you or by someone you know. Whoever runs it can tell you its address, or make a code for you on a device that is signed in.";
+/// What the first start says under its heading, where there is no server at all yet.
+const FIRST_LEAD: &str = "This app plays the movies, shows and music kept on a WittyMediaServer. You need one to start.";
+const OWN_SERVER: &str = "Install WittyMediaServer on a computer at home and add your media to it. It then appears on this page.";
+const THEIR_SERVER: &str = "Ask the person who runs it for an invitation, its address or a code. Then use it below.";
+/// The button that opens the server project's own page, and where that is.
+pub const GET_SERVER: &str = "start/get-server";
+pub const SERVER_PAGE: &str = "https://github.com/wittywilla/WittyMediaServer";
+/// The list of keys, from the foot of the page: a field has the keyboard there, so `?` is typed into it.
+pub const KEYS: &str = "start/keys";
 
 /// Where things go across the window.
 struct Across {
@@ -432,10 +439,18 @@ impl Page<'_> {
         if logs && !crate::host::in_headset() {
             list.push(Press { kind: Kind::Quiet, ..Press::new(reaching::LOGS, "Open logs folder", None) });
         }
-        let credits = Press::new(crate::credits_screens::OPEN, "Open-source credits", None);
+        // A television's first screen has a small way to what the app is made of, and no small print under it.
+        let words = if self.far { "About" } else { "Open-source credits" };
+        let credits = Press::new(crate::credits_screens::OPEN, words, None);
         list.push(Press { kind: Kind::Quiet, ..credits });
+        if crate::keys_page::offered() && !crate::host::in_headset() {
+            list.push(Press { kind: Kind::Quiet, ..Press::new(KEYS, "Keyboard shortcuts", None) });
+        }
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
+        if self.far {
+            return y;
+        }
         let style = TextStyle::new(small_print(size, 0.875), self.theme.text_secondary).centered().lines(8);
         // A paragraph's width, in a headset too: a line across the whole panel is more than a head should turn for.
         let wide = width.min(size * READ);
@@ -656,6 +671,67 @@ fn found_here(
 }
 
 impl Page<'_> {
+    /// For someone who has no server: the two ways to have one, each in a card, side by side where there is room.
+    /// A television and a headset open no web page well, so they are told its address alone. Returns where they end.
+    fn newcomer(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut dyn TextMeasure,
+        (two, tv): (bool, bool),
+        (x, y, width): (f32, f32, f32),
+    ) -> f32 {
+        let (theme, size) = (self.theme, self.size);
+        let (gap, pad) = (size * if two { 2.0 } else { 0.75 }, size);
+        let wide = if two { (width - gap) / 2.0 } else { width };
+        let title = TextStyle::new(size, theme.text).bold().centered().lines(2);
+        let body = TextStyle::new(small_print(size, 0.875), theme.text_secondary).centered().lines(5);
+        let shown = SERVER_PAGE.trim_start_matches("https://");
+        let link = TextStyle::new(small_print(size, 0.75), accent_text(theme)).centered().lines(2);
+        let button = !tv && !crate::host::in_headset();
+        let parts = [("own", "No server yet?", OWN_SERVER), ("theirs", "Someone else has one?", THEIR_SERVER)];
+        // Side by side they are as tall as the taller one.
+        let room = wide - pad * 2.0;
+        let heights = parts.map(|(part, name, words)| {
+            let mut tall = text.measure(name, &title, room).height + size * 0.25 + text.measure(words, &body, room).height;
+            if part == "own" {
+                tall += if button { size * 3.0 } else { size * 0.25 };
+                tall += text.measure(shown, &link, room).height + size * 0.25;
+            }
+            tall + pad * 1.5
+        });
+        let tallest = heights[0].max(heights[1]);
+        let mut at = (x, y);
+        for ((part, name, words), own) in parts.into_iter().zip(heights) {
+            let high = if two { tallest } else { own };
+            let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+            scene.push(&format!("new/{part}"), Rect::new(at.0, at.1, wide, high), self.scroller, paint);
+            let inside = at.0 + pad;
+            // Both start at the top, so that their names are level.
+            let mut down = at.1 + pad * 0.75;
+            down = self.words(scene, text, (&format!("new/{part}/name"), name, Role::Heading), title.clone(), (inside, down, room));
+            let place = (inside, down + size * 0.25, room);
+            down = self.words(scene, text, (&format!("new/{part}/words"), words, Role::Text), body.clone(), place);
+            if part == "own" {
+                if button {
+                    let narrow = room.min(size * 17.0);
+                    let press = Press { kind: Kind::Main, ..Press::new(GET_SERVER, "Get WittyMediaServer", None) };
+                    let place = Rect::new(inside + (room - narrow) / 2.0, down + size * 0.5, narrow, size * 2.5);
+                    self.button(scene, text, &press, place);
+                    down += size * 3.0;
+                } else {
+                    down += size * 0.25;
+                }
+                self.words(scene, text, ("new/own/link", shown, Role::Text), link.clone(), (inside, down + size * 0.25, room));
+            }
+            if two {
+                at.0 += wide + gap;
+            } else {
+                at.1 += high + gap;
+            }
+        }
+        if two { y + tallest } else { at.1 - gap }
+    }
+
     /// The one field a server is added by, with what it was recognised as under it and the other two things to do with
     /// a new server beside it: on one line where the window is wide, and stacked where it isn't. A television has its
     /// code first. Returns where it all ends.
@@ -777,28 +853,28 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let (left_edge, second) = (at.x, at.second);
 
     let y = page.lockup(&mut scene, text, (left_edge, 0.0, at.width));
-    let words = ("Find your server", "Pick your WittyMediaServer, or add one.");
-    let y = page.heading(&mut scene, text, words, (left_edge, y, at.width));
     let nothing = list.saved.is_empty() && list.found.is_empty();
+    let words = if nothing {
+        ("Welcome", FIRST_LEAD)
+    } else {
+        ("Find your server", "Pick your WittyMediaServer, or add one.")
+    };
+    let mut y = page.heading(&mut scene, text, words, (left_edge, y, at.width));
+    // With no server used before and none found, how to have one comes before how to add it.
+    if nothing {
+        y = page.newcomer(&mut scene, text, (at.two, viewport.tv), (left_edge, y, at.width)) + size;
+    }
     let asked = (list.typed, viewport.tv, at.two, nothing, list.finger);
     let y = page.add(&mut scene, text, asked, (left_edge, y, at.width)) + size * 0.5;
 
     // With no server used before, those found start the first column rather than leave it bare.
-    let found_first = !list.saved_first || (list.saved.is_empty() && !list.found.is_empty());
+    // With neither, looking takes the first column and the other ways the second.
+    let found_first = !list.saved_first || list.saved.is_empty();
     let first = if found_first { found_here } else { used_before };
     let then = if found_first { used_before } else { found_here };
-    let new_here = |page: &Page<'_>, scene: &mut Scene, text: &mut dyn TextMeasure, x: f32, y: f32| {
-        let y = page.section(scene, text, "New here?", (x, y, at.column));
-        let wide = at.column.min(size * READ);
-        page.note(scene, text, NEW_HERE, Role::Text, (x + (at.column - wide) / 2.0, y, wide)) + size * 0.75
-    };
     let left_node = scene.nodes.len();
-    let mut left = first(&mut page, &mut scene, text, list, (left_edge, y, at.column));
+    let left = first(&mut page, &mut scene, text, list, (left_edge, y, at.column));
     let mut right = if at.two { y } else { left };
-    // Nothing used before and nothing found: what a server is takes the first column, beside how looking goes.
-    if nothing && at.two {
-        left = new_here(&page, &mut scene, text, left_edge, left);
-    }
     let right_node = scene.nodes.len();
     // With no server found there is nothing to press in that group, so the other ways come first in the second column,
     // where the arrows from a server reach them.
@@ -820,9 +896,6 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     right = page.stack(&mut scene, text, (&ways, false), (second, right, at.column)) + size * 0.75;
     if ways_first {
         right = then(&mut page, &mut scene, text, list, (second, right, at.column));
-    }
-    if nothing && !at.two {
-        right = new_here(&page, &mut scene, text, second, right);
     }
 
     // With no server to list, the shorter column stands against the middle of the other.

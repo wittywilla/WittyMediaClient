@@ -11,6 +11,8 @@
 //! - **Licences:** the server may give a copy an end (`expiresAt`) and may take it back (`revoked`). Both are kept per copy
 //!   and checked whenever the app is signed in again.
 
+#[cfg(any(target_os = "ios", target_os = "visionos", all(test, target_os = "macos")))]
+mod background;
 mod remote;
 pub mod screen;
 mod store;
@@ -698,8 +700,14 @@ impl Downloads {
                 }
             }
             let auth = source.auth.as_deref();
-            let outcome = transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut |done, total| {
-                self.progressed(&download.id, done, total);
+            let mut progress = |done, total| self.progressed(&download.id, done, total);
+            // On a phone the system fetches it, so that it goes on with the app put away.
+            #[cfg(any(target_os = "ios", target_os = "visionos"))]
+            let by_system = background::fetch(&source.url, &part, known, control, auth, &mut progress);
+            #[cfg(not(any(target_os = "ios", target_os = "visionos")))]
+            let by_system = None;
+            let outcome = by_system.unwrap_or_else(|| {
+                transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut progress)
             });
             match outcome {
                 transfer::Outcome::Done(kind) => {
@@ -774,6 +782,10 @@ impl Downloads {
             return;
         }
         let folder = store::folder(data);
+        #[cfg(any(target_os = "ios", target_os = "visionos"))]
+        for ending in background::BESIDE {
+            let _ = std::fs::remove_file(folder.join(format!("{}.part{ending}", item.file)));
+        }
         for name in [item.file.clone(), format!("{}.part", item.file)] {
             if let Err(error) = std::fs::remove_file(folder.join(&name))
                 && error.kind() != std::io::ErrorKind::NotFound

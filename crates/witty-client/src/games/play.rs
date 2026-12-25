@@ -1295,6 +1295,17 @@ impl Game {
         self.pads.iter().map(|pad| (pad.held.name.clone(), pad.port, pad.held.battery)).collect()
     }
 
+    /// Who holds which controller, and whether more are looked for: while the menu's page of them is open.
+    pub fn wants_pads(&self) -> witty_shell::GamePads {
+        let mut players = [0; 8];
+        for pad in &self.pads {
+            if let Some(player) = players.get_mut(usize::from(pad.port)) {
+                *player = pad.held.id;
+            }
+        }
+        witty_shell::GamePads { players, seek: self.menu == Some(Page::Players) }
+    }
+
     /// How many players the game takes, as the stream says; four where it says nothing.
     fn most_players(&self) -> u8 {
         let said = self.info.get("ports").and_then(Value::as_u64).filter(|ports| *ports > 0);
@@ -1376,6 +1387,16 @@ impl Game {
         let strength = (number("strength").unwrap_or(0) as f32 / 65535.0).clamp(0.0, 1.0) * most;
         let motor = usize::from(number("effect") == Some(1));
         let ms = number("ms").filter(|ms| *ms > 0).unwrap_or(1_000).min(5_000) as u32;
+        // The first player on a phone with no controller feels it in the phone.
+        let own = self.first_port();
+        if cfg!(target_os = "ios")
+            && self.device == "phone"
+            && strength > 0.0
+            && port == u64::from(own)
+            && self.pads.iter().all(|pad| pad.port != own)
+        {
+            self.rumbles.push(Rumble { pad: 0, strong: strength, weak: 0.0, ms });
+        }
         for pad in self.pads.iter_mut().filter(|pad| u64::from(pad.port) == port && pad.held.rumbles) {
             if pad.way.no_rumble {
                 continue;

@@ -464,7 +464,8 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     };
     let hours = after.map_or_else(|| shown.times.clone(), times);
     let part = shown.part.filter(|_| !next);
-    let small = size * 0.95;
+    // Across a room the lines that are read are no smaller than 28 on a screen 1080 high.
+    let small = if viewport.tv { size * 1.16 } else { size * 0.95 };
     let badges = if next { String::new() } else { shown.badges.join("  ·  ") };
     let coming = if next { "" } else { shown.next.as_str() };
 
@@ -497,9 +498,20 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
 
     let label = if next { format!("Up next on {channel}") } else { channel };
     let said = joined([label.clone(), title.to_owned(), hours.clone(), coming.to_owned()]);
+    // Dark enough behind the top line for white words over a white picture, and darker towards the foot.
     let from = (card.y - size * 5.0).max(0.0);
-    let ground = Paint::Box { fill: Fill::Vertical(black(0), black(235)), radius: 0.0, border: None };
-    let node = scene.push("live/banner", Rect::new(0.0, from, width, height - from), None, ground);
+    let ground = |top, foot| Paint::Box { fill: Fill::Vertical(black(top), black(foot)), radius: 0.0, border: None };
+    // A television's banner stands on the ground of its look, with the look's colours, as the small guide does.
+    let tv = viewport.tv;
+    let node = if tv {
+        let top = card.y - size * 0.8;
+        let panel = boxed(theme.card.with_opacity(0.96), size, Some((1.0, theme.border)));
+        scene.push("live/banner", Rect::new(0.0, top, width, height - top + size), None, panel)
+    } else {
+        scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, ground(0, 190));
+        scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, ground(190, 235))
+    };
+    let (ink, faint) = if tv { (theme.text, theme.text_secondary) } else { (WHITE, WHITE.with_opacity(0.85)) };
     node.access = Some(Access::new(Role::Status, said));
     node.action = Some(Action::App(super::SHEET));
     let mut x = card.x;
@@ -511,7 +523,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let right = card.right();
     let room = right - x;
     let aside = if narrow || button_wide == 0.0 { 0.0 } else { button_wide + size };
-    let soft = TextStyle::new(small, WHITE.with_opacity(0.85));
+    let soft = TextStyle::new(small, faint);
     let mut put = |key: &str, x: f32, y: f32, wide: f32, style: TextStyle, words: &str| {
         if !words.is_empty() {
             let high = style.size * 1.4;
@@ -524,7 +536,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     put("live/banner/channel", x, y, room - size * 6.0, soft.bold(), &label);
     put("live/banner/clock", right - size * 5.5, y, size * 5.5, ends(&soft), &shown.clock);
     y += size * 1.7;
-    let style = if bare { TextStyle::new(size * 1.2, WHITE) } else { TextStyle::new(title_size, WHITE).bold() };
+    let style = if bare { TextStyle::new(size * 1.2, ink) } else { TextStyle::new(title_size, ink).bold() };
     put("live/banner/title", x, y, room - aside, style, title);
     let title_y = y;
     y += title_h;
@@ -552,7 +564,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         put("live/banner/badges", right - badge_wide, y, badge_wide, ends(&soft), &badges);
     }
     if let (Some(part), Some(track)) = (part, track) {
-        progress(scene, "live/banner/progress", theme, track, None, part, true);
+        progress(scene, "live/banner/progress", theme, track, None, part, !tv);
         let done = f64::from(part.clamp(0.0, 1.0)) * 100.0;
         if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
             node.access =
@@ -695,7 +707,8 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
 
     let shade = |from, to| Paint::Box { fill: Fill::Vertical(from, to), radius: 0.0, border: None };
     let from = head_y - size * 5.0;
-    scene.push("shade", Rect::new(0.0, from, width, height - from), None, shade(black(0), black(235)));
+    scene.push("shade", Rect::new(0.0, from, width, head_y - from), None, shade(black(0), black(190)));
+    scene.push("shade/low", Rect::new(0.0, head_y, width, height - head_y), None, shade(black(190), black(235)));
     let top_h = inset.top + size * 7.0;
     scene.push("shade/top", Rect::new(0.0, 0.0, width, top_h), None, shade(black(190), black(0)));
 
@@ -888,7 +901,12 @@ struct Mini {
 fn mini_shape(viewport: &Viewport) -> Mini {
     let size = base(viewport);
     let narrow = viewport.size.0 - viewport.insets.left - viewport.insets.right < size * 44.0;
-    let (rows, head, least, most) = if narrow { (4.0, 3.6, 3.6, 4.0) } else { (6.0, 5.0, 2.2, 3.0) };
+    // Across a room a row is 64 high on a screen 1080 high.
+    let (rows, head, least, most) = match () {
+        () if narrow => (4.0, 3.6, 3.6, 4.0),
+        () if viewport.tv => (6.0, 5.2, 2.95, 2.95),
+        () => (6.0, 5.0, 2.2, 3.0),
+    };
     let pitch = ((viewport.size.1 * 0.5 - size * (head + 2.0)) / rows).clamp(size * least, size * most);
     Mini { rows, pitch, head: head * size, narrow }
 }
@@ -920,15 +938,20 @@ pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &
     say(scene, "live/mini-guide/heading", at, None, "Mini guide", style, Role::Heading);
 
     let area = Rect::new(inner.x, inner.y + shape.head, inner.w, inner.h - shape.head);
-    // The number and the name, then what is on now, next, and later.
-    let number_w = size * 3.6;
-    let parts = [0.2, 0.36, 0.23, 0.21].map(|part: f32| part * area.w);
+    // The number and the name, then what is on now, next, and later. A television's words are larger (rows of 29 and
+    // heads of 25 on a screen 1080 high), and what comes later is left to the full guide.
+    let tv = viewport.tv;
+    let (row_text, soft_text, head_text) =
+        if tv { (size * 1.2, size * 1.2, size * 1.03) } else { (size * 0.95, size * 0.9, size * 0.8) };
+    let number_w = size * if tv { 4.4 } else { 3.6 };
+    let shares = if tv { [0.24, 0.44, 0.32, 0.0] } else { [0.2, 0.36, 0.23, 0.21] };
+    let parts = shares.map(|part: f32| part * area.w);
     let columns =
         [(0.0, parts[0]), (parts[0], parts[1]), (parts[0] + parts[1], parts[2]), (area.w - parts[3], parts[3])];
     if !shape.narrow {
-        for ((x, wide), words) in columns.iter().zip(["Channel", "Now", "Next", "Later"]) {
-            let style = TextStyle::new(size * 0.8, theme.text_secondary).bold();
-            let at = Rect::new(area.x + x + size * 0.8, area.y - size * 1.5, wide - size, size * 1.1);
+        for ((x, wide), words) in columns.iter().zip(["Channel", "Now", "Next", "Later"]).filter(|(part, _)| part.1 > 0.0) {
+            let style = TextStyle::new(head_text, theme.text_secondary).bold();
+            let at = Rect::new(area.x + x + size * 0.8, area.y - size * 1.6, wide - size, head_text * 1.35);
             scene.push(&format!("live/mini-guide/{words}"), at, None, Paint::Text { text: words.into(), style });
         }
     }
@@ -992,13 +1015,13 @@ pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &
                 scene.push(&format!("{key}/{part}"), at, scroller, paint);
             }
         };
-        let soft = || TextStyle::new(size * 0.9, theme.text_secondary);
-        let plain = || TextStyle::new(size * 0.95, theme.text);
+        let soft = || TextStyle::new(soft_text, theme.text_secondary);
+        let plain = || TextStyle::new(row_text, theme.text);
         let title = if now.is_some() { plain().bold() } else { soft() };
         let ends = TextStyle { align: Align::Right, ..soft() };
         let star = if channel.favourite { format!("{} ★", channel.name) } else { channel.name.clone() };
         let pad = size * 0.8;
-        let left_w = about_wide(&left, size * 0.9) + size * 0.3;
+        let left_w = about_wide(&left, soft_text) + size * 0.3;
         if shape.narrow {
             let one = rect.y + (rect.h - size * 2.7) / 2.0;
             let room = rect.w - pad * 2.0;
@@ -1007,14 +1030,16 @@ pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &
             put("now", pad, one + size * 1.4, room, title, playing);
             continue;
         }
-        let y = rect.y + (rect.h - size * 1.25) / 2.0;
+        let y = rect.y + (rect.h - row_text * 1.35) / 2.0;
         put("number", pad, y, number_w - size * 0.4, soft(), &channel.number);
         put("name", pad + number_w, y, columns[0].1 - pad - number_w - size * 0.4, plain(), &star);
         let (x, wide) = (columns[1].0 + pad, columns[1].1 - pad);
         put("now", x, y, wide - left_w - size * 1.4, title, playing);
         put("left", x + wide - left_w - size * 0.6, y, left_w, ends, &left);
         put("next", columns[2].0 + pad, y, columns[2].1 - size, soft(), &timed(next));
-        put("later", columns[3].0 + pad, y, columns[3].1 - size * 1.4, soft(), &timed(later));
+        if columns[3].1 > 0.0 {
+            put("later", columns[3].0 + pad, y, columns[3].1 - size * 1.4, soft(), &timed(later));
+        }
     }
     let first = here.filter(|at| (from..to).contains(at));
     let first = first.map(|at| format!("live/mini-guide/{}", list.channels[at].key));
