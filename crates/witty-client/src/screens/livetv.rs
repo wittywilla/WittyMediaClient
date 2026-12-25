@@ -464,7 +464,8 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     };
     let hours = after.map_or_else(|| shown.times.clone(), times);
     let part = shown.part.filter(|_| !next);
-    let small = size * 0.95;
+    // Across a room the lines that are read are no smaller than 28 on a screen 1080 high.
+    let small = if viewport.tv { size * 1.16 } else { size * 0.95 };
     let badges = if next { String::new() } else { shown.badges.join("  ·  ") };
     let coming = if next { "" } else { shown.next.as_str() };
 
@@ -497,9 +498,11 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
 
     let label = if next { format!("Up next on {channel}") } else { channel };
     let said = joined([label.clone(), title.to_owned(), hours.clone(), coming.to_owned()]);
+    // Dark enough behind the top line for white words over a white picture, and darker towards the foot.
     let from = (card.y - size * 5.0).max(0.0);
-    let ground = Paint::Box { fill: Fill::Vertical(black(0), black(235)), radius: 0.0, border: None };
-    let node = scene.push("live/banner", Rect::new(0.0, from, width, height - from), None, ground);
+    let ground = |top, foot| Paint::Box { fill: Fill::Vertical(black(top), black(foot)), radius: 0.0, border: None };
+    scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, ground(0, 190));
+    let node = scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, ground(190, 235));
     node.access = Some(Access::new(Role::Status, said));
     node.action = Some(Action::App(super::SHEET));
     let mut x = card.x;
@@ -695,7 +698,8 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
 
     let shade = |from, to| Paint::Box { fill: Fill::Vertical(from, to), radius: 0.0, border: None };
     let from = head_y - size * 5.0;
-    scene.push("shade", Rect::new(0.0, from, width, height - from), None, shade(black(0), black(235)));
+    scene.push("shade", Rect::new(0.0, from, width, head_y - from), None, shade(black(0), black(190)));
+    scene.push("shade/low", Rect::new(0.0, head_y, width, height - head_y), None, shade(black(190), black(235)));
     let top_h = inset.top + size * 7.0;
     scene.push("shade/top", Rect::new(0.0, 0.0, width, top_h), None, shade(black(190), black(0)));
 

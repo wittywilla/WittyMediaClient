@@ -145,7 +145,7 @@ fn all(
         options: None,
         heard: None,
         read: None,
-        title: "Film 1",
+        title: "Movie 1",
         subtitle: Some("1991"),
         music: false,
         steps: None,
@@ -191,7 +191,7 @@ fn all(
         ),
         (
             "question",
-            own(text, &|theme, text| screens::question(viewport, theme, text, "Remove Film 1 from this device?")),
+            own(text, &|theme, text| screens::question(viewport, theme, text, "Remove Movie 1 from this device?")),
         ),
         ("player", own(text, &|theme, _| screens::player(viewport, theme, &playing))),
     ];
@@ -296,7 +296,7 @@ fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme
                 .works(false),
         ]),
         Item::Heading("Start a watch party".into()),
-        Item::Text("It starts with Film 1, from where it is now.".into(), Tone::Quiet),
+        Item::Text("It starts with Movie 1, from where it is now.".into(), Tone::Quiet),
         Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: String::new() },
     ];
     let show = Show {
@@ -638,7 +638,7 @@ fn entering(
         "notices-card",
         own(text, &|t| {
             let mut scene = screens::servers(v, theme, t, &back);
-            let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+            let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
             screens::notices::card(&mut scene, v, theme, t, &card, 0.0);
             scene
         }),
@@ -676,7 +676,7 @@ fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
         options: None,
         heard: Some("English · 5.1".into()),
         read: Some("Off".into()),
-        title: "Film 1",
+        title: "Movie 1",
         subtitle: Some("1991"),
         music: false,
         steps: Some(Steps { previous: true, next: true }),
@@ -787,7 +787,7 @@ fn channels(now: i64) -> Vec<crate::livetv::Channel> {
         ("Quiet Trains", "Across the Valley", 4, 3),
     ];
     let names =
-        ["Harbor One", "Garden", "Lantern Films", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
+        ["Harbor One", "Garden", "Lantern Movies", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
     names
         .into_iter()
         .enumerate()
@@ -837,7 +837,6 @@ fn watching_live(
     use crate::livetv::watch::{Place, Watch, When, Wish};
     use crate::livetv::{Alternative, Refusal, Tuned};
     use crate::screens::livetv as live;
-    let tv = crate::livetv::look::dressed(theme, names, &serde_json::Map::new(), "", "");
     let list = channels(crate::livetv::seconds() as i64);
     let all: Vec<_> = list.iter().collect();
     let mut out = Vec::new();
@@ -857,7 +856,7 @@ fn watching_live(
         Silent,
         Typing,
     }
-    for (name, shown, at) in [
+    let plain = [
         ("live-banner", Shown::Banner, 0),
         ("live-banner-long", Shown::Banner, 2),
         ("live-banner-bare", Shown::Bare, 5),
@@ -872,7 +871,20 @@ fn watching_live(
         ("live-encrypted", Shown::Encrypted, 5),
         ("live-silent", Shown::Silent, 3),
         ("live-typing", Shown::Typing, 0),
-    ] {
+    ];
+    let mut shows: Vec<(String, Shown, usize, &str)> =
+        plain.into_iter().map(|(name, shown, at)| (name.to_owned(), shown, at, "")).collect();
+    // A television has each look of the guide: the banner and the small guide in every one.
+    for look in witty_screens::TV_LOOKS.into_iter().filter(|_| viewport.tv) {
+        shows.push((format!("tvlook-banner-{look}"), Shown::Banner, 0, look));
+        shows.push((format!("tvlook-guide-{look}"), Shown::Mini, 1, look));
+    }
+    for (name, shown, at, look) in shows {
+        let mut own = serde_json::Map::new();
+        if !look.is_empty() {
+            own.insert("guideTheme".to_owned(), look.into());
+        }
+        let tv = crate::livetv::look::dressed(theme, names, &own, "", "");
         let channel = &list[at];
         let mut watch = Watch::new(&channel.key, When::Now, Place::Full, Wish::Auto, None);
         let mut tuned = Tuned {
@@ -909,7 +921,7 @@ fn watching_live(
         watch.refusal = match shown {
             Shown::Encrypted => Some(Refusal::Encrypted {
                 words: "The broadcaster protects this channel, so it can't be played here.".into(),
-                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Films".into() }),
+                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Movies".into() }),
             }),
             Shown::Silent => Some(Refusal::Unreachable("The channel didn't answer. It may be off the air.".into())),
             _ => None,
@@ -923,7 +935,7 @@ fn watching_live(
             channel: Some(channel),
             heading: &heading,
             typed: if shown == Shown::Typing { "4" } else { "" },
-            typed_name: if shown == Shown::Typing { "4.1 Lantern Films" } else { "" },
+            typed_name: if shown == Shown::Typing { "4.1 Lantern Movies" } else { "" },
             captions: Captions::default(),
             muted: false,
             fullscreen: false,
@@ -960,7 +972,7 @@ fn watching_live(
             }
             scene
         });
-        out.push((name.to_owned(), scene));
+        out.push((name, scene));
     }
     out
 }
@@ -1059,7 +1071,7 @@ fn around_a_film(
     let lines =
         ["Open", "Play", "Play from the start", "Add to Watch later", "Mark as watched", "Mark as not watched"];
     let lines: Vec<String> = lines.into_iter().map(str::to_owned).collect();
-    let title = "Harbour Lights: The Long Way Round, Extended Edition";
+    let title = "Harbor Lights: The Long Way Round, Extended Edition";
     screens::television::list(&mut menu, viewport, theme, text, title, &lines, None);
     out.push(("card-menu".to_owned(), menu));
     let _ = names;
@@ -1195,7 +1207,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     }
     // A phone's notices are the system's.
     if viewport.tv || viewport.size.0 >= 600.0 {
-        let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+        let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
         screens::notices::card(&mut scene, viewport, theme, text, &card, 0.0);
     }
     scene
