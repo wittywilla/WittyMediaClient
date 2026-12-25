@@ -2,6 +2,8 @@
 //! the server say to each other about it, what is kept for each server, and what the screen holds.
 
 pub mod giving;
+#[cfg(target_vendor = "apple")]
+mod bonjour;
 pub mod helper;
 pub mod invite_pages;
 pub mod learn;
