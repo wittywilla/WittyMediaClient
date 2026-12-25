@@ -1773,7 +1773,8 @@ impl Stage {
         let still = |hand: &HandState| hand.moved.is_none_or(|at| at.elapsed() > STILL);
         let quiet = self.film_runs() && self.controls_hidden() && self.hands.iter().all(still);
         let looks = self.looked.is_some();
-        let hands = self.hands.iter().enumerate().filter(|_| !quiet).filter_map(|(at, hand)| {
+        let shown = self.hands.iter().enumerate().filter(|(at, _)| !quiet && !self.holds_remote(*at));
+        let hands = shown.filter_map(|(at, hand)| {
             Some(Hand {
                 held: hand.held.clone()?,
                 ray: hand.ray.filter(|_| !looks),

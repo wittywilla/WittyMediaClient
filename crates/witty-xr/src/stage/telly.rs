@@ -9,7 +9,7 @@ use super::{Hold, Stage};
 use crate::around::Walls;
 use crate::board::Kit;
 use crate::cinema;
-use crate::render::{Behind, Glow, Painter};
+use crate::render::{Behind, Glow, Held, Painter};
 use crate::sets;
 use crate::space::{Pose, WHOLE};
 use crate::tv::{self, Aim, Came, Deed, Tv};
@@ -108,11 +108,12 @@ impl Stage {
                         self.telly.set.say(channel.typed.clone());
                     }
                 }
-                None => {
+                None if !self.telly.set.has_stand_in() => {
                     if let Some(why) = self.hosted.app().live_missing() {
                         self.telly.set.say(why.into());
                     }
                 }
+                None => {}
             }
         }
         let picture = started || self.telly.set.says() || self.telly.set.has_stand_in();
@@ -138,6 +139,19 @@ impl Stage {
             app.stop_live();
             self.telly.channel = None;
         }
+    }
+
+    /// This hand holds the set's remote and points at nothing: the remote is drawn there, and no controller through it.
+    pub(super) fn holds_remote(&self, at: usize) -> bool {
+        let tv = &self.prefs.tv;
+        let other = usize::from(self.prefs.left_handed);
+        tv.stands
+            && tv.remote
+            && at == other
+            && self.telly.set.is_here()
+            && self.hands[at].on.is_none()
+            && self.telly.aim[at].is_none()
+            && matches!(self.hands[at].held, Some(Held::Controller { .. }))
     }
 
     /// What a hand means on the set or its remote, if nothing of the app is nearer.

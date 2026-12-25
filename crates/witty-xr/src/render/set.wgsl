@@ -456,7 +456,9 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         let rolled = fract(uv.y + frame.least.w * 0.125) - 0.5;
         let band = item.more.x * exp(-rolled * rolled * 60.0);
         let leans = vec2f(band * 0.006 * sin(uv.y * 90.0), 0.0);
-        var film = textureSampleLevel(picture, once, clamp(whole + leans, vec2f(0.0), vec2f(1.0)), 0.0).rgb * item.screen_half.z;
+        // What the app paints is as a screen is sent it; the light it stands for is what is added up here.
+        let sent = textureSampleLevel(picture, once, clamp(whole + leans, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+        var film = pow(sent, vec3f(2.2)) * item.screen_half.z;
         film *= 1.0 - 0.16 * band;
         let grey = dot(film, vec3f(0.25, 0.65, 0.10));
         film = mix(film, grey * vec3f(0.90, 1.0, 1.10), item.screen.y);
@@ -471,7 +473,7 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         film *= mix(vec3f(1.0), 0.35 + 1.3 * three, near);
         let edge = 1.0 - 0.30 * item.screen.z * smoothstep(0.55, 1.35, dot(off, off));
         // The powder is never quite black while the beam is on.
-        light += (film * 1.7 + grain * item.screen_half.w * 1.4 + vec3f(0.010, 0.012, 0.014) * item.screen.z) * edge * on * in_line;
+        light += (film * 1.35 + grain * item.screen_half.w * 1.4 + vec3f(0.010, 0.012, 0.014) * item.screen.z) * edge * on * in_line;
 
         if item.channel.y > 0.0 {
             // The number, at the upper right.

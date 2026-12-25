@@ -60,8 +60,10 @@ pub fn index(behind: Behind) -> Option<usize> {
 
 /// How far before the person a set is first put, and how far to the right of where they look, in radians: near enough
 /// to read its words and to see what it is made of, and out of the middle, where the app's own pages are.
-const AHEAD: f32 = 1.75;
+const AHEAD: f32 = 1.6;
 const ASIDE: f32 = 0.42;
+/// How far over its step a set stands among the theatre's seats ahead, in metres.
+const SEAT_BACKS: f32 = 0.62;
 
 /// Where a set stands until somebody moves it: before somebody at `at` who looks `heading`, a little aside, turned to
 /// them.
@@ -84,7 +86,10 @@ pub fn floor(behind: Behind, spot: &Spot) -> f32 {
                 return first.y - (first.y + 1.45) * down;
             }
             let row = ((spot.z - front) / pitch).floor().clamp(0.0, rows.len() as f32 - 1.0);
-            rows[row as usize].at.y
+            // In the rows before the person's own it stands up among the seats' backs: on the step it would be hidden
+            // behind them from where one sits.
+            let ahead = if (row as usize) < rows.len() / 2 { SEAT_BACKS } else { 0.0 };
+            rows[row as usize].at.y + ahead
         }
         _ => 0.0,
     }
