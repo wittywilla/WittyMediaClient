@@ -21,6 +21,8 @@ pub struct Cx<'a> {
     pub hands: Hands,
     /// Everything the check's report says is shown.
     pub details: bool,
+    /// Where the server's help pages are, for anyone, signed in or not.
+    pub help_at: Option<String>,
 }
 
 /// What a person holds the app with.
@@ -83,7 +85,7 @@ pub fn items(
         Page::Crashes => crashes(cx),
         Page::Crash(id) => crash_page(cx, id, crash),
         Page::Reports => reports(cx),
-        Page::Help => help(cx.hands),
+        Page::Help => help(cx.hands, cx.help_at.as_deref()),
     }
 }
 
@@ -308,7 +310,7 @@ fn reports(cx: &Cx<'_>) -> Vec<Item> {
     items
 }
 
-fn help(hands: Hands) -> Vec<Item> {
+fn help(hands: Hands, at: Option<&str>) -> Vec<Item> {
     let text = |words: &str| Item::Text(words.into(), Tone::Plain);
     let moving: &[&str] = match hands {
         Hands::Touch => &[
@@ -331,6 +333,15 @@ fn help(hands: Hands) -> Vec<Item> {
     };
     let mut items = vec![Item::Heading("Moving around".into())];
     items.extend(moving.iter().map(|words| text(words)));
+    // A television has no browser to open them in: its code is read with a phone.
+    if let Some(at) = at {
+        items.push(Item::Heading("More help".into()));
+        items.push(text(&format!("Your server has help pages at {at}")));
+        items.push(Item::Code(at.to_owned(), "A QR code for your server's help pages"));
+        if hands != Hands::Remote {
+            items.push(Item::Chips(vec![chip("Open the help pages", Do::OpenHelp(at.to_owned()))]));
+        }
+    }
     items.extend([
         Item::Heading("When it doesn't work".into()),
         text("Connection check follows the way to your server one step at a time and says what to try."),

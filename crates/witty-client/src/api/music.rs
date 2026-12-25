@@ -187,11 +187,13 @@ impl Api {
     }
 
     /// The moving picture behind a title, fetched whole: it is short, and it plays over and over. `None` when there is
-    /// none, or it is larger than `most` bytes.
-    pub fn canvas(&self, item: &str, most: u64) -> Result<Option<Vec<u8>>, String> {
+    /// none, it is larger than `most` bytes, or its picture has more than `dots` dots.
+    pub fn canvas(&self, item: &str, most: u64, dots: u64) -> Result<Option<Vec<u8>>, String> {
         let canvas = self.call(async |client| client.get_canvas(item).await)?;
         let large = canvas.size_bytes.is_some_and(|size| u64::try_from(size).is_ok_and(|size| size > most));
-        if !canvas.available || large {
+        let size = |side: Option<i32>| u64::try_from(side.unwrap_or(0)).unwrap_or(0);
+        let dense = size(canvas.width) * size(canvas.height) > dots;
+        if !canvas.available || large || dense {
             return Ok(None);
         }
         let path = self.call(async |client| client.get_canvas_file_path(item))?;

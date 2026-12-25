@@ -226,12 +226,22 @@ fn state(cx: &Cx<'_>) -> &'static str {
     }
 }
 
+/// The last letters of a device's ID, enough to tell it from the others on a list.
+fn ending(id: &str) -> &str {
+    let from = id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
+    &id[from..]
+}
+
 /// The page of the settings about being away from home.
 pub fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
     if !cx.signed_in {
         return vec![quiet("Sign in to a server first.")];
     }
-    let mut out = vec![plain(state(cx))];
+    // Pressing it asks the server again.
+    let mut out = vec![Item::Row { label: state(cx).into(), value: "Check again".into(), press: Press::Away(Do::Show) }];
+    if !cx.me.is_empty() {
+        out.push(quiet(format!("This device's ID ends in {}", ending(cx.me))));
+    }
     if let Some(path) = cx.path {
         out.push(quiet(said(path, cx.limits)));
         if !cx.error.is_empty() {
@@ -368,6 +378,16 @@ mod tests {
     fn presses(items: &[Item]) -> Vec<Do> {
         let asks = crate::settings::acts_of(items).into_iter();
         asks.filter_map(|act| if let Act::Press(Press::Away(what)) = act { Some(what) } else { None }).collect()
+    }
+
+    #[test]
+    fn the_connection_can_be_checked_again_and_this_device_says_how_its_id_ends() {
+        let info = on();
+        let cx = Cx { me: "abcdefghij", ..cx(Some(&info), &[]) };
+        let items = settings(&View::new(For::Settings), &cx);
+        assert_eq!(presses(&items).first(), Some(&Do::Show));
+        assert!(items.contains(&quiet("This device's ID ends in efghij")));
+        assert_eq!(ending("ab"), "ab");
     }
 
     #[test]

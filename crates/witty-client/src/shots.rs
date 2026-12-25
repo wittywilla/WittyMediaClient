@@ -592,6 +592,7 @@ fn entering(
         features: &Default::default(),
         mine: &Default::default(),
         find: "",
+        leaving: false,
     };
     let items = crate::settings_home::items(&home, &cx);
     let show = Show {
@@ -946,6 +947,7 @@ fn watching_live(
             muted: false,
             fullscreen: false,
             last: true,
+            dress: viewport.tv,
             can_record: true,
             recording: false,
             reminded: false,
@@ -1348,6 +1350,12 @@ fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
         volume: true,
         rtl,
         done: Some(0.35),
+        extras: Some(screens::BarExtras {
+            shuffle: true,
+            repeat: "all",
+            liked: Some(true),
+            time: "1:12 / 3:25".to_owned(),
+        }),
     };
     screens::bar(&mut scene, viewport, theme, &bar, 0.0);
     scene
@@ -1526,6 +1534,7 @@ fn the_pages_put_beside_the_webs() {
         features: &Default::default(),
         mine: &mine,
         find: "",
+        leaving: false,
     };
     let items = crate::settings_home::items(&home, &cx);
     let show = Show {
