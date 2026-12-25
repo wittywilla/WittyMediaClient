@@ -1663,6 +1663,7 @@ impl Client {
         (top.flying, top.form, top.problem) = (true, Some(form), None);
         let window = self.window(&viewport);
         let folder = self.folder.clone();
+        let can_keep = !viewport.tv && self.downloads.allowed();
         self.work.start(move || {
             let mut from_here = false;
             let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
@@ -1677,6 +1678,9 @@ impl Client {
                 name_page(&mut document);
                 if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
                     api.add_album_extras(item, &mut document);
+                }
+                if can_keep && !from_here {
+                    downloads::add_download_button(&mut document);
                 }
                 document
             });
@@ -2486,6 +2490,7 @@ impl Client {
         self.film = None;
         self.show = None;
         self.hear_ended();
+        self.tend_downloads();
         if matches!(self.screen, Screen::Player) {
             self.settle();
         }

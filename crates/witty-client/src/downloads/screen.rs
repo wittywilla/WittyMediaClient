@@ -18,11 +18,15 @@ pub const TRY_AGAIN: &str = "downloads/again";
 pub const SIGN_IN: &str = "downloads/sign-in";
 /// The buttons of the rows: this and the row's number and the button's.
 const DO: &str = "downloads/do/";
+/// Fetches only on a connection that isn't counted, or on any.
+pub const WIFI_ONLY: &str = "downloads/wifi";
+/// Removes watched copies by themselves, or doesn't.
+pub const REMOVE_WATCHED: &str = "downloads/remove-watched";
 /// The sizes on offer.
 const PICK: &str = "downloads/pick/";
 /// The most sizes one title offers.
-pub const MOST_SIZES: usize = 8;
-const BUTTONS: usize = 6;
+pub const MOST_SIZES: usize = 40;
+const BUTTONS: usize = 7;
 
 fn buttons() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
@@ -42,14 +46,15 @@ const fn slot(button: Button) -> usize {
         Button::Cancel => 3,
         Button::Delete => 4,
         Button::Save => 5,
+        Button::Stop => 6,
     }
 }
 
 /// What a button's name says: which row, and what to do to it.
 pub fn button_of(name: &str) -> Option<(usize, Button)> {
     let number: usize = name.strip_prefix(DO)?.parse().ok()?;
-    let button = [Button::Play, Button::Pause, Button::Resume, Button::Cancel, Button::Delete, Button::Save]
-        .get(number % BUTTONS)?;
+    let all = [Button::Play, Button::Pause, Button::Resume, Button::Cancel, Button::Delete, Button::Save, Button::Stop];
+    let button = all.get(number % BUTTONS)?;
     Some((number / BUTTONS, *button))
 }
 
@@ -79,6 +84,7 @@ pub struct Choosing {
     pub item: String,
     pub offer: Option<super::Offer>,
     pub problem: Option<String>,
+    pub scrolled: Option<f32>,
 }
 
 /// What the list shows besides the downloads.
@@ -145,6 +151,28 @@ pub fn downloads(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         Role::Text,
         None,
     ) + size * 0.6;
+    if view.snapshot.allowed {
+        let both = [
+            (WIFI_ONLY, "Only on Wi-Fi", view.snapshot.wifi_only),
+            (REMOVE_WATCHED, "Remove watched", view.snapshot.remove_watched),
+        ];
+        for (rect, (key, label, on)) in crate::screens::across(x, y, width, chip_h, gap, 2).zip(both) {
+            let button = Chip {
+                key,
+                words: label,
+                spoken: label.into(),
+                rect,
+                works: true,
+                chosen: Some(on),
+                group: None,
+                focus: next("downloads/choices"),
+                scroller: None,
+                plain,
+            };
+            chip(&mut scene, theme, size, button);
+        }
+        y += chip_h + size * 0.6;
+    }
 
     if let Some(why) = view.offline {
         let kept = if view.snapshot.used > 0 { " What is kept on this device is below." } else { "" };
@@ -336,7 +364,10 @@ pub struct Sizes<'a> {
     pub loading: bool,
     pub problem: Option<&'a str>,
     pub choices: &'a [Choice],
+    /// The choices are what to keep of a show, not sizes.
+    pub title_is_show: bool,
     pub free: Option<u64>,
+    pub scrolled: Option<f32>,
 }
 
 /// The choice of a size to keep a title at.
@@ -388,6 +419,25 @@ pub fn sizes_screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasu
             None,
         ) + size;
     }
+    let foot = viewport.size.1 - viewport.insets.bottom - size - chip_h;
+    let free_h = if view.free.is_some() { size * 2.0 } else { 0.0 };
+    let shown = view.choices.len().min(MOST_SIZES);
+    let content = shown as f32 * (chip_h + gap);
+    let list = Rect::new(x, y, width, content.min((foot - gap - free_h - y).max(chip_h)));
+    let scroller = (content > list.h).then(|| {
+        scene.scrollers.push(Scroller {
+            id: NodeId::of("sizes/list"),
+            parent: None,
+            viewport: list,
+            axis: Axis::Vertical,
+            content,
+            offset: view.scrolled.unwrap_or(0.0).clamp(0.0, content - list.h),
+            margin: size * 0.5,
+            reversed: false,
+            covers: EVERYTHING,
+        });
+        scene.scrollers.len() - 1
+    });
     for (at, choice) in view.choices.iter().take(MOST_SIZES).enumerate() {
         let Some(key) = sizes().get(at).copied() else { continue };
         let label = match choice.bytes {
@@ -399,18 +449,21 @@ pub fn sizes_screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasu
         let button = Chip {
             key,
             words: &label,
-            spoken: format!("Keep {label}"),
-            rect: Rect::new(x, y, width, chip_h),
+            spoken: if view.title_is_show { label.clone().into() } else { format!("Keep {label}").into() },
+            rect: match scroller {
+                Some(_) => Rect::new(0.0, at as f32 * (chip_h + gap), width, chip_h),
+                None => Rect::new(x, y + at as f32 * (chip_h + gap), width, chip_h),
+            },
             works: true,
             chosen: None,
             group: None,
             focus: Focus { order, group: Some("sizes".to_owned()) },
-            scroller: None,
+            scroller,
             plain: if at == 0 { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) },
         };
         chip(&mut scene, theme, size, button);
-        y += chip_h + gap;
     }
+    y += if shown > 0 { list.h + gap } else { 0.0 };
     if let Some(free) = view.free {
         y += size * 0.4;
         words(

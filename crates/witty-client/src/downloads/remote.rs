@@ -6,13 +6,30 @@
 
 use std::collections::BTreeMap;
 
-use witty_client_api::types::{KeepOffline, LimitFeature, OfflineState, RenewOffline};
+use serde_json::{Value, json};
+use witty_client_api::types::{Item, ItemKind, KeepOffline, LimitFeature, ListItemsQuery, OfflineState, RenewOffline};
+use witty_screens::{Document, Node};
 
+use super::{NEXT, Spec};
 use crate::api::Api;
 
-/// The sizes a title can be kept at, and what the server says about keeping it.
+/// What can be kept of a title: one, a season's or an album's titles, or a choice among a show's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
+    pub title: String,
+    pub kind: String,
+    /// The sizes on offer. For a show, what to keep instead: `quality` names it.
+    pub options: Vec<Choice>,
+    /// What is kept when a size is chosen.
+    pub parts: Vec<Part>,
+    /// The show and its title, when its next episodes are to be kept from now on.
+    pub series: Option<(String, String)>,
+}
+
+/// One title that can be kept.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub item: String,
     pub title: String,
     /// `film`, `episode`, `track`...
     pub kind: String,
@@ -21,7 +38,98 @@ pub struct Offer {
     pub has_video: bool,
     /// Where this account got to, so that the copy starts there.
     pub position_ms: i64,
-    pub options: Vec<Choice>,
+    pub watched: bool,
+    pub sizes: Vec<Choice>,
+}
+
+impl Part {
+    pub fn spec(&self, choice: &Choice, show: Option<String>) -> Spec {
+        Spec {
+            item: self.item.clone(),
+            title: self.title.clone(),
+            kind: self.kind.clone(),
+            audio_only: !self.has_video,
+            runtime_ms: self.runtime_ms,
+            quality: choice.quality.clone(),
+            label: choice.label.clone(),
+            bytes: choice.bytes,
+            position_ms: self.position_ms,
+            show,
+            watched: self.watched,
+        }
+    }
+}
+
+/// A title inside another, such as an episode of a season.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Child {
+    pub item: String,
+    pub title: String,
+    pub kind: String,
+    pub runtime_ms: Option<i64>,
+    pub position_ms: i64,
+    pub watched: bool,
+}
+
+impl Child {
+    fn of(item: &Item, title: String) -> Self {
+        Self {
+            item: item.id.clone(),
+            title,
+            kind: item.kind.as_str().to_owned(),
+            runtime_ms: item.runtime_ms,
+            position_ms: item.progress.as_ref().map_or(0, |progress| progress.position_ms),
+            watched: item.progress.as_ref().is_some_and(|progress| progress.watched),
+        }
+    }
+}
+
+/// The next ones to keep: the first `most` after the last that was watched.
+pub fn upcoming(episodes: &[Child], most: usize) -> impl Iterator<Item = &Child> {
+    let after = episodes.iter().rposition(|episode| episode.watched).map_or(0, |at| at + 1);
+    episodes[after..].iter().take(most)
+}
+
+/// The sizes every part has, each with what all of them together take.
+pub fn shared_sizes(parts: &[Part]) -> Vec<Choice> {
+    let Some((first, rest)) = parts.split_first() else { return Vec::new() };
+    let one = |choice: &Choice| {
+        let mut bytes = choice.bytes;
+        for part in rest {
+            let found = part.sizes.iter().find(|size| size.quality == choice.quality)?;
+            bytes = bytes.zip(found.bytes).map(|(a, b)| a.saturating_add(b));
+        }
+        Some(Choice { bytes, ..choice.clone() })
+    };
+    first.sizes.iter().filter_map(one).collect()
+}
+
+/// An episode as the list of what is kept names it.
+fn episode_title(show: &str, season: Option<i32>, item: &Item) -> String {
+    match (season, item.index) {
+        (Some(season), Some(episode)) => format!("{show} · S{season} E{episode} · {}", item.title),
+        _ => format!("{show} · {}", item.title),
+    }
+}
+
+/// Adds Download to the header of a show's or an album's page, where the server offers none.
+pub fn add_download_button(document: &mut Document) {
+    fn walk(node: &mut Node) {
+        if node.component == "DetailHeader" {
+            let kind = node.props.get("kind").and_then(Value::as_str).unwrap_or_default();
+            let item = node.props.get("itemId").and_then(Value::as_str).map(str::to_owned);
+            if matches!(kind, "show" | "season" | "album")
+                && let Some(item) = item
+                && let Some(Value::Array(actions)) = node.props.get_mut("actions")
+                && !actions.iter().any(|action| action["id"] == "download")
+            {
+                actions.push(json!({"id": "download", "label": "Download", "icon": "download",
+                    "action": {"type": "native", "to": "download", "params": {"item": item}}}));
+            }
+        }
+        node.children.iter_mut().for_each(walk);
+    }
+    walk(&mut document.root);
 }
 
 /// One size.
@@ -100,21 +208,51 @@ pub fn epoch_secs(text: &str) -> Option<u64> {
 }
 
 impl Api {
-    /// The sizes a title can be kept at.
-    pub fn offer(&self, item: &str) -> Result<Offer, String> {
+    /// What can be kept of a title. `next:` and a show's id asks for its next episodes.
+    pub fn offer(&self, asked: &str) -> Result<Offer, String> {
+        if let Some(show) = asked.strip_prefix("next:") {
+            return self.next_offer(show);
+        }
+        let found = self.call(async |client| client.get_item(asked).await).ok();
+        match found.as_ref().map(|found| &found.kind) {
+            Some(ItemKind::Show) => self.show_offer(found.as_ref().map_or("", |found| &found.title), asked),
+            Some(ItemKind::Season | ItemKind::Album) => {
+                let found = found.ok_or("The server said nothing of this title.")?;
+                self.group_offer(&found)
+            }
+            _ => {
+                let title = found.as_ref().map_or_else(|| format!("Title {asked}"), |found| found.title.clone());
+                let child = match &found {
+                    Some(found) => Child::of(found, title.clone()),
+                    None => Child {
+                        item: asked.to_owned(),
+                        title: title.clone(),
+                        kind: String::new(),
+                        runtime_ms: None,
+                        position_ms: 0,
+                        watched: false,
+                    },
+                };
+                let part = self.part(&child)?;
+                let kind = part.kind.clone();
+                Ok(Offer { title, kind, options: part.sizes.clone(), parts: vec![part], series: None })
+            }
+        }
+    }
+
+    /// One title with the sizes it can be kept at.
+    pub fn part(&self, child: &Child) -> Result<Part, String> {
+        let item = child.item.as_str();
         let sizes = self.call(async |client| client.get_offline_sizes(item).await)?;
-        let found = self.call(async |client| client.get_item(item).await).ok();
-        let kind = found.as_ref().map_or("", |found| found.kind.as_str());
-        Ok(Offer {
-            title: found.as_ref().map_or_else(|| format!("Title {item}"), |found| found.title.clone()),
-            has_video: !matches!(kind, "track"),
-            kind: kind.to_owned(),
-            runtime_ms: found.as_ref().and_then(|found| found.runtime_ms),
-            position_ms: found
-                .as_ref()
-                .and_then(|found| found.progress.as_ref())
-                .map_or(0, |progress| progress.position_ms),
-            options: sizes
+        Ok(Part {
+            item: child.item.clone(),
+            title: child.title.clone(),
+            kind: child.kind.clone(),
+            runtime_ms: child.runtime_ms,
+            has_video: child.kind != "track",
+            position_ms: child.position_ms,
+            watched: child.watched,
+            sizes: sizes
                 .sizes
                 .into_iter()
                 .map(|size| Choice {
@@ -124,6 +262,122 @@ impl Api {
                 })
                 .collect(),
         })
+    }
+
+    fn together(&self, title: String, kind: &str, children: &[Child]) -> Result<Offer, String> {
+        let mut parts = Vec::new();
+        let mut failed = None;
+        for child in children {
+            // One with no file, such as an episode that is missing, is left out.
+            match self.part(child) {
+                Ok(part) if !part.sizes.is_empty() => parts.push(part),
+                Ok(_) => {}
+                Err(why) => failed = Some(why),
+            }
+        }
+        if parts.is_empty() {
+            return Err(failed.unwrap_or_else(|| "There is nothing here to keep.".into()));
+        }
+        let options = shared_sizes(&parts);
+        Ok(Offer { title, kind: kind.to_owned(), options, parts, series: None })
+    }
+
+    /// A season's episodes or an album's songs.
+    fn group_offer(&self, group: &Item) -> Result<Offer, String> {
+        let season = group.kind == ItemKind::Season;
+        let show = season
+            .then(|| group.parent_id.as_deref())
+            .flatten()
+            .and_then(|show| self.call(async |client| client.get_item(show).await).ok());
+        let children: Vec<Child> = self
+            .children(&group.id)?
+            .iter()
+            .filter(|item| matches!(item.kind, ItemKind::Episode | ItemKind::Track))
+            .map(|item| {
+                let title = match &show {
+                    Some(show) => episode_title(&show.title, group.index, item),
+                    None => item.title.clone(),
+                };
+                Child::of(item, title)
+            })
+            .collect();
+        let many = if season { "episodes" } else { "songs" };
+        let name = match &show {
+            Some(show) => format!("{} · {}", show.title, group.title),
+            None => group.title.clone(),
+        };
+        let title = format!("{name} · {} {many}", children.len());
+        self.together(title, group.kind.as_str(), &children)
+    }
+
+    /// A show's choices: its next episodes, or one of its seasons.
+    fn show_offer(&self, title: &str, show: &str) -> Result<Offer, String> {
+        let choice = |quality: String, label: String| Choice { quality, label, bytes: None };
+        let next = choice(format!("next:{show}"), format!("Keep the next {NEXT} episodes"));
+        let seasons = self.children(show)?;
+        let seasons = seasons.iter().filter(|item| item.kind == ItemKind::Season);
+        let options = std::iter::once(next).chain(seasons.map(|item| choice(item.id.clone(), item.title.clone())));
+        Ok(Offer {
+            title: title.to_owned(),
+            kind: "show".into(),
+            options: options.collect(),
+            parts: Vec::new(),
+            series: None,
+        })
+    }
+
+    fn next_offer(&self, show: &str) -> Result<Offer, String> {
+        let title = self.call(async |client| client.get_item(show).await)?.title;
+        let episodes = self.episodes(show, &title)?;
+        let next: Vec<Child> = upcoming(&episodes, NEXT).cloned().collect();
+        if next.is_empty() {
+            return Err("There's no episode left to watch.".into());
+        }
+        let mut offer = self.together(format!("{title} · next {NEXT} episodes"), "next", &next)?;
+        offer.series = Some((show.to_owned(), title));
+        Ok(offer)
+    }
+
+    /// What is inside a title, in its own order.
+    fn children(&self, parent: &str) -> Result<Vec<Item>, String> {
+        let mut found = Vec::new();
+        let mut cursor = None;
+        // Far more than any season or album has; a server that never ends its pages is let be.
+        for _ in 0..10 {
+            let query =
+                ListItemsQuery { parent: Some(parent.to_owned()), limit: Some(200), cursor, ..ListItemsQuery::default() };
+            let page = self.call(async |client| client.list_items(&query).await)?;
+            found.extend(page.items);
+            cursor = page.next_cursor;
+            if cursor.is_none() {
+                break;
+            }
+        }
+        found.sort_by_key(|item| item.index.unwrap_or(i32::MAX));
+        Ok(found)
+    }
+
+    /// A show's episodes in the order they are watched. Specials (season 0) are not among them.
+    pub fn episodes(&self, show: &str, title: &str) -> Result<Vec<Child>, String> {
+        let mut episodes = Vec::new();
+        for item in self.children(show)? {
+            match item.kind {
+                ItemKind::Episode => episodes.push(Child::of(&item, episode_title(title, None, &item))),
+                ItemKind::Season if item.index != Some(0) => {
+                    for episode in self.children(&item.id)?.iter().filter(|one| one.kind == ItemKind::Episode) {
+                        episodes.push(Child::of(episode, episode_title(title, item.index, episode)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(episodes)
+    }
+
+    /// Whether the account has watched a title, as the server says.
+    pub fn watched(&self, item: &str) -> Option<bool> {
+        let found = self.call(async |client| client.get_item(item).await).ok()?;
+        Some(found.progress.is_some_and(|progress| progress.watched))
     }
 
     /// Asks for a copy at a size: where to fetch it from if it is ready, and how far it is if it isn't.

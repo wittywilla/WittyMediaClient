@@ -8,17 +8,22 @@
 //!   thread and no timer for downloads. A transfer holds one 64 KiB buffer, writes into `<file>.part` and goes on from
 //!   where that ends with a `Range` request, so pausing, a cut connection and closing the app all cost nothing.
 //! - **The window** is woken at most four times a second, and only while the Downloads screen is showing.
+//! - **Whole seasons and albums** are a queue of their titles. A show can also keep its next three unwatched episodes,
+//!   topped up at each sign-in, and watched copies can be removed by themselves.
+//! - **With the app closed** on Android a scheduled job carries on (`closed`, `FetchJob.java`), in a process of its own.
 //! - **Licences:** the server may give a copy an end (`expiresAt`) and may take it back (`revoked`). Both are kept per copy
 //!   and checked whenever the app is signed in again.
 
 #[cfg(any(target_os = "ios", target_os = "visionos", all(test, target_os = "macos")))]
 mod background;
+#[cfg(any(target_os = "android", test))]
+pub mod closed;
 mod remote;
 pub mod screen;
 mod store;
 pub use store::delete_elsewhere;
 mod transfer;
-pub(crate) use remote::epoch_secs;
+pub(crate) use remote::{add_download_button, epoch_secs};
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -29,9 +34,11 @@ use witty_client_api::types::PlaybackFilter;
 use witty_shell::Waker;
 
 use crate::api::Api;
+use crate::system::conditions::{self, Conditions as _};
 use crate::video::filters::Rules;
 use remote::Prepared;
-pub use remote::{Choice, Offer};
+pub use remote::{Choice, Offer, Part};
+pub use store::Series;
 use store::{Download, Index, Preparing, State};
 pub use store::{free_space, size_words};
 
@@ -48,6 +55,15 @@ const NOTICE_EVERY: Duration = Duration::from_secs(2);
 const BACKOFF: [u64; 3] = [2, 5, 10];
 #[cfg(test)]
 const BACKOFF: [u64; 3] = [0, 0, 0];
+/// How often a transfer looks whether the connection became a counted one, when that is to be waited out.
+#[cfg(not(test))]
+const LOOK_AT_CONNECTION: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const LOOK_AT_CONNECTION: Duration = Duration::ZERO;
+/// How many coming episodes are kept of a show.
+pub const NEXT: usize = 3;
+/// The id of the row that says a show's next episodes are kept.
+const SERIES_ROW: &str = "series:";
 
 /// Whose downloads these are.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -68,6 +84,18 @@ pub struct Spec {
     pub label: String,
     pub bytes: Option<u64>,
     pub position_ms: i64,
+    pub show: Option<String>,
+    pub watched: bool,
+}
+
+/// What a system needs to know to carry on with the app closed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// Something waits to be fetched.
+    pub pending: bool,
+    /// There are next episodes to keep or watched copies to remove.
+    pub tend: bool,
+    pub wifi_only: bool,
 }
 
 struct Inner {
@@ -78,6 +106,9 @@ struct Inner {
     worker: bool,
     running: Option<(String, Arc<AtomicU8>)>,
     last_wake: Instant,
+    /// Waiting for a connection that isn't counted.
+    held: bool,
+    looked_at_connection: Instant,
 }
 
 struct Shared {
@@ -88,6 +119,8 @@ struct Shared {
     /// Something changed that the screen may show.
     changed: AtomicBool,
     data: Option<PathBuf>,
+    /// Whether the connection is a counted one.
+    counted: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// The downloads of this device. Cheap to copy: every copy is the same.
@@ -117,6 +150,8 @@ pub enum Button {
     Delete,
     /// A copy goes where other apps see it: saved on a computer, shared on a phone.
     Save,
+    /// No more of a show's next episodes.
+    Stop,
 }
 
 impl Button {
@@ -128,6 +163,7 @@ impl Button {
             Self::Cancel => "Cancel",
             Self::Delete => "Delete",
             Self::Save => "Save a copy",
+            Self::Stop => "Stop",
         }
     }
 }
@@ -143,6 +179,8 @@ pub struct Snapshot {
     pub allowed: bool,
     /// Whether something is being fetched or waits for its turn.
     pub busy: bool,
+    pub wifi_only: bool,
+    pub remove_watched: bool,
 }
 
 /// A copy that can be played.
@@ -170,14 +208,29 @@ fn lock(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
 impl Downloads {
     /// `data` is the app's own data folder; without one nothing can be kept.
     pub fn new(data: Option<PathBuf>, waker: &Waker) -> Self {
+        Self::with_connection(data, waker, || conditions::here().read().metered == Some(true))
+    }
+
+    /// The same, with its own way of knowing whether the connection is a counted one.
+    fn with_connection(data: Option<PathBuf>, waker: &Waker, counted: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         let index = data.as_deref().map(store::load).unwrap_or_default();
-        let inner = Inner { index, who: None, api: None, worker: false, running: None, last_wake: Instant::now() };
+        let inner = Inner {
+            index,
+            who: None,
+            api: None,
+            worker: false,
+            running: None,
+            last_wake: Instant::now(),
+            held: false,
+            looked_at_connection: Instant::now(),
+        };
         let shared = Shared {
             inner: Mutex::new(inner),
             waker: waker.clone(),
             watching: AtomicBool::new(false),
             changed: AtomicBool::new(false),
             data,
+            counted: Box::new(counted),
         };
         Self { shared: Arc::new(shared) }
     }
@@ -231,7 +284,9 @@ impl Downloads {
         let inner = lock(&self.shared.inner);
         let free = self.shared.data.as_deref().and_then(|data| free_space(&store::folder(data)));
         let (Some(who), true) = (&inner.who, allowed_of(&inner)) else {
-            return Snapshot { rows: Vec::new(), used: 0, free, allowed: allowed_of(&inner), busy: false };
+            let (wifi_only, remove_watched) = (inner.index.wifi_only, inner.index.remove_watched);
+            let allowed = allowed_of(&inner);
+            return Snapshot { rows: Vec::new(), used: 0, free, allowed, busy: false, wifi_only, remove_watched };
         };
         let at = now();
         let online = inner.api.is_some();
@@ -239,9 +294,21 @@ impl Downloads {
         // What is still coming first, then what is here, the newest first in each.
         mine.sort_by_key(|item| (item.state == State::Done, std::cmp::Reverse(item.added_at)));
         let used = mine.iter().map(|item| item.done).sum();
-        let busy = mine.iter().any(|item| matches!(item.state, State::Queued | State::Preparing | State::Downloading));
-        let rows = mine.into_iter().take(MOST).map(|item| row(item, at, online)).collect();
-        Snapshot { rows, used, free, allowed: true, busy }
+        // What waits for Wi-Fi keeps no system service up.
+        let busy = !inner.held
+            && mine.iter().any(|item| matches!(item.state, State::Queued | State::Preparing | State::Downloading));
+        let kept = inner.index.series.iter().filter(|series| series.server == who.server && series.account == who.name);
+        let shows = kept.map(|series| Row {
+            id: format!("{SERIES_ROW}{}", series.show),
+            title: series.title.clone(),
+            line: format!("Keeps the next {NEXT} episodes"),
+            progress: None,
+            buttons: vec![Button::Stop],
+        });
+        let titles = mine.into_iter().map(|item| row(item, at, online, inner.held));
+        let rows = shows.chain(titles).take(MOST).collect();
+        let (wifi_only, remove_watched) = (inner.index.wifi_only, inner.index.remove_watched);
+        Snapshot { rows, used, free, allowed: true, busy, wifi_only, remove_watched }
     }
 
     /// Asks for a title to be kept. It goes to the end of the queue.
@@ -299,11 +366,14 @@ impl Downloads {
             done: 0,
             state: State::Queued,
             runtime_ms: spec.runtime_ms,
+            show: spec.show,
+            was_watched: spec.watched,
             added_at: now(),
             expires_at: None,
             preparing: None,
             marks: None,
-            position_ms: spec.position_ms.max(0),
+            // One watched to the end starts again.
+            position_ms: if store::finished(spec.position_ms, spec.runtime_ms) { 0 } else { spec.position_ms.max(0) },
             unsynced: false,
         };
         inner.index.items.push(download);
@@ -311,6 +381,172 @@ impl Downloads {
         self.start_worker(&mut inner);
         self.shared.changed.store(true, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// Asks for several titles at once, such as a season's: all of them are kept or none, as far as room goes. What is
+    /// on the device or coming already is left as it is. How many were added.
+    pub fn add_all(&self, specs: Vec<Spec>) -> Result<usize, String> {
+        let specs: Vec<Spec> = {
+            let inner = lock(&self.shared.inner);
+            let Some(who) = &inner.who else { return Err("Sign in to keep a title on this device.".into()) };
+            let have = |spec: &Spec| {
+                let id = store::id_of(&who.server, &who.name, &spec.item);
+                inner.index.items.iter().any(|item| item.id == id)
+            };
+            specs.into_iter().filter(|spec| !have(spec)).collect()
+        };
+        let needs: u64 = specs.iter().filter_map(|spec| spec.bytes).sum();
+        if let Some(data) = &self.shared.data
+            && let Some(free) = free_space(&store::folder(data))
+            && free < needs.saturating_add(MARGIN)
+        {
+            return Err(format!(
+                "There isn't room for them: they need {} and {} is free.",
+                size_words(needs),
+                size_words(free)
+            ));
+        }
+        let count = specs.len();
+        for spec in specs {
+            self.add(spec)?;
+        }
+        Ok(count)
+    }
+
+    /// Keeps a show's next episodes from now on.
+    pub fn keep_series(&self, show: &str, title: &str, quality: &str, label: &str) {
+        let mut inner = lock(&self.shared.inner);
+        let Some(who) = inner.who.clone() else { return };
+        inner.index.series.retain(|series| !(series.show == show && series.server == who.server && series.account == who.name));
+        inner.index.series.push(Series {
+            server: who.server,
+            account: who.name,
+            show: show.to_owned(),
+            title: title.to_owned(),
+            quality: quality.to_owned(),
+            label: label.to_owned(),
+            skipped: Vec::new(),
+        });
+        self.persist(&inner);
+        self.shared.changed.store(true, Ordering::Relaxed);
+    }
+
+    pub fn set_wifi_only(&self, on: bool) {
+        let counted = on && (self.shared.counted)();
+        let mut inner = lock(&self.shared.inner);
+        inner.index.wifi_only = on;
+        inner.held = counted;
+        if counted && let Some((_, control)) = &inner.running {
+            control.store(transfer::STOP, Ordering::Relaxed);
+        }
+        self.persist(&inner);
+        self.start_worker(&mut inner);
+        self.shared.changed.store(true, Ordering::Relaxed);
+    }
+
+    pub fn set_remove_watched(&self, on: bool) {
+        let mut inner = lock(&self.shared.inner);
+        inner.index.remove_watched = on;
+        self.persist(&inner);
+        self.shared.changed.store(true, Ordering::Relaxed);
+    }
+
+    /// The connection may be another one: what waited for it is looked at again.
+    pub fn nudge(&self) {
+        self.start_worker(&mut lock(&self.shared.inner));
+    }
+
+    pub fn plan(&self) -> Plan {
+        let inner = lock(&self.shared.inner);
+        let index = &inner.index;
+        let coming = |state: &State| matches!(state, State::Queued | State::Preparing | State::Downloading);
+        Plan {
+            pending: index.items.iter().any(|item| coming(&item.state)),
+            tend: !index.series.is_empty() || (index.remove_watched && !index.items.is_empty()),
+            wifi_only: index.wifi_only,
+        }
+    }
+
+    /// Removes the copies that were watched, when that is wanted: those played to the end here, and those in
+    /// `elsewhere`, which the server says were watched. One whose place isn't sent yet stays, as does music and the one
+    /// with the id `playing`.
+    pub fn clear_watched(&self, elsewhere: &[String], playing: Option<&str>) {
+        let mut inner = lock(&self.shared.inner);
+        let (Some(who), true) = (inner.who.clone(), inner.index.remove_watched) else { return };
+        let gone: Vec<String> = inner
+            .index
+            .items
+            .iter()
+            .filter(|item| mine(item, &who) && item.state == State::Done && !item.audio_only)
+            .filter(|item| !item.unsynced && playing != Some(item.id.as_str()))
+            .filter(|item| item.finished() || elsewhere.contains(&item.id))
+            .map(|item| item.id.clone())
+            .collect();
+        for id in &gone {
+            self.remove_in(&mut inner, id);
+        }
+        if !gone.is_empty() {
+            self.shared.changed.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Removes what was watched and fetches the next episodes of the shows that keep them. For a thread that waits.
+    pub fn tend(&self, api: &Api, playing: Option<&str>) {
+        let (who, ask, series): (Who, Vec<(String, String)>, Vec<Series>) = {
+            let inner = lock(&self.shared.inner);
+            let Some(who) = inner.who.clone() else { return };
+            let ask = inner
+                .index
+                .items
+                .iter()
+                .filter(|item| inner.index.remove_watched && mine(item, &who) && item.state == State::Done)
+                .filter(|item| !item.audio_only && !item.was_watched)
+                .map(|item| (item.id.clone(), item.item.clone()))
+                .collect();
+            let series = inner.index.series.iter();
+            let series = series.filter(|series| series.server == who.server && series.account == who.name).cloned();
+            (who, ask, series.collect())
+        };
+        let elsewhere: Vec<String> =
+            ask.into_iter().filter(|(_, item)| api.watched(item) == Some(true)).map(|(id, _)| id).collect();
+        self.clear_watched(&elsewhere, playing);
+        if !self.allowed() {
+            return;
+        }
+        for series in series {
+            let episodes = match api.episodes(&series.show, &series.title) {
+                Ok(episodes) => episodes,
+                Err(why) => {
+                    log::info!("The next episodes weren't asked for: {why}");
+                    continue;
+                }
+            };
+            let have = |item: &str| {
+                let id = store::id_of(&who.server, &who.name, item);
+                lock(&self.shared.inner).index.items.iter().any(|kept| kept.id == id)
+            };
+            for episode in remote::upcoming(&episodes, NEXT) {
+                if have(&episode.item) || series.skipped.contains(&episode.item) {
+                    continue;
+                }
+                let part = match api.part(episode) {
+                    Ok(part) => part,
+                    Err(why) => {
+                        log::info!("An episode can't be kept: {why}");
+                        continue;
+                    }
+                };
+                // The size chosen, or the first there is.
+                let Some(choice) =
+                    part.sizes.iter().find(|size| size.quality == series.quality).or_else(|| part.sizes.first())
+                else {
+                    continue;
+                };
+                if let Err(why) = self.add(part.spec(choice, Some(series.show.clone()))) {
+                    log::info!("An episode wasn't kept: {why}");
+                }
+            }
+        }
     }
 
     pub fn pause(&self, id: &str) {
@@ -342,10 +578,28 @@ impl Downloads {
         self.shared.changed.store(true, Ordering::Relaxed);
     }
 
-    /// Cancels what is coming, or deletes what is kept: the file and the line about it go.
+    /// Cancels what is coming, or deletes what is kept: the file and the line about it go. For a show's row, stops
+    /// keeping its next episodes.
     pub fn remove(&self, id: &str) {
         let mut inner = lock(&self.shared.inner);
-        self.remove_in(&mut inner, id);
+        if let Some(show) = id.strip_prefix(SERIES_ROW) {
+            let Some(who) = inner.who.clone() else { return };
+            inner
+                .index
+                .series
+                .retain(|series| !(series.show == show && series.server == who.server && series.account == who.name));
+            self.persist(&inner);
+        } else {
+            // What the person deletes of a show isn't fetched again.
+            if let Some(item) = inner.index.items.iter().find(|item| item.id == id).cloned() {
+                for series in &mut inner.index.series {
+                    if Some(&series.show) == item.show.as_ref() && series.server == item.server && series.account == item.account {
+                        series.skipped.push(item.item.clone());
+                    }
+                }
+            }
+            self.remove_in(&mut inner, id);
+        }
         self.shared.changed.store(true, Ordering::Relaxed);
     }
 
@@ -370,6 +624,7 @@ impl Downloads {
         for id in ids {
             self.remove_in(&mut inner, &id);
         }
+        inner.index.series.retain(|series| series.server != server);
         inner.index.allowed.retain(|key, _| !key.starts_with(&format!("{server}\n")));
         self.persist(&inner);
         self.shared.changed.store(true, Ordering::Relaxed);
@@ -420,7 +675,7 @@ impl Downloads {
         let path = std::path::absolute(&path).unwrap_or(path);
         let url = url::Url::from_file_path(&path).map_err(|()| "The file's place can't be told to the player.")?;
         // Past nearly the end, it begins again.
-        let ended = item.runtime_ms.is_some_and(|all| item.position_ms > all / 100 * 92);
+        let ended = item.finished();
         Ok(Local {
             item: item.item.clone(),
             title: item.title.clone(),
@@ -542,6 +797,7 @@ impl Downloads {
                 Err(error) => log::info!("Where {item} was left wasn't sent: {error}"),
             }
         }
+        self.tend(api, None);
     }
 
     /// The server says copies were made or changed (the `offline` event), or a sign-in begins: whatever waited for the
@@ -578,6 +834,14 @@ impl Downloads {
         self.shared.changed.store(true, Ordering::Relaxed);
     }
 
+    /// Waits until the thread that fetches has ended.
+    #[cfg(any(target_os = "android", test))]
+    pub fn wait_idle(&self) {
+        while lock(&self.shared.inner).worker {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
     // The thread that fetches.
 
     /// Starts the thread, if there is something for it to do and a server to ask.
@@ -596,8 +860,17 @@ impl Downloads {
 
     fn fetch_all(&self) {
         loop {
+            // Asked outside the lock: the system takes a moment.
+            let held = lock(&self.shared.inner).index.wifi_only && (self.shared.counted)();
             let (download, api, control) = {
                 let mut inner = lock(&self.shared.inner);
+                inner.held = held;
+                if held {
+                    inner.worker = false;
+                    self.shared.changed.store(true, Ordering::Relaxed);
+                    self.shared.waker.wake();
+                    return;
+                }
                 let (Some(who), Some(api)) = (inner.who.clone(), inner.api.clone()) else {
                     inner.worker = false;
                     return;
@@ -760,6 +1033,15 @@ impl Downloads {
             }
         }
         self.shared.changed.store(true, Ordering::Relaxed);
+        if inner.index.wifi_only && inner.looked_at_connection.elapsed() >= LOOK_AT_CONNECTION {
+            inner.looked_at_connection = Instant::now();
+            drop(inner);
+            let counted = (self.shared.counted)();
+            inner = lock(&self.shared.inner);
+            if counted && let Some((_, control)) = &inner.running {
+                control.store(transfer::STOP, Ordering::Relaxed);
+            }
+        }
         let every = if self.shared.watching.load(Ordering::Relaxed) { WAKE_EVERY } else { NOTICE_EVERY };
         if inner.last_wake.elapsed() >= every {
             inner.last_wake = Instant::now();
@@ -851,7 +1133,7 @@ pub fn save_name(title: &str, file: &std::path::Path) -> String {
 }
 
 /// The words and buttons of a download.
-fn row(item: &Download, at: u64, online: bool) -> Row {
+fn row(item: &Download, at: u64, online: bool, held: bool) -> Row {
     let percent = |item: &Download| item.total.filter(|total| *total > 0).map(|total| item.done as f64 / total as f64);
     let of = |item: &Download| match item.total {
         Some(total) => format!("{} of {}", size_words(item.done), size_words(total)),
@@ -860,6 +1142,7 @@ fn row(item: &Download, at: u64, online: bool) -> Row {
     let named = if item.label.is_empty() { String::new() } else { format!(" · {}", item.label) };
     let (line, progress, buttons) = match &item.state {
         State::Queued if !online => ("Waiting for the server".to_owned(), None, vec![Button::Pause, Button::Cancel]),
+        State::Queued if held => ("Waiting for Wi-Fi".to_owned(), None, vec![Button::Pause, Button::Cancel]),
         State::Queued => ("Waiting for its turn".to_owned(), None, vec![Button::Pause, Button::Cancel]),
         State::Preparing => {
             let words = match item.preparing {
