@@ -296,7 +296,7 @@ mod tests {
         let tv = drawn((2304.0, 1296.0), true, "");
         assert!(tv.node(NodeId::of(FIND)).is_none());
         let columns: std::collections::BTreeSet<_> = choices(&tv).iter().map(|rect| rect.x as i32).collect();
-        assert_eq!(columns.len(), 5 + 1, "five across, and the device's two centred above");
+        assert_eq!(columns.len(), 5 + 2, "five across, and the device's two centred above");
         assert_ne!(tv.default_focus, Some(NodeId::of(DONE)));
     }
 
