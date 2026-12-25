@@ -13,6 +13,8 @@ use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2_core_foundation::CFRetained;
+use objc2_core_video::{CVPixelBufferGetHeight, CVPixelBufferGetWidth};
 use objc2_foundation::NSString;
 use witty_paint::{Overlay, Pixels, Planes, Transfer, Video};
 
@@ -495,8 +497,32 @@ const fn code(name: &[u8; 4]) -> u32 {
     u32::from_be_bytes(*name)
 }
 
+/// The decoder's own buffer, when nothing has to be drawn on the picture. The caller releases it.
+fn held(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
+    let Pixels::Held(held) = video.pixels else { return None };
+    if words.is_some() || video.subtitles.iter().any(Overlay::is_whole) {
+        return None;
+    }
+    let held: &dyn std::any::Any = held;
+    let buffer = held.downcast_ref::<super::surface::Surface>()?.buffer();
+    // One with more than the picture in it would show that too.
+    let whole = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer))
+        == (video.width as usize, video.height as usize);
+    whole.then(|| CFRetained::into_raw(buffer.clone()).as_ptr().cast())
+}
+
 /// The picture as the system's own kind of buffer. The caller releases it.
 fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
+    let buffer = held(video, words).or_else(|| copied(&video.in_memory(), words))?;
+    say_hdr(buffer, video);
+    Some(buffer)
+}
+
+/// A new buffer with the picture, its subtitles and the words in it.
+fn copied(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
+    if !video.is_whole() {
+        return None;
+    }
     let (width, height) = (video.width as usize, video.height as usize);
     let kind = match video.pixels {
         Pixels::Rgba(_) => code(b"BGRA"),
@@ -505,7 +531,7 @@ fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
         Pixels::P010(_) if video.full_range => code(b"xf20"),
         Pixels::P010(_) => code(b"x420"),
         // Drawn by the system under the window: there are no pixels here to copy.
-        Pixels::Under(_) => return None,
+        Pixels::Under(_) | Pixels::Held(_) => return None,
     };
     let key = NSString::from_str("IOSurfaceProperties");
     let mut buffer: Ref = ptr::null_mut();
@@ -535,7 +561,7 @@ fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
             }
             Pixels::Nv12(planes) => copy_planes(buffer, planes, width, height, 1),
             Pixels::P010(planes) => copy_planes(buffer, planes, width, height, 2),
-            Pixels::Under(_) => {}
+            Pixels::Under(_) | Pixels::Held(_) => {}
         }
         // Subtitles are burned into the picture: the small window shows nothing else of the app's.
         for over in video.subtitles.iter().filter(|over| over.is_whole()) {
@@ -546,6 +572,11 @@ fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
         }
         CVPixelBufferUnlockBaseAddress(buffer, 0);
     }
+    Some(buffer)
+}
+
+/// Says on the buffer which kind of HDR it is.
+fn say_hdr(buffer: Ref, video: &Video<'_>) {
     if let Some(hdr) = video.hdr {
         let transfer = match hdr.transfer {
             Transfer::Pq => "SMPTE_ST_2084_PQ",
@@ -562,7 +593,6 @@ fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
             unsafe { CVBufferSetAttachment(buffer, pointer(&key), pointer(&value), 1) };
         }
     }
-    Some(buffer)
 }
 
 /// Copies the two planes row by row, as the strides differ.
