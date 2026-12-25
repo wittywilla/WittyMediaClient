@@ -46,3 +46,30 @@ fn concerns(folder: &Path, server: &str) -> bool {
     let index = store::load(folder);
     index.items.iter().any(|item| item.server == server) || index.series.iter().any(|series| series.server == server)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_server_with_something_kept_or_followed_is_asked() {
+        let folder = std::env::temp_dir().join(format!("witty-closed-{}", std::process::id()));
+        // With no saved server there is nothing to do, and it ends.
+        run(&folder);
+        assert!(!concerns(&folder, "http://made-up"));
+        let mut index = store::Index::default();
+        index.series.push(store::Series {
+            server: "http://made-up".into(),
+            account: "Sam".into(),
+            show: "7".into(),
+            title: "Show 1".into(),
+            quality: "low".into(),
+            label: "Smaller".into(),
+            skipped: Vec::new(),
+        });
+        store::save(&folder, &index);
+        assert!(concerns(&folder, "http://made-up"));
+        assert!(!concerns(&folder, "http://another"));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}
