@@ -3171,26 +3171,25 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     plays_songs(&mut sam, 1);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     sam.press("Queue");
-    // It is the first tab; the current row has no buttons, the others have them, and the ends have the right ones disabled.
+    // The current row is marked, every row has its buttons, and the ends have the right ones disabled.
     assert!(!words(&sam.scene).contains(&"Nothing plays after this."));
     let said = |scene: &Scene, label: &str| {
         scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label == label).cloned()
     };
-    assert!(said(&sam.scene, "Now playing: Song 1-2, Made-up Band").is_some());
-    assert!(said(&sam.scene, "Play Song 1-1, Made-up Band").is_some());
-    assert!(said(&sam.scene, "Move Song 1-2, Made-up Band up").is_none());
-    assert!(said(&sam.scene, "Move Song 1-1, Made-up Band up").unwrap().disabled);
-    assert!(said(&sam.scene, "Move Song 1-3, Made-up Band down").unwrap().disabled);
+    assert!(said(&sam.scene, "Song 1-2, Made-up Band").is_some_and(|row| row.selected));
+    assert!(said(&sam.scene, "Song 1-1, Made-up Band").is_some_and(|row| !row.selected));
+    assert!(said(&sam.scene, "Move Song 1-1 up").unwrap().disabled);
+    assert!(said(&sam.scene, "Move Song 1-3 down").unwrap().disabled);
     assert!(said(&sam.scene, "Repeat: off").is_some());
     all_reachable(&sam.scene);
 
     // Moving down, then removing, then the repeat words.
-    sam.press("Move Song 1-1, Made-up Band down");
+    sam.press("Move Song 1-1 down");
     queue_is(&mut sam, "moved", &["Song 1-2", "Song 1-1", "Song 1-3"], "Song 1-2");
     sam.until("the new order", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1, Made-up Band up")
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1 up")
     });
-    sam.press("Remove Song 1-3, Made-up Band");
+    sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed", &["Song 1-2", "Song 1-1"], "Song 1-2");
     sam.press("Repeat: off");
     sam.waits_for("repeat all", |sam| sam.server().queue(NAME)["repeat"] == "all");
@@ -3198,7 +3197,7 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     sam.press("Repeat: all");
     sam.waits_for("repeat one", |sam| sam.server().queue(NAME)["repeat"] == "one");
     // Pressing a row jumps to it, and plays it.
-    sam.press("Play Song 1-1, Made-up Band");
+    sam.press("Song 1-1, Made-up Band");
     queue_is(&mut sam, "jumped", &["Song 1-2", "Song 1-1"], "Song 1-1");
     sam.waits_for("it plays", |sam| opened(sam) == 2);
 }
@@ -3273,11 +3272,11 @@ fn a_stale_queue_is_redrawn_and_the_edit_goes_again_when_it_still_applies() {
     // Another screen of this sign-in changed the queue; its event hasn't been heard yet when this one edits.
     sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
     sam.server().add_from_elsewhere(NAME, "song-4-1", false);
-    sam.press("Remove Song 1-3, Made-up Band");
+    sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed on the fresh queue", &["Song 1-1", "Song 1-2", "Song 4-1"], "Song 1-1");
     // The redrawn list has the other screen's title too.
     sam.until("the new title", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Play Song 4-1, Made-up Band")
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Song 4-1, Made-up Band")
     });
 }
 
@@ -3293,7 +3292,7 @@ fn an_edit_of_an_entry_that_is_gone_says_so() {
     let queue = sam.server().queue(NAME);
     let gone = queue["items"][2]["entryId"].as_str().unwrap().to_owned();
     sam.server().remove_from_elsewhere(NAME, &gone);
-    sam.press("Move Song 1-3, Made-up Band up");
+    sam.press("Move Song 1-3 up");
     sam.until("the note", |scene| words(scene).iter().any(|text| text.contains("changed")));
     assert_eq!(kept(&sam).0, ["Song 1-1", "Song 1-2"]);
 }
