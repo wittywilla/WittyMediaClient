@@ -588,6 +588,19 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     }
 }
 
+/// Whether these, filled as `lines` fills them, take a third row.
+fn too_many(controls: &[Control<'_>], gap: f32, room: f32) -> bool {
+    let (mut rows, mut used) = (1, -gap);
+    for control in controls {
+        if used + gap + control.wide > room && used > 0.0 {
+            (rows, used) = (rows + 1, control.wide);
+        } else {
+            used += gap + control.wide;
+        }
+    }
+    rows > 2
+}
+
 /// How rows of controls are filled: as many to a row as fit.
 fn lines<'a>(controls: Vec<Control<'a>>, gap: f32, room: f32) -> Vec<Vec<Control<'a>>> {
     let mut lines: Vec<Vec<Control<'a>>> = Vec::new();
@@ -677,7 +690,9 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     if over.dress {
         more.push(Control::chip(DRESS, None, Some("Look"), "How live TV looks", u));
     }
-    if !few {
+    // What is seldom pressed comes where the window is wide, and otherwise where it takes no third row.
+    let rows = more.len();
+    {
         more.push(Control::chip(RECENT, None, Some("Recent"), "Channels watched lately", u));
         if over.last {
             more.push(Control::chip(LAST, None, Some("Last channel"), "The channel watched before this one", u));
@@ -695,6 +710,9 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     }
 
     let gap = u * 0.5;
+    if few && (phone || height < 600.0 || row_width(&more, gap) > room * 2.0 || too_many(&more, gap, room)) {
+        more.truncate(rows);
+    }
     let more = lines(more, gap, room);
     let (chip_h, apart) = (u * 2.35, u * 0.55);
     let more_h = more.len() as f32 * (chip_h + apart) - apart;
