@@ -61,6 +61,8 @@ pub struct Prefs {
     pub look_to_point: bool,
     /// The display's rate, or as fast as it goes when `None`.
     pub rate: Option<u32>,
+    /// The television that stands in the room.
+    pub tv: crate::tv::Choice,
 }
 
 impl Default for Prefs {
@@ -86,6 +88,7 @@ impl Default for Prefs {
             met: false,
             look_to_point: false,
             rate: None,
+            tv: crate::tv::Choice::default(),
         }
     }
 }
@@ -124,6 +127,7 @@ impl Prefs {
         keep(&mut self.words_depth, 0.0, 0.5, usual.words_depth);
         keep(&mut self.vignette, 0.0, 1.0, usual.vignette);
         keep(&mut self.text, 0.8, 1.8, usual.text);
+        self.tv = std::mem::take(&mut self.tv).within();
         self
     }
 }

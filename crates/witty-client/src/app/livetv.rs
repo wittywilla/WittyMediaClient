@@ -17,8 +17,8 @@ use crate::livetv::guard::{self, Do};
 use crate::livetv::keys;
 use crate::livetv::watch::{self, EDGE, KEEP, Land, PADDING, Panel, Place, TWICE, Watch, When, Wish};
 use crate::livetv::{
-    Allowed, DIAL, Guide, MODULE, Recording, Refusal, Reminder, SKIP, Span, Timeline, Tuned, beside,
-    dial, dialled, finds, look, seconds, trim,
+    Allowed, DIAL, Guide, MODULE, Recording, Refusal, Reminder, SKIP, Span, Timeline, Tuned, beside, dial, dialled,
+    finds, look, seconds, trim,
 };
 use crate::modroutes::Role;
 use crate::screens::{self, Look, Row, livetv as draw};
@@ -904,7 +904,11 @@ impl Client {
             }
             None => {
                 let words = self.live.list_problem.clone().unwrap_or_else(|| {
-                    if self.live.listing { "The channels are on their way.".into() } else { "There is no other channel.".into() }
+                    if self.live.listing {
+                        "The channels are on their way.".into()
+                    } else {
+                        "There is no other channel.".into()
+                    }
                 });
                 self.live.listed = None;
                 self.live_list();
@@ -1149,9 +1153,7 @@ impl Client {
     fn live_focus(&self) -> Option<NodeId> {
         let watch = self.live.watch.as_ref()?;
         match watch.panel {
-            Some(Panel::Channels) if !self.live.picking => {
-                Some(NodeId::of(&format!("live/channel/{}", watch.key)))
-            }
+            Some(Panel::Channels) if !self.live.picking => Some(NodeId::of(&format!("live/channel/{}", watch.key))),
             Some(Panel::Mini) => Some(NodeId::of(&format!("live/mini-guide/{}", watch.key))),
             Some(Panel::Recent) => {
                 let first = self.live_lately().first().map(|one| draw::row_key(&one.key));
@@ -1206,7 +1208,14 @@ impl Client {
             detail: Some(detail).filter(|detail| !detail.is_empty()),
             picture: None,
         };
-        let pick = |label: String, chosen: bool| Row { label, chosen, works: true, look: Look::Radio, detail: None, picture: None };
+        let pick = |label: String, chosen: bool| Row {
+            label,
+            chosen,
+            works: true,
+            look: Look::Radio,
+            detail: None,
+            picture: None,
+        };
         let switch = |label: &str, on: bool| Row {
             label: label.to_owned(),
             chosen: on,
@@ -1290,9 +1299,7 @@ impl Client {
                 rows.extend(list.into_iter().map(|one| pick(one.label, one.chosen)));
                 rows
             }
-            Some(Panel::Quality) => {
-                Wish::ALL.into_iter().map(|wish| pick(wish.words(), wish == watch.wish)).collect()
-            }
+            Some(Panel::Quality) => Wish::ALL.into_iter().map(|wish| pick(wish.words(), wish == watch.wish)).collect(),
             Some(Panel::Channels | Panel::Mini | Panel::Info | Panel::Recent) | None => Vec::new(),
         }
     }
@@ -1563,9 +1570,8 @@ impl Client {
             let going = matches!(state, State::Playing | State::Loading) && !again;
             if watch.blank.too_long(going, grew, now) {
                 // A station with sound and no picture at all is as it should be.
-                let sound_only = player
-                    .stats()
-                    .is_some_and(|stats| stats.video_codec.is_empty() && !stats.audio_codec.is_empty());
+                let sound_only =
+                    player.stats().is_some_and(|stats| stats.video_codec.is_empty() && !stats.audio_codec.is_empty());
                 if sound_only {
                     watch.blank.seen = true;
                 } else {
@@ -1593,7 +1599,11 @@ impl Client {
                 // A stream the server can't make is tuned once more, no more.
                 State::Ended | State::Failed
                     if watch.retries
-                        < if player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words) || not_there(&words)) {
+                        < if player
+                            .snapshot()
+                            .error
+                            .is_some_and(|words| witty_player::unplayable(&words) || not_there(&words))
+                        {
                             1
                         } else {
                             RETRIES
@@ -1609,7 +1619,8 @@ impl Client {
                     } else {
                         "The channel stopped sending its picture."
                     };
-                    watch.refusal = Some(if not_there(&error) { Refusal::NotFound } else { Refusal::Stopped(words.into()) });
+                    watch.refusal =
+                        Some(if not_there(&error) { Refusal::NotFound } else { Refusal::Stopped(words.into()) });
                     player.stop();
                 }
                 State::Playing | State::Loading | State::Paused => {}
@@ -1672,7 +1683,8 @@ impl Client {
 
     /// Asks where the breaks of the programme are, when the picture has come to another one.
     fn live_times(&mut self) {
-        let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.started && watch.key.starts_with("lib-")) else {
+        let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.started && watch.key.starts_with("lib-"))
+        else {
             return;
         };
         let Some(start) = watch.programme(self.live.channel(&watch.key)).map(|now| now.start) else { return };
@@ -1708,11 +1720,9 @@ impl Client {
     pub(super) fn live_alarm(&self) -> Option<Instant> {
         let watch = self.live.watch.as_ref().map(|watch| watch.next_tick);
         let typed = self.live.typed_at.map(|at| at + DIAL);
-        let reminders = self
-            .live
-            .reminded
-            .filter(|_| self.api.is_some())
-            .map(|at| if self.live.reminders.is_empty() { at + REMINDERS } else { Instant::now() + self.live_next_card() });
+        let reminders = self.live.reminded.filter(|_| self.api.is_some()).map(|at| {
+            if self.live.reminders.is_empty() { at + REMINDERS } else { Instant::now() + self.live_next_card() }
+        });
         let settles = self.live.over.as_ref().map(|(_, at)| *at).filter(|at| *at > Instant::now());
         [watch, typed, reminders, settles, self.live.minute].into_iter().flatten().min()
     }
@@ -1892,7 +1902,9 @@ impl Client {
                     _ if !found.is_empty() => None,
                     (_, true) => Some("The channels are on their way…"),
                     (Some(problem), _) => Some(problem.as_str()),
-                    (None, false) if set == "Favourites" => Some("No favourites yet. ☆ Favourite adds the channel you watch."),
+                    (None, false) if set == "Favourites" => {
+                        Some("No favourites yet. ☆ Favourite adds the channel you watch.")
+                    }
                     (None, false) => Some("There are no channels here."),
                 };
                 let list = draw::Channels {
@@ -2034,9 +2046,12 @@ impl Client {
             timegrid::buttons(scene, &tv, "live/guide/times", &[tools]);
         }
         // Its box is empty while something else plays in the corner, which has the engine.
-        if let Some(preview) = preview.filter(|_| self.film.is_none() && self.disc.is_none() && !self.live_in_corner()) {
+        if let Some(preview) = preview.filter(|_| self.film.is_none() && self.disc.is_none() && !self.live_in_corner())
+        {
             let watch = self.live.watch.as_ref().filter(|watch| watch.place == Place::Preview);
-            let on = watch.is_some_and(|watch| preview.keep || self.routes.watch(MODULE, &preview.route).is_some_and(|(key, ..)| key == watch.key));
+            let on = watch.is_some_and(|watch| {
+                preview.keep || self.routes.watch(MODULE, &preview.route).is_some_and(|(key, ..)| key == watch.key)
+            });
             let name = self.routes.watch(MODULE, &preview.route).and_then(|(key, ..)| self.live.channel(&key));
             let name = name.map_or("this channel", |channel| channel.name.as_str());
             let refused = watch.and_then(|watch| watch.refusal.as_ref()).map(|refusal| refusal.heading().to_owned());
@@ -2365,7 +2380,8 @@ impl Client {
         let Some(watch) = &mut self.live.watch else { return false };
         let (panel, controls, refused) = (watch.panel.is_some(), watch.controls(), watch.refusal.is_some());
         let at = watch.at();
-        let start = draw::span(watch, self.live.channels.iter().find(|one| one.key == watch.key)).map(|(start, _)| start);
+        let start =
+            draw::span(watch, self.live.channels.iter().find(|one| one.key == watch.key)).map(|(start, _)| start);
         let finding = watch.panel == Some(Panel::Channels) && !self.live.picking;
         let open = !panel && !controls && !refused;
         // Behind what is on, left and right move in time; at what is on they open the channels.
