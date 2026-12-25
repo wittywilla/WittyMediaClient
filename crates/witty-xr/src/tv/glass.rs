@@ -29,6 +29,8 @@ pub struct Want {
     pub picture: bool,
     /// How much static is over it, from 0 to 1. At 1 the picture is lost.
     pub fuzz: f32,
+    /// How much of a rolling band of interference is over it.
+    pub bars: f32,
     /// It has a tube.
     pub tube: bool,
     pub calm: bool,
@@ -41,6 +43,7 @@ pub struct Shown {
     pub on: f32,
     pub film: f32,
     pub snow: f32,
+    pub bars: f32,
     /// How high the picture still is: 1 is all of it.
     pub open: f32,
     /// How much of the dot is left.
@@ -65,6 +68,7 @@ pub struct Glass {
     off: f32,
     film: f32,
     snow: f32,
+    bars: f32,
     guard: FlashGuard,
     calm: bool,
     shown: Shown,
@@ -94,6 +98,7 @@ impl Default for Glass {
             off: 60.0,
             film: 0.0,
             snow: 0.0,
+            bars: 0.0,
             guard: FlashGuard::new(GuardLimits::for_calm(true)),
             calm: true,
             shown: Shown::default(),
@@ -124,14 +129,20 @@ impl Glass {
         }
         let share = 1.0 - (-dt / OVER).exp();
         let fuzz = if want.tube { want.fuzz.clamp(0.0, 1.0) } else { 0.0 };
-        let (film, snow) = match (want.picture, want.tube) {
-            (true, _) => (1.0 - fuzz, fuzz),
+        // Calm, there is no static and no band: what is lost of the signal only dims the picture.
+        let (film, snow) = match (want.picture, want.tube && !want.calm) {
+            (true, true) => (1.0 - fuzz, fuzz),
+            (true, false) => (1.0 - fuzz, 0.0),
             (false, true) => (0.0, 0.85),
             (false, false) => (0.0, 0.0),
         };
+        let bars = if want.tube && !want.calm { want.bars.clamp(0.0, 1.0) } else { 0.0 };
+        self.bars += (bars - self.bars) * share;
         self.film += (film - self.film) * share;
-        self.snow += (snow - self.snow) * share;
-        let mut now = Shown { film: self.film, snow: self.snow, open: 1.0, ..Shown::default() };
+        // Calm mode turned on takes the static away at once.
+        self.snow = if want.calm { 0.0 } else { self.snow + (snow - self.snow) * share };
+        let bars = if want.calm { 0.0 } else { self.bars };
+        let mut now = Shown { film: self.film, snow: self.snow, bars, open: 1.0, ..Shown::default() };
         if want.on {
             self.off = 0.0;
             self.warm = (self.warm + dt / if want.tube { WARM } else { LIT }).min(1.0);
@@ -172,7 +183,7 @@ mod tests {
     const DT: f32 = 1.0 / 72.0;
 
     fn on() -> Want {
-        Want { on: true, picture: true, fuzz: 0.0, tube: true, calm: true }
+        Want { on: true, picture: true, fuzz: 0.0, bars: 0.0, tube: true, calm: true }
     }
 
     #[test]
@@ -218,6 +229,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn calm_mode_has_no_static_and_no_band() {
+        let mut glass = Glass::default();
+        for (picture, fuzz) in [(true, 0.5), (true, 1.0), (false, 1.0)] {
+            for _ in 0..200 {
+                let shown = glass.step(Want { picture, fuzz, bars: 1.0, ..on() }, DT);
+                assert!(shown.snow == 0.0 && shown.bars == 0.0, "{shown:?}");
+            }
+        }
+        for _ in 0..200 {
+            glass.step(Want { fuzz: 0.5, bars: 1.0, calm: false, ..on() }, DT);
+        }
+        assert!(glass.shown().snow > 0.4 && glass.shown().bars > 0.9);
     }
 
     #[test]

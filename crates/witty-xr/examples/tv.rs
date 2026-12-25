@@ -97,6 +97,7 @@ fn living(folder: &Path, only: &str) {
             on: 0.5,
             film: 1.0,
             snow: 0.0,
+            bars: 0.0,
             open: 1.0,
             dot: 0.0,
             grey: 0.0,

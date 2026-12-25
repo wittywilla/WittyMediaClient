@@ -427,6 +427,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
                 on: 0.0,
                 film: 1.0,
                 snow: 0.0,
+                bars: 0.0,
                 open: 1.0,
                 dot: 0.0,
                 grey: 0.0,
