@@ -462,7 +462,8 @@ pub fn scene(
         let id = format!("Games/{}{}", open.id, if open.detail.is_none() { "/waiting" } else { "" });
         let (mut draw, place) = page(viewport, theme, top, picture, "Game", &id, &world.view);
         draw.media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
-        game::draw(&mut draw, open, viewport, (place.left, place.room), place.view);
+        let consoles = world.home.as_ref().map_or(&[][..], |home| &home.consoles);
+        game::draw(&mut draw, open, (consoles, top.admin), viewport, (place.left, place.room), place.view);
         return draw.scene;
     }
     match world.view.clone() {
@@ -789,5 +790,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_games_page_tells_a_novice_what_to_do() {
+        let mut world = made_up();
+        let game = json!({ "id": 1, "title": "Harbor Run", "console": "n64" });
+        let check = json!({ "ready": false, "message": "core missing" });
+        let none = Value::Null;
+        let mut open = game::Page::of("1");
+        open.detail = game::read(&game, &check, &none, &none, &none, None);
+        world.open = Some(Box::new(open));
+        let said = |scene: &Scene| match scene.node(NodeId::of("gameworld/state")).map(|node| &node.paint) {
+            Some(Paint::Text { text, .. }) => text.to_string(),
+            _ => String::new(),
+        };
+        let scene = draw(&mut world, true);
+        assert_eq!(said(&scene), "One small download. Press Set it up, then Get it.");
+        assert!(there(&scene, "gameworld/set-it-up") && !there(&scene, "gameworld/play"));
+        let scene = draw(&mut world, false);
+        assert!(said(&scene).contains("Ask the person") && !there(&scene, "gameworld/set-it-up"));
+        assert!(consoles::advice("Needs a file", true).is_some_and(|words| words.contains("phone")));
+        assert_eq!(consoles::advice("", true), None);
     }
 }

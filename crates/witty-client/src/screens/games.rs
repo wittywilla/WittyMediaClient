@@ -10,6 +10,8 @@ use crate::games::wire::{Control, Layout, Values};
 use crate::games::{keys, touch};
 
 pub const MENU: &str = "game/menu";
+/// OK on a TV's remote while a game plays.
+pub const OK: &str = "game/ok";
 pub const AGAIN: &str = "game/again";
 pub const DEFAULTS: &str = "game/defaults";
 pub const LEAVE: &str = "game/leave";
@@ -254,7 +256,14 @@ pub fn game(
                     let layout = game.layout.clone();
                     pad(&mut scene, theme, size, game, &layout, None);
                 }
-                if !viewport.tv {
+                if viewport.tv {
+                    // Something for OK to press, out of sight: without it OK opens the menu, and the game never gets it.
+                    let node = scene.push(OK, Rect::new(-64.0, -64.0, 1.0, 1.0), None, Paint::None);
+                    node.focus = Some(Focus { order: 1, group: None });
+                    node.action = Some(Action::App(OK));
+                    node.access = Some(Access::new(Role::Button, "OK, to the game"));
+                    scene.default_focus = Some(NodeId::of(OK));
+                } else {
                     let rect = Rect::new(whole.x + whole.w / 2.0 - size * 2.5, whole.y + size * 0.4, size * 5.0, size * 2.4);
                     let button = Pill {
                         off: false,
