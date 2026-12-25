@@ -151,9 +151,18 @@ impl Api {
 
     /// Whether an item is a book that is listened to.
     pub fn is_audiobook(&self, item: &str) -> bool {
+        self.is_kind(item, &["audiobook", "track"])
+    }
+
+    /// Whether it is read, not played.
+    pub fn is_read(&self, item: &str) -> bool {
+        self.is_kind(item, &["book", "comic"])
+    }
+
+    fn is_kind(&self, item: &str, kinds: &[&str]) -> bool {
         let answer = self.call(async |client| client.get_item(item).await);
         answer.ok().and_then(|item| serde_json::to_value(item).ok()).is_some_and(|item| {
-            item.get("kind").and_then(serde_json::Value::as_str).is_some_and(|kind| matches!(kind, "audiobook" | "track"))
+            item.get("kind").and_then(serde_json::Value::as_str).is_some_and(|kind| kinds.contains(&kind))
         })
     }
 

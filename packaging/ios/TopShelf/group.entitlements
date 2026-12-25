@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.application-groups</key>
-	<array><string>group.com.wittywilla.wittymediaclient.next</string></array>
+	<array><string>group.com.wittywilla.wittymediaclient</string></array>
 </dict>
 </plist>

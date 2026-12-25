@@ -148,8 +148,8 @@ impl Person {
         let second = beside.clone();
         app.set_player_maker(move || Ok(Box::new(second.clone())));
         let (mut text, view) = (Text::default(), view(size));
-        // A new install opens the start page: the sign-in form is one press from it.
-        app.act(Action::App("enter-address"), &mut Ask::default());
+        // A new install opens the start page: these journeys start at the sign-in form.
+        app.show_sign_in_form();
         let scene = read(&mut app, &view, None, &mut text);
         let mut sam =
             Self { app, mock, player, beside, woken, text, scene, view, folder, focus: None, said: Vec::new() };

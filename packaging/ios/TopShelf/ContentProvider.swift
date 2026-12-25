@@ -8,7 +8,7 @@ import TVServices
 // has no sign-in: it reads the rows the app wrote into their shared folder (crates/witty-client/src/system/shelf_file.rs),
 // and the pictures beside them. Choosing a title opens the app with a link, and the app takes it from there.
 
-private let group = "group.com.wittywilla.wittymediaclient.next"
+private let group = "group.com.wittywilla.wittymediaclient"
 
 private struct Row: Decodable {
     let title: String

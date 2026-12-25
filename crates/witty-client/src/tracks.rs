@@ -32,6 +32,11 @@ impl Choice {
     pub const fn works(&self) -> bool {
         self.id.is_some() || self.beside.is_some() || self.asks
     }
+
+    /// Whether these are subtitles made of pictures, which can't be drawn larger or smaller as words can.
+    pub fn pictures(&self) -> bool {
+        self.label.split(" · ").any(|part| part == "Pictures")
+    }
 }
 
 /// What kind of subtitles a codec is, as far as someone choosing among them cares. Nothing for sound.
@@ -57,6 +62,8 @@ fn channels(count: i32) -> String {
 /// "English · 5.1 · Commentary": the language by name, how many speakers, what the file calls it, and whether it's
 /// only for foreign speech.
 fn label(number: usize, language: Option<&str>, title: Option<&str>, speakers: Option<i32>, forced: bool) -> String {
+    // Some files carry an empty tag, or one that says nobody knows.
+    let language = language.map(str::trim).filter(|tag| !tag.is_empty() && !tag.eq_ignore_ascii_case("und"));
     let named = language.map(|tag| languages::name(tag).map_or_else(|| tag.to_uppercase(), str::to_owned));
     let mut parts = vec![named.clone().unwrap_or_else(|| format!("Track {number}"))];
     parts.extend(speakers.filter(|count| *count > 0).map(channels));
@@ -65,6 +72,11 @@ fn label(number: usize, language: Option<&str>, title: Option<&str>, speakers: O
         !title.is_empty()
             && named.as_deref().is_none_or(|named| !title.eq_ignore_ascii_case(named))
             && language.is_none_or(|tag| !title.eq_ignore_ascii_case(tag))
+    });
+    // "English (SDH)" beside "English" says only SDH.
+    let title = title.map(|title| {
+        let more = named.as_deref().and_then(|named| title.strip_prefix(named)?.strip_prefix(" (")?.strip_suffix(')'));
+        more.unwrap_or(title)
     });
     parts.extend(title.map(str::to_owned));
     if forced {
@@ -202,6 +214,12 @@ mod tests {
 
     fn found(id: i64, language: &str, selected: bool) -> Found {
         Found { id, language: Some(language.into()), title: None, selected }
+    }
+
+    #[test]
+    fn a_name_that_repeats_the_language_is_said_once() {
+        assert_eq!(label(1, Some("eng"), Some("English (SDH)"), None, false), "English · SDH");
+        assert_eq!(label(2, Some("und"), None, None, false), "Track 2");
     }
 
     #[test]

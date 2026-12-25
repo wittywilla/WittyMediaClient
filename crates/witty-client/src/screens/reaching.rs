@@ -1099,7 +1099,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
         }
         Approving::Whose => {
             let page = Entry {
-                scene: "Whose",
+                scene: "Who is the code for?",
                 title: "Who is the code for?",
                 intro: Some("The other device is signed in as the profile you choose."),
                 fields: &[],

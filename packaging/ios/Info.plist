@@ -4,7 +4,7 @@
 <dict>
 	<key>CFBundleName</key><string>WittyMediaClient</string>
 	<key>CFBundleDisplayName</key><string>WittyMediaClient</string>
-	<key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaclient.next</string>
+	<key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaclient</string>
 	<key>CFBundleExecutable</key><string>witty-client</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

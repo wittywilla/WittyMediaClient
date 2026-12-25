@@ -1,0 +1,58 @@
+# The unsigned iPhone/iPad and Apple TV IPAs of the Rust app, FFmpeg linked in, each with its relink kit (FFmpeg is
+# LGPL), and apps.json, the source AltStore and SideStore read. Apple TV isn't in it: neither store installs there.
+# Called by build.yml and release.yml.
+name: apple
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  ipa:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-ios
+            system: ios
+          - target: aarch64-apple-tvos
+            system: tvos
+    runs-on: macos-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      SYSTEM: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add "$TARGET"
+      - uses: ./.github/actions/ffmpeg
+        with:
+          target: ${{ matrix.target }}
+      - name: The IPA and its relink kit
+        run: |
+          mkdir -p out
+          packaging/ios/build.sh out "$TARGET"
+          packaging/ios/relink-kit.sh "$TARGET"
+          . "target/$TARGET/release/witty-version.env"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          cp "target/$TARGET/release/relink-kit.tar.gz" "out/wittymediaclient-$APP_VERSION-$SYSTEM-relink-kit.tar.gz"
+      - name: Write the AltStore source
+        if: matrix.system == 'ios'
+        run: |
+          unzip -p "out/wittymediaclient-$APP_VERSION-ios.ipa" Payload/WittyMediaClient.app/Info.plist \
+            | plutil -convert json -o "$RUNNER_TEMP/Info.json" -
+          tag="v$APP_VERSION"
+          [ "$GITHUB_REF_TYPE" != tag ] || tag=$GITHUB_REF_NAME
+          node scripts/altstore-source.mjs --ipa "out/wittymediaclient-$APP_VERSION-ios.ipa" --tag "$tag" \
+            --info "$RUNNER_TEMP/Info.json" --out out/apps.json
+          cat out/apps.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apple-${{ matrix.system }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
