@@ -136,6 +136,13 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSDictionary", "NSError", "NSString", "NSValue"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSColor", "NSColorPanel", "NSColorSpace", "NSPanel", "NSResponder", "NSWindow"] }
 
+# A decoded picture as Metal textures, without a copy.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+wgpu.workspace = true
+objc2-core-foundation = "0.3"
+objc2-core-video = "0.3"
+objc2-metal = "0.3"
+
 [target.'cfg(any(target_os = "macos", any(target_os = "ios", target_os = "visionos")))'.dependencies]
 # The camera that reads a QR code.
 dispatch2 = "0.3"
@@ -174,6 +181,10 @@ witty-screens-assets.workspace = true
 qrcodegen = "1.8"
 accesskit.workspace = true
 witty-mock-server.workspace = true
+
+# A film made on the spot by the Mac's encoder, decoded and drawn without a window.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+wmp-media = { workspace = true, features = ["clips"] }
 
 # The system's web view. Linux and FreeBSD open theirs as a library when it is needed, and it isn't linked.
 # wry has no visionOS.

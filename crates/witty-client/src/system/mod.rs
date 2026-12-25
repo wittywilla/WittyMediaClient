@@ -37,6 +37,8 @@ mod computer;
 mod menubar;
 #[cfg(any(target_os = "tvos", test))]
 mod shelf_file;
+#[cfg(target_vendor = "apple")]
+pub(crate) mod surface;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
 #[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]

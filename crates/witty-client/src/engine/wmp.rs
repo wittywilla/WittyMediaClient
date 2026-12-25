@@ -20,6 +20,9 @@ pub struct Wmp {
     overlays: Vec<Overlay>,
     /// The film a television's own player shows, as the last frame was of one.
     shown: Option<Elsewhere>,
+    /// The last frame, when it is in the graphics card's memory.
+    #[cfg(target_vendor = "apple")]
+    held: Option<crate::system::surface::Surface>,
     /// The range of the frame last handed over.
     range: Range,
 }
@@ -34,6 +37,8 @@ impl Wmp {
             seen: None,
             overlays: Vec::new(),
             shown: None,
+            #[cfg(target_vendor = "apple")]
+            held: None,
             range: Range::Sdr,
         }
     }
@@ -228,6 +233,14 @@ impl Engine for Wmp {
             witty_player::Pixels::Elsewhere(film) => Some(Elsewhere(film.clone())),
             _ => None,
         };
+        #[cfg(target_vendor = "apple")]
+        {
+            self.held = crate::system::surface::Surface::of(frame);
+        }
+        #[cfg(target_vendor = "apple")]
+        let held = self.held.as_ref().map(|held| Pixels::Held(held));
+        #[cfg(not(target_vendor = "apple"))]
+        let held = None;
         fn planes(planes: &witty_player::Planes) -> Planes<'_> {
             let witty_player::Planes { y, y_stride, uv, uv_stride } = planes;
             Planes { y, y_stride: *y_stride, uv, uv_stride: *uv_stride }
@@ -236,6 +249,7 @@ impl Engine for Wmp {
             width: frame.width,
             height: frame.height,
             pixels: match &frame.pixels {
+                _ if let Some(held) = held => held,
                 // `shown` was set from the same frame above.
                 witty_player::Pixels::Elsewhere(_) => match &self.shown {
                     Some(shown) => Pixels::Under(shown),

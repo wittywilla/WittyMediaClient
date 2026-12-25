@@ -151,6 +151,7 @@ impl Client {
             title: one.title.clone(),
             subtitle: Some(one.subtitle.clone()).filter(|each| !each.is_empty()),
             picture: Some(one.picture.clone()).filter(|each| ours(each)),
+            series: None,
         };
         let Ok(playback) = serde_json::from_value::<Playback>(playback) else {
             log::error!("A stream can't be described");
