@@ -208,6 +208,8 @@ pub struct Session {
     pub turns: bool,
     /// Whether picture in picture can be asked for by a button.
     pub pip: bool,
+    /// The film can be handed to the system's player, for AirPlay.
+    pub airplay: bool,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
 }
@@ -326,6 +328,7 @@ impl Session {
             place: playback.position_ms as f64 / 1000.0,
             turns: false,
             pip: false,
+            airplay: false,
             asked: Self::request(mine, kept),
         }
     }
@@ -613,6 +616,7 @@ impl Session {
             place: 0.0,
             turns: false,
             pip: false,
+            airplay: false,
             asked: Self::request(Picture::default(), &Kept::default()),
         }
     }
