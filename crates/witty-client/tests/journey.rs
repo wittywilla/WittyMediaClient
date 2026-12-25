@@ -4086,3 +4086,5 @@ fn one_eye_of_a_3d_film_is_asked_of_the_server() {
         sam.server().sent().iter().any(|line| line.contains(r#""flatten3d":true"#))
     });
 }
+#[path = "journey/remote_walk.rs"]
+mod remote_walk;
