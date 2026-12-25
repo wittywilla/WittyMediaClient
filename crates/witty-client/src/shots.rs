@@ -770,7 +770,7 @@ fn channels(now: i64) -> Vec<crate::livetv::Channel> {
     let on = [
         ("Harbor Lights", "The Long Way Round", 2, 5),
         ("The Evening Garden", "", 0, 0),
-        ("A Very Long Programme Title That Goes On For Quite A While", "Part One: Everything Before Breakfast", 1, 12),
+        ("A Very Long Program Title That Goes On For Quite A While", "Part One: Everything Before Breakfast", 1, 12),
         ("Mountain Weather", "", 0, 0),
         ("Quiet Trains", "Across the Valley", 4, 3),
     ];
