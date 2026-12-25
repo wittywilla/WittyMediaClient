@@ -194,11 +194,11 @@ impl Client {
             }
         }
         if has.hides {
-            let words = "A film's sound goes on when the app is out of sight";
+            let words = "A movie's sound goes on when the app is out of sight";
             lines.push((switch(words, self.viewing.background), Line::Background));
         }
         if !has.hides {
-            let words = "A film pauses when the window is out of sight";
+            let words = "A movie pauses when the window is out of sight";
             lines.push((switch(words, self.viewing.pause_hidden), Line::Hidden));
         }
         if has.small {
@@ -217,7 +217,7 @@ impl Client {
             }
         }
         if has.turns {
-            lines.push((switch("Turn on its side for a film", self.viewing.turn), Line::Turn));
+            lines.push((switch("Turn on its side for a movie", self.viewing.turn), Line::Turn));
         }
         if lines.is_empty() {
             let label = "This device has nothing to choose here.".to_owned();
@@ -514,7 +514,7 @@ impl Client {
         match paths.into_iter().find_map(links::file) {
             Some(link) => self.follow(link, ask),
             None => {
-                let words = "That isn't a film, music or an invitation.".to_owned();
+                let words = "That isn't a movie, music or an invitation.".to_owned();
                 ask.announce(words.clone());
                 self.toast = Some((words, true, Instant::now() + TOAST));
             }
@@ -873,7 +873,7 @@ impl Client {
                 ask.refresh();
                 return ask.announce("Picture in picture");
             }
-            return ask.announce("Leave the app while a film plays for picture in picture.");
+            return ask.announce("Leave the app while a movie plays for picture in picture.");
         }
         self.own.floating = !self.own.floating;
         ask.small_window(self.own.floating);
@@ -1021,7 +1021,7 @@ mod update_tests {
     }
 
     fn client() -> Client {
-        Client::new(&witty_shell::Waker::new(|| {}), Err("no film plays in this test".into()), None)
+        Client::new(&witty_shell::Waker::new(|| {}), Err("no movie plays in this test".into()), None)
     }
 
     fn says_newer(client: &Client) -> bool {

@@ -118,7 +118,7 @@ fn typing_finds_titles_and_groups_them_in_order() {
     let found = results(&sam.scene);
     let headings: Vec<&str> = found.iter().map(|(heading, _)| heading.as_str()).collect();
     let all = [
-        "Films",
+        "Movies",
         "Shows",
         "Videos",
         "Music",

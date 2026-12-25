@@ -73,7 +73,7 @@ impl Api {
 
     /// Keeps where the person is. `done` once the end was reached.
     pub fn save_place(&self, item: &str, place: f64, done: bool) -> Result<(), String> {
-        let body = ProgressInput { position_ms: (place * 1000.0).round() as i64, watched: done.then_some(true) };
+        let body = ProgressInput { position_ms: (place * 1000.0).round() as i64, watched: done.then_some(true), paused: None };
         self.call(async |client| client.save_progress(item, &body).await)
     }
 

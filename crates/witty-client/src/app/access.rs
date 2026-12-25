@@ -44,7 +44,7 @@ impl Client {
     /// The titles the app's own screens go by inside, said as what they are when a screen reader comes to them.
     fn say_title(scene: &mut Scene) {
         const INSIDE: [&str; 16] = [
-            "Who", "Pair", "Connect", "Servers", "Customise", "Settings", "PickColour", "PickFolder", "KeepSizes",
+            "Who", "Pair", "Connect", "Servers", "Customize", "Settings", "PickColour", "PickFolder", "KeepSizes",
             "WittyMediaClient", "Player", "Photo", "Reader", "Book", "Comic", "Disc",
         ];
         if !INSIDE.contains(&scene.title.as_str()) {

@@ -7,7 +7,7 @@ fn main() -> Result<(), String> {
         return Err("Port 9797 is for real servers. Choose another.".into());
     }
     let film =
-        args.next().map(std::fs::read).transpose().map_err(|error| format!("The film can't be read: {error}"))?;
+        args.next().map(std::fs::read).transpose().map_err(|error| format!("The movie can't be read: {error}"))?;
     let mock = witty_mock_server::Mock::start(&address, film)?;
     println!("{} (sign in as {} with {})", mock.url(), witty_mock_server::NAME, witty_mock_server::PASSWORD);
     // What a device that already trusts this server keeps as its trusted.json.

@@ -150,7 +150,7 @@ pub fn facts() -> Vec<String> {
     ];
     // An in-progress build's version doesn't say which release it is on the way to.
     if crate::built::SHOWN != crate::built::VERSION {
-        facts.insert(1, format!("Working towards: {}", crate::built::RELEASE_LINE));
+        facts.insert(1, format!("Working toward: {}", crate::built::RELEASE_LINE));
     }
     facts
 }

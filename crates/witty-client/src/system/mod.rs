@@ -126,10 +126,10 @@ pub fn screen_was_set(taken: Option<bool>) {
 /// What is said of the screen, plainly: whether it was set to the film, and when it can't be.
 pub fn screen_words() -> &'static str {
     match SCREEN.load(Ordering::Relaxed) {
-        _ if !matches_display() => "Its frame rate can't be set to the film's on this device",
-        1 => "Set to the film's frame rate",
-        2 => "It can't be set to the film's frame rate, or the system's settings don't allow it",
-        _ => "Not set to the film's frame rate yet",
+        _ if !matches_display() => "Its frame rate can't be set to the movie's on this device",
+        1 => "Set to the movie's frame rate",
+        2 => "It can't be set to the movie's frame rate, or the system's settings don't allow it",
+        _ => "Not set to the movie's frame rate yet",
     }
 }
 

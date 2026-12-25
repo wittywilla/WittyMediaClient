@@ -379,7 +379,7 @@ mod tests {
             ([0.0, 0.0, 0.5, 1.0], Some(16.0 / 9.0), Some(Eyes::SideBySide))
         );
         let half = placement(PLAIN, ThreeD::Anaglyph, (1920, 1080), SQUARE);
-        assert_eq!(half.anaglyph, Some(Eyes::SideBySide), "half side by side has the shape of an ordinary film");
+        assert_eq!(half.anaglyph, Some(Eyes::SideBySide), "half side by side has the shape of an ordinary movie");
         assert_eq!(half.shape, Some(16.0 / 9.0));
         let tall = placement(PLAIN, ThreeD::Anaglyph, (1920, 2160), SQUARE);
         assert_eq!(

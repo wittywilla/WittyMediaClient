@@ -131,7 +131,7 @@ pub struct Trouble(Arc<Mutex<Option<String>>>);
 
 impl Trouble {
     pub(crate) fn say(&self, why: &io::Error) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("The film stopped coming: {why}"));
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("The movie stopped coming: {why}"));
     }
 
     /// A read worked: whatever went wrong before is over.
@@ -239,7 +239,7 @@ impl Ranged {
                 log::warn!("The server can't make this stream ({status}).");
                 return Err(io::Error::new(FINAL, UNPLAYABLE));
             }
-            status => return Err(refused(status, "the film")),
+            status => return Err(refused(status, "the movie")),
         }
         Ok(())
     }
@@ -253,7 +253,7 @@ impl Ranged {
         let Some(body) = &mut self.body else { return Ok(0) };
         let read = body.read(out)?;
         if read == 0 && self.len.is_some_and(|len| self.at < len) {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "The server stopped in the middle of the film."));
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "The server stopped in the middle of the movie."));
         }
         self.at += read as u64;
         Ok(read)
@@ -278,7 +278,7 @@ impl Read for Ranged {
             self.body = None;
             match waits.next().filter(|_| error.kind() != FINAL) {
                 Some(wait) => {
-                    log::warn!("The film's connection broke ({error}): asking again.");
+                    log::warn!("The movie's connection broke ({error}): asking again.");
                     std::thread::sleep(*wait);
                 }
                 None => {
@@ -351,7 +351,7 @@ pub struct Playlist {
 impl Playlist {
     /// Reads a playlist, and for a ladder the media playlist of its best rung.
     pub fn fetch(agent: &Agent, url: &str) -> Result<Self, String> {
-        let url = Url::parse(url).map_err(|error| format!("The film's address is wrong: {error}."))?;
+        let url = Url::parse(url).map_err(|error| format!("The movie's address is wrong: {error}."))?;
         let text = text(agent, &url)?;
         Self::from_text(agent, &url, &text)
     }
@@ -411,14 +411,14 @@ pub(crate) fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
         if cannot_be_made(answer) {
             return Err(UNPLAYABLE.into());
         }
-        return Err(format!("The server answered {status} for the film's playlist."));
+        return Err(format!("The server answered {status} for the movie's playlist."));
     }
     answer
         .into_body()
         .into_with_config()
         .limit(16 << 20)
         .read_to_vec()
-        .map_err(|error| format!("The film's playlist stopped coming: {error}."))
+        .map_err(|error| format!("The movie's playlist stopped coming: {error}."))
 }
 
 /// One part of the server's HLS, whole.
@@ -429,7 +429,7 @@ pub(crate) fn part(agent: &Agent, url: &Url) -> io::Result<Vec<u8>> {
         if cannot_be_made(answer) {
             return Err(io::Error::new(FINAL, UNPLAYABLE));
         }
-        return Err(refused(status, "a part of the film"));
+        return Err(refused(status, "a part of the movie"));
     }
     answer.into_body().into_with_config().limit(LARGEST_SEGMENT).read_to_vec().map_err(failed)
 }
@@ -514,7 +514,7 @@ impl Hls {
                 let since = Instant::now();
                 while at >= self.playlist.segments.len() && !self.playlist.ended {
                     if since.elapsed() > GROWING_WAIT {
-                        return Err(failed("The server stopped making the film."));
+                        return Err(failed("The server stopped making the movie."));
                     }
                     // A converting server adds a segment every few seconds: look again in half that.
                     std::thread::sleep(Duration::from_secs_f64((self.playlist.target / 2.0).clamp(0.5, 5.0)));
@@ -532,7 +532,7 @@ impl Hls {
                 Err(error) => error,
             };
             let Some(wait) = waits.next().filter(|_| error.kind() != FINAL) else { return Err(error) };
-            log::warn!("A part of the film didn't come ({error}): asking again.");
+            log::warn!("A part of the movie didn't come ({error}): asking again.");
             std::thread::sleep(*wait);
         }
     }
@@ -561,7 +561,7 @@ impl Hls {
 
     /// Holds a piece read before, again.
     fn again(&mut self, piece: Piece, starts: u64) -> io::Result<()> {
-        let bytes = self.fetch(piece)?.ok_or_else(|| failed("A part of the film went away."))?;
+        let bytes = self.fetch(piece)?.ok_or_else(|| failed("A part of the movie went away."))?;
         (self.held, self.held_at, self.held_piece, self.done) = (bytes, starts, Some(piece), false);
         Ok(())
     }

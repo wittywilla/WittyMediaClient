@@ -531,11 +531,11 @@ impl Downloads {
         if !kept.is_empty() {
             match api.renew(&kept) {
                 Ok(renewal) => self.renewed(&who, renewal),
-                Err(error) => log::info!("The licences weren't asked about: {error}"),
+                Err(error) => log::info!("The licenses weren't asked about: {error}"),
             }
         }
         for (id, item, position_ms) in owed {
-            match api.progress(&item, position_ms as f64 / 1000.0) {
+            match api.progress(&item, position_ms as f64 / 1000.0, None) {
                 Ok(()) => self.synced(&id, position_ms as f64 / 1000.0),
                 Err(error) => log::info!("Where {item} was left wasn't sent: {error}"),
             }
