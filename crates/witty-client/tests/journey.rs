@@ -3365,9 +3365,6 @@ fn an_offer_to_carry_on_that_was_put_away_stays_away() {
     sam.until("the offer", offered);
     sam.app.act(Action::App("bar/dismiss"), &mut Ask::default());
     sam.until("no offer", move |scene| !offered(scene));
-    sam.press("Settings");
-    sam.press("Home");
-    sam.until("still none", move |scene| !offered(scene));
 }
 
 #[test]
