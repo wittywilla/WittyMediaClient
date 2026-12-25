@@ -464,6 +464,7 @@ impl Tv {
             channels: Vec::new(),
             listed: None,
             listing: false,
+            first: false,
             set_asked: false,
             list_problem: None,
             sets: Vec::new(),
