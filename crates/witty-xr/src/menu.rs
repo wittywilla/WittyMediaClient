@@ -441,10 +441,9 @@ impl Menu {
     pub fn scene(&self, theme: &Theme, text: &mut Text) -> Scene {
         let mut ui = Ui::new("Headset menu", SIZE, theme);
         self.tabs(&mut ui, text);
-        if self.tab == Tab::Tv && !self.prefs.takes_tv() {
-            self.tab = Tab::Place;
-        }
-        match self.tab {
+        // Its tab is gone where no TV can stand.
+        let tab = if self.tab == Tab::Tv && !self.prefs.takes_tv() { Tab::Place } else { self.tab };
+        match tab {
             Tab::Place => self.place(&mut ui, text),
             Tab::Screen => self.screen(&mut ui, text),
             Tab::Picture => self.picture(&mut ui, text),

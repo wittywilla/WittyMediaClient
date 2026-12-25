@@ -2,7 +2,7 @@
 //! app's own live TV, the same as the cable box's keys: nothing of changing channels is done here.
 
 use glam::{Vec2, Vec3};
-use witty_client::outside::Run;
+use witty_client::Run;
 use witty_shell::hosted::Held as Keys;
 use witty_shell::{App as _, Key, NamedKey};
 
