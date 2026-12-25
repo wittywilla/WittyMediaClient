@@ -190,6 +190,21 @@ impl Client {
         false
     }
 
+    /// The guide's "watch" says a channel of live TV by its key, with the times of one that was on (`key@from-to`):
+    /// that is watched on the channel's own screen, with its banner and channel up and down. `false` when it isn't one.
+    pub(super) fn live_play_key(&mut self, module: &str, key: &str) -> bool {
+        if module != MODULE || self.routes.player(MODULE, key).is_none() {
+            return false;
+        }
+        let past = key.split_once('@').and_then(|(key, times)| {
+            let (from, to) = times.split_once('-')?;
+            Some((key, When::Past { from: from.parse().ok()?, to: to.parse().ok() }))
+        });
+        let (key, when) = past.unwrap_or((key, When::Now));
+        self.live_watch(key, when, Place::Full);
+        true
+    }
+
     /// Watches a channel. One that is on already only changes its place.
     fn live_watch(&mut self, key: &str, when: When, place: Place) {
         let Some(allowed) = self.live.allowed else {
@@ -1445,7 +1460,7 @@ impl Client {
                 // A stream the server can't make is tuned once more, no more.
                 State::Ended | State::Failed
                     if watch.retries
-                        < if player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words)) {
+                        < if player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words) || not_there(&words)) {
                             1
                         } else {
                             RETRIES
@@ -1455,9 +1470,13 @@ impl Client {
                     again = true;
                 }
                 State::Ended | State::Failed => {
-                    let cannot = player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words));
-                    let words = if cannot { witty_player::UNPLAYABLE } else { "The channel stopped sending its picture." };
-                    watch.refusal = Some(Refusal::Stopped(words.into()));
+                    let error = player.snapshot().error.unwrap_or_default();
+                    let words = if witty_player::unplayable(&error) {
+                        witty_player::UNPLAYABLE
+                    } else {
+                        "The channel stopped sending its picture."
+                    };
+                    watch.refusal = Some(if not_there(&error) { Refusal::NotFound } else { Refusal::Stopped(words.into()) });
                     player.stop();
                 }
                 State::Playing | State::Loading | State::Paused => {}
@@ -2655,4 +2674,9 @@ pub(super) fn guide_tools(document: &mut witty_screens::Document) -> Option<Vec<
     let mut tools = Vec::new();
     take(&mut document.root, false, &mut tools);
     Some(tools)
+}
+
+/// Whether the player's words say there is nothing at the channel's address.
+fn not_there(error: &str) -> bool {
+    crate::video::mend::Cause::of(error) == crate::video::mend::Cause::Missing
 }
