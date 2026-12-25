@@ -13,7 +13,9 @@ mod tempo;
 mod unvoice;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use witty_player::{Snapshot, State, Status};
 use wmp_media::{AudioOutput, NullSink};
