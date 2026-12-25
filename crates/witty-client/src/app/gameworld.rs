@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::api::games::Refused;
-use crate::gameworld::{self, Home, Top, World};
+use crate::gameworld::{self, Home, Top};
 use crate::games::pc::MODULE;
 use crate::modview;
 

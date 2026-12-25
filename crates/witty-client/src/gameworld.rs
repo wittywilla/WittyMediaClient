@@ -313,7 +313,7 @@ pub fn scene(
         let style = TextStyle::new(size * 1.1, TEXT).centered().lines(3);
         let at = Rect::new(left, height * 0.42, room, size * 5.0);
         draw.scene.push("gameworld/words", at, None, Paint::Text { text: words.clone(), style }).access =
-            Some(Access::new(role, words));
+            Some(Access::new(role, &words));
         if world.problem.is_some() {
             let at = Rect::new(width / 2.0 - size * 5.0, at.bottom() + size, size * 10.0, size * 2.4);
             draw.button("gameworld/again", at, None, "Try again", true, "hero", "again".into());
