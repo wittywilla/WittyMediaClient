@@ -701,7 +701,8 @@ impl Page<'_> {
             let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
             scene.push(&format!("new/{part}"), Rect::new(at.0, at.1, wide, high), self.scroller, paint);
             let inside = at.0 + pad;
-            let mut down = at.1 + pad * 0.75 + (high - own) / 2.0;
+            // Both start at the top, so that their names are level.
+            let mut down = at.1 + pad * 0.75;
             down = self.words(scene, text, (&format!("new/{part}/name"), name, Role::Heading), title.clone(), (inside, down, room));
             let place = (inside, down + size * 0.25, room);
             down = self.words(scene, text, (&format!("new/{part}/words"), words, Role::Text), body.clone(), place);
@@ -862,7 +863,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let y = page.add(&mut scene, text, asked, (left_edge, y, at.width)) + size * 0.5;
 
     // With no server used before, those found start the first column rather than leave it bare.
-    let found_first = !list.saved_first || (list.saved.is_empty() && !list.found.is_empty());
+    // With neither, looking takes the first column and the other ways the second.
+    let found_first = !list.saved_first || list.saved.is_empty();
     let first = if found_first { found_here } else { used_before };
     let then = if found_first { used_before } else { found_here };
     let left_node = scene.nodes.len();
