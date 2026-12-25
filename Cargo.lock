@@ -310,7 +310,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb 0.13.2",
 ]
@@ -2188,7 +2188,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2347,7 +2347,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=02a8882ba3c3d337b9c1fe706d72548c6376ab13#02a8882ba3c3d337b9c1fe706d72548c6376ab13"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7#f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7"
 dependencies = [
  "bindgen",
  "cc",
@@ -2921,7 +2921,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6445,7 +6445,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.101.0",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -7270,7 +7270,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7751,7 +7751,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9021,10 +9021,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10456,7 +10456,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -11631,7 +11631,7 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=02a8882ba3c3d337b9c1fe706d72548c6376ab13#02a8882ba3c3d337b9c1fe706d72548c6376ab13"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7#f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7"
 dependencies = [
  "chardetng",
  "dirs 6.0.0",
@@ -11647,7 +11647,7 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=02a8882ba3c3d337b9c1fe706d72548c6376ab13#02a8882ba3c3d337b9c1fe706d72548c6376ab13"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7#f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7"
 dependencies = [
  "biquad",
  "cpal",
@@ -12282,7 +12282,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.31.4",
+ "nix 0.30.1",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",
