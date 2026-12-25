@@ -139,7 +139,7 @@ fn today() -> u64 {
 
 impl Film {
     /// Whether the server made one stream of it, with only the sound it was asked for inside.
-    fn by_server(&self) -> bool {
+    pub(super) fn by_server(&self) -> bool {
         self.local.is_none() && self.view.served.method == video::Method::Transcode
     }
 
