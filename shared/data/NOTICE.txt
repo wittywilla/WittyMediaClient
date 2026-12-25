@@ -38,48 +38,9 @@ Android
     is used, and shrinking leaves out the rest. Its licence is below.
   JUnit 4                EPL-1.0          tests only, not shipped
 
-Apple (Apple TV, iPhone, iPad, Apple Vision Pro, Mac)
-  WebRTC (libwebrtc)       BSD-3-Clause     https://webrtc.googlesource.com/src
-    as LiveKit's build, LiveKitWebRTC 144.7559.15 (MIT),
-    https://github.com/livekit/webrtc-xcframework, for games over WebRTC.
-    It adds about 11 MB to the installed app.
-    It includes the parts WebRTC builds in (BoringSSL, Opus, libvpx, libyuv,
-    libsrtp, usrsctp, Abseil), each under its own permissive licence, listed
-    with WebRTC's source.
-  Nunito                   OFL-1.1          https://github.com/googlefonts/nunito
-  Source Sans 3            OFL-1.1          https://github.com/adobe-fonts/source-sans
-  Source Serif 4           OFL-1.1          https://github.com/adobe-fonts/source-serif
-  JetBrains Mono           OFL-1.1          https://github.com/JetBrains/JetBrainsMono
-    The type sets of the looks (rounded, humanist, serif, mono), bundled as variable fonts
-    in apple/App/Fonts so a look never depends on what is installed. Each font's licence
-    text sits beside it (OFL-<name>.txt) and ships in the app.
-  Otherwise only Apple's own system frameworks ship in the app.
-  XcodeGen                 MIT              build tool only, not shipped
-  Wittyconnect             AGPL-3.0-or-later   https://github.com/wittywilla/WittyMediaServer
-    The same peer-to-peer connector as a library, in the Apple TV app and the
-    iPhone and iPad app (not on Apple Vision Pro). It is not this repository's
-    code: it is built from WittyMediaServer's source (pkg/wittyconnect), at the
-    version the app was built from, by apple/scripts/build-wittyconnect.sh, and
-    linked into the app. So those apps contain AGPL-3.0-or-later code alongside
-    this app's GPL-3.0-or-later code, which both licences allow (section 13 of
-    each); the source of both is in the two repositories. It is built on
-    go-libp2p (MIT, Copyright (c) 2014 Juan Batiz-Benet and the libp2p
-    contributors), quic-go (MIT) and about a hundred other libraries under the
-    MIT, BSD, ISC, Apache-2.0 and MPL-2.0 licences, and on the Go runtime
-    (BSD-3-Clause). Every one is listed, with each licence's full text, in
-    THIRD-PARTY-NOTICES.wittyconnect.txt, which is in the app and shown on its
-    Licences page. It adds about 24 MB to the installed app, and 9 MB to the
-    file that is downloaded.
-  gomobile                 BSD-3-Clause     https://github.com/sagernet/gomobile
-    SagerNet's fork of the Go project's gomobile (golang.org/x/mobile), which
-    has the Apple TV target the original lacks. It builds Wittyconnect, and
-    its small bind package, which joins Go to Swift, is inside the library:
-    its licence is in the notices file above. Copyright (c) 2009 The Go
-    Authors.
-
-Checked so far: the Android and Apple entries are from each
+Checked so far: the Android entries are from each
 project's published licence and have not been checked against a resolved build,
-which should be done the first time those apps compile. Bouncy Castle was checked
+which should be done the first time that app compiles. Bouncy Castle was checked
 in the jar itself: it has no dependencies of its own.
 
 Bouncy Castle's licence, as it ships in the library:
