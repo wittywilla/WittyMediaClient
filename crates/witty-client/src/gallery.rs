@@ -28,7 +28,7 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [(Self, &'static str, &'static str); 5] = [
         (Self::Timeline, "Timeline", "timeline"),
-        (Self::Favorites, "Favourites", "favorites"),
+        (Self::Favorites, "Favorites", "favorites"),
         (Self::Albums, "Albums", "albums"),
         (Self::Folders, "Folders", "folders"),
         (Self::Places, "Places", "places"),
@@ -274,7 +274,7 @@ pub fn scene(
                     let clip = shot.kind == "video";
                     let mut said = format!("{} {}", if clip { "Video" } else { "Photo" }, shot.title);
                     if shot.favorite {
-                        said.push_str(", favourite");
+                        said.push_str(", favorite");
                     }
                     let url = tile(shot.id, pixels);
                     let key = format!("gallery/photo/{}", shot.id);

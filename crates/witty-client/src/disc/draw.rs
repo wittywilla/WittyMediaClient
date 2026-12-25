@@ -471,7 +471,7 @@ pub fn card(
     };
     let mut ids = Vec::new();
     let turn = if second { "Keys" } else { "123" };
-    let spoken = if second { "The remote's main keys" } else { "Numbers and colours" };
+    let spoken = if second { "The remote's main keys" } else { "Numbers and colors" };
     let last =
         [(Press::new(PAGE, turn, spoken), (0, 7)), (Press::new(REMOTE, "Close", "Put the remote away").main(), (2, 7))];
     let all = keys.iter().enumerate().map(|(at, (_, press))| (press, stands(second, at)));

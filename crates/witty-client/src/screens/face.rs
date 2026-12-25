@@ -245,7 +245,7 @@ mod tests {
         let theme = witty_screens::scene::Theme::default();
         let face = Face::new("Moon Den".into(), Some(&look()), None, &theme);
         assert_eq!(face.runs[0], ("Moon ".to_owned(), Some(Rgba([255, 0, 0, 255])), true));
-        assert_eq!(face.runs[1].1, None, "the rest is in the screen's own colour, which can always be read on it");
+        assert_eq!(face.runs[1].1, None, "the rest is in the screen's own color, which can always be read on it");
         // Another name given on this device is that name, with the server's mark.
         let called = Face::new("Upstairs".into(), Some(&look()), None, &theme);
         assert_eq!((called.runs.len(), called.runs[0].0.as_str(), called.mark.as_str()), (1, "Upstairs", "MD"));
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn a_name_without_a_mark_gives_one_or_two_letters() {
-        assert_eq!(initials("riverside home theatre"), "RH");
+        assert_eq!(initials("riverside home theater"), "RH");
         assert_eq!(initials("den"), "D");
         assert_eq!(initials("(the) 2nd"), "T2");
         assert_eq!(initials("–"), "");

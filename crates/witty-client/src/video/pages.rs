@@ -302,7 +302,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             out.extend(STYLES.iter().map(|style| {
                 Line::radio(style_words(*style), mine.look.style == *style, Pick::Change(Change::Style(*style)))
             }));
-            out.push(heading("Colour"));
+            out.push(heading("Color"));
             out.extend(COLORS.iter().map(|color| {
                 Line::radio(color_words(*color), mine.look.color == *color, Pick::Change(Change::Color(*color)))
             }));
@@ -398,13 +398,13 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 Pick::AutoDrop(!ctx.kept.auto_drop),
             ));
             out.push(Line::switch(
-                "Back keeps a film playing in the corner",
+                "Back keeps a movie playing in the corner",
                 ctx.kept.corner_on_back,
                 Pick::CornerOnBack(!ctx.kept.corner_on_back),
             ));
             let kept = ctx.kept;
             out.push(Line::switch(
-                "A film's sound goes on when the app is out of sight",
+                "A movie's sound goes on when the app is out of sight",
                 kept.background,
                 Pick::Background(!kept.background),
             ));
@@ -413,7 +413,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 kept.small_on_leave,
                 Pick::SmallOnLeave(!kept.small_on_leave),
             ));
-            out.push(Line::switch("Turn a phone on its side for a film", kept.turn, Pick::Turn(!kept.turn)));
+            out.push(Line::switch("Turn a phone on its side for a movie", kept.turn, Pick::Turn(!kept.turn)));
         }
         Page::Sleep => {
             // What is set comes first, and the way to turn it off beside it.
@@ -443,9 +443,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 let to = (mine.delay + by).clamp(-MOST_DELAY, MOST_DELAY);
                 out.push(Line::does(words, None, Pick::Change(Change::Delay(to))));
             }
-            out.push(Line::does("As the film has them", None, Pick::Change(Change::Delay(0))));
+            out.push(Line::does("As the movie has them", None, Pick::Change(Change::Delay(0))));
             if ctx.session.beside.is_none() {
-                out.push(Line::text("Subtitles inside a film can be shown later, but not earlier.", None));
+                out.push(Line::text("Subtitles inside a movie can be shown later, but not earlier.", None));
             }
         }
         Page::Find => {
@@ -459,7 +459,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             let delay = i64::from(mine.delay);
             match ctx.session.beside.as_ref().and_then(|beside| beside.lines.as_ref()) {
                 None => out.push(Line::text(
-                    "Choose subtitles that come beside the film first. Those inside it can't be looked through.",
+                    "Choose subtitles that come beside the movie first. Those inside it can't be looked through.",
                     None,
                 )),
                 Some(_) if ctx.session.find.trim().is_empty() => {}
@@ -539,7 +539,7 @@ const MOST_FOUND: usize = 50;
 pub fn delay_words(delay: i32) -> String {
     let seconds = f64::from(delay.abs()) / 1000.0;
     match delay {
-        0 => "As the film has them".to_owned(),
+        0 => "As the movie has them".to_owned(),
         1.. => format!("{seconds:.1} s later"),
         _ => format!("{seconds:.1} s earlier"),
     }

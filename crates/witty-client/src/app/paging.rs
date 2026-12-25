@@ -657,7 +657,7 @@ impl Client {
             return foot;
         }
         if document.personal.as_ref().is_some_and(|info| info.editable) {
-            foot.push(("Customise", CUSTOMISE));
+            foot.push(("Customize", CUSTOMISE));
         }
         if witty_page::framed(document) {
             foot.push(("More", MENU));
@@ -674,7 +674,7 @@ impl Client {
         let Some(page) = self.page_mut() else { return };
         let mut entries = vec![entry("Ask for this page again", "refresh", "")];
         if page.document().personal.as_ref().is_some_and(|info| info.editable) {
-            entries.push(entry("Customise this page", CUSTOMISE_OP, ""));
+            entries.push(entry("Customize this page", CUSTOMISE_OP, ""));
         }
         if expands {
             entries.push(entry(if pinned { "Let the menu close" } else { "Keep the menu open" }, "app.menu.pin", ""));

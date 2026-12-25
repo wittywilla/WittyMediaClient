@@ -783,7 +783,7 @@ mod tests {
         for size in [PHONE, DESKTOP, TV] {
             let scene = draw(size, 1.0, &found(false), false);
             let place = |id| scene.on_screen(scene.node(id).unwrap()).0;
-            for (heading, first) in [("Films", "Films-0"), ("Videos", "Videos-0"), ("Music", "Music-0")] {
+            for (heading, first) in [("Movies", "Films-0"), ("Videos", "Videos-0"), ("Music", "Music-0")] {
                 let (over, card) = (place(NodeId::of(&format!("search/group/{heading}"))), place(hit_id(first)));
                 assert!((over.x - card.x).abs() < 0.5 && over.bottom() <= card.y, "{heading}: {over:?} {card:?}");
             }
@@ -796,7 +796,7 @@ mod tests {
             .filter(|access| access.role == Role::Heading)
             .map(|access| access.label.as_str())
             .collect();
-        assert_eq!(headings, ["Search", "Films", "Videos", "Music"]);
+        assert_eq!(headings, ["Search", "Movies", "Videos", "Music"]);
     }
 
     #[test]

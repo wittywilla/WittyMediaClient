@@ -128,5 +128,5 @@ fn a_part_the_server_could_not_make_says_what_it_answered() {
     player.open(&server.url("broken/index.m3u8"), 0.0).unwrap();
     assert!(until(&woken, || player.status().state == State::Failed));
     let error = player.snapshot().error.unwrap();
-    assert!(error.contains("500 for a part of the film"), "{error}");
+    assert!(error.contains("500 for a part of the movie"), "{error}");
 }

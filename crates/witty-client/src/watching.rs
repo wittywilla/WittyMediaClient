@@ -66,7 +66,7 @@ pub fn items(kept: &Kept) -> Vec<Item> {
             Quality::ALL.iter().map(|one| chip(one.words(), look(Change::Quality(*one)), now.quality == *one)).collect(),
         ),
         switch("Go down a size when the picture keeps stopping", kept.auto_drop, Set::AutoDrop(!kept.auto_drop)),
-        switch("Back keeps the film playing in the corner", kept.corner_on_back, Set::Corner(!kept.corner_on_back)),
+        switch("Back keeps the movie playing in the corner", kept.corner_on_back, Set::Corner(!kept.corner_on_back)),
         heading("Size of the subtitles"),
         Item::Chips(
             SIZES.iter().map(|(one, words)| chip(*words, look(Change::Size(*one)), now.look.size == *one)).collect(),
@@ -75,7 +75,7 @@ pub fn items(kept: &Kept) -> Vec<Item> {
         Item::Chips(
             STYLES.iter().map(|(one, words)| chip(*words, look(Change::Style(*one)), now.look.style == *one)).collect(),
         ),
-        heading("Colour of the subtitles"),
+        heading("Color of the subtitles"),
         Item::Chips(
             COLORS
                 .iter()

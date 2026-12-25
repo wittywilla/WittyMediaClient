@@ -196,7 +196,7 @@ impl Shows {
 /// What each kind is called and what it's about. A kind this app doesn't know goes by the server's name for it.
 fn kind_words(kind: &str) -> (String, &'static str) {
     let (name, about) = match kind {
-        "titles" => ("New titles", "When new films, albums, books and the like are there."),
+        "titles" => ("New titles", "When new movies, albums, books and the like are there."),
         "downloads" => ("Copies for your devices", "When a copy for one of your devices is ready, or could not be made."),
         "invites" => ("Invites to watch together", "When someone invites you to watch with them."),
         "signins" => ("New sign-ins", "When a new device signs in as you."),

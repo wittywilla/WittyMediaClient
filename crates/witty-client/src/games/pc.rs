@@ -208,7 +208,7 @@ impl Pc {
             // Whoever left while it started doesn't leave a stream running.
             if !wanted || !step(Step::new("Connecting to this device…")) {
                 _ = self.end(&session.id, false);
-                return Err(Problem::new("Cancelled", ""));
+                return Err(Problem::new("Canceled", ""));
             }
             Ok(session)
         })
