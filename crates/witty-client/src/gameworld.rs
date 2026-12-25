@@ -519,8 +519,8 @@ fn home_scene(
     // The one to go on with: what was played last, or else one to begin with.
     let first = home.played.first().or_else(|| home.new.first());
     if let Some(game) = first {
-        let cover = Rect::new(left + 34.0, y + 30.0, 270.0, 378.0);
-        let card = Rect::new(left, y, room, cover.h + 60.0);
+        let cover = Rect::new(left + 34.0, y + 24.0, 230.0, 322.0);
+        let card = Rect::new(left, y, room, cover.h + 48.0);
         draw.card("gameworld/hero", card, list, Fill::Horizontal(RAISED, RAISED.with_opacity(0.6)), 36.0);
         draw.cartridge("gameworld/hero", cover, list, game);
         let x = cover.right() + 54.0;
@@ -533,18 +533,18 @@ fn home_scene(
         } else {
             "Ready to play"
         };
-        draw.words("gameworld/eyebrow", Rect::new(x, cover.y + 16.0, across, 46.0), list, eyebrow, TextStyle::new(SMALL, ACCENT).bold());
-        draw.words("gameworld/title", Rect::new(x, cover.y + 74.0, across, 96.0), list, &game.title, TextStyle::new(72.0, TEXT).bold());
+        draw.words("gameworld/eyebrow", Rect::new(x, cover.y + 4.0, across, 46.0), list, eyebrow, TextStyle::new(SMALL, ACCENT).bold());
+        draw.words("gameworld/title", Rect::new(x, cover.y + 52.0, across, 96.0), list, &game.title, TextStyle::new(72.0, TEXT).bold());
         let line = console_name(&game.console);
-        draw.words("gameworld/line", Rect::new(x, cover.y + 182.0, across, 46.0), list, &line, TextStyle::new(SMALL, MUTED));
+        draw.words("gameworld/line", Rect::new(x, cover.y + 152.0, across, 46.0), list, &line, TextStyle::new(SMALL, MUTED));
         let words = if game.saved { "Continue" } else { "Play" };
-        let at = Rect::new(x, cover.y + 270.0, 290.0, 86.0);
+        let at = Rect::new(x, cover.y + 220.0, 290.0, 86.0);
         draw.button("gameworld/continue", at, list, words, true, "hero", format!("play/{}", game.id));
         let more = Rect::new(at.right() + 30.0, at.y, 250.0, at.h);
         draw.button("gameworld/details", more, list, "Details", false, "hero", format!("open/{}", game.id));
         let media = home.consoles.iter().find(|c| c.id == game.console).map_or("cart", |c| c.media.as_str());
         draw.machine("gameworld/hero-machine", machine, list, &game.console, media);
-        y = card.bottom() + 40.0;
+        y = card.bottom() + 28.0;
     }
 
     let gap = 36.0;
@@ -559,7 +559,7 @@ fn home_scene(
         }
         draw.words(&format!("gameworld/{name}"), Rect::new(left, *y, room, 60.0), list, title, TextStyle::new(46.0, TEXT).bold());
         // Six across, but never so tall that a row's names run into the bottom margin.
-        let tile = ((room - gap * 5.0) / 6.0).min(viewport.size.1 * 320.0 / 1080.0 / 1.4);
+        let tile = ((room - gap * 5.0) / 6.0).min(viewport.size.1 * 300.0 / 1080.0 / 1.4);
         let high = tile * 1.4;
         // Room above for a cover that lifts when it has the focus.
         let strip = Rect::new(0.0, *y + 66.0, width, high + 140.0);
