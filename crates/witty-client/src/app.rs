@@ -46,7 +46,7 @@ use crate::party::wire::Command as PartyCommand;
 use crate::queue::{self, Edit};
 use crate::router;
 use crate::screens::{
-    self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
+    self, Secrecy, BAR_CONTINUE, BAR_DISMISS, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
@@ -2637,7 +2637,7 @@ impl Client {
                     .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
             });
         }
-        let other = self.others.iter().find(|other| other.current.is_some())?;
+        let other = self.offered_elsewhere()?;
         let current = other.current.as_ref()?;
         Some(BarWords {
             device: Some(other.device_name.clone()),
@@ -2648,6 +2648,34 @@ impl Client {
             steps: None,
             done: None,
         })
+    }
+
+    /// The other sign-in whose title is offered here: none that was put away for this profile.
+    fn offered_elsewhere(&self) -> Option<&QueueSummary> {
+        let away = self.put_away_offers();
+        self.others.iter().find(|other| other.current.as_ref().is_some_and(|now| !away.contains(&now.item_id)))
+    }
+
+    fn put_away_key(&self) -> String {
+        format!("offers {}", self.api.as_ref().and_then(Api::account).unwrap_or_default())
+    }
+
+    fn put_away_offers(&self) -> Vec<String> {
+        let kept = self.here.get("app", &self.put_away_key()).cloned();
+        kept.and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
+    }
+
+    /// The offer to carry on with this title isn't made again.
+    fn put_offer_away(&mut self) {
+        let Some(item) = self.offered_elsewhere().and_then(|other| Some(other.current.as_ref()?.item_id.clone())) else {
+            return;
+        };
+        let mut away = self.put_away_offers();
+        away.push(item);
+        // The newest are enough.
+        let old = away.len().saturating_sub(50);
+        let key = self.put_away_key();
+        self.here.set(self.folder.as_deref(), "app", &key, serde_json::json!(away[old..]));
     }
 
     /// The queue, asked for in full.
@@ -5228,11 +5256,12 @@ impl Client {
             }
             Action::App(BAR_STOP) => self.stop_film(),
             Action::App(BAR_CONTINUE) => {
-                if let Some(other) = self.others.first() {
+                if let Some(other) = self.offered_elsewhere() {
                     let from = other.session_id.clone();
                     self.edit_queue(Edit::Take { from }, Then::Play { resume: true });
                 }
             }
+            Action::App(BAR_DISMISS) => self.put_offer_away(),
             Action::App(NEXT_NOW) => self.next_now(),
             Action::App(NEXT_CANCEL) => {
                 if let Some(film) = &mut self.film

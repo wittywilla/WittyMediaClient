@@ -3347,11 +3347,27 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     assert!(there.iter().any(|(role, _)| *role == Role::Button), "{there:?}");
     let action = Action::App("bar/continue");
     assert!(sam.scene.nodes.iter().any(|node| node.action.as_ref() == Some(&action)), "{there:?}");
+    assert!(sam.scene.nodes.iter().any(|node| node.action == Some(Action::App("bar/dismiss"))), "{there:?}");
     sam.app.act(action, &mut Ask::default());
     sam.until("the player", |scene| words(scene).contains(&"Up next"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 5-2"));
     assert_eq!(opened(&sam), 1);
+}
+
+#[test]
+fn an_offer_to_carry_on_that_was_put_away_stays_away() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().other_device(NAME, "Made-up Kitchen Speaker", &["song-5-1"], 0);
+    sam.signs_in();
+    let offered = |scene: &Scene| words(scene).iter().any(|text| text.starts_with("Continue from"));
+    sam.until("the offer", offered);
+    sam.app.act(Action::App("bar/dismiss"), &mut Ask::default());
+    sam.until("no offer", move |scene| !offered(scene));
+    sam.press("Settings");
+    sam.press("Home");
+    sam.until("still none", move |scene| !offered(scene));
 }
 
 #[test]
