@@ -116,29 +116,6 @@ impl Remote {
         self.lay();
     }
 
-    fn arrow(&mut self, direction: Direction) {
-        let kept = self.focused.is_some_and(|from| {
-            self.sam.scene.node(from).is_some() && self.sam.app.keeps(&self.sam.scene, from, direction)
-        });
-        if !kept && let Some(from) = self.focused && self.sam.scene.scroll_box(from, direction) {
-            return self.lay();
-        }
-        let next = if kept { None } else { self.next(direction) };
-        match next.filter(|next| Some(*next) != self.focused) {
-            Some(id) => self.focus(id),
-            None => {
-                let event = match direction {
-                    Direction::Up => Event::Up,
-                    Direction::Down => Event::Down,
-                    Direction::Left => Event::Left,
-                    _ => Event::Right,
-                };
-                self.tell(event);
-                self.lay();
-            }
-        }
-    }
-
     fn confirm(&mut self) {
         let node = self.focused.and_then(|id| self.sam.scene.node(id));
         let field = node.is_some_and(|node| {

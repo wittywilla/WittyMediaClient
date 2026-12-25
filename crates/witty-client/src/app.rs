@@ -2709,6 +2709,7 @@ impl Client {
         if matches!(
             self.screen,
             Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::GameWorld(_) | Screen::Live | Screen::Game
+                | Screen::Who { .. }
         ) {
             return None;
         }
@@ -3171,6 +3172,7 @@ impl Client {
         // The engine knows its tracks once it has loaded the film.
         if !film.applied && film.status.state != State::Loading {
             film.applied = true;
+            self.served_apply();
             self.habits_apply();
             self.apply_picture();
             self.apply_equalizer();
@@ -3200,6 +3202,19 @@ impl Client {
                 self.save();
             }
             _ => {}
+        }
+    }
+
+    /// Puts the sound the server picked to a file played as it is, which the engine starts with its first. What this
+    /// device likes comes after it, and wins.
+    fn served_apply(&mut self) {
+        let Some(picked) = self.film.as_ref().filter(|film| !film.by_server()).and_then(|film| film.view.served.audio)
+        else {
+            return;
+        };
+        let audio = self.audio_choices();
+        if let Some(choice) = audio.iter().find(|one| one.served == Some(picked) && !one.chosen && !one.asks) {
+            self.pick_track(Kind::Audio, Some(choice), true, &mut Ask::default());
         }
     }
 
@@ -4603,6 +4618,11 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                // The round Back has a row of its own, except over a picture that fills the top of the page.
+                let first = page.document().root.children.first().map(|node| node.component.as_str());
+                if goes_back && !matches!(first, Some("Hero" | "DetailHeader")) {
+                    here.insets.top += 44.0 * viewport.comfort.text_scale.max(1.0) + 8.0;
+                }
                 if crate::host::in_headset() {
                     here.insets.top += headset::under_menu(page.document());
                 }
@@ -4695,7 +4715,10 @@ impl App for Client {
                     }
                 }
                 if let Some((words, bad, _)) = &self.toast {
-                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                    // Above the menu's own bar at the foot.
+                    let mut above = viewport.clone();
+                    above.size.1 -= here.insets.bottom;
+                    screens::toast(&mut scene, &above, &self.theme, words, *bad);
                 }
                 let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
@@ -4760,11 +4783,12 @@ impl App for Client {
                     self.cast_strip()
                 });
                 // A page with a way back of its own keeps that one only.
-                if goes_back && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
+                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
+                if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
                     let side = 44.0 * viewport.comfort.text_scale.max(1.0);
                     let rtl = space(viewport, 0).right_to_left;
                     let x = if rtl { viewport.size.0 - here.insets.right - side - 8.0 } else { here.insets.left + 8.0 };
-                    screens::page_back(&mut scene, &self.theme, (x, here.insets.top + 8.0), side, rtl);
+                    screens::page_back(&mut scene, &self.theme, (x, self.television.top + 8.0), side, rtl);
                     ringed(&mut scene, NodeId::of(screens::PAGE_BACK), &self.theme);
                 }
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
@@ -5630,7 +5654,12 @@ impl Client {
             Action::App(screens::COMMAND_YES) => self.send_confirmed(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
-            Action::App(screens::television::BACK) => drop(self.back()),
+            // The card stands over a tab's first page too, with nothing under it: its Back goes Home then.
+            Action::App(screens::television::BACK) => {
+                if !self.back() {
+                    self.go("/");
+                }
+            }
             Action::App(screens::television::LEAVE) => self.leave_tv(ask),
             Action::App(CANCEL) => drop(self.back()),
             Action::App(PLAY_PAUSE) => self.play_pause(),
