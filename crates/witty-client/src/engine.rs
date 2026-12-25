@@ -208,6 +208,9 @@ pub trait Engine {
     /// Ends playback and lets go of the picture.
     fn stop(&mut self);
 
+    /// Whether anyone can see the picture. While nobody can, it isn't decoded and the sound goes on.
+    fn seen(&mut self, _seen: bool) {}
+
     /// Where it is: cheap, read on every look.
     fn status(&self) -> Status;
 

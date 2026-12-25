@@ -365,6 +365,13 @@ impl Player {
 
     /// Ends playing, lets go of the picture, and closes the sound device. The engine's threads end on a thread of
     /// their own, so the window never waits for a source that is slow to answer.
+    /// Whether anyone can see the picture. While nobody can, it isn't decoded and the sound goes on.
+    pub fn seen(&mut self, seen: bool) {
+        if let Some(engine) = &self.engine {
+            engine.set_picture_wanted(seen);
+        }
+    }
+
     pub fn stop(&mut self) {
         let mut opened = lock(&self.shared.opened);
         *opened = Opened { generation: opened.generation + 1, ..Opened::default() };
