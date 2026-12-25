@@ -501,12 +501,16 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     // Dark enough behind the top line for white words over a white picture, and darker towards the foot.
     let from = (card.y - size * 5.0).max(0.0);
     let ground = |top, foot| Paint::Box { fill: Fill::Vertical(black(top), black(foot)), radius: 0.0, border: None };
-    // A television's banner stands on the ground of its look, with the look's colours, as the small guide does.
+    // A television's banner is no card either: the same fade from the foot, in the colour of its look's ground.
     let tv = viewport.tv;
     let node = if tv {
-        let top = card.y - size * 0.8;
-        let panel = boxed(theme.card.with_opacity(0.96), size, Some((1.0, theme.border)));
-        scene.push("live/banner", Rect::new(0.0, top, width, height - top + size), None, panel)
+        let fade = |top: f32, foot: f32| Paint::Box {
+            fill: Fill::Vertical(theme.card.with_opacity(top), theme.card.with_opacity(foot)),
+            radius: 0.0,
+            border: None,
+        };
+        scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, fade(0.0, 0.84));
+        scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, fade(0.84, 0.97))
     } else {
         scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, ground(0, 190));
         scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, ground(190, 235))
