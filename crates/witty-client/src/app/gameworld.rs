@@ -6,17 +6,13 @@ use std::time::Duration;
 use super::*;
 use crate::api::games::Refused;
 use crate::gameworld::game::{self as page, Detail, Page};
-use crate::gameworld::{self, Home, Top};
+use crate::gameworld::{self, Brought, Top, View};
 use crate::games::pc::MODULE;
 use crate::modview;
 
-const USUAL: Duration = Duration::from_secs(20);
+mod lists;
 
-/// What came for the world.
-pub(super) enum Brought {
-    Home(Result<Home, String>),
-    Game(String, Result<Box<Detail>, String>),
-}
+const USUAL: Duration = Duration::from_secs(20);
 
 fn ask_game(api: &Api, id: &str, console: impl Fn(&str) -> Option<String>) -> Result<Box<Detail>, String> {
     let base = format!("/api/v2/modules/{MODULE}/games/{}", crate::api::encode(id));
@@ -29,19 +25,6 @@ fn ask_game(api: &Api, id: &str, console: impl Fn(&str) -> Option<String>) -> Re
     let name = console(item["console"].as_str().unwrap_or_default());
     let detail = page::read(&item, &beside("/check"), &beside("/saves"), &beside("/metadata"), &beside("/meta"), name.as_deref());
     detail.map(Box::new).ok_or_else(|| "This game didn't arrive. Trying again often helps.".to_owned())
-}
-
-fn ask(api: &Api) -> Result<Home, String> {
-    let base = format!("/api/v2/modules/{MODULE}/games");
-    let get = |what: &str| -> Result<serde_json::Value, String> {
-        let answer = api.games_call(USUAL, "GET", &format!("{base}/{what}"), None);
-        let bytes = answer.map_err(|refused: Refused| match refused.status {
-            0 => "The server can't be reached right now. Look if it is on, and try again.".to_owned(),
-            _ => "Your games didn't arrive. Trying again often helps.".to_owned(),
-        })?;
-        serde_json::from_slice(&bytes).map_err(|_| "Your games didn't arrive. Trying again often helps.".to_owned())
-    };
-    Ok(gameworld::read(&get("home")?, &get("consoles")?))
 }
 
 impl Client {
@@ -59,13 +42,8 @@ impl Client {
         self.sharing = None;
         self.gameworld_under = None;
         self.screen = Screen::GameWorld(Box::default());
-        self.gameworld_ask();
+        self.gameworld_home();
         true
-    }
-
-    fn gameworld_ask(&mut self) {
-        let Some(api) = self.api.clone() else { return };
-        self.work.start(move || Done::GameWorld(Box::new(Brought::Home(ask(&api)))));
     }
 
     fn gameworld_ask_game(&mut self, id: String) {
@@ -83,90 +61,46 @@ impl Client {
         });
     }
 
-    pub(super) fn gameworld_brought(&mut self, brought: Brought) {
-        let Screen::GameWorld(world) = &mut self.screen else { return };
-        match brought {
-            Brought::Home(Ok(home)) => (world.home, world.problem) = (Some(home), None),
-            // What is shown already stays.
-            Brought::Home(Err(words)) if world.home.is_none() => world.problem = Some(words),
-            Brought::Home(Err(_)) => {}
-            Brought::Game(id, got) => {
-                let Some(open) = world.open.as_mut().filter(|open| open.id == id) else { return };
-                match got {
-                    Ok(detail) => (open.detail, open.problem) = (Some(*detail), None),
-                    Err(words) if open.detail.is_none() => open.problem = Some(words),
-                    Err(_) => {}
-                }
-            }
-        }
-    }
-
-    /// Back from a game's page goes to Home, and from Home to where the world was opened.
-    pub(super) fn gameworld_back(&mut self) {
-        match &mut self.screen {
-            Screen::GameWorld(world) if world.open.is_some() => world.open = None,
-            _ => self.settle(),
-        }
-    }
-
-    pub(super) fn gameworld_scrolled(&mut self, scene: &Scene) -> bool {
-        if let (Screen::GameWorld(world), Some(list)) = (&mut self.screen, scene.scrollers.first()) {
-            match &mut world.open {
-                Some(open) => open.offset = list.offset,
-                None => world.offset = list.offset,
-            }
-            // The rows that go on to the side, by their names.
-            let names = ["played", "consoles", "favorites", "new"];
-            world.across = names
-                .iter()
-                .filter_map(|name| {
-                    let id = NodeId::of(&format!("gameworld/across/{name}"));
-                    let row = scene.scrollers.iter().find(|row| row.id == id)?;
-                    Some(((*name).to_owned(), row.offset))
-                })
-                .collect();
-        }
-        false
-    }
-
     pub(super) fn gameworld_act(&mut self, part: &str, ask: &mut Ask) -> bool {
-        if !matches!(self.screen, Screen::GameWorld(_)) {
-            return false;
-        }
+        let Screen::GameWorld(world) = &mut self.screen else { return false };
         ask.refresh();
         match part.split_once('/').unwrap_or((part, "")) {
             ("leave", _) => self.settle(),
-            ("up", _) => self.gameworld_back(),
+            ("up", _) => _ = self.gameworld_back(),
             ("open", id) => {
-                let id = id.to_owned();
-                if let Screen::GameWorld(world) = &mut self.screen {
-                    world.open = Some(Box::new(Page::of(&id)));
-                }
-                self.gameworld_ask_game(id);
+                world.open = Some(Box::new(Page::of(id)));
+                self.gameworld_ask_game(id.to_owned());
             }
-            ("again", _) => match &mut self.screen {
-                Screen::GameWorld(world) if world.open.is_some() => {
-                    let id = world.open.as_mut().map(|open| {
-                        open.problem = None;
-                        open.id.clone()
-                    });
-                    if let Some(id) = id {
-                        self.gameworld_ask_game(id);
-                    }
+            ("again", _) => match world.open.as_mut() {
+                Some(open) => {
+                    open.problem = None;
+                    let id = open.id.clone();
+                    self.gameworld_ask_game(id);
                 }
-                _ => {
-                    self.screen = Screen::GameWorld(Box::default());
-                    self.gameworld_ask();
-                }
+                None => self.gameworld_retry(),
             },
+            ("tab", tab) => {
+                world.go(match tab {
+                    "consoles" => View::Consoles,
+                    "games" => View::Games,
+                    _ => View::Home,
+                });
+                self.gameworld_fetch();
+            }
+            ("console", id) => {
+                world.go(View::Console(id.to_owned()));
+                self.gameworld_fetch();
+            }
+            ("favorites", _) => self.gameworld_favorites(),
+            ("genre", genre) => self.gameworld_genre(genre),
+            ("order", _) => self.gameworld_order(),
+            ("rest", _) => world.show_rest = true,
+            ("install", console) => self.gameworld_install(console),
             ("favorite", _) => self.gameworld_favorite(),
             ("play", item) => self.gameworld_play(item, true, None),
             ("fresh", item) => self.gameworld_play(item, false, None),
             ("save", slot) => {
-                let item = match &self.screen {
-                    Screen::GameWorld(world) => world.open.as_ref().map(|open| open.id.clone()),
-                    _ => None,
-                };
+                let item = world.open.as_ref().map(|open| open.id.clone());
                 if let (Some(item), Ok(slot)) = (item, slot.parse()) {
                     self.gameworld_play(&item, false, Some(slot));
                 }
@@ -183,6 +117,10 @@ impl Client {
         let Some(detail) = &mut open.detail else { return };
         detail.favorite = !detail.favorite;
         let (id, favorite) = (open.id.clone(), detail.favorite);
+        // A list of favorites is asked for again when it is next shown.
+        for list in [&mut world.all, &mut world.one].into_iter().filter(|list| list.favorites) {
+            list.forget();
+        }
         self.work.start(move || {
             let path = format!("/api/v2/modules/{MODULE}/games/{}/meta", crate::api::encode(&id));
             let body = serde_json::json!({ "favourite": favorite });
@@ -208,6 +146,38 @@ impl Client {
         self.play_game(&modview::Want::game(params));
     }
 
+    pub(super) fn gameworld_scrolled(&mut self, scene: &Scene) -> bool {
+        let (Screen::GameWorld(world), Some(list)) = (&mut self.screen, scene.scrollers.first()) else { return false };
+        world.scrolled(list.offset);
+        // Home's rows that go on to the side, by their names.
+        let names = ["played", "consoles", "favorites", "new"];
+        if world.view == View::Home && world.open.is_none() {
+            world.across = names
+            .iter()
+            .filter_map(|name| {
+                let id = NodeId::of(&format!("gameworld/across/{name}"));
+                let row = scene.scrollers.iter().find(|row| row.id == id)?;
+                Some(((*name).to_owned(), row.offset))
+            })
+            .collect();
+        }
+        if list.offset + list.viewport.h * 2.0 >= list.content {
+            self.gameworld_further();
+        }
+        false
+    }
+
+    /// Back: one level up in the world, and from its Home out of it.
+    pub(super) fn gameworld_back(&mut self) -> bool {
+        let Screen::GameWorld(world) = &mut self.screen else { return false };
+        if world.back() {
+            self.gameworld_fetch();
+        } else {
+            self.settle();
+        }
+        true
+    }
+
     /// The world the game was started from, where there was one.
     pub(super) fn gameworld_again(&mut self) -> bool {
         let Some(world) = self.gameworld_under.take() else { return false };
@@ -217,7 +187,7 @@ impl Client {
             Screen::GameWorld(world) => world.open.as_ref().map(|open| open.id.clone()),
             _ => None,
         };
-        self.gameworld_ask();
+        self.gameworld_home();
         if let Some(id) = open {
             self.gameworld_ask_game(id);
         }
@@ -232,7 +202,8 @@ impl Client {
         let clock = crate::frame::clock().map(|(clock, _)| clock).unwrap_or_default();
         let Screen::GameWorld(world) = &mut self.screen else { return Scene::new("Games", viewport.size, &theme) };
         let picture = |id: &str, width: i32| api.as_ref()?.sized_picture(id, width);
-        let top = Top { person: &person, server: &server, clock: &clock };
+        let admin = api.as_ref().is_some_and(Api::admin);
+        let top = Top { person: &person, server: &server, clock: &clock, admin };
         gameworld::scene(world, viewport, &theme, &top, &picture)
     }
 }
