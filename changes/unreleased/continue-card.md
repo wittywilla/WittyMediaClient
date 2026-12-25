@@ -1,1 +1,2 @@
-The "Continue from another device" offer is one slim row under the page on wide screens, never over the rows; Escape or Back closes it.
+Changed
+- On wide screens the offer to carry on from another device is one slim row under the page, never over its rows. Escape or Back closes it, and it stays closed for that title.
