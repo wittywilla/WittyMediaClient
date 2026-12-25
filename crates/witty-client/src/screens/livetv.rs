@@ -430,6 +430,10 @@ fn coming(next: &Programme) -> String {
     format!("Next: {} {}", wall(next.start).unwrap_or_default(), next.title)
 }
 
+fn shade(alpha: u8) -> Rgba {
+    Rgba([0, 0, 0, alpha])
+}
+
 /// Where something at the foot of the picture goes: centred over it, and never wider than is read at a glance.
 fn foot(viewport: &Viewport, high: f32) -> Rect {
     let size = base(viewport);
@@ -470,7 +474,13 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let pad = size * 1.3;
     let mut card = foot(viewport, size);
     let narrow = card.w < size * 36.0;
-    let url = shown.logo.as_deref().filter(|_| !narrow);
+    // A television's banner is the web's: the whole width, on a shade, with no card round it and no picture in it.
+    let tv = viewport.tv;
+    if tv {
+        let inset = placed(viewport).insets;
+        card = Rect::new(inset.left, card.y, viewport.size.0 - inset.left - inset.right, card.h);
+    }
+    let url = shown.logo.as_deref().filter(|_| !narrow && !tv);
     let button = press(INFO, "More info", "About this programme");
     let button_wide = if over.pointer && !next && !bare { button.wide(size) } else { 0.0 };
     // What stands under each other, each with its own height, so that nothing missing leaves a hole.
@@ -490,7 +500,17 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
 
     let label = if next { format!("Up next on {channel}") } else { channel };
     let said = joined([label.clone(), title.to_owned(), hours.clone(), coming.to_owned()]);
-    let ground = boxed(theme.card.with_opacity(0.94), size, Some((1.0, theme.border)));
+    let ground = if tv {
+        let (width, height) = viewport.size;
+        let top = card.y - size * 3.0;
+        let paint = Paint::Box { fill: Fill::Vertical(shade(0), shade(230)), radius: 0.0, border: None };
+        scene.push("live/banner/shade", Rect::new(0.0, top, width, height - top), None, paint);
+        Paint::None
+    } else {
+        boxed(theme.card.with_opacity(0.94), size, Some((1.0, theme.border)))
+    };
+    // On the shade the words are light in every look.
+    let (ink, faint) = if tv { (WHITE, WHITE.with_opacity(0.78)) } else { (theme.text, theme.text_secondary) };
     let node = scene.push("live/banner", card, None, ground);
     node.access = Some(Access::new(Role::Status, said));
     node.action = Some(Action::App(super::SHEET));
@@ -503,7 +523,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let right = card.right() - pad;
     let room = right - x;
     let aside = if narrow || button_wide == 0.0 { 0.0 } else { button_wide + size };
-    let soft = TextStyle::new(small, theme.text_secondary);
+    let soft = TextStyle::new(small, faint);
     let mut put = |key: &str, x: f32, y: f32, wide: f32, style: TextStyle, words: &str| {
         if !words.is_empty() {
             let high = style.size * 1.4;
@@ -516,7 +536,8 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     put("live/banner/channel", x, y, room - size * 6.0, soft.bold(), &label);
     put("live/banner/clock", right - size * 5.5, y, size * 5.5, ends(&soft), &shown.clock);
     y += size * 1.7;
-    let style = if bare { TextStyle::new(size * 1.2, theme.text) } else { TextStyle::new(size * 1.6, theme.text).bold() };
+    let large = if tv { (40.0 * viewport.size.1 / 1080.0).max(size * 1.6).min(size * 1.7) } else { size * 1.6 };
+    let style = if bare { TextStyle::new(size * 1.2, ink) } else { TextStyle::new(large, ink).bold() };
     put("live/banner/title", x, y, room - aside, style, title);
     let title_y = y;
     y += size * 2.4;
