@@ -305,6 +305,8 @@ pub(super) enum Arrived {
     Again { item: String, at: f64, named: Named, result: Result<Box<Playback>, String> },
     Lists(Result<Vec<(String, String)>, String>),
     Liked(String, bool, Result<(), String>),
+    /// An album's songs, all liked or all no longer.
+    LikedAll(Vec<String>, bool, Result<(), String>),
     /// Titles to make the queue of, and whether in another order.
     Songs(Result<Vec<String>, String>, bool, Then),
     Said(Result<String, String>),
@@ -1117,6 +1119,16 @@ impl Client {
                 let words = if liked { "Added to liked songs" } else { "Removed from liked songs" };
                 self.hear_say(result.err().unwrap_or_else(|| words.to_owned()), bad, ask);
             }
+            Arrived::LikedAll(items, liked, result) => {
+                let bad = result.is_err();
+                if let Some(known) = self.listening.about.known.as_mut().filter(|_| !bad && items.contains(&now)) {
+                    known.liked = liked;
+                }
+                let words = if liked { "Added to liked songs" } else { "Removed from liked songs" };
+                self.hear_say(result.err().unwrap_or_else(|| words.to_owned()), bad, ask);
+                // The page's hearts are the server's to say: also after a failure, when some may have changed.
+                self.page_again();
+            }
             Arrived::Songs(Ok(items), shuffle, then) => {
                 self.listening.panels.clear();
                 self.edit_queue(Edit::Start { items, start: 0, shuffle }, then);
@@ -1582,6 +1594,10 @@ impl Client {
                 self.edit_queue(Edit::Station { item: item.clone() }, Then::Play { resume: false });
                 return true;
             }
+            Action::Command { op, params, .. } if op == witty_page::LIKE_ALL => {
+                self.hear_like_all(params);
+                return true;
+            }
             Action::Command { op, params, .. } if op == SHUFFLED => {
                 let items: Vec<String> = serde_json::from_str(params).unwrap_or_default();
                 if !items.is_empty() {
@@ -1742,6 +1758,17 @@ impl Client {
         self.work.start(move || {
             let result = api.like(&item, liked);
             Done::Listening(Box::new(Arrived::Liked(item, liked, result)))
+        });
+    }
+
+    fn hear_like_all(&mut self, params: &str) {
+        let params: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
+        let items: Vec<String> = serde_json::from_value(params["items"].clone()).unwrap_or_default();
+        let liked = params["on"].as_bool().unwrap_or(true);
+        let Some(api) = self.api.clone() else { return };
+        self.work.start(move || {
+            let result = items.iter().try_for_each(|item| api.like(item, liked));
+            Done::Listening(Box::new(Arrived::LikedAll(items, liked, result)))
         });
     }
 
