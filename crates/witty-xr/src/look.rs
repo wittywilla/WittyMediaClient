@@ -394,7 +394,7 @@ fn demo_games() -> Vec<witty_client::ShelfGame> {
     for form in forms {
         for (at, title) in titles.iter().enumerate() {
             let id = format!("{form}{at}");
-            games.push(witty_client::ShelfGame { id, title: (*title).into(), form: form.into() });
+            games.push(witty_client::ShelfGame { id, title: (*title).into(), form: form.into(), ..Default::default() });
         }
     }
     games

@@ -24,6 +24,8 @@ pub struct Entry {
     pub id: String,
     pub title: String,
     pub medium: Medium,
+    /// The path of its cover in the module's list.
+    pub poster: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -100,7 +102,7 @@ pub struct Stand {
 fn takes(all: &[ShelfGame], model: Model, first: Option<&str>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = all
         .iter()
-        .map(|game| Entry { id: game.id.clone(), title: game.title.clone(), medium: Medium::from_word(&game.form) })
+        .map(|game| Entry { id: game.id.clone(), title: game.title.clone(), medium: Medium::from_word(&game.form), poster: game.poster.clone() })
         .filter(|entry| model.accepts(entry.medium))
         .collect();
     if let Some(at) = first.and_then(|first| entries.iter().position(|entry| entry.id == first)) {
@@ -112,20 +114,26 @@ fn takes(all: &[ShelfGame], model: Model, first: Option<&str>) -> Vec<Entry> {
 
 const ROLES: [&str; 5] = ["media", "boxfront", "boxback", "boxspine", "logo"];
 
+/// A picture that is far too large for a label isn't opened.
+fn picture(bytes: Vec<u8>) -> Option<image::RgbaImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height) = (Some(4096), Some(4096));
+    reader.limits(limits);
+    Some(reader.decode().ok()?.thumbnail(512, 512).to_rgba8())
+}
+
 /// Away from the frame: the console, and the rack with the person's own pictures on it where there are any.
 fn build(model: Model, shown: Vec<Entry>, shelf: Option<Shelf>) -> Option<(Model, Made, Vec<Entry>)> {
     let pictures: Vec<Pictures> = shown
         .iter()
         .map(|entry| {
-            ROLES.map(|role| {
-                let bytes = shelf.as_ref()?.art(&entry.id, role)?;
-                // A picture that is far too large for a label isn't opened.
-                let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
-                let mut limits = image::Limits::default();
-                (limits.max_image_width, limits.max_image_height) = (Some(4096), Some(4096));
-                reader.limits(limits);
-                Some(reader.decode().ok()?.thumbnail(512, 512).to_rgba8())
-            })
+            let mut own = ROLES.map(|role| picture(shelf.as_ref()?.art(&entry.id, role)?));
+            // With none of the person's own, the cover in the library goes on the front.
+            if own.iter().all(Option::is_none) {
+                own[1] = shelf.as_ref().and_then(|shelf| picture(shelf.poster(&entry.poster)?));
+            }
+            own
         })
         .collect();
     let games: Vec<(Medium, Label<'_>)> = shown
@@ -383,7 +391,7 @@ mod tests {
 
     fn games() -> Vec<ShelfGame> {
         let game =
-            |id: usize, form: &str| ShelfGame { id: id.to_string(), title: format!("Made Up {id}"), form: form.into() };
+            |id: usize, form: &str| ShelfGame { id: id.to_string(), title: format!("Made Up {id}"), form: form.into(), ..Default::default() };
         let mut games: Vec<ShelfGame> = (0..8).map(|id| game(id, "cartridge")).collect();
         games.push(game(8, "disc"));
         games

@@ -9,8 +9,9 @@ use crate::api::{Api, encode};
 
 const USUAL: Duration = Duration::from_secs(20);
 const KIND: &str = "game";
-/// As many as are asked for: the ones played last come first.
-const MOST: usize = 200;
+/// As many as are asked for at a time (the ones played last come first), and in all.
+const PAGE: usize = 200;
+const MOST: usize = 4000;
 
 /// One game of the library.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,6 +20,8 @@ pub struct ShelfGame {
     pub title: String,
     /// What it came on, in the module's words: `cartridge`, `disc`, `tape` and so on.
     pub form: String,
+    /// The path of the cover in the module's list, empty where it has none.
+    pub poster: String,
 }
 
 /// Asks the games module what the person has.
@@ -43,9 +46,28 @@ impl Shelf {
     }
 
     pub fn games(&self) -> Result<Vec<ShelfGame>, String> {
-        let path = format!("{}/games?sort=played&limit={MOST}", self.base()?);
-        let answer: Value = serde_json::from_slice(&self.get(&path)?).map_err(|error| error.to_string())?;
-        Ok(read(&answer))
+        let base = self.base()?;
+        let (mut games, mut offset) = (Vec::new(), 0);
+        loop {
+            let path = format!("{base}/games?sort=played&limit={PAGE}&offset={offset}");
+            let answer: Value = serde_json::from_slice(&self.get(&path)?).map_err(|error| error.to_string())?;
+            let page = answer["items"].as_array().map_or(0, Vec::len);
+            games.extend(read(&answer));
+            offset += page;
+            let total = answer["total"].as_u64().unwrap_or(0);
+            if page == 0 || offset as u64 >= total || games.len() >= MOST {
+                return Ok(games);
+            }
+        }
+    }
+
+    /// The cover in the module's list, for a game with no picture of the person's own.
+    pub fn poster(&self, path: &str) -> Option<Vec<u8>> {
+        // Only the server's own paths: the session's token goes with the request.
+        if !path.starts_with("/api/") {
+            return None;
+        }
+        self.get(path).ok().filter(|bytes| !bytes.is_empty())
     }
 
     /// The person's own picture of a game for one role (`media`, `boxfront`, `boxback`, `boxspine`, `logo`). `None`
@@ -64,7 +86,7 @@ fn read(answer: &Value) -> Vec<ShelfGame> {
             Value::Number(id) => id.to_string(),
             _ => return None,
         };
-        Some(ShelfGame { id, title: words(&row["title"]), form: words(&row["form"]) })
+        Some(ShelfGame { id, title: words(&row["title"]), form: words(&row["form"]), poster: words(&row["poster"]) })
     };
     answer["items"].as_array().into_iter().flatten().filter_map(of).collect()
 }
@@ -77,8 +99,8 @@ mod tests {
 
     #[test]
     fn a_games_list_is_read_with_what_each_came_on() {
-        let answer = json!({"items": [{"id": 7, "title": "Star Tide", "form": "cartridge"}, {"title": "No name"}]});
+        let answer = json!({"items": [{"id": 7, "title": "Star Tide", "form": "cartridge", "poster": "/api/v2/pictures/p1"}, {"title": "No name"}]});
         let games = read(&answer);
-        assert_eq!(games, [ShelfGame { id: "7".into(), title: "Star Tide".into(), form: "cartridge".into() }]);
+        assert_eq!(games, [ShelfGame { id: "7".into(), title: "Star Tide".into(), form: "cartridge".into(), poster: "/api/v2/pictures/p1".into() }]);
     }
 }
