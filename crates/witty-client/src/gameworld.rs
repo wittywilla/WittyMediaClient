@@ -8,7 +8,9 @@ use witty_shell::Viewport;
 use crate::readers::does;
 
 mod art;
+pub mod consoles;
 pub mod game;
+pub mod games;
 mod svg;
 
 const LIST: &str = "gameworld/list";
@@ -95,6 +97,8 @@ pub struct Home {
     pub new: Vec<Game>,
     pub favorites: Vec<Game>,
     pub consoles: Vec<Console>,
+    /// The kinds of game there are enough of to choose by.
+    pub genres: Vec<String>,
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -112,7 +116,8 @@ fn game(item: &Value) -> Option<Game> {
         title: text_of(&item["title"])?,
         console: text_of(&item["console"]).unwrap_or_default(),
         year: item["year"].as_i64(),
-        picture: ["poster", "thumbnail", "backdrop"].iter().find_map(|role| text_of(&pictures[*role])),
+        // The module says `poster` and `backdrop`, each a path; the server's own items have `pictures`.
+        picture: ["poster", "thumbnail", "backdrop"].iter().find_map(|role| text_of(&item[*role]).or_else(|| text_of(&pictures[*role]))),
         played: item["lastPlayed"].as_i64(),
         saved: false,
     })
@@ -124,21 +129,11 @@ fn games(list: &Value) -> Vec<Game> {
 
 fn console(one: &Value) -> Option<Console> {
     let id = text_of(&one["id"])?;
-    let ready = one["ready"].as_bool() == Some(true);
-    let bios = text_of(&one["biosMissing"]).is_some();
-    let lacks = match one["reason"].as_str() {
-        _ if bios => "Needs a file",
-        _ if ready => "",
-        Some("gpu") => "Needs a graphics card",
-        Some("emulator") => "Needs an emulator",
-        Some("unavailable") => "Can't play here",
-        _ => "One small download",
-    };
     Some(Console {
         name: text_of(&one["name"]).unwrap_or_else(|| id.clone()),
         short: text_of(&one["short"]).unwrap_or_else(|| id.to_uppercase()),
         games: one["totalGames"].as_u64().unwrap_or(0),
-        lacks,
+        lacks: consoles::Lack::of(one).word(),
         media: text_of(&one["media"]).unwrap_or_else(|| "cart".to_owned()),
         id,
     })
@@ -160,7 +155,24 @@ pub fn read(home: &Value, consoles: &Value) -> Home {
         consoles.as_array().map(|list| list.iter().filter_map(console).filter(|c| c.games > 0).collect()).unwrap_or_default();
     // Those ready to play first, and of them those with the most.
     consoles.sort_by_key(|c| (!c.lacks.is_empty(), u64::MAX - c.games));
-    Home { played, new: games(&home["recent"]), favorites: games(&home["favourites"]), consoles }
+    let genres = home["shelves"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|shelf| shelf["kind"] == "genre")
+        .filter_map(|shelf| text_of(&shelf["name"]))
+        .collect();
+    Home { played, new: games(&home["recent"]), favorites: games(&home["favourites"]), consoles, genres }
+}
+
+/// Which of the world's screens is up.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum View {
+    #[default]
+    Home,
+    Consoles,
+    Games,
+    Console(String),
 }
 
 /// What the screen stands on.
@@ -169,10 +181,112 @@ pub struct World {
     pub home: Option<Home>,
     pub problem: Option<String>,
     pub offset: f32,
-    /// How far each row is moved along, by its name.
+    /// How far each row of Home is moved along, by its name.
     pub across: Vec<(String, f32)>,
     /// The game whose page is open over Home.
     pub open: Option<Box<game::Page>>,
+    pub view: View,
+    /// The console on screen was opened from Home, so Back goes there.
+    pub from_home: bool,
+    pub all: games::List,
+    /// The games of the console on screen.
+    pub one: games::List,
+    pub machines: Option<Vec<consoles::Machine>>,
+    pub machines_problem: Option<String>,
+    pub machines_offset: f32,
+    /// The console a core is being installed for, and the one where that didn't work, with why.
+    pub installing: Option<String>,
+    pub failed: Option<(String, String)>,
+    /// The consoles without games are shown too.
+    pub show_rest: bool,
+}
+
+/// What an answer of the server brought.
+#[derive(Debug)]
+pub enum Brought {
+    Home(Result<Home, String>),
+    Games { of_console: bool, query: String, answer: Result<(Vec<Game>, usize), String> },
+    Consoles(Result<Vec<consoles::Machine>, String>),
+    Installed { console: String, answer: Result<(), String> },
+    Game(String, Result<Box<game::Detail>, String>),
+}
+
+impl World {
+    pub fn go(&mut self, view: View) {
+        self.open = None;
+        if let View::Console(id) = &view {
+            self.from_home = self.view == View::Home;
+            if self.one.console != *id {
+                self.one = games::List::of(id);
+            }
+        }
+        self.view = view;
+    }
+
+    /// One level up. `false` on Home, which has none: the world is left.
+    pub fn back(&mut self) -> bool {
+        if self.open.take().is_some() {
+            return true;
+        }
+        self.view = match self.view {
+            View::Home => return false,
+            View::Console(_) if !self.from_home => View::Consoles,
+            _ => View::Home,
+        };
+        true
+    }
+
+    /// The list of games on screen, where one is.
+    pub fn list(&mut self) -> Option<&mut games::List> {
+        if self.open.is_some() {
+            return None;
+        }
+        match self.view {
+            View::Games => Some(&mut self.all),
+            View::Console(_) => Some(&mut self.one),
+            View::Home | View::Consoles => None,
+        }
+    }
+
+    pub fn scrolled(&mut self, offset: f32) {
+        if let Some(open) = &mut self.open {
+            open.offset = offset;
+            return;
+        }
+        match self.view {
+            View::Home => self.offset = offset,
+            View::Consoles => self.machines_offset = offset,
+            View::Games => self.all.offset = offset,
+            View::Console(_) => self.one.offset = offset,
+        }
+    }
+
+    pub fn take(&mut self, brought: Brought) {
+        match brought {
+            Brought::Home(Ok(home)) => (self.home, self.problem) = (Some(home), None),
+            // What is shown already stays.
+            Brought::Home(Err(words)) if self.home.is_none() => self.problem = Some(words),
+            Brought::Home(Err(_)) => {}
+            Brought::Games { of_console, query, answer } => {
+                if of_console { &mut self.one } else { &mut self.all }.take(&query, answer);
+            }
+            Brought::Consoles(Ok(all)) => (self.machines, self.machines_problem) = (Some(all), None),
+            Brought::Consoles(Err(words)) if self.machines.is_none() => self.machines_problem = Some(words),
+            Brought::Consoles(Err(_)) => {}
+            Brought::Game(id, got) => {
+                let Some(open) = self.open.as_mut().filter(|open| open.id == id) else { return };
+                match got {
+                    Ok(detail) => (open.detail, open.problem) = (Some(*detail), None),
+                    Err(words) if open.detail.is_none() => open.problem = Some(words),
+                    Err(_) => {}
+                }
+            }
+            Brought::Installed { console, answer } => {
+                self.installing = None;
+                self.failed = answer.err().map(|words| (console, words));
+            }
+        }
+    }
 }
 
 /// What the top of the screen says.
@@ -180,6 +294,8 @@ pub struct Top<'a> {
     pub person: &'a str,
     pub server: &'a str,
     pub clock: &'a str,
+    /// Looks after the server, so may put right what a console lacks.
+    pub admin: bool,
 }
 
 struct Drawing<'a> {
@@ -219,8 +335,8 @@ impl Drawing<'_> {
         let (fill, ink) = if main { (ACCENT, ON_ACCENT) } else { (RAISED, TEXT) };
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: (!main).then_some((1.0, LINE)) };
         self.press(key, rect, list, paint, group, part, words);
-        let style = TextStyle::new(self.size, ink).bold().centered();
-        let at = Rect::new(rect.x, rect.y + (rect.h - self.size * 1.3) / 2.0, rect.w, self.size * 1.3);
+        let style = TextStyle::new(SMALL, ink).bold().centered();
+        let at = Rect::new(rect.x, rect.y + (rect.h - SMALL * 1.3) / 2.0, rect.w, SMALL * 1.3);
         self.scene.push(&format!("{key}/words"), at, list, Paint::Text { text: words.into(), style });
     }
 }
@@ -247,23 +363,57 @@ impl Drawing<'_> {
     }
 }
 
-/// Draws the world's Home. `picture` gives the address of a game's picture at a width in pixels.
-pub fn scene(
-    world: &mut World,
+impl Drawing<'_> {
+    /// The part under the top and over the dock, which goes up and down.
+    fn scroller(&mut self, view: Rect, margin: f32) {
+        self.scene.scrollers.push(Scroller {
+            id: NodeId::of(LIST),
+            parent: None,
+            viewport: view,
+            axis: Axis::Vertical,
+            content: 0.0,
+            offset: 0.0,
+            margin,
+            reversed: false,
+            covers: witty_scene::EVERYTHING,
+        });
+    }
+
+    /// Says how far what scrolls goes, down to `end`, and holds `offset` within it.
+    fn finish(&mut self, end: f32, view: Rect, offset: &mut f32) {
+        let content = end + self.size * 2.0;
+        if let Some(list) = self.scene.scrollers.first_mut() {
+            *offset = offset.clamp(0.0, (content - view.h).max(0.0));
+            (list.content, list.offset) = (content, *offset);
+        }
+    }
+}
+
+/// Where a screen of the world has its own things: across, and the part that goes up and down.
+struct Place {
+    left: f32,
+    room: f32,
+    view: Rect,
+}
+
+/// What every screen of the world has: its ground, who is there and the way out at the top, and the dock at the foot.
+fn page<'a>(
     viewport: &Viewport,
     theme: &Theme,
     top: &Top,
-    picture: &dyn Fn(&str, i32) -> Option<String>,
-) -> Scene {
+    picture: &'a dyn Fn(&str, i32) -> Option<String>,
+    title: &str,
+    id: &str,
+    view: &View,
+) -> (Drawing<'a>, Place) {
     let (width, height) = viewport.size;
     let insets = viewport.insets;
     let size = crate::readers::letters(viewport);
     // The world's focus ring is white, to be seen across a room on its colors.
     let theme = &Theme { focus: TEXT, ..theme.clone() };
-    let mut scene = Scene::new("Games", viewport.size, theme);
-    scene.id = NodeId::of("Games");
-    let media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
-    let mut draw = Drawing { scene, size, order: 0, picture, scale: viewport.scale, media };
+    let mut scene = Scene::new(title, viewport.size, theme);
+    scene.id = NodeId::of(id);
+    let mut draw = Drawing { scene, size, order: 0, picture, scale: viewport.scale, media: Vec::new() };
     let whole = Rect::new(0.0, 0.0, width, height);
     draw.scene.push("gameworld/ground", whole, None, Paint::Box { fill: Fill::Solid(SURFACE), radius: 0.0, border: None });
     for (at, (x, y, w)) in [(-0.2, -0.25, 0.7), (0.55, 0.35, 0.75), (0.2, -0.3, 0.65)].into_iter().enumerate() {
@@ -277,40 +427,66 @@ pub fn scene(
     let left = (width - room) / 2.0;
 
     let y = insets.top.max(height * 0.05);
-    let round = size * 2.2;
+    let round = 88.0;
     let initial: String = top.person.chars().take(1).flat_map(char::to_uppercase).collect();
     draw.card("gameworld/face", Rect::new(left, y, round, round), None, Fill::Solid(ACCENT), round / 2.0);
-    let style = TextStyle::new(size * 1.1, ON_ACCENT).bold().centered();
-    draw.scene.push("gameworld/initial", Rect::new(left, y + size * 0.4, round, size * 1.5), None, Paint::Text { text: initial, style });
+    let style = TextStyle::new(SMALL, ON_ACCENT).bold().centered();
+    draw.scene.push("gameworld/initial", Rect::new(left, y + 22.0, round, 44.0), None, Paint::Text { text: initial, style });
     let beside = left + round + size * 0.6;
-    draw.words("gameworld/person", Rect::new(beside, y, room * 0.3, size * 1.3), None, top.person, TextStyle::new(size, TEXT).bold());
-    draw.words("gameworld/world", Rect::new(beside, y + size * 1.25, room * 0.3, size * 1.2), None, "WittyPlay", TextStyle::new(SMALL, MUTED));
+    draw.words("gameworld/person", Rect::new(beside, y, room * 0.3, 44.0), None, top.person, TextStyle::new(SMALL, TEXT).bold());
+    draw.words("gameworld/world", Rect::new(beside, y + 44.0, room * 0.3, 44.0), None, "WittyPlay", TextStyle::new(SMALL, MUTED));
     let back = format!("Back to {}", top.server);
-    let wide = (back.chars().count() as f32 * size * 0.56 + size * 2.0).min(room * 0.4);
-    let back_at = Rect::new(left + room - wide, y, wide, round);
+    let wide = (back.chars().count() as f32 * SMALL * 0.58 + SMALL * 2.0).min(room * 0.4);
+    let back_at = Rect::new(left + room - wide, y + 8.0, wide, 72.0);
     draw.button("gameworld/back", back_at, None, &back, false, "top", "leave".into());
-    let style = TextStyle { align: witty_scene::Align::Right, ..TextStyle::new(size, TEXT) };
-    let at = Rect::new(back_at.x - size * 9.0, y + size * 0.45, size * 8.0, size * 1.3);
+    let style = TextStyle { align: witty_scene::Align::Right, ..TextStyle::new(SMALL, TEXT) };
+    let at = Rect::new(back_at.x - size * 9.0, y + 22.0, size * 8.0, 44.0);
     draw.words("gameworld/clock", at, None, top.clock, style);
 
-    let top_edge = y + round + 44.0;
-    if let Some(page) = &mut world.open {
-        draw.scene.id = NodeId::of(&format!("Games/{}", page.id));
-        game::draw(&mut draw, page, viewport, left, room, top_edge);
+    let foot = height - insets.bottom.max(height * 0.05);
+    games::dock(&mut draw, width, foot, view);
+    let top_edge = y + round + 20.0;
+    let view = Rect::new(0.0, top_edge, width, foot - size * 2.6 - 12.0 - top_edge);
+    (draw, Place { left, room, view })
+}
+
+/// Draws the world's screen. `picture` gives the address of a game's picture at a width in pixels.
+pub fn scene(
+    world: &mut World,
+    viewport: &Viewport,
+    theme: &Theme,
+    top: &Top,
+    picture: &dyn Fn(&str, i32) -> Option<String>,
+) -> Scene {
+    if let Some(open) = &mut world.open {
+        let id = format!("Games/{}{}", open.id, if open.detail.is_none() { "/waiting" } else { "" });
+        let (mut draw, place) = page(viewport, theme, top, picture, "Game", &id, &world.view);
+        draw.media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
+        game::draw(&mut draw, open, viewport, (place.left, place.room), place.view);
         return draw.scene;
     }
-    let view = Rect::new(0.0, top_edge, width, height - top_edge);
-    draw.scene.scrollers.push(Scroller {
-        id: NodeId::of(LIST),
-        parent: None,
-        viewport: view,
-        axis: Axis::Vertical,
-        content: 0.0,
-        offset: 0.0,
-        margin: size * 3.0,
-        reversed: false,
-        covers: (0.0, height * 4.0),
-    });
+    match world.view.clone() {
+        View::Home => home_scene(world, viewport, theme, top, picture),
+        View::Games => games::scene(world, viewport, theme, top, picture),
+        View::Consoles => consoles::scene(world, viewport, theme, top, picture),
+        View::Console(id) => consoles::one(world, &id, viewport, theme, top, picture),
+    }
+}
+
+fn home_scene(
+    world: &mut World,
+    viewport: &Viewport,
+    theme: &Theme,
+    top: &Top,
+    picture: &dyn Fn(&str, i32) -> Option<String>,
+) -> Scene {
+    let waiting = world.home.is_none();
+    let id = if waiting { "Games/waiting" } else { "Games" };
+    let (mut draw, place) = page(viewport, theme, top, picture, "Games", id, &world.view);
+    draw.media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
+    let (width, height) = viewport.size;
+    let (size, left, room, view) = (draw.size, place.left, place.room, place.view);
+    draw.scroller(view, size * 3.0);
     // Inside the scrolling part, places are counted from its own top.
     let list = Some(0);
     let mut y = 4.0;
@@ -333,6 +509,7 @@ pub fn scene(
             let at = Rect::new(width / 2.0 - size * 5.0, at.bottom() + size, size * 10.0, size * 2.4);
             draw.button("gameworld/again", at, None, "Try again", true, "hero", "again".into());
         }
+        draw.scene.default_focus.get_or_insert(NodeId::of("gameworld/tab/home"));
         return draw.scene;
     }
     let home = world.home.as_ref().expect("said above");
@@ -381,7 +558,8 @@ pub fn scene(
             return;
         }
         draw.words(&format!("gameworld/{name}"), Rect::new(left, *y, room, 60.0), list, title, TextStyle::new(46.0, TEXT).bold());
-        let tile = (room - gap * 5.0) / 6.0;
+        // Six across, but never so tall that a row's names run into the bottom margin.
+        let tile = ((room - gap * 5.0) / 6.0).min(viewport.size.1 * 320.0 / 1080.0 / 1.4);
         let high = tile * 1.4;
         // Room above for a cover that lifts when it has the focus.
         let strip = Rect::new(0.0, *y + 66.0, width, high + 140.0);
@@ -411,7 +589,9 @@ pub fn scene(
             let rect = Rect::new(left + at as f32 * (tile + gap), 16.0, tile, high);
             let color = hue(&console.id);
             let key = format!("gameworld/console/{at}");
-            draw.card(&key, rect, row, Fill::Vertical(color.with_opacity(0.55), RAISED), 30.0);
+            let fill = Paint::Box { fill: Fill::Vertical(color.with_opacity(0.55), RAISED), radius: 30.0, border: None };
+            let said = format!("{}, {}", console.name, if console.lacks.is_empty() { "Ready" } else { console.lacks });
+            draw.press(&key, rect, row, fill, "consoles", format!("console/{}", console.id), &said);
             draw.machine(&key, Rect::new(rect.x + 20.0, rect.y + 16.0, rect.w - 40.0, 210.0), row, &console.id, &console.media);
             let (x, across) = (rect.x + 28.0, rect.w - 56.0);
             draw.words(&format!("{key}/short"), Rect::new(x, rect.y + 232.0, across, 58.0), row, &console.short, TextStyle::new(46.0, TEXT).bold());
@@ -425,12 +605,8 @@ pub fn scene(
     games_row(&mut draw, &mut y, "favorites", "Your favorites", &favorites);
     games_row(&mut draw, &mut y, "new", "New here", &new);
 
-    let content = y + height * 0.05;
-    if let Some(list) = draw.scene.scrollers.first_mut() {
-        world.offset = world.offset.clamp(0.0, (content - view.h).max(0.0));
-        list.content = content;
-        list.offset = world.offset;
-    }
+    draw.scene.default_focus.get_or_insert(NodeId::of("gameworld/tab/home"));
+    draw.finish(y, view, &mut world.offset);
     draw.scene
 }
 
@@ -457,5 +633,161 @@ mod tests {
         assert_eq!(home.new[0].picture.as_deref(), Some("8-poster"));
         let consoles: Vec<_> = home.consoles.iter().map(|c| (c.id.as_str(), c.lacks)).collect();
         assert_eq!(consoles, [("gba", ""), ("n64", "One small download")], "ready ones first, empty ones left out");
+    }
+
+    #[test]
+    fn a_covers_path_is_taken_as_the_module_gives_it() {
+        let item = json!({ "id": 1, "title": "Moth Racer", "poster": "/api/v2/pictures/13" });
+        assert_eq!(game(&item).and_then(|game| game.picture).as_deref(), Some("/api/v2/pictures/13"));
+    }
+
+    #[test]
+    fn what_a_console_lacks_is_told_as_the_pages_tell_it() {
+        let lack = |one| consoles::Lack::of(&one);
+        assert_eq!(lack(json!({ "ready": true })), consoles::Lack::Nothing);
+        assert_eq!(lack(json!({ "ready": true, "biosMissing": "boot.bin" })), consoles::Lack::Bios);
+        let wants = json!({ "ready": false, "installed": [{}], "capabilities": { "media": { "bios": "required" } } });
+        assert_eq!(lack(wants), consoles::Lack::Bios);
+        assert_eq!(lack(json!({ "ready": false, "reason": "gpu" })), consoles::Lack::Gpu);
+        assert_eq!(lack(json!({ "ready": false, "reason": "core" })), consoles::Lack::Core);
+    }
+
+    fn made_up() -> World {
+        let home = json!({ "continue": [], "recent": [{ "id": 1, "title": "Harbor Run", "console": "gba" }], "favourites": [] });
+        let all = json!([
+            { "id": "n64", "short": "N64", "name": "Sixty-four", "ready": false, "reason": "core", "totalGames": 4, "launched": 1996,
+              "cores": [{ "id": "fast", "name": "Fast", "license": "GPL-2.0" }, { "id": "even", "name": "Even", "license": "GPL-3.0" }],
+              "coreAbout": { "even": { "strength": "balanced" } } },
+            { "id": "gba", "short": "GBA", "name": "Handheld", "ready": true, "totalGames": 200, "launched": 2001 },
+            { "id": "lynx", "short": "LYNX", "name": "Lynx", "ready": false, "reason": "core", "launched": 1989 }
+        ]);
+        World { home: Some(read(&home, &all)), machines: Some(consoles::read(&all)), ..World::default() }
+    }
+
+    fn draw(world: &mut World, admin: bool) -> Scene {
+        let viewport = Viewport { size: (2304.0, 1296.0), scale: 1.0, insets: Default::default(), tv: true, comfort: Default::default() };
+        let top = Top { person: "Robin", server: "Harbor House", clock: "04:58", admin };
+        scene(world, &viewport, &Theme::default(), &top, &|_, _| None)
+    }
+
+    fn there(scene: &Scene, key: &str) -> bool {
+        scene.node(NodeId::of(key)).is_some_and(|node| node.focus.is_some())
+    }
+
+    /// Every stop a remote's arrows lead to from where the screen starts.
+    fn reached(mut scene: Scene) -> Vec<NodeId> {
+        use witty_scene::Direction::{Down, Left, Right, Up};
+        let start = scene.default_focus.expect("a screen starts somewhere");
+        let (mut found, mut at) = (vec![start], 0);
+        while at < found.len() {
+            for way in [Up, Down, Left, Right] {
+                scene.reveal(found[at]);
+                if let Some(next) = witty_scene::step(&scene, Some(found[at]), way)
+                    && !found.contains(&next)
+                {
+                    found.push(next);
+                }
+            }
+            at += 1;
+        }
+        found
+    }
+
+    #[test]
+    fn games_come_a_page_at_a_time_and_old_answers_are_left() {
+        let mut list = games::List::default();
+        let first = list.start().expect("asked");
+        assert_eq!((first.as_str(), list.start()), ("sort=title&limit=60&offset=0", None));
+        let games = |from: u32, n: u32| (from..from + n).map(|id| Game { id: id.to_string(), ..Game::default() }).collect();
+        list.take(&first, Ok((games(0, 60), 70)));
+        let second = list.more().expect("more to have");
+        assert_eq!(second, "sort=title&limit=60&offset=60");
+        list.take(&second, Ok((games(60, 10), 70)));
+        assert_eq!((list.items.as_ref().map(Vec::len), list.more()), (Some(70), None));
+        let newest = list.next_order();
+        list.take(&second, Ok((games(0, 1), 1)));
+        assert_eq!(list.total, 70, "an answer to what is no longer asked");
+        list.take(&newest, Err("No".into()));
+        assert_eq!((list.items.is_none(), list.problem.as_deref()), (true, Some("No")));
+    }
+
+    #[test]
+    fn back_goes_one_level_up_and_from_home_out() {
+        let mut world = made_up();
+        world.go(View::Console("gba".into()));
+        assert!(world.back());
+        assert_eq!(world.view, View::Home, "opened from Home");
+        world.go(View::Consoles);
+        world.go(View::Console("gba".into()));
+        assert!(world.back() && world.view == View::Consoles);
+        assert!(world.back() && world.view == View::Home);
+        assert!(!world.back());
+    }
+
+    #[test]
+    fn a_remote_reaches_everything_on_every_screen() {
+        let mut world = made_up();
+        let home = draw(&mut world, true);
+        assert!(there(&home, "gameworld/console/0") && there(&home, "gameworld/tab/games"));
+        world.go(View::Consoles);
+        let consoles = reached(draw(&mut world, true));
+        assert!(consoles.contains(&NodeId::of("gameworld/rest")));
+        world.show_rest = true;
+        let consoles = reached(draw(&mut world, true));
+        for key in ["machine/n64", "machine/gba", "machine/lynx", "tab/home", "back"] {
+            assert!(consoles.contains(&NodeId::of(&format!("gameworld/{key}"))), "{key}");
+        }
+        world.go(View::Games);
+        let asked = world.all.start().expect("asked");
+        let games = json!({ "items": (1..=8).map(|id| json!({ "id": id, "title": "A game", "console": "gba" })).collect::<Vec<_>>(), "total": 8 });
+        world.all.take(&asked, Ok(games::read(&games)));
+        let all = reached(draw(&mut world, true));
+        for key in ["game/1", "game/8", "favorites", "order", "set-up", "tab/consoles", "back"] {
+            assert!(all.contains(&NodeId::of(&format!("gameworld/{key}"))), "{key}");
+        }
+    }
+
+    #[test]
+    fn one_button_installs_a_core_and_only_for_who_may() {
+        let mut world = made_up();
+        world.go(View::Console("n64".into()));
+        let scene = draw(&mut world, true);
+        assert!(there(&scene, "gameworld/install"));
+        assert_eq!(scene.default_focus, Some(NodeId::of("gameworld/install")));
+        let offer = world.machines.as_ref().and_then(|all| all.iter().find(|m| m.id == "n64")?.offer.clone());
+        assert_eq!(offer.map(|offer| offer.id).as_deref(), Some("even"), "the balanced one");
+        assert!(!there(&draw(&mut world, false), "gameworld/install"));
+        world.installing = Some("n64".into());
+        assert!(!there(&draw(&mut world, true), "gameworld/install"), "nothing to press while it installs");
+        world.take(Brought::Installed { console: "n64".into(), answer: Err("No room".into()) });
+        assert!(there(&draw(&mut world, true), "gameworld/install"));
+    }
+
+    #[test]
+    fn the_lists_keep_clear_of_the_edges() {
+        let mut world = made_up();
+        for view in [View::Consoles, View::Games, View::Console("n64".into())] {
+            world.go(view);
+            for node in draw(&mut world, true).nodes {
+                if node.focus.is_some() && node.scroller.is_none() {
+                    let rect = node.rect;
+                    assert!(rect.x >= 115.0 && rect.right() <= 2304.0 - 115.0, "{rect:?}");
+                    assert!(rect.y >= 64.0 && rect.bottom() <= 1296.0 - 64.0, "{rect:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_letters_are_small_on_the_lists() {
+        let mut world = made_up();
+        for view in [View::Consoles, View::Games, View::Console("n64".into())] {
+            world.go(view);
+            for node in draw(&mut world, true).nodes {
+                if let Paint::Text { style, text } = &node.paint {
+                    assert!(style.size >= 34.0, "{text}: {}", style.size);
+                }
+            }
+        }
     }
 }
