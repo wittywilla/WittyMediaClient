@@ -40,7 +40,12 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     scene.push("shade", shade, None, paint);
     let paint = Paint::Box { fill: Fill::Vertical(black(160), black(0)), radius: 0.0, border: None };
     scene.push("shade/top", Rect::new(0.0, 0.0, width, inset.top + size * 6.0), None, paint);
-    top_title(scene, size, Rect::new(left, inset.top + size, right - left, size * 2.8), playing);
+    // The title ends where the button for the set begins.
+    let beside = if playing.tv && !playing.music { size * 9.0 } else { 0.0 };
+    top_title(scene, size, Rect::new(left, inset.top + size, right - left - beside, size * 2.8), playing);
+    if beside > 0.0 {
+        cast::corner(scene, viewport, theme);
+    }
 
     let steps = playing.steps;
     let back = Disc { words: format!("−{}", playing.back), ..Disc::pictured(REWIND, "", "") };

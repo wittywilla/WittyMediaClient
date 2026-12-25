@@ -17,6 +17,7 @@ pub mod playing;
 mod video;
 mod player_bar;
 mod player_headset;
+pub mod cast;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
@@ -1134,6 +1135,8 @@ pub struct NextCard<'a> {
 }
 
 pub struct Playing<'a> {
+    /// A television stands in the headset's room to cast to.
+    pub tv: bool,
     pub status: &'a str,
     pub paused: bool,
     pub position: f64,

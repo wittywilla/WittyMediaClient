@@ -60,7 +60,7 @@ pub fn index(behind: Behind) -> Option<usize> {
 
 /// How far before the person a set is first put, and how far to the right of where they look, in radians: near enough
 /// to read its words and to see what it is made of, and out of the middle, where the app's own pages are.
-const AHEAD: f32 = 1.6;
+const AHEAD: f32 = 1.9;
 const ASIDE: f32 = 0.42;
 /// How far over its step a set stands among the theatre's seats ahead, in metres.
 const SEAT_BACKS: f32 = 0.62;

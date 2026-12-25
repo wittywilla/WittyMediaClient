@@ -559,7 +559,8 @@ impl Stage {
 
     /// How wide the app's panel is now, in degrees.
     fn panel_wide(&self) -> f32 {
-        if self.player { self.prefs.panel.min(PLAYER_WIDE) } else { self.prefs.panel }
+        let beside = self.player || self.telly.stood;
+        if beside { self.prefs.panel.min(PLAYER_WIDE) } else { self.prefs.panel }
     }
 
     fn fit_app(&mut self) {
@@ -623,10 +624,8 @@ impl Stage {
     fn places(&self) -> Vec<(Which, Pose, Shape)> {
         let mut all = Vec::new();
         if !self.hidden && !self.covered() {
-            if !self.tv_covers() {
-                let (pose, shape) = self.app_place();
-                all.push((Which::App, pose, shape));
-            }
+            let (pose, shape) = self.app_place();
+            all.push((Which::App, pose, shape));
             if self.bar.is_shown() {
                 let (pose, shape) = self.bar_place();
                 all.push((Which::Bar, pose, shape));
@@ -1424,7 +1423,8 @@ impl Stage {
                 };
                 self.menu.prefs = prefs.clone();
                 self.take_prefs(prefs, out);
-                self.spot = Spot { turn: 0.0, rise: PANEL_RISE, far: self.prefs.panel_distance };
+                let turn = if self.telly.stood { telly::WINDOW_ASIDE } else { 0.0 };
+                self.spot = Spot { turn, rise: PANEL_RISE, far: self.prefs.panel_distance };
                 self.recentre(self.base().then(&self.head), false);
             }
             menu::Did::Close => self.close_cards(),

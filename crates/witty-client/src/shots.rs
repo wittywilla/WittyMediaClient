@@ -131,6 +131,7 @@ fn all(
         logs: true,
     };
     let playing = Playing {
+        tv: false,
         skip: None,
         status: "",
         paused: true,
@@ -648,6 +649,7 @@ fn entering(
 
 fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
     Playing {
+        tv: false,
         skip: None,
         status: "",
         paused: true,

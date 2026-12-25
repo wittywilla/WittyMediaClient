@@ -2,6 +2,7 @@
 //! app's own live TV, the same as the cable box's keys: nothing of changing channels is done here.
 
 use glam::{Vec2, Vec3};
+use witty_client::outside::Run;
 use witty_shell::hosted::Held as Keys;
 use witty_shell::{App as _, Key, NamedKey};
 
@@ -13,6 +14,11 @@ use crate::render::{Behind, Glow, Painter};
 use crate::sets;
 use crate::space::{Pose, WHOLE};
 use crate::tv::{self, Aim, Came, Deed, Tv};
+
+/// What an empty set says.
+const HOW: &str = "Pick something in the window, then press Cast to TV";
+/// How far to the left the app's window stands while the set is out, in radians: the set stands to the right.
+pub(super) const WINDOW_ASIDE: f32 = 0.52;
 
 #[derive(Default)]
 pub(super) struct Telly {
@@ -57,17 +63,9 @@ impl Stage {
         set.is_on() && set.is_here() && !self.menu_open && !self.hint && self.typing.is_none()
     }
 
-    /// This hand's buttons are the cable box's: the channel has the app's screen, or the hand points at the set. While the
-    /// person browses the app's own pages, they stay the app's.
+    /// This hand's buttons are the cable box's: it points at the set. Everywhere else they stay the app's.
     pub(super) fn tv_cable(&self, at: usize) -> bool {
-        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
-        self.tv_controls() && (self.telly.aim[at].is_some() || channel.is_some_and(|channel| channel.full))
-    }
-
-    /// The channel is on the set and nothing of the app stands over it, so the app's panel goes away.
-    pub(super) fn tv_covers(&self) -> bool {
-        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
-        self.tv_controls() && channel.is_some_and(|channel| channel.full && !channel.open)
+        self.tv_controls() && self.telly.aim[at].is_some()
     }
 
     pub(super) fn tv_step(&mut self, dt: f32) {
@@ -75,15 +73,10 @@ impl Stage {
         if stands != self.telly.stood {
             self.telly.stood = stands;
             self.hosted.app_mut().set_television(stands);
-            if stands {
-                self.tv_power(true);
-            } else {
-                self.telly.channel = None;
-                self.hosted.app_mut().stop_live();
-            }
+            // The window makes room for it, and takes its place again after.
+            (self.spot.turn, self.changed) = (if stands { WINDOW_ASIDE } else { 0.0 }, true);
+            self.tv_power(stands);
         }
-        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
-        let mut started = false;
         // Where nobody has put it yet, it comes to stand before the person.
         if stands && self.base.is_some() {
             let room = self.tv_room();
@@ -94,10 +87,13 @@ impl Stage {
                 self.menu.prefs = self.prefs.clone();
             }
         }
+        let casting = self.casting();
+        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
+        let film = self.now.as_ref().and_then(|(_, now)| now.film.as_ref());
+        let started = casting && self.cast_started();
         if stands && self.telly.set.is_on() {
-            match channel {
+            match channel.filter(|_| casting && film.is_none()) {
                 Some(channel) => {
-                    started = channel.started;
                     if !channel.number.is_empty() && self.telly.channel.as_ref() != Some(&channel.key) {
                         self.telly.set.show_number(&channel.number);
                         self.telly.channel = Some(channel.key.clone());
@@ -108,11 +104,12 @@ impl Stage {
                         self.telly.set.say(channel.typed.clone());
                     }
                 }
-                None if !self.telly.set.has_stand_in() => {
+                None if casting && film.is_none() && !self.telly.set.has_stand_in() => {
                     if let Some(why) = self.hosted.app().live_missing() {
                         self.telly.set.say(why.into());
                     }
                 }
+                None if !casting && !self.telly.set.has_stand_in() => self.telly.set.hint(HOW),
                 None => {}
             }
         }
@@ -120,10 +117,30 @@ impl Stage {
         self.telly.set.step(&self.prefs.tv, picture, self.prefs.calm, dt);
     }
 
+    /// The app has put something on the set.
+    pub(super) fn casting(&self) -> bool {
+        self.now.as_ref().is_some_and(|(_, now)| now.casting)
+    }
+
+    /// What is cast has a picture.
+    fn cast_started(&self) -> bool {
+        let Some((_, now)) = &self.now else { return false };
+        match &now.film {
+            Some(film) => film.run != Run::Loading,
+            None => now.channel.as_ref().is_some_and(|channel| channel.started),
+        }
+    }
+
     /// A frame and a channel's number on the set as though one played: only for pictures drawn without a headset.
     pub(crate) fn tv_stand_in(&mut self, wide: u32, high: u32, rgba: Vec<u8>, number: &str) {
         self.telly.set.stand_in(wide, high, rgba);
         self.telly.set.show_number(number);
+    }
+
+    /// A title page on the app's window, with something on the set if `cast` names it: only for pictures drawn without a
+    /// headset or a server.
+    pub(crate) fn show_demo_page(&mut self, document: &str, cast: Option<&str>) {
+        self.hosted.app_mut().show_demo_page(document, cast);
     }
 
     fn tv_power(&mut self, on: bool) {
@@ -133,10 +150,11 @@ impl Stage {
         // As loud as what plays, and not at all while that is muted.
         if on {
             app.play_short(sets::sound::RATE, move || sets::sound::on(era));
-            app.watch_live();
         } else {
             app.play_short(sets::sound::RATE, move || sets::sound::off(era));
-            app.stop_live();
+            if app.casting() {
+                app.stop_casting();
+            }
             self.telly.channel = None;
         }
     }
@@ -213,21 +231,25 @@ impl Stage {
             Deed::Colour | Deed::Flap | Deed::Rod(_) => {}
             Deed::Ok if !on => self.tv_power(true),
             _ if !on => {}
-            Deed::Channel(by) => self.hosted.app_mut().zap_live(i64::from(by)),
+            Deed::Channel(by) => self.hosted.app_mut().cast_channel(i64::from(by)),
             Deed::Volume(by) => {
                 let now = self.hosted.app_mut().turn_volume(f64::from(by) * 0.05);
                 self.telly.set.say(format!("Volume {}%", (now * 100.0).round()));
             }
             Deed::Mute => {
-                let off = self.hosted.app_mut().hush_live();
+                let off = self.hosted.app_mut().cast_hush();
                 self.telly.set.say(if off { "Mute" } else { "Sound on" }.into());
             }
-            Deed::Last => self.hosted.app_mut().last_live(),
+            Deed::Last => self.hosted.app_mut().cast_channel(0),
             Deed::Digit(digit) => self.tv_box(Key::Char(digit)),
             Deed::Info => self.tv_box(Key::Char('i')),
             Deed::Guide => self.tv_box(Key::Char('g')),
             Deed::Recent => self.tv_box(Key::Char('h')),
             Deed::Options => self.tv_box(Key::Char('o')),
+            // On a film, OK is its play and pause.
+            Deed::Ok if self.casting() && self.now.as_ref().is_some_and(|(_, now)| now.film.is_some()) => {
+                self.hosted.app_mut().cast_play_pause();
+            }
             Deed::Ok => self.tv_box(Key::Named(NamedKey::Enter)),
             Deed::Move(way) => self.tv_box(Key::Named(match way {
                 witty_scene::Direction::Up => NamedKey::ArrowUp,
@@ -256,12 +278,16 @@ impl Stage {
         if !self.prefs.tv.stands && self.telly.walls.is_none() {
             return Ok(());
         }
-        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
         let mut fresh = None;
         if self.telly.set.wants_picture() {
-            // Only a channel's picture is the set's: a film or a cover is not.
-            let captions = channel.map(|channel| channel.captions.clone()).unwrap_or_default();
-            let started = channel.is_some_and(|channel| channel.started);
+            // Only what was cast is the set's picture.
+            let started = self.casting() && self.cast_started();
+            let now = self.now.as_ref().map(|(_, now)| now).filter(|_| started);
+            let captions = now.and_then(|now| match &now.film {
+                Some(film) => Some(film.captions.clone()),
+                None => now.channel.as_ref().map(|channel| channel.captions.clone()),
+            });
+            let captions = captions.unwrap_or_default();
             let video = self.hosted.app_mut().sources().1.filter(|_| started);
             fresh = self.telly.set.draw(kit, &mut self.text, video, &captions)?;
         }

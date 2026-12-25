@@ -33,6 +33,8 @@ pub use touch::{Deed, Target, Touch, Works};
 
 /// How large it can be made, of the size it was built in.
 pub const SIZES: (f32, f32) = (0.5, 2.0);
+/// How large it is until somebody pulls it: a big set for a living room.
+const USUAL_SIZE: f32 = 1.5;
 /// The static that belongs to an old set, while the person has it on.
 const USUAL_FUZZ: f32 = 0.24;
 /// How far a wrist turns for one click of a knob, in radians.
@@ -129,7 +131,7 @@ impl Default for Choice {
         Self {
             stands: false,
             era: Era::Seventies,
-            size: 1.0,
+            size: USUAL_SIZE,
             reception: Reception::Static,
             remote: true,
             remote_style: None,
@@ -369,6 +371,13 @@ impl Tv {
     /// Says something on the picture for a moment.
     pub fn say(&mut self, words: String) {
         self.said = Some((words, 0.0));
+    }
+
+    /// Keeps words on the glass for as long as this is called, under whatever else is said.
+    pub fn hint(&mut self, words: &str) {
+        if self.said.as_ref().is_none_or(|(said, _)| said == words) {
+            self.say(words.to_owned());
+        }
     }
 
     /// There are words to put on the glass.

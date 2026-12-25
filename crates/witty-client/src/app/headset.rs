@@ -52,18 +52,17 @@ mod tests {
     #[test]
     fn faces_are_small_and_the_greeting_is_a_line() {
         let mut document: Document = serde_json::from_value(serde_json::json!({
-            "page": {"kind": "home"},
-            "root": {"component": "Page", "children": [
-                {"component": "Text", "props": {"role": "pageTitle", "text": "Good evening"}},
-                {"component": "Credits", "props": {"cardStyle": "person", "card": {"width": 200, "height": 200}}},
+            "version": 9,
+            "page": {"id": "home", "kind": "home", "title": "Home"},
+            "root": {"type": "Page", "id": "page", "children": [
+                {"type": "Text", "id": "greeting", "props": {"role": "pageTitle", "text": "Good evening"}},
+                {"type": "Credits", "id": "cast", "props": {"cardStyle": "person", "card": {"width": 200, "height": 200}}},
             ]},
         }))
-        .unwrap_or_default();
-        document.page.kind = "home".into();
+        .expect("a page");
         fit(&mut document);
-        if let [greeting, cast] = document.root.children.as_slice() {
-            assert_eq!(greeting.props.text("role"), "heading");
-            assert_eq!(cast.props.get("card").and_then(|card| card["width"].as_i64()), Some(FACE));
-        }
+        let [greeting, cast] = document.root.children.as_slice() else { panic!("two nodes") };
+        assert_eq!(greeting.props.text("role"), "heading");
+        assert_eq!(cast.props.get("card").and_then(|card| card["width"].as_i64()), Some(FACE));
     }
 }

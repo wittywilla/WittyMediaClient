@@ -303,6 +303,15 @@ fn demo_frame() -> (u32, u32, Vec<u8>) {
     (WIDE, HIGH, rgba)
 }
 
+/// A title page of our own, with a button that plays.
+const DEMO_PAGE: &str = r#"{"version": 9, "page": {"id": "detail", "kind": "detail", "title": "Harbour at Dusk"},
+"root": {"type": "Page", "id": "page", "children": [{"type": "DetailHeader", "id": "header", "props": {
+"title": "Harbour at Dusk", "kind": "movie", "tagline": "A boat, a sunset and the tide.",
+"overview": "A small sailing boat crosses the bay as the sun goes down behind the hills.",
+"facts": [{"id": "year", "value": "2026"}, {"id": "runtime", "value": "1 hr 20 min"}],
+"actions": [{"id": "play", "label": "Play", "icon": "play", "primary": true,
+"action": {"type": "play", "item": "1", "params": {"resume": false}}}]}}]}}"#;
+
 /// Each set where it first comes to stand, seen from the seat and then looked at with its remote in the hand; one with
 /// static, one in calm mode after the same choice, and one in the theatre.
 fn television(look: &mut Looking) -> Result<(), String> {
@@ -312,6 +321,25 @@ fn television(look: &mut Looking) -> Result<(), String> {
     look.settle()?;
     look.take("11-tv-menu", false)?;
     look.stage.back();
+    // The window beside an empty set, and with something cast: the set says how, the window has the button.
+    for (name, cast) in [("empty", None), ("cast", Some("Harbour at Dusk"))] {
+        look.head = Pose::new(EYE, Quat::IDENTITY);
+        look.input.hands = hands.clone();
+        look.prefs(|prefs| {
+            (prefs.room, prefs.calm) = (Kind::Living, true);
+            (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, crate::sets::Era::Seventies, Reception::Clean);
+        });
+        look.settle()?;
+        look.stage.show_demo_page(DEMO_PAGE, cast);
+        if cast.is_some() {
+            let (wide, high, frame) = demo_frame();
+            look.stage.tv_stand_in(wide, high, frame, "7");
+        }
+        look.settle()?;
+        look.take_nothing();
+        look.wait(5.0)?;
+        look.take(&format!("11-tv-window-{name}"), false)?;
+    }
     let mut views: Vec<(String, crate::sets::Era, Kind, bool, Reception)> = crate::sets::Era::ALL
         .into_iter()
         .map(|era| (era.file().to_owned(), era, Kind::Living, true, Reception::Static))
