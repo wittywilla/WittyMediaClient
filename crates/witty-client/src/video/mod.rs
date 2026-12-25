@@ -185,6 +185,10 @@ pub struct Session {
     pub trouble: Option<Trouble>,
     /// Waiting for data now, and since when.
     pub waiting: Option<Instant>,
+    /// When the server last said that it is converting this.
+    pub making: Option<Instant>,
+    /// What is waited for is still being converted.
+    pub preparing: bool,
     /// Whether a picture has come.
     pub blank: mend::Blank,
     /// It came to its end, and stays on the screen with what to watch next.
@@ -310,6 +314,8 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            making: None,
+            preparing: false,
             blank: mend::Blank::default(),
             over: None,
             suggest: None,
@@ -595,6 +601,8 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            making: None,
+            preparing: false,
             blank: mend::Blank::default(),
             over: None,
             suggest: None,
