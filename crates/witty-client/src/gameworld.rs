@@ -181,6 +181,8 @@ pub struct World {
     pub home: Option<Home>,
     pub problem: Option<String>,
     pub offset: f32,
+    /// How far each row of Home is moved along, by its name.
+    pub across: Vec<(String, f32)>,
     /// The game whose page is open over Home.
     pub open: Option<Box<game::Page>>,
     pub view: View,

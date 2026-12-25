@@ -160,7 +160,7 @@ fn mark(draw: &mut Drawing, key: &str, cover: Rect) {
     let round = draw.size * 2.2;
     let at = Rect::new(cover.x + draw.size * 0.6, cover.y + draw.size * 0.6, round, round);
     draw.card(&format!("{key}/mark"), at, Some(0), Fill::Solid(RAISED), round / 2.0);
-    let style = TextStyle::new(draw.super::SMALL, WARN).bold().centered();
+    let style = TextStyle::new(super::SMALL, WARN).bold().centered();
     let words = Rect::new(at.x, at.y + draw.size * 0.2, round, draw.size * 1.7);
     draw.scene.push(&format!("{key}/arrow"), words, Some(0), Paint::Text { text: "↓".into(), style });
 }
