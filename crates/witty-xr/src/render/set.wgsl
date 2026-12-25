@@ -330,7 +330,7 @@ fn lighten(seen: Seen, front: bool) -> vec4f {
     }
     let up = vec3f(0.0, 1.0, 0.0);
     let soft_narrow = max(rough, 0.34);
-    var from = array<vec3f, 3>(
+    var comes = array<vec3f, 3>(
         ahead * 0.80 - side * 0.70 + up * 0.70,
         ahead * 0.70 + side * 0.90 + up * 0.10,
         -ahead * 0.80 + side * 0.35 + up * 0.60,
@@ -341,7 +341,7 @@ fn lighten(seen: Seen, front: bool) -> vec4f {
         vec3f(1.0, 0.96, 0.92) * RIM,
     );
     for (var k = 0; k < 3; k++) {
-        let to = normalize(from[k]);
+        let to = normalize(comes[k]);
         // Wrapped a little past the edge, as light from something wide is.
         let wide = clamp((dot(normal, to) + 0.25) / 1.25, 0.0, 1.0);
         light += strong[k] * (matte * wide + lamp_mirrored(normal, v, to, soft_narrow, f0)) * open;
