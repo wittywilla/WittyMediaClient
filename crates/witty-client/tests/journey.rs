@@ -21,13 +21,18 @@ use witty_webview::{Backend, Bounds, Host, Open};
 /// these tests come to is held to that.
 fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
     let scene = app.scene(view, before, text);
-    let spoken = app.dress(scene, view, before, text);
-    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+    let spoken = app.dress(scene.clone(), view, before, text);
+    named(&spoken);
+    scene
+}
+
+/// Everything that can be used has words for a screen reader.
+fn named(spoken: &Scene) {
+    let nameless: Vec<_> = witty_shell::unnamed(spoken)
         .into_iter()
         .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
         .collect();
     assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
-    spoken
 }
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
@@ -365,7 +370,10 @@ impl Person {
     }
 
     fn look(&mut self) {
-        self.scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
+        // Made and dressed once, as a window does: dressing gives away what is only given once, such as a claim on focus.
+        let scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        self.scene = self.app.dress(scene, &self.view, Some(&self.scene), &mut self.text);
+        named(&self.scene);
     }
 
     /// Waits for something to be on the screen, as a person would.
@@ -420,7 +428,7 @@ impl Person {
         let field = self.scene.nodes.iter().find(|node| {
             node.access.as_ref().is_some_and(|access| access.role == Role::TextField && access.label == label)
         });
-        let field: NodeId = field.unwrap_or_else(|| panic!("no field {label} in {} {:?}", self.scene.title, crate::words(&self.scene))).id;
+        let field: NodeId = field.unwrap().id;
         assert!(self.app.event(Event::Type(field, words.into()), &mut Ask::default()));
     }
 
@@ -2537,7 +2545,7 @@ impl Person {
     /// A device that has used a server before starts at the list of servers: the form is one press away.
     fn at_the_form(&mut self) {
         // The start page, whatever it says at its head.
-        if matches!(self.scene.title.as_str(), "Servers" | "Welcome") {
+        if self.scene.title == "Servers" {
             self.app.show_sign_in_form();
             self.look();
         }
