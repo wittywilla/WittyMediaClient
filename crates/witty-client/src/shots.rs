@@ -222,6 +222,18 @@ fn all(
         let name = if state == 0 { "parts" } else { "parts-on" };
         out.push((name, own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
     }
+    let keys = crate::keys_page::items();
+    let show = Show {
+        title: "Keyboard shortcuts",
+        items: &keys,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names,
+        leaving: "Back",
+    };
+    out.push(("keys", own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
     let mut out: Vec<(String, Scene)> = out.into_iter().map(|(name, scene)| (name.to_owned(), scene)).collect();
     out.extend(invitations(viewport, theme, names, text));
     let more = entering(viewport, theme, names, text, &servers, &people);

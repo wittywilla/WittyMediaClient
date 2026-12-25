@@ -55,6 +55,10 @@ impl Prefs {
     }
 
     pub fn closed(&mut self, at: &Geometry) {
-        (self.size, self.position, self.fullscreen) = (Some(at.size), at.position, at.fullscreen);
+        // A minimized window on Windows says it is nowhere and no size: what was last known is kept then.
+        if at.size.0 >= 100.0 && at.size.1 >= 100.0 && at.position.is_none_or(|(x, y)| x > -30_000 && y > -30_000) {
+            (self.size, self.position) = (Some(at.size), at.position);
+        }
+        self.fullscreen = at.fullscreen;
     }
 }

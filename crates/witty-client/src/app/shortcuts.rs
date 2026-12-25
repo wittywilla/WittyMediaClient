@@ -1,14 +1,62 @@
 //! What a keyboard does from anywhere on the pages, beside the television's own keys, and the menu of a title that
 //! was found: a card of a page has the page's menu, and a result of a search is drawn by the app.
 
-use witty_scene::{Action, NodeId};
-use witty_shell::{Ask, Key};
+use witty_paint::Text;
+use witty_scene::{Action, NodeId, Scene};
+use witty_shell::{Ask, Event, Key, Viewport};
 
 use super::{Client, Screen};
+use crate::screens;
+use crate::settings_screens::{self, Show};
 use crate::screens::search as drawn;
 use crate::search::{Group, Hit, Search, View};
 
+/// The title of the list of keys, which is also its scene's name.
+pub(super) const KEYS_TITLE: &str = "Keyboard shortcuts";
+
 impl Client {
+    /// `?` shows the list of keys, on a page, a search and where a server is chosen, and `?` or Back puts it away.
+    /// The player has a list of its own. While it is up it takes every key; the arrows still move and scroll it.
+    pub(super) fn keys_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        let asked = matches!(event, Event::Key { key: Key::Char('?'), ctrl: false, alt: false, .. });
+        if !self.keys_sheet {
+            let here = matches!(self.screen, Screen::Page | Screen::Search | Screen::Servers(_) | Screen::Preferences(_));
+            if !asked || !here || self.in_field || self.page_asks() || self.tv_over() {
+                return false;
+            }
+            self.keys_sheet = true;
+        } else if asked || *event == Event::Back {
+            self.keys_sheet = false;
+        } else {
+            // A file that is dropped or handed over is still opened.
+            if matches!(event, Event::FilesDropped(_) | Event::FilesOpened(_)) {
+                self.keys_sheet = false;
+                ask.refresh();
+            }
+            return false;
+        }
+        ask.refresh();
+        true
+    }
+
+    pub(super) fn keys_scene(&self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        let before = before.filter(|scene| scene.id == NodeId::of(KEYS_TITLE));
+        let items = crate::keys_page::items();
+        let show = Show {
+            title: KEYS_TITLE,
+            items: &items,
+            note: None,
+            busy: false,
+            scrolled: before.and_then(|scene| scene.scrollers.first()).map(|list| list.offset),
+            fresh: before.is_none(),
+            names: &self.page_theme,
+            leaving: "Back",
+        };
+        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+            settings_screens::page(viewport, theme, text, &show)
+        })
+    }
+
     /// `/` searches, and Ctrl or Cmd with a number goes to that place of the menu. Never while a field is typed in,
     /// or under what the page asks. `false` when the key is neither.
     pub(super) fn go_key(&mut self, key: &Key, ctrl: bool, ask: &mut Ask) -> bool {

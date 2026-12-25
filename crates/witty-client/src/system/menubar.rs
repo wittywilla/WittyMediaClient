@@ -57,6 +57,7 @@ impl Bar {
             Submenu::with_items("Window", true, &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(None)]);
         let help = Submenu::with_items("Help", true, &[
                 &item("help", "Help and Diagnostics", None),
+                &item("keys", "Keyboard Shortcuts", None),
                 &line(),
                 &item("copy-diagnostics", "Copy Diagnostic Information", None),
                 &item("open-logs", "Open Logs Folder", None),
