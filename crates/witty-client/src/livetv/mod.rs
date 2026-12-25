@@ -289,6 +289,8 @@ pub enum Refusal {
     Unreachable(String),
     /// It opened and then stopped.
     Stopped(String),
+    /// The channel's address has nothing behind it.
+    NotFound,
 }
 
 impl Refusal {
@@ -329,6 +331,7 @@ impl Refusal {
             Self::Gone => "There is no such channel",
             Self::Unreachable(_) => "This channel didn't start",
             Self::Stopped(_) => "The channel stopped",
+            Self::NotFound => "Not found",
         }
     }
 
@@ -342,6 +345,7 @@ impl Refusal {
             | Self::Stopped(words) => words,
             Self::LiveNow => "Watch it live instead.",
             Self::Gone => "It may have been removed, or its number may have changed.",
+            Self::NotFound => "The server has nothing to send for this channel.",
         }
     }
 
