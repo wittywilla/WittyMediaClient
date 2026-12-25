@@ -138,6 +138,7 @@ impl Line {
             Self::Tags => 1000,
             Self::Genre => 60,
             Self::Find => 100,
+            Self::Words => 200,
         }
     }
 }
