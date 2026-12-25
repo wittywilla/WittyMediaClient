@@ -250,8 +250,11 @@ pub(crate) fn base(viewport: &Viewport) -> f32 {
 /// The size of the text of the signing-in screens. It goes on growing with a window taller than [`base`]'s sizes allow
 /// for, so that a large screen doesn't show a small page in the middle of it, and every one of them the same.
 pub(crate) fn signing_size(viewport: &Viewport) -> f32 {
-    let tall = if viewport.tv { 1080.0 } else { 1350.0 };
-    base(viewport) * (viewport.size.1 / tall).max(1.0)
+    // A television is the same height in points whatever its pixels, so it has one size.
+    if viewport.tv {
+        return base(viewport);
+    }
+    base(viewport) * (viewport.size.1 / 1350.0).max(1.0)
 }
 
 /// The window as a page is laid out in it. A television may cut off its edges, so 5% stays free on each side, unless the
