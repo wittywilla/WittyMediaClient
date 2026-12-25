@@ -57,6 +57,13 @@ impl Stage {
         set.is_on() && set.is_here() && !self.menu_open && !self.hint && self.typing.is_none()
     }
 
+    /// This hand's buttons are the cable box's: the channel has the app's screen, or the hand points at the set. While the
+    /// person browses the app's own pages, they stay the app's.
+    pub(super) fn tv_cable(&self, at: usize) -> bool {
+        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
+        self.tv_controls() && (self.telly.aim[at].is_some() || channel.is_some_and(|channel| channel.full))
+    }
+
     /// The channel is on the set and nothing of the app stands over it, so the app's panel goes away.
     pub(super) fn tv_covers(&self) -> bool {
         let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());

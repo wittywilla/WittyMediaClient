@@ -768,7 +768,7 @@ impl Stage {
             self.leads = 1 - self.leads;
         }
         let (leads, on_screen) = (self.leads, self.on_screen());
-        let cable = self.tv_controls();
+        let cable = [self.tv_cable(0), self.tv_cable(1)];
         // A or X that is the cable box's, and not a press.
         let mut boxed = [false; 2];
         let mut edges = [(None, None); 2];
@@ -806,7 +806,7 @@ impl Stage {
                 (None, Some(grip)) => Some(Held::Controller { grip: back.then(&grip), left: at == 0 }),
                 (None, None) => hand.mouse.then_some(Held::Nothing),
             };
-            boxed[at] = cable && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
+            boxed[at] = cable[at] && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
             state.pressed = hand.select.max(if hand.first && !boxed[at] { 1.0 } else { 0.0 });
             edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
             for (tap, (is, was)) in taps[at].iter_mut().zip([
@@ -860,7 +860,7 @@ impl Stage {
             }
             // The controller as the cable box has it: A OK, X info, Y the small guide, B back.
             if menu {
-                if cable && self.telly.aim[at].is_some() {
+                if cable[at] && self.telly.aim[at].is_some() {
                     self.tv_deed(Deed::Options);
                 } else {
                     self.toggle_menu();
@@ -1243,7 +1243,7 @@ impl Stage {
             _ => NamedKey::ArrowDown,
         };
         // With the set on, up and down change the channel, left is the small guide and right the recent ones.
-        if on != Some(Which::App) && self.tv_controls() {
+        if on != Some(Which::App) && self.tv_cable(at) {
             return self.tv_box(Key::Named(key));
         }
         self.hosted.key(Key::Named(key), None, false, Keys::default());

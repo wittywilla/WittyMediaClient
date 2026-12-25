@@ -67,6 +67,15 @@ still for three seconds goes away over a film, with its ray.
 no OpenXR at all, on any computer (a Mac too). [Monado](https://monado.freedesktop.org/) has a simulated
 headset (`SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`), for the OpenXR loop itself.
 
+## The Physical TV
+
+Menu, Place, "Physical TV" (or the TV tab, which also chooses the set and the remote). A set stands in the room and shows
+live TV through the app's own live screen, so changing channels is the cable box's code and nothing else. With the set on
+and the channel on the app's screen, or a hand pointing at the set: A OK, X info, left stick left or Y the small guide,
+right recent, up and down the channel, triggers pulled at nothing go back and on in time, B back, menu the channel's
+options while pointing at the set. Its knobs and the remote in the other hand work too; hold it to carry it, two hands
+resize it, a tap is a thump. Calm mode shows no static and no interference: a spoiled signal only dims the picture.
+
 ## On a computer
 
 A small window takes the mouse and keyboard (`desk.rs`): a click gives the mouse to the headset, F12 gives it back, and
@@ -88,6 +97,7 @@ both can be open at once; you sign in to a server in each.
 |---|---|
 | `space.rs` | Places, shapes, surfaces, and where a ray meets them |
 | `xr/` | OpenXR: the device, the loop with its layers, the hands |
+| `tv/`, `stage/telly.rs` | The Physical TV: a set of one of five times that stands in the room, with its remote, aerial and live channel |
 | `stage.rs` | Everything that happens in the room, with no headset known: the same for `--look` |
 | `desk.rs` | The computer's mouse and keyboard |
 | `gaze.rs` | Look and pinch |

@@ -191,7 +191,7 @@ pub struct Aim {
 /// What a hand has hold of.
 #[derive(Clone, Copy, Debug)]
 enum Grip {
-    Key { target: Target, remote: bool },
+    Key { target: Target },
     Turn { target: Target, roll: f32, clicks: i32, ever: bool },
     Slide { target: Target, from: f32, clicks: i32 },
     Rod { which: usize, was: Quat, from: Vec3, far: f32 },
@@ -442,7 +442,7 @@ impl Tv {
                     if deed == Deed::Flap {
                         self.flap = !self.flap;
                     }
-                    Grip::Key { target, remote: aim.remote }
+                    Grip::Key { target }
                 }
             }
         };
