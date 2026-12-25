@@ -9,7 +9,7 @@ use objc2_foundation::{NSFileManager, NSString};
 use super::{Shelf, shelf_file};
 
 /// The group the app and its extension are both in: `packaging/ios/TopShelf/group.entitlements`.
-const GROUP: &str = "group.com.wittywilla.wittymediaclient.next";
+const GROUP: &str = "group.com.wittywilla.wittymediaclient";
 
 // Loads the framework the class below is in.
 #[link(name = "TVServices", kind = "framework")]

@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaclient.next.topshelf</string>
+	<key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaclient.topshelf</string>
 	<key>CFBundleExecutable</key><string>TopShelf</string>
 	<key>CFBundleName</key><string>TopShelf</string>
 	<key>CFBundlePackageType</key><string>XPC!</string>
