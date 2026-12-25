@@ -114,6 +114,9 @@ impl Client {
     pub(super) fn stream_action(&mut self, action: &witty_screens::Action, ask: &mut Ask) {
         let (module, key) = (action.params.text("module"), action.params.text("key"));
         if action.url.is_empty() && !key.is_empty() {
+            if self.live_play_key(module, key) {
+                return;
+            }
             let Some(api) = self.api.clone() else { return };
             let item = (!action.item.is_empty()).then(|| action.item.clone());
             let body = ModulePlay { module: module.to_owned(), item, key: Some(key.to_owned()), at: None };
