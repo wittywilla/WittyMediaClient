@@ -449,7 +449,7 @@ pub fn sizes_screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasu
         let button = Chip {
             key,
             words: &label,
-            spoken: if view.title_is_show { label.clone().into() } else { format!("Keep {label}").into() },
+            spoken: if view.title_is_show { label.clone() } else { format!("Keep {label}") },
             rect: match scroller {
                 Some(_) => Rect::new(0.0, at as f32 * (chip_h + gap), width, chip_h),
                 None => Rect::new(x, y + at as f32 * (chip_h + gap), width, chip_h),

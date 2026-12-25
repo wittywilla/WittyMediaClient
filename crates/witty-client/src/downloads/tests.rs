@@ -382,7 +382,7 @@ fn the_next_episodes_are_the_ones_after_the_last_watched() {
 #[test]
 fn a_season_has_the_sizes_all_its_episodes_have() {
     let choice = |quality: &str, bytes| Choice { quality: quality.into(), label: quality.into(), bytes };
-    let part = |sizes| Part {
+    let part = |sizes| remote::Part {
         item: "1".into(),
         title: "1".into(),
         kind: "episode".into(),

@@ -37,7 +37,7 @@ use crate::api::Api;
 use crate::system::conditions::{self, Conditions as _};
 use crate::video::filters::Rules;
 use remote::Prepared;
-pub use remote::{Choice, Offer, Part};
+pub use remote::{Choice, Offer};
 pub use store::Series;
 use store::{Download, Index, Preparing, State};
 pub use store::{free_space, size_words};

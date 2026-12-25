@@ -286,7 +286,7 @@ impl Api {
     fn group_offer(&self, group: &Item) -> Result<Offer, String> {
         let season = group.kind == ItemKind::Season;
         let show = season
-            .then(|| group.parent_id.as_deref())
+            .then_some(group.parent_id.as_deref())
             .flatten()
             .and_then(|show| self.call(async |client| client.get_item(show).await).ok());
         let children: Vec<Child> = self
