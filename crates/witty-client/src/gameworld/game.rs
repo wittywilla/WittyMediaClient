@@ -163,7 +163,7 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
         draw.words("gameworld/no-saves", Rect::new(left, y, room, size * 2.8), list, words, TextStyle::new(super::SMALL, MUTED).lines(2));
         y += size * 3.0;
     } else {
-        let (wide, tall, gap) = (size * 11.0, size * 8.2, size * 1.2);
+        let (wide, tall, gap) = (460.0, 320.0, 36.0);
         for (place, save) in detail.saves.iter().take(12).enumerate() {
             let rect = Rect::new(left + place as f32 * (wide + gap), y, wide, tall);
             let key = format!("gameworld/save/{place}");

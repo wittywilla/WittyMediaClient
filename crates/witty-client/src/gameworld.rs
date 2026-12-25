@@ -257,6 +257,8 @@ pub fn scene(
     let (width, height) = viewport.size;
     let insets = viewport.insets;
     let size = crate::readers::letters(viewport);
+    // The world's focus ring is white, to be seen across a room on its colors.
+    let theme = &Theme { focus: TEXT, ..theme.clone() };
     let mut scene = Scene::new("Games", viewport.size, theme);
     scene.id = NodeId::of("Games");
     let media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
