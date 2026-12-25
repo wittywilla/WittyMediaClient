@@ -589,10 +589,10 @@ impl Player {
     }
 
     /// The newest picture, at the size it was made.
-    pub fn frame(&mut self) -> Option<&VideoFrame> {
+    pub fn frame(&mut self) -> Option<&Arc<VideoFrame>> {
         self.shared.fresh.store(false, Ordering::Release);
         self.frame = self.engine.as_ref().and_then(|engine| engine.latest_frame());
-        self.frame.as_deref()
+        self.frame.as_ref()
     }
 
     /// The subtitles to show now, words or pictures.
