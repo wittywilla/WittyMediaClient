@@ -1867,6 +1867,7 @@ impl View {
             Press::Notes(notes::Do::ReadAll) => return self.run(Op::Notes(notes::Ask::Read(None))),
             Press::Notes(notes::Do::Remove(id)) => return self.run(Op::Notes(notes::Ask::Remove(id))),
             Press::Notes(notes::Do::Removing(on)) => self.news.removing = on,
+            Press::Notes(notes::Do::Older) => self.news.older = true,
             Press::Notes(notes::Do::Clear(asked)) => self.news.clears = asked,
             Press::Notes(notes::Do::ClearGo) => {
                 if self.news.clears {

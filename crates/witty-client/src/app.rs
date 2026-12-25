@@ -3897,7 +3897,8 @@ impl App for Client {
     }
 
     fn bare(&self) -> bool {
-        self.only_picture()
+        // A game has an iPhone's and an iPad's whole screen; elsewhere the pointer stays for it.
+        self.only_picture() || cfg!(target_os = "ios") && matches!(self.screen, Screen::Game)
     }
 
     fn plain_typing(&self, field: NodeId) -> bool {
@@ -3961,6 +3962,10 @@ impl App for Client {
 
     fn plays(&self) -> bool {
         self.game_plays()
+    }
+
+    fn game_pads(&self) -> Option<witty_shell::GamePads> {
+        self.game_wants_pads()
     }
 
     fn played(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {

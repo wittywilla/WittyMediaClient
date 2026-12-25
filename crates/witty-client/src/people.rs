@@ -137,6 +137,7 @@ impl Line {
 /// What a button does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
+    ShowUsername,
     Open(Page),
     /// The page of one person.
     Person(String),
@@ -330,6 +331,8 @@ pub struct Room {
     whose: Option<String>,
     fresh: Fresh,
     picture: Option<Picture>,
+    /// Whether the name to sign in with shows beside the one that is shown.
+    show_username: bool,
     limits: Read<Draft>,
     switches: Read<switches::Set>,
     choices: Option<Choices>,
@@ -361,6 +364,7 @@ impl Room {
             whose: None,
             fresh: Fresh { role: Role::Kids, age: KIDS_AGE },
             picture: None,
+            show_username: false,
             limits: Read::Waiting,
             switches: Read::Waiting,
             choices: None,
@@ -432,6 +436,7 @@ impl Room {
                     .map(|person| (person.name.clone(), person.display_name.clone().unwrap_or_default()))?;
                 self.store(Line::Name, name);
                 self.store(Line::Shown, shown);
+                self.show_username = self.person().is_some_and(|person| person.show_username);
                 None
             }
             Page::Picture => {
@@ -536,6 +541,7 @@ impl Room {
             Do::NewAge(age) => self.fresh.age = age,
             Do::Create => return self.create(),
             Do::SaveNames => return self.save_names(),
+            Do::ShowUsername => self.show_username = !self.show_username,
             Do::Shape(shape) => {
                 let colour = self.picture.as_ref().map_or(PictureColour::Blue, |picture| picture.colour);
                 self.picture = Some(Picture { shape, colour });
@@ -554,7 +560,7 @@ impl Room {
                     name: person.name.clone(),
                     display_name: person.display_name.clone(),
                     picture: self.picture.clone(),
-                    show_username: None,
+                    show_username: Some(person.show_username),
                 };
                 return Turn::Ask(Ask::Change(person.id.clone(), Box::new(input)));
             }
@@ -783,7 +789,7 @@ impl Room {
             name,
             display_name: Some(shown).filter(|shown| !shown.is_empty()),
             picture: person.picture.clone(),
-            show_username: None,
+            show_username: Some(self.show_username),
         };
         Turn::Ask(Ask::Change(person.id.clone(), Box::new(input)))
     }
