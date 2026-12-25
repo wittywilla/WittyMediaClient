@@ -1396,6 +1396,13 @@ impl Client {
             reaching::LOGS => self.open_logs_folder(),
             screens::ADD | screens::ADD_GO => self.add_typed(ask),
             reaching::BROWSER => self.open_in_browser(ask),
+            screens::GET_SERVER => {
+                if let Err(why) = witty_shell::system::open_link(screens::SERVER_PAGE) {
+                    log::warn!("The browser couldn't be opened: {why}");
+                    ask.announce("The browser couldn't be opened");
+                }
+            }
+            screens::KEYS => self.keys_sheet = true,
             reaching::BOXES | reaching::EDIT_NAME | reaching::EDIT_ADDRESS => {}
             reaching::EDIT_SAVE => self.save_edited(ask),
             reaching::PASTE => self.paste_code(ask),

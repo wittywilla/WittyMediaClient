@@ -47,6 +47,8 @@ pub(super) struct Own {
     about: (String, String),
     /// More time was asked for after the app was left.
     holding: bool,
+    /// The system's time is kept until then, so that the last place in a film gets to the server.
+    saving_until: Option<Instant>,
     /// What the film was last held on its side as.
     held: bool,
     /// The screen was asked for the game's rate; `Some` while its new rate is still to be told to the server.
@@ -92,6 +94,7 @@ impl Own {
             interrupted: false,
             about: Default::default(),
             holding: false,
+            saving_until: None,
             held: false,
             game_screen: None,
             counted: None,
@@ -362,7 +365,10 @@ impl Client {
         }
         self.notice_sleep();
         self.update_wake(ask);
-        if self.own.holding && !self.downloads.snapshot().busy {
+        if self.own.saving_until.is_some_and(|until| until <= Instant::now()) {
+            self.own.saving_until = None;
+        }
+        if self.own.holding && self.own.saving_until.is_none() && !self.downloads.snapshot().busy {
             self.hold_on(false);
         }
         self.tell_system();
@@ -372,7 +378,7 @@ impl Client {
 
     pub(super) fn system_alarm(&self) -> Option<Instant> {
         let look = self.own.look_due.filter(|_| self.own.look.is_some() && self.own.looking.is_none() && self.may_look());
-        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until, look].into_iter().flatten().min()
+        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until, self.own.saving_until, look].into_iter().flatten().min()
     }
 
     /// Whether the device slept since the last look. What it was doing is taken up again then.
@@ -825,8 +831,9 @@ impl Client {
         if away && cfg!(vega) {
             self.artwork.forget();
         }
-        // A download that runs is given what time the system has left to give.
-        let busy = away && self.downloads.snapshot().busy;
+        // A download that runs is given what time the system has left to give, and a film a moment to save its place.
+        self.own.saving_until = (away && self.film.is_some()).then(|| Instant::now() + Duration::from_secs(10));
+        let busy = away && (self.downloads.snapshot().busy || self.own.saving_until.is_some());
         if busy != self.own.holding {
             self.hold_on(busy);
         }
