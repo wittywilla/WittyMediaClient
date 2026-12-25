@@ -103,7 +103,8 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     ];
     buttons(&mut form, theme, &list);
     form.y = form.y.max(low);
-    form.scene.default_focus = Some(NodeId::of(if main { AGAIN } else { CANCEL }));
+    // By touch or pointer nothing low on the page is focused: it would be scrolled into view, the title out of it.
+    form.scene.default_focus = Some(NodeId::of(if main || !viewport.tv { AGAIN } else { CANCEL }));
     middle(&mut form.scene, viewport, 1);
     form.scene
 }

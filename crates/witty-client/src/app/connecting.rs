@@ -269,6 +269,8 @@ pub(super) struct Scanning {
     serial: u64,
     /// What is said of a code that was read and isn't one to follow.
     other: Option<String>,
+    /// Opened to approve a device, not to add a server.
+    approving: bool,
 }
 
 enum Starting {
@@ -1167,7 +1169,9 @@ impl Client {
         } else {
             Starting::Unavailable("This device has no camera the app can use. Type the code instead.".to_owned())
         };
-        self.screen = Screen::Scan(Box::new(Scanning { state, preview: None, looked: None, serial: 0, other: None }));
+        let approving = matches!(self.screen, Screen::Approve(_));
+        let scanning = Scanning { state, preview: None, looked: None, serial: 0, other: None, approving };
+        self.screen = Screen::Scan(Box::new(scanning));
         if let Some(camera) = &mut self.connect.camera {
             camera.start();
         }
@@ -1242,11 +1246,22 @@ impl Client {
     pub(super) fn scanned(&mut self, link: Link) {
         self.stop_camera();
         if let Some(api) = &self.api {
-            if link.server.as_deref().is_some_and(|server| server != api.server()) {
+            if link.server.as_deref().is_none_or(|server| server == api.server()) {
+                return self.open_approve(Some(link.code));
+            }
+            let approving = match &self.screen {
+                Screen::Approve(_) => true,
+                Screen::Scan(scanning) => scanning.approving,
+                _ => false,
+            };
+            if approving {
                 let words = "That code is for another server than the one you are signed in to.".to_owned();
                 return self.show_approve(String::new(), Some(words));
             }
-            return self.open_approve(Some(link.code));
+            // Anywhere else it adds that server, with the same trust question as any new one.
+            self.name.clear();
+            self.password.clear();
+            self.connect.chosen.clone_from(&link.server);
         }
         let Some(server) = link.server else {
             // A code alone doesn't say which server it is from: all of them are asked, as for one that is typed.
