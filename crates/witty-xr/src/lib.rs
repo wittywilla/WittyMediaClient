@@ -4,6 +4,7 @@ pub mod around;
 pub mod bar;
 pub mod board;
 pub mod cinema;
+pub mod consoles;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod desk;
 pub mod film;

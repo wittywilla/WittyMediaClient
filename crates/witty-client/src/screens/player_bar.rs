@@ -179,6 +179,75 @@ fn pickers(playing: &Playing<'_>, u: f32, worded: bool) -> Vec<Control<'static>>
     ends
 }
 
+/// The keys in the middle of the row.
+fn transport(playing: &Playing<'_>, u: f32) -> Vec<Control<'static>> {
+    let steps = playing.steps;
+    let (back_words, back_spoken) = (format!("−{}", playing.back), format!("Back {} seconds", playing.back));
+    let (on_words, on_spoken) = (format!("+{}", playing.forward), format!("Forward {} seconds", playing.forward));
+    let mut part = Vec::new();
+    if steps.is_some() {
+        part.push(Control::chip(PREVIOUS, Some(PREV), None, "Previous", u));
+    }
+    let mut back = Control::chip(REWIND, None, Some(&back_words), "", u);
+    back.spoken = back_spoken.into();
+    part.push(back);
+    let (mark, word) = if playing.paused { (PLAY, "Play") } else { (PAUSE, "Pause") };
+    let mut play = Control::icon(PLAY_PAUSE, mark, word, u);
+    (play.wide, play.on) = (u * 3.0, true);
+    part.push(play);
+    let mut on = Control::chip(FORWARD, None, Some(&on_words), "", u);
+    on.spoken = on_spoken.into();
+    part.push(on);
+    if let Some(steps) = steps {
+        let mut next = Control::chip(NEXT, Some(SKIP_ON), None, "Next", u);
+        next.off = !steps.next;
+        part.push(next);
+    }
+    part
+}
+
+/// The time gone and the whole length.
+fn elapsed(playing: &Playing<'_>) -> String {
+    match playing.duration {
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
+        _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
+    }
+}
+
+/// Whether the bar has a loudness of its own: a television's is the set's own, and a phone's is the system's.
+fn slides(viewport: &Viewport) -> bool {
+    !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0
+}
+
+/// What goes first when the row is too narrow, on a tablet held upright or a small window. All of it is under "…" too.
+const SPARED: [&str; 8] = [
+    playing::FRAME_ON,
+    playing::FRAME_BACK,
+    playing::SAID,
+    playing::OPEN_SCENES,
+    REMOTE_OPEN,
+    UP_NEXT,
+    playing::OPEN_QUALITY,
+    playing::OPEN_SPEED,
+];
+
+/// The pickers there is room for beside the time, the mute and the transport.
+fn fitted(viewport: &Viewport, playing: &Playing<'_>, u: f32, left: f32, right: f32) -> Vec<Control<'static>> {
+    let gap = u * 0.25;
+    let time = elapsed(playing).chars().count() as f32 * u * 0.5;
+    let slider = if slides(viewport) { u * 6.9 } else { 0.0 };
+    let before = time + u * 3.0 + slider + u * 0.75;
+    let room = right - left - before - row_width(&transport(playing, u), gap) - u * 0.5;
+    let mut ends = ends(playing, u, right - left);
+    for spared in SPARED {
+        if row_width(&ends, gap) <= room {
+            break;
+        }
+        ends.retain(|control| control.key != spared);
+    }
+    ends
+}
+
 /// Where the unit and the two ends of the row are.
 fn across(viewport: &Viewport, u: f32) -> (f32, f32) {
     let edge = if viewport.tv { u * 2.0 } else { u };
@@ -200,7 +269,7 @@ pub(super) fn quality_chip(viewport: &Viewport, playing: &Playing<'_>) -> Option
     let u = unit(viewport, base(viewport))?;
     let (left, right) = across(viewport, u);
     let gap = u * 0.25;
-    let ends = ends(playing, u, right - left);
+    let ends = fitted(viewport, playing, u, left, right);
     let mut x = right - row_width(&ends, gap);
     for control in ends {
         if control.key == playing::OPEN_QUALITY {
@@ -281,32 +350,11 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     // The row: the time and mute, the transport in the middle, the pickers at the far end.
     let row = row_middle(viewport, u);
 
-    let steps = playing.steps;
-    let (back_words, back_spoken) = (format!("−{}", playing.back), format!("Back {} seconds", playing.back));
-    let (on_words, on_spoken) = (format!("+{}", playing.forward), format!("Forward {} seconds", playing.forward));
-    let mut middle_part = Vec::new();
-    if steps.is_some() {
-        middle_part.push(Control::chip(PREVIOUS, Some(PREV), None, "Previous", u));
-    }
-    middle_part.push(Control::chip(REWIND, None, Some(&back_words), &back_spoken, u));
-    let (mark, word) = if playing.paused { (PLAY, "Play") } else { (PAUSE, "Pause") };
-    let mut play = Control::icon(PLAY_PAUSE, mark, word, u);
-    (play.wide, play.on) = (u * 3.0, true);
-    middle_part.push(play);
-    middle_part.push(Control::chip(FORWARD, None, Some(&on_words), &on_spoken, u));
-    if let Some(steps) = steps {
-        let mut next = Control::chip(NEXT, Some(SKIP_ON), None, "Next", u);
-        next.off = !steps.next;
-        middle_part.push(next);
-    }
-
-    let ends = ends(playing, u, right - left);
+    let middle_part = transport(playing, u);
+    let ends = fitted(viewport, playing, u, left, right);
 
     // The time gone and the whole length, then mute.
-    let elapsed = match playing.duration {
-        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
-        _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
-    };
+    let elapsed = elapsed(playing);
     let time_w = elapsed.chars().count() as f32 * u * 0.5;
     let paint = Paint::Text { text: elapsed.clone(), style: TextStyle::new(u * 0.875, WHITE) };
     scene.push("time", Rect::new(left, row - u * 0.57, time_w, u * 1.15), None, paint).access =
@@ -318,8 +366,7 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let hush_x = left + time_w + u * 0.5;
     let mut left_end = hush_x + hush.wide;
     hush.draw(scene, theme, u, hush_x, row, "player/row");
-    // A television's loudness is the set's own, and a phone's is the system's.
-    if !viewport.tv && width.min(height) >= 600.0 {
+    if slides(viewport) {
         let track = Rect::new(left_end + u * 0.5, row - u * 0.1, u * 6.0, u * 0.2);
         volume(scene, theme, u, track, view);
         left_end = track.right() + u * 0.4;
@@ -389,8 +436,8 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     let (left, right) = (inset.left, width - inset.right);
     let film = !playing.music;
     // At least 64 of a screen 1080 high, and words of 24.
-    let tall = (u * 2.6).max(64.0 * height / 1080.0);
-    let letters = u.max(24.0 * height / 1080.0);
+    let tall = (u * 2.6).max(64.0 * height / 1296.0);
+    let letters = u.max(24.0 * height / 1296.0);
     let gap = letters * 0.6;
     let row = height - inset.bottom - tall / 2.0;
 

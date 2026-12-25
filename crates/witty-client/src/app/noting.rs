@@ -22,7 +22,7 @@ fn on_card(id: NodeId) -> bool {
 /// The menu with a bell at its far end, where the server's has none.
 pub(super) fn belled(mut menu: Menu) -> Menu {
     if !menu.items.iter().any(|item| item.route == "/notifications" || item.screen == "notifications") {
-        let bell = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "notifications", "kind": "native",
+        let bell = serde_json::json!({"id": "bell", "label": "Alerts", "icon": "notifications", "kind": "native",
             "route": "/notifications", "placement": "end", "screen": "notifications"});
         menu.items.extend(serde_json::from_value(bell).ok());
     }

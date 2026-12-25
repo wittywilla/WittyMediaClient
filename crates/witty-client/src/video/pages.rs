@@ -189,7 +189,7 @@ const fn fit_short(fit: Fit) -> &'static str {
     }
 }
 
-const fn size_words(size: SubtitleSize) -> &'static str {
+pub(crate) const fn size_words(size: SubtitleSize) -> &'static str {
     match size {
         SubtitleSize::Small => "Small",
         SubtitleSize::Normal => "Normal",
@@ -216,7 +216,7 @@ const fn color_words(color: SubtitleColor) -> &'static str {
     }
 }
 
-const SIZES: [SubtitleSize; 4] = [SubtitleSize::Small, SubtitleSize::Normal, SubtitleSize::Large, SubtitleSize::Huge];
+pub(crate) const SIZES: [SubtitleSize; 4] = [SubtitleSize::Small, SubtitleSize::Normal, SubtitleSize::Large, SubtitleSize::Huge];
 const STYLES: [SubtitleStyle; 4] =
     [SubtitleStyle::Plain, SubtitleStyle::Outline, SubtitleStyle::Shadow, SubtitleStyle::Box];
 const COLORS: [SubtitleColor; 4] =

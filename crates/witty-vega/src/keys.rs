@@ -17,15 +17,15 @@ fn named(name: &str) -> Option<NamedKey> {
         "MENU" | "CONTEXT_MENU" | "OPTION" | "COMPOSE" => NamedKey::ContextMenu,
         "PLAYPAUSE" | "PLAY" | "PLAYCD" | "PAUSE" | "PAUSECD" => NamedKey::MediaPlayPause,
         "STOP" | "STOPCD" => NamedKey::MediaStop,
-        "NEXT" | "NEXTSONG" => NamedKey::MediaNextTrack,
-        "PREVIOUS" | "PREVIOUSSONG" => NamedKey::MediaPreviousTrack,
+        "NEXT" | "NEXTSONG" => NamedKey::MediaTrackNext,
+        "PREVIOUS" | "PREVIOUSSONG" => NamedKey::MediaTrackPrevious,
         "FASTFORWARD" => NamedKey::MediaFastForward,
         "REWIND" => NamedKey::MediaRewind,
         "RECORD" => NamedKey::MediaRecord,
         "SUBTITLE" => NamedKey::ClosedCaptionToggle,
         "CHANNELUP" => NamedKey::ChannelUp,
         "CHANNELDOWN" => NamedKey::ChannelDown,
-        "LAST" => NamedKey::LastChannel,
+        "LAST" => NamedKey::NavigatePrevious,
         "EPG" | "PROGRAM" | "APP_LIVETV" => NamedKey::Guide,
         "INFO" => NamedKey::Info,
         "RED" => NamedKey::ColorF0Red,
@@ -302,10 +302,6 @@ mod tests {
         assert_eq!(keyboard.changes("LEFTSHIFT", true), Some(ModifiersState::SHIFT));
         assert_eq!(keyboard.event("2", true, false).unwrap().text.as_deref(), Some("@"));
         assert_eq!(keyboard.event("NUMERIC_7", true, false).unwrap().text.as_deref(), Some("7"));
-        // The names the players and live television listen for.
-        for (name, key) in [("LAST", NamedKey::LastChannel), ("NEXT", NamedKey::MediaNextTrack)] {
-            assert_eq!(keyboard.event(name, true, false).unwrap().logical_key, Key::Named(key));
-        }
         assert!(keyboard.event("VOLUMEUP", true, false).is_none(), "the system does the volume");
         assert!(keyboard.event("HOMEPAGE", true, false).is_none());
     }

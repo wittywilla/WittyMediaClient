@@ -49,7 +49,7 @@ use crate::queue::{self, Edit};
 use crate::router;
 use crate::screens::{
     self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
-    CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
+    CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
@@ -418,6 +418,8 @@ struct Choosing {
     scrolled: Option<f32>,
     /// The list was just opened, so there is no scene of it to read the scroll from.
     fresh: bool,
+    /// What is in the field a server is added by.
+    typed: String,
 }
 
 /// What is asked of someone who picked a profile.
@@ -3060,9 +3062,19 @@ impl Client {
                     ..Row::default()
                 };
                 let shown = Self::shown_tracks(film, &sheet.subtitles);
+                // How large the words are, at the foot of the sheet where they are chosen.
+                let now = kept.of(&film.item).look.size;
+                let sizes = video::pages::SIZES.iter().take(if sheet.subtitles.is_empty() { 0 } else { 4 });
+                let sizes = sizes.map(|size| Row {
+                    label: format!("{} text · Subtitle size", video::pages::size_words(*size)),
+                    chosen: *size == now,
+                    works: true,
+                    ..Row::default()
+                });
                 std::iter::once(off)
                     .chain(Self::find_row(film, &sheet.subtitles))
                     .chain(shown.iter().map(|at| row(&sheet.subtitles[*at])))
+                    .chain(sizes)
                     .collect()
             }
             Tab::Speed => speeds(film.fastest)
@@ -3100,6 +3112,14 @@ impl Client {
             Tab::Subtitles => {
                 if let Some(choice) = track(&sheet.subtitles, 1) {
                     self.pick_track(Kind::Subtitles, Some(&choice), false, ask);
+                } else {
+                    // The sizes come after the tracks.
+                    let head = 1 + usize::from(Self::find_row(film, &sheet.subtitles).is_some());
+                    let tracks = head + Self::shown_tracks(film, &sheet.subtitles).len();
+                    if let Some(size) = at.checked_sub(tracks).and_then(|at| video::pages::SIZES.get(at)) {
+                        let words = format!("{} subtitles", video::pages::size_words(*size));
+                        self.change_picture(video::viewing::Change::Size(*size), words, ask);
+                    }
                 }
             }
             Tab::Speed => {
@@ -4020,6 +4040,7 @@ impl App for Client {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
                 let scrolled = choosing.scrolled;
+                let typed = choosing.typed.clone();
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -4077,7 +4098,7 @@ impl App for Client {
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                     back: self.api.is_some(),
-                    logs,
+                    typed: &typed,
                 };
                 let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
@@ -4485,7 +4506,7 @@ impl App for Client {
                     over: film.view.over.as_ref(),
                     asking: self.playing.asking.is_some(),
                     said: may_hear_again,
-                    waiting: film.view.waiting.is_some(),
+                    waiting: film.view.waiting.map(|since| since.elapsed()),
                     buffered: (all > 0.0)
                         .then(|| self.player.as_ref().and_then(|player| player.snapshot().buffered))
                         .flatten()
@@ -5206,12 +5227,6 @@ impl Client {
             Action::App(ENTER) => self.enter_secret(),
             Action::App(CHANGE_SERVER) => self.choose_server(),
             Action::App(SIGN_OUT) => self.ask_to_sign_out(),
-            Action::App(ENTER_ADDRESS) => {
-                (self.address, self.name) = (String::new(), String::new());
-                self.password.clear();
-                self.fresh_form = true;
-                self.screen = Screen::Connect { problem: None, busy: false };
-            }
             Action::App(SAVED_FIRST) => {
                 let first = !self.saved_first();
                 self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));

@@ -241,6 +241,8 @@ pub enum Press {
     RestartGo,
     RestartCancel,
     // This device.
+    /// Shows or puts away the rare settings of one of its groups.
+    Fold(Group),
     OpensOn(Option<String>),
     TextSize(Option<f32>),
     Motion(Option<bool>),
@@ -423,6 +425,14 @@ pub struct Letter {
     pub chosen: bool,
 }
 
+/// The groups of "This device" that have rarely changed settings folded away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Look,
+    Text,
+    Control,
+}
+
 /// What is on a page, top to bottom.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
@@ -437,6 +447,11 @@ pub enum Item {
     /// A line of a list whose lines stand together on one card.
     Tile(Tile),
     Chips(Vec<Chip>),
+    /// A setting's name with its choices, of which one is chosen.
+    Choice {
+        label: String,
+        chips: Vec<Chip>,
+    },
     /// A whole-width button for somebody: their picture, what they're called, and what they are.
     Person {
         avatar: Avatar,
@@ -712,6 +727,8 @@ pub struct View {
     /// What the server has of what not every server has.
     pub features: crate::features::Features,
     gallery: usize,
+    /// The groups of "This device" whose rare settings are shown.
+    unfolded: Vec<Group>,
 }
 
 impl View {
@@ -748,6 +765,7 @@ impl View {
             doing: Arc::default(),
             features: Default::default(),
             gallery: 0,
+            unfolded: Vec::new(),
         };
         (view, Op::Me)
     }
@@ -1373,88 +1391,93 @@ impl View {
 
     fn device_page(&self, cx: &Context<'_>) -> Vec<Item> {
         let prefs = cx.prefs;
-        let tri = |now: Option<bool>, make: fn(Option<bool>) -> Press, words: [&str; 2]| {
-            Item::Chips(vec![
+        let choice = |label: &str, chips: Vec<Chip>| Item::Choice { label: label.into(), chips };
+        let tri = |label: &str, now: Option<bool>, make: fn(Option<bool>) -> Press, words: [&str; 2]| {
+            let chips = vec![
                 Chip::new("Automatic", make(None)).chosen(now.is_none()),
                 Chip::new(words[0], make(Some(true))).chosen(now == Some(true)),
                 Chip::new(words[1], make(Some(false))).chosen(now == Some(false)),
-            ])
+            ];
+            choice(label, chips)
         };
-        let mut opens = vec![Chip::new("Home", Press::OpensOn(None)).chosen(prefs.opens_on.is_none())];
-        opens.extend(cx.destinations.iter().filter(|(route, _)| route != "/").map(|(route, name)| {
-            Chip::new(name.clone(), Press::OpensOn(Some(route.clone())))
-                .chosen(prefs.opens_on.as_deref() == Some(route))
-        }));
+        // The rare settings of a group, behind a line that names them.
+        let fold = |items: &mut Vec<Item>, group: Group, names: &str, rare: Vec<Item>| {
+            let open = self.unfolded.contains(&group);
+            items.push(Item::Row {
+                label: if open { "Fewer".into() } else { "More".into() },
+                value: if open { String::new() } else { names.into() },
+                press: Press::Fold(group),
+            });
+            if open {
+                items.extend(rare);
+            }
+        };
+        let mut items = vec![
+            Item::Text("Kept on this device; the server never hears of them. Automatic follows the system.".into(), Tone::Quiet),
+            Item::Heading("Look".into()),
+            tri("Contrast", prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
+            tri("Motion", prefs.motion, Press::Motion, ["Reduce", "Don't reduce"]),
+        ];
+        let art = ArtLook::ALL
+            .into_iter()
+            .map(|look| Chip::new(look.name(), Press::AlbumArt(look)).chosen(prefs.art.unwrap_or_default() == look))
+            .collect();
+        let see_through = tri("See-through panels and effects", prefs.solid, Press::Solid, ["Solid", "As designed"]);
+        fold(&mut items, Group::Look, "See-through, album art", vec![see_through, choice("Album art", art)]);
+
         let mut sizes = vec![Chip::new("Automatic", Press::TextSize(None)).chosen(prefs.text.is_none())];
         sizes.extend(TEXT_SIZES.iter().map(|(name, size)| {
             Chip::new(*name, Press::TextSize(Some(*size)))
                 .chosen(prefs.text.is_some_and(|now| (now - size).abs() < 0.01))
         }));
-        let mut items = vec![
-            Item::Text("Kept on this device; the server never hears of them. Automatic follows the system.".into(), Tone::Quiet),
-            Item::Heading("Opens on".into()),
-            Item::Text("Where the app starts after you sign in.".into(), Tone::Quiet),
-            Item::Chips(opens),
-            Item::Heading("Text size".into()),
-            Item::Chips(sizes),
-            Item::Heading("Motion".into()),
-            tri(prefs.motion, Press::Motion, ["Reduce", "Don't reduce"]),
-            Item::Heading("Contrast".into()),
-            tri(prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
-            Item::Heading("Bold text".into()),
-            tri(prefs.bold, Press::Bolder, ["Bold", "Usual"]),
-            Item::Heading("Letters".into()),
-            Item::Chips(
-                std::iter::once(Chip::new("From the theme", Press::Letters(None)).chosen(prefs.letters.is_none()))
-                    .chain(Letters::ALL.into_iter().map(|set| {
-                        Chip::new(set.name(), Press::Letters(Some(set))).chosen(prefs.letters == Some(set))
-                    }))
-                    .collect(),
-            ),
-            Item::Heading("Album art".into()),
-            Item::Text("How a song’s cover is shown while it plays.".into(), Tone::Quiet),
-            Item::Chips(
-                ArtLook::ALL
-                    .into_iter()
-                    .map(|look| {
-                        Chip::new(look.name(), Press::AlbumArt(look)).chosen(prefs.art.unwrap_or_default() == look)
-                    })
-                    .collect(),
-            ),
-            Item::Heading("Language of the app".into()),
-            Item::Text("What the server sends comes in the server's language.".into(), Tone::Quiet),
-            Item::Chips(
-                std::iter::once(
-                    Chip::new("Automatic", Press::Language(None)).chosen(prefs.language.is_none()),
-                )
-                .chain(crate::words::languages().map(|(tag, name)| {
-                    Chip::new(name, Press::Language(Some(tag.into())))
-                        .chosen(prefs.language.as_deref() == Some(tag))
-                }))
-                .collect(),
-            ),
-            Item::Heading("See-through panels and effects".into()),
-            tri(prefs.solid, Press::Solid, ["Solid", "As designed"]),
-            Item::Heading("Captions".into()),
-            tri(prefs.captions, Press::Captioned, ["Always on", "Only when chosen"]),
-            Item::Heading("Audio description".into()),
-            tri(prefs.described, Press::Described, ["Use it", "Don't"]),
-        ];
+        let languages = std::iter::once(Chip::new("Automatic", Press::Language(None)).chosen(prefs.language.is_none()))
+            .chain(crate::words::languages().map(|(tag, name)| {
+                Chip::new(name, Press::Language(Some(tag.into()))).chosen(prefs.language.as_deref() == Some(tag))
+            }))
+            .collect();
+        items.extend([
+            Item::Heading("Text".into()),
+            choice("Text size", sizes),
+            tri("Bold text", prefs.bold, Press::Bolder, ["Bold", "Usual"]),
+            choice("Language of the app", languages),
+        ]);
+        let letters = std::iter::once(Chip::new("From the theme", Press::Letters(None)).chosen(prefs.letters.is_none()))
+            .chain(Letters::ALL.into_iter().map(|set| {
+                Chip::new(set.name(), Press::Letters(Some(set))).chosen(prefs.letters == Some(set))
+            }))
+            .collect();
+        fold(&mut items, Group::Text, "Letters", vec![choice("Letters", letters)]);
+
+        items.extend([
+            Item::Heading("Sound".into()),
+            tri("Captions", prefs.captions, Press::Captioned, ["Always on", "Only when chosen"]),
+            tri("Audio description", prefs.described, Press::Described, ["Use it", "Don't"]),
+            Item::Heading("Control".into()),
+        ]);
+        let mut opens = vec![Chip::new("Home", Press::OpensOn(None)).chosen(prefs.opens_on.is_none())];
+        opens.extend(cx.destinations.iter().filter(|(route, _)| route != "/").map(|(route, name)| {
+            Chip::new(name.clone(), Press::OpensOn(Some(route.clone())))
+                .chosen(prefs.opens_on.as_deref() == Some(route))
+        }));
+        items.push(choice("Opens on", opens));
         if crate::app::television::CHOOSES {
-            items.push(Item::Heading("TV mode".into()));
-            let words = "For a computer connected to a TV: large, and made for a remote. Back from Home leaves it.";
-            items.push(Item::Text(words.into(), Tone::Quiet));
-            items.push(tri(prefs.tv, Press::TvMode, ["On", "Off"]));
+            items.push(tri("TV mode", prefs.tv, Press::TvMode, ["On", "Off"]));
         }
-        items.push(Item::Heading("Play games in".into()));
-        items.push(tri(prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]));
-        items.push(Item::Heading("Game controller".into()));
-        let words = "For a controller whose A and B are the other way round from what you expect.";
-        items.push(Item::Text(words.into(), Tone::Quiet));
         let swapped = prefs.swapped == Some(true);
-        let press = Press::SwapConfirm(!swapped);
-        items.push(Item::Switch { label: "Swap confirm and back".into(), on: swapped, press, works: true });
-        items.push(Item::Heading("What is kept here".into()));
+        let rare = vec![
+            tri("Play games in", prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]),
+            Item::Switch { label: "Swap confirm and back".into(), on: swapped, press: Press::SwapConfirm(!swapped), works: true },
+        ];
+        fold(&mut items, Group::Control, "Games, controller buttons", rare);
+
+        items.push(Item::Heading("Data".into()));
+        if crate::diagnostics::outside::get().can_show_folder() {
+            items.push(Item::Row {
+                label: "Open logs folder".into(),
+                value: String::new(),
+                press: Press::Diagnostics(crate::diagnostics::Do::OpenFolder),
+            });
+        }
         items.push(Item::Row {
             label: Page::Wipe.title().into(),
             value: String::new(),
@@ -1781,6 +1804,10 @@ impl View {
             Press::Credits => return Effect::Credits,
             Press::Tasks(what) => return Effect::Tasks(what),
             Press::Gallery(state) => self.gallery = state,
+            Press::Fold(group) => match self.unfolded.iter().position(|open| *open == group) {
+                Some(at) => drop(self.unfolded.remove(at)),
+                None => self.unfolded.push(group),
+            },
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::Remote(what) => return Effect::Remote(what),
             Press::Party(what) => return Effect::Party(what),
@@ -2451,7 +2478,9 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
             | Item::Switch { press, .. }
             | Item::Person { press, .. }
             | Item::Slider { press, .. } => out.push(Act::Press(press.clone())),
-            Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
+            Item::Chips(chips) | Item::Choice { chips, .. } => {
+                out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone())));
+            }
             Item::Tile(tile) => out.extend(tile.press.clone().map(Act::Press)),
             Item::Cards(cards) => out.extend(cards.iter().map(|card| Act::Press(card.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),
