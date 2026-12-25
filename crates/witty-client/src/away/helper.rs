@@ -12,6 +12,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use witty_away::Key;
 
+/// Apple asks an entitlement of a socket of one's own on the multicast group, and none for its own Bonjour.
+const SYSTEM_NEARBY: bool = cfg!(target_vendor = "apple");
 /// How much of the talk waits in memory. A longer line comes in pieces.
 const ROOM: usize = 16 * 1024;
 /// The longest line that is read: a file of 128 KiB in base64, and what is around it.
@@ -63,6 +65,13 @@ pub enum Heard {
     },
     Offered(Gift),
     Taken {},
+    /// Only with `systemNearby`: what the system is to announce for a television that shows a code.
+    Announce {
+        service: String,
+        name: String,
+        port: u16,
+        txt: Vec<String>,
+    },
     Stopped {},
     NearbyOff {},
     Joined(Answer),
@@ -89,6 +98,9 @@ type Talk = Pin<Box<dyn Future<Output = ()>>>;
 pub struct Helper {
     heard: Receiver<Heard>,
     say: UnboundedSender<String>,
+    /// Looks for televisions through the system, for as long as the helper is held.
+    #[cfg(target_vendor = "apple")]
+    _looking: Option<super::bonjour::Looking>,
 }
 
 impl Helper {
@@ -108,7 +120,7 @@ impl Helper {
 
     /// Shows a code, for a phone nearby or to be typed at a server.
     pub fn join(key: &Key, name: &str, platform: &str, wake: impl Fn() + Send + 'static) -> Self {
-        let hello = json!({"key": key.text, "name": name, "platform": platform});
+        let hello = json!({"key": key.text, "name": name, "platform": platform, "systemNearby": SYSTEM_NEARBY});
         Self::run("witty-code", &hello, wake, |input, output| {
             Box::pin(async move { drop(wms_connect::joiner::run(input, output, Default::default()).await) })
         })
@@ -117,12 +129,25 @@ impl Helper {
     /// Looks for the television that shows a code, typed or read from its QR code.
     pub fn give(code: &super::giving::Code, wake: impl Fn() + Send + 'static) -> Self {
         let hello = match code {
-            super::giving::Code::Typed(code) => json!({"code": code}),
-            super::giving::Code::Scanned { link, .. } => json!({"link": link}),
+            super::giving::Code::Typed(code) => json!({"code": code, "systemNearby": SYSTEM_NEARBY}),
+            super::giving::Code::Scanned { link, .. } => json!({"link": link, "systemNearby": SYSTEM_NEARBY}),
         };
-        Self::run("witty-give", &hello, wake, |input, output| {
+        let helper = Self::run("witty-give", &hello, wake, |input, output| {
             Box::pin(async move { drop(wms_connect::tv::give(input, output, Default::default()).await) })
-        })
+        });
+        // What was scanned says where the television is; only a typed code has to be looked for.
+        #[cfg(target_vendor = "apple")]
+        let helper = {
+            let mut helper = helper;
+            if matches!(code, super::giving::Code::Typed(_)) {
+                let say = helper.say.clone();
+                helper._looking = super::bonjour::Looking::start(move |txt| {
+                    drop(say.send(json!({"type": "near", "txt": txt}).to_string()));
+                });
+            }
+            helper
+        };
+        helper
     }
 
     fn run(
@@ -154,7 +179,12 @@ impl Helper {
         if let Err(error) = started {
             log::error!("No thread for the connection helper: {error}");
         }
-        Self { heard, say }
+        Self {
+            heard,
+            say,
+            #[cfg(target_vendor = "apple")]
+            _looking: None,
+        }
     }
 
     pub fn heard(&self) -> Option<Heard> {
@@ -204,6 +234,9 @@ async fn speak(mut said: UnboundedReceiver<String>, mut writer: DuplexStream) {
 async fn listen(reader: DuplexStream, tell: &Sender<Heard>, wake: &(impl Fn() + Send)) {
     use tokio::io::AsyncReadExt;
     let mut reader = BufReader::new(reader);
+    // Held until the program ends: the television is findable only while it shows a code.
+    #[cfg(target_vendor = "apple")]
+    let mut announced = None;
     loop {
         let mut line = Vec::new();
         match (&mut reader).take(LONGEST).read_until(b'\n', &mut line).await {
@@ -211,6 +244,12 @@ async fn listen(reader: DuplexStream, tell: &Sender<Heard>, wake: &(impl Fn() + 
             Ok(_) => {}
         }
         match serde_json::from_slice(&line) {
+            #[cfg(target_vendor = "apple")]
+            Ok(Heard::Announce { service, name, port, txt }) => {
+                // The one before goes first, or the system would rename this one.
+                drop(announced.take());
+                announced = super::bonjour::Announced::new(&service, &name, port, &txt);
+            }
             Ok(heard) => {
                 if tell.send(heard).is_err() {
                     return;
