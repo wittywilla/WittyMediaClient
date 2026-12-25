@@ -4372,6 +4372,7 @@ impl App for Client {
                 // Asked before the film is borrowed to be drawn.
                 let stream_steps = self.stream_steps();
                 let together = self.in_party();
+                let tv = self.cast_offered();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                         screens::message(viewport, theme, text, "Loading…", false, false)
@@ -4520,7 +4521,6 @@ impl App for Client {
                     let list = NodeId::of("options/list");
                     before.and_then(|before| before.scrollers.iter().find(|one| one.id == list)).map(|one| one.offset)
                 });
-                let tv = self.cast_offered();
                 let playing = Playing {
                     tv,
                     options,

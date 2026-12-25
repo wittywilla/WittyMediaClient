@@ -31,7 +31,7 @@ impl Client {
             return Some((film.title.clone(), film.status.state == State::Paused));
         }
         let demo = || self.host.demo.clone().map(|title| (title, false));
-        self.channel_now().map(|channel| (channel.name, channel.run == crate::outside::Run::Paused)).or_else(demo)
+        self.channel_now().map(|channel| (channel.name, channel.run == super::outside::Run::Paused)).or_else(demo)
     }
 
     /// What the strip over the page says. It is there as long as the set is, so that casting is where one looks for it.

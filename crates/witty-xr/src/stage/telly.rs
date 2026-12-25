@@ -18,7 +18,7 @@ use crate::tv::{self, Aim, Came, Deed, Tv};
 /// What an empty set says.
 const HOW: &str = "Pick something in the window, then press Cast to TV";
 /// How far to the left the app's window stands while the set is out, in radians: the set stands to the right.
-pub(super) const WINDOW_ASIDE: f32 = 0.52;
+pub(super) const WINDOW_ASIDE: f32 = 0.6;
 
 #[derive(Default)]
 pub(super) struct Telly {

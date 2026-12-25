@@ -332,6 +332,13 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     let pane = Paint::new(0.35, 0.42, 0.55).always(0.05).gloss(0.4);
     mesh.block(Block::new(0.66, 0.28, 0.02).without(FRONT), at(0.0, floor + 2.95, BACK_WALL - 0.085), pane);
 
+    // The plinth a television stands on (`tv/place.rs`), low and dark walnut with a brass edge.
+    let (top, wide) = crate::tv::PLINTH;
+    let foot = floor_at(top.z - wide.y / 2.0);
+    let high = top.y - foot;
+    mesh.block(Block::new(wide.x, high, wide.y).round(0.02, 2).without(UNDER), at(top.x, top.y - high / 2.0, top.z), WALNUT);
+    mesh.block(Block::new(wide.x + 0.02, 0.025, wide.y + 0.02).round(0.01, 1), at(top.x, top.y - 0.05, top.z), BRASS);
+
     // The wall behind the screen, and a low stage under it.
     let wall = Vec3::new(-WALL, PIT - 0.1, SCREEN_WALL);
     mesh.flat(wall, Vec3::X * 2.0 * WALL, Vec3::Y * (CEILING - PIT + 0.1), 0.3, BLACK);

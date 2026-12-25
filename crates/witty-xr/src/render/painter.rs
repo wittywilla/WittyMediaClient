@@ -908,13 +908,14 @@ impl Painter {
             let pressed = hand.pressed.clamp(0.0, 1.0);
             let leads = if hand.leads { 1.0 } else { 0.35 };
             let white = Vec3::new(0.86, 0.93, 1.0);
-            let end = ray.at + ray.ahead() * hand.far.unwrap_or(2.2).max(0.02);
+            // Pointing at nothing it is a short stub: a long line into the air reads as a thing that is held.
+            let end = ray.at + ray.ahead() * hand.far.unwrap_or(0.25).max(0.02);
             let item = Item {
                 a: ray.at.extend(0.0011 + 0.0011 * pressed),
                 b: end.extend(0.0),
                 c: white.extend(leads * (0.55 + 0.45 * pressed)),
                 // It fades out to nothing, unless it meets something.
-                d: Vec4::X * if hand.far.is_some() { 0.22 } else { 0.0 },
+                d: Vec4::X * if hand.far.is_some() { 0.10 } else { 0.0 },
                 ..Item::default()
             };
             if hand.held != Held::Nothing {

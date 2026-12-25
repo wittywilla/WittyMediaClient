@@ -199,20 +199,20 @@ pub(crate) fn made() -> Made {
         tube: Tube { grey: 0.0, lines: 1.0, deep: 0.010, green: 1.0 },
         skins: bits::skins([
             // CASE
-            Skin { often: [20.0; 2], relief: 1.5, dust: 0.25, ..new(GRAINED, [0.062, 0.062, 0.066], [0.26, 0.62]) },
+            Skin { often: [20.0; 2], relief: 1.5, dust: 0.25, ..new(GRAINED, [0.130, 0.132, 0.142], [0.26, 0.62]) },
             // GLOSS
             Skin { coat: 1.0, coat_rough: 0.05, ..new(PLAIN, [0.022, 0.022, 0.024], [0.3, 0.5]) },
             // SILVER
             Skin { metal: 0.85, ..new(PLAIN, [0.50, 0.505, 0.52], [0.26, 0.48]) },
             // BACK
-            Skin { often: [20.0; 2], dust: 0.5, ..new(GRAINED, [0.045, 0.045, 0.047], [0.40, 0.80]) },
+            Skin { often: [20.0; 2], dust: 0.5, ..new(GRAINED, [0.085, 0.085, 0.092], [0.40, 0.80]) },
             // RACK
             Skin {
                 often: [1.0 / LEAF.x, 1.0 / LEAF.y],
                 matched: 1.0,
                 relief: 1.6,
                 dust: 0.35,
-                ..new(ASH, [1.8; 3], [0.28, 0.58])
+                ..new(ASH, [3.2; 3], [0.28, 0.58])
             },
             // RED
             Skin { ..new(PLAIN, [0.46, 0.020, 0.014], [0.25, 0.45]) },
