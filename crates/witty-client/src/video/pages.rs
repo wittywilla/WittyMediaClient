@@ -105,6 +105,8 @@ pub enum Pick {
     PadHome,
     /// The other devices, to play this on one of them.
     Elsewhere,
+    /// The system's own player takes over, which has its AirPlay button.
+    AirPlay,
     /// Watching together with others.
     Party,
     /// One picture back, or on.
@@ -604,6 +606,9 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
         out.push(Line::does("Small window over the others", None, Pick::Do(shortcuts::Command::Small)));
     }
     out.push(Line::does("Remote on the screen", None, Pick::Do(shortcuts::Command::Remote)));
+    if session.airplay {
+        out.push(Line::does("AirPlay", None, Pick::AirPlay));
+    }
     out.push(Line::does(ELSEWHERE, None, Pick::Elsewhere));
     out.push(Line::does(PARTY, None, Pick::Party));
     out.push(Line::link(Page::Streaming.label(), Some(ctx.kept.streaming.words().to_owned()), Page::Streaming));

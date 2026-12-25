@@ -144,6 +144,10 @@ impl Client {
                 let now = self.handed();
                 return self.open_remote(now);
             }
+            Chosen::AirPlay => {
+                film.sheet = None;
+                return self.air(ask);
+            }
             Chosen::Party => {
                 film.sheet = None;
                 return self.open_party();

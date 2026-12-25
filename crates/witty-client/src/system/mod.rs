@@ -27,6 +27,8 @@ mod apple_now;
 mod apple_shelf;
 #[cfg(target_os = "tvos")]
 mod display;
+#[cfg(target_os = "ios")]
+mod airplay;
 #[cfg(any(target_os = "ios", target_os = "visionos"))]
 mod pip;
 #[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
@@ -35,6 +37,8 @@ mod computer;
 mod menubar;
 #[cfg(any(target_os = "tvos", test))]
 mod shelf_file;
+#[cfg(target_vendor = "apple")]
+pub(crate) mod surface;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
 #[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
@@ -203,6 +207,8 @@ pub struct Has {
     pub session: bool,
     /// Picture in picture can be asked for by a button, while the app is on screen.
     pub pip_button: bool,
+    /// The system has a player of its own that can send a film to a television: AirPlay.
+    pub airplay: bool,
 }
 
 pub trait System {
@@ -247,6 +253,16 @@ pub trait System {
     /// Puts the film in the small window now. `false` where that can't be asked.
     fn start_small(&mut self) -> bool {
         false
+    }
+
+    /// Puts the system's player over the app, going on from `at` seconds. `false` where there is none.
+    fn air(&mut self, _url: &str, _at: f64, _muted: bool) -> bool {
+        false
+    }
+
+    /// Once the system's player has been closed: the second it had reached.
+    fn aired(&mut self) -> Option<f64> {
+        None
     }
 
     /// Asks for a little more time once the app is left, while something is being fetched, or gives it back.

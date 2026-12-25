@@ -27,6 +27,8 @@ pub struct Phone {
     view: Option<std::ptr::NonNull<std::ffi::c_void>>,
     #[cfg(any(target_os = "ios", target_os = "visionos"))]
     pip: Option<super::pip::Pip>,
+    #[cfg(target_os = "ios")]
+    airing: Option<super::airplay::Airing>,
     #[cfg(any(target_os = "ios", target_os = "visionos"))]
     sideways: bool,
     #[cfg(target_os = "tvos")]
@@ -236,6 +238,7 @@ impl System for Phone {
             hides: true,
             small,
             pip_button: small,
+            airplay: cfg!(target_os = "ios"),
             turns,
             shelf: cfg!(target_os = "tvos"),
             session: true,
@@ -285,6 +288,19 @@ impl System for Phone {
             (None, Some(_)) if !super::pip::Pip::active() && !super::pip::Pip::wanted() => self.pip = None,
             _ => {}
         }
+    }
+
+    #[cfg(target_os = "ios")]
+    fn air(&mut self, url: &str, at: f64, muted: bool) -> bool {
+        self.airing = super::airplay::Airing::start(url, at, muted);
+        self.airing.is_some()
+    }
+
+    #[cfg(target_os = "ios")]
+    fn aired(&mut self) -> Option<f64> {
+        let at = self.airing.as_ref()?.closed_at()?;
+        self.airing = None;
+        Some(at)
     }
 
     #[cfg(any(target_os = "ios", target_os = "visionos"))]

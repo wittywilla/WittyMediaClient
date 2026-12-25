@@ -24,6 +24,7 @@ use crate::prefs::Prefs;
 use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
+mod airplaying;
 mod headset;
 mod cast;
 mod credits;
@@ -149,6 +150,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// A playback made for the system's player, and the second to go on from.
+    Airing(Result<Playback, String>, f64),
     /// The profile's content filters were read again, or changed.
     Filters(Result<(), String>),
     /// The server was asked what the title of a copy marks.
@@ -881,6 +884,7 @@ pub struct Client {
     routes: crate::modroutes::Routes,
     /// What plays, in the full player or in the bar over the pages.
     film: Option<Film>,
+    aired: Option<airplaying::Aired>,
     /// The title last asked to play, with whether from its kept place; and what was said when it didn't start.
     play_asked: Option<(String, bool)>,
     play_failed: Option<String>,
@@ -1096,6 +1100,7 @@ impl Client {
             browser: None,
             discovery: (discover::GROUP, Rules::default()),
             film: None,
+            aired: None,
             play_asked: None,
             play_failed: None,
             host: Default::default(),
@@ -3356,6 +3361,7 @@ impl Client {
     fn finish(&mut self, done: Done, ask: &mut Ask) {
         match done {
             Done::Saved => return,
+            Done::Airing(made, at) => return self.airing_ready(made, at, ask),
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
@@ -4682,6 +4688,7 @@ impl App for Client {
                         .then_some(video::viewing::Pad { strip: mine.strip, ..self.viewing.pad }),
                     turns: self.own.turns(),
                     pip: film.view.pip,
+                    airplay: film.view.airplay,
                     scenes: !film.view.served.scenes.is_empty(),
                     served: film.local.is_none(),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {
@@ -5074,6 +5081,7 @@ impl App for Client {
             self.finish(done, ask);
         }
         self.world_wake(ask);
+        self.airing_wake(ask);
         self.welcome_newcomer(ask);
         self.title_art_wake(ask);
         // A server that was heard, or let go of, changes the list.
@@ -5224,6 +5232,7 @@ impl App for Client {
         screen
             .into_iter()
             .chain(self.world_alarm())
+            .chain(self.airing_alarm())
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.remote_alarm())

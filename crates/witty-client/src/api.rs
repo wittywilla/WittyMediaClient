@@ -810,6 +810,15 @@ impl Api {
         }
     }
 
+    /// Asks for a title as the system's own player and a television over AirPlay can play it, from `at_ms`.
+    pub fn play_for_airplay(&self, item: &str, at_ms: i64) -> Result<Playback, String> {
+        let mut body = Self::playing(true);
+        body.device = device::for_airplay();
+        body.position_ms = Some(at_ms.max(0));
+        let asked = self.attempt(async |client| client.start_playback(item, &body).await);
+        asked.map(|playback| self.whole(playback)).map_err(|failed| failed.words)
+    }
+
     /// A playback whose address is whole, to open as it is.
     fn whole(&self, mut playback: Playback) -> Playback {
         playback.url = Secret::new(self.url(playback.url.expose()));
