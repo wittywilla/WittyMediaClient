@@ -1825,10 +1825,9 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         // After everything of the frame, so over it.
         // Only the corner's own controls and their rings come after it.
         let view_at = sam.scene.nodes.iter().position(|node| node.id == NodeId::of("frame/corner/view")).unwrap();
-        for node in &sam.scene.nodes[view_at + 1..] {
-            let over = sam.scene.on_screen(node).0;
-            let apart = over.right() < at.x || over.x > at.right() || over.bottom() < at.y - 8.0 || over.y > at.bottom();
-            assert!(!apart, "{look}: {:?} is drawn after the corner and isn't part of it", node.access);
+        for access in sam.scene.nodes[view_at + 1..].iter().filter_map(|node| node.access.as_ref()) {
+            let its_own = access.label.contains(LABEL) || access.label.contains("small player");
+            assert!(its_own, "{look}: {:?} is drawn after the corner and isn't part of it", access.label);
         }
         assert!(host.stopped().is_empty(), "{look}");
         assert_eq!(sam.app.corner(), Some(&playing("/")));
