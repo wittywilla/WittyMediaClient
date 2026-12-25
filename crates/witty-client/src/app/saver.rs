@@ -40,7 +40,10 @@ impl Client {
         let playing = self.film.as_ref().is_some_and(|film| film.status.state == State::Playing && !film.audio_only);
         let limited = self.api.as_ref().is_some_and(|api| !api.admin())
             && self.time.last.as_ref().is_some_and(|time| !time.allowed || time.remaining_seconds.is_some());
-        self.tv && !playing && !limited && !self.live_plays() && self.disc.is_none() && self.game.is_none()
+        // A slideshow and followed words are being watched with nothing pressed.
+        let slides = matches!(&self.screen, Screen::Photo(photo) if photo.slideshow.is_some());
+        let watched = slides || self.hear_watched();
+        self.tv && !playing && !watched && !limited && !self.live_plays() && self.disc.is_none() && self.game.is_none()
     }
 
     pub(super) fn saver_alarm(&self) -> Option<Instant> {

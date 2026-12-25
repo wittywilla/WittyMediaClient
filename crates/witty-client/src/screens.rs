@@ -934,6 +934,21 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let (x, width) = column(viewport, size * 34.0);
     let height = size * 4.0;
     let rect = Rect::new(x, viewport.size.1 - height - size * 2.0, width, height);
+    toast_at(scene, theme, size, rect, words, bad);
+}
+
+/// A [`toast`] while something plays. A television's is small and at the top, clear of the subtitles.
+pub fn toast_over_picture(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, bad: bool) {
+    if !viewport.tv {
+        return toast(scene, viewport, theme, words, bad);
+    }
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 22.0);
+    let rect = Rect::new(x, viewport.insets.top + size * 2.0, width, size * 4.0);
+    toast_at(scene, theme, size, rect, words, bad);
+}
+
+fn toast_at(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, words: &str, bad: bool) {
     let line = if bad { theme.danger } else { theme.accent };
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
     let role = if bad { Role::Alert } else { Role::Status };

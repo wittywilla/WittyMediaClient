@@ -29,6 +29,8 @@ const SERVER: &str = "tellServer";
 const DOWNLOADS: &str = "tellDownloads";
 /// The page of invitations: somebody waits to be let in, came in, or tried a used one.
 pub const INVITED: &str = "/settings/p2p";
+/// Where the server's word about a nearly full drive leads.
+const DRIVE_FULL: &str = "/page/room%2Fmake";
 /// How many are shown at once: the newest. The rest are on the page.
 pub const MOST: usize = 3;
 /// How often the server is asked anew, for what was read or came on another device.
@@ -79,6 +81,11 @@ impl Note {
     /// The page of the server's it opens, if it is one: never another place's address.
     pub fn page(&self) -> Option<&str> {
         self.link.as_deref().filter(|link| link.starts_with('/') && !link.starts_with("//"))
+    }
+
+    /// Worth a card over a film: what the server calls urgent, and a drive that is nearly full.
+    pub fn matters(&self) -> bool {
+        self.urgent || self.page() == Some(DRIVE_FULL)
     }
 }
 
@@ -420,6 +427,13 @@ mod tests {
         };
         assert_eq!(note("/item/3").page(), Some("/item/3"));
         assert_eq!(note("https://example.com").page(), None);
+        assert!(!note("/item/3").matters() && note(DRIVE_FULL).matters());
+        // Over a film only that one is left, by itself.
+        let mut cards = cards::Cards::default();
+        let full = Note { id: 2, ..note(DRIVE_FULL) };
+        cards.offer(&[note("/item/3"), full.clone(), Note { id: 3, ..note("/item/4") }]);
+        cards.during_film();
+        assert_eq!(cards.show().map(|(card, _)| card.ids.clone()), Some(vec![full.id]));
     }
 
     #[test]

@@ -459,6 +459,11 @@ pub enum Item {
         value: String,
         press: Press,
     },
+    /// A large drawing over a few large words: what a child is told when the time is up.
+    Big {
+        outline: &'static str,
+        words: &'static str,
+    },
     /// Somebody's picture, large, and whose it is.
     Avatar(Avatar, String),
     /// Something that is on or off: pressing it turns it the other way.

@@ -56,7 +56,11 @@ impl Cards {
             self.withdraw(note.id);
             // Who asks to come in is said by itself, never counted in with others.
             let alone = |page: Option<&str>| page == Some(super::INVITED);
-            let like = |card: &&mut Card| card.kind == note.kind && !alone(card.page.as_deref()) && !alone(note.page());
+            // Nor what matters: it keeps its own words, over a film too, and isn't counted as "finished".
+            let matters = note.matters();
+            let like = |card: &&mut Card| {
+                card.kind == note.kind && !matters && !card.urgent && !alone(card.page.as_deref()) && !alone(note.page())
+            };
             if let Some(card) = self.waiting.iter_mut().find(like) {
                 if card.ids.len() == 1 {
                     card.body = card.title.clone();
@@ -67,7 +71,6 @@ impl Cards {
                 (card.page, card.until) = (Some("/notifications".into()), None);
                 card.actions.retain(|one| one.action == Action::Later);
                 card.actions.insert(0, Button { action: Action::Open, label: "Open".into(), item: None });
-                card.urgent |= note.urgent;
                 continue;
             }
             if self.waiting.len() < MOST {
@@ -79,7 +82,7 @@ impl Cards {
                     page: note.page().map(str::to_owned),
                     actions: note.actions.clone(),
                     expires: note.expires_at.clone(),
-                    urgent: note.urgent,
+                    urgent: matters,
                     until: None,
                 });
             }
