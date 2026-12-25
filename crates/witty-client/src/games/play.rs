@@ -1245,6 +1245,17 @@ impl Game {
         }
         for held in held {
             if let Some(pad) = self.pads.iter_mut().find(|pad| pad.held.id == held.id) {
+                let was = pad.held.touchpad;
+                if let Some(now) = held.touchpad.filter(|now| Some(*now) != was)
+                    && (self.controls.pad.pointer || self.controls.pad.aim)
+                    && let Some(stream) = &self.stream
+                {
+                    // A lost release would hold the stylus down: it goes more than once.
+                    let times = if was.is_some_and(|(_, pressed)| pressed) && !now.1 { 3 } else { 1 };
+                    for _ in 0..times {
+                        stream.pointer(touch::touchpad(now));
+                    }
+                }
                 pad.held = held;
                 continue;
             }

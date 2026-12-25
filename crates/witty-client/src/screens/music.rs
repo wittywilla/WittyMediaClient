@@ -113,6 +113,8 @@ pub enum Behind {
     Cover,
     Video,
     View(String),
+    /// The app's own visualiser, as shapes over the whole window.
+    Shapes(Vec<(Rect, Paint)>),
 }
 
 /// What is in the middle.
@@ -335,8 +337,11 @@ pub(super) fn bar(
     let one_row = rect.w > size * 38.0;
     let pad = size * 0.8;
     let (tall, big, gap) = (size * 2.6, size * 3.2, size * 0.4);
-    let mut right: Vec<(&'static str, &str, &str)> =
-        vec![(BAR_OPEN, OPEN_SHAPE, "Back to the player"), (BAR_STOP, STOP_SHAPE, "Stop")];
+    let mut right: Vec<(&'static str, &str, &str)> = vec![
+        (BAR_OPEN, OPEN_SHAPE, "Back to the player"),
+        (BAR_COLLAPSE, COLLAPSE_SHAPE, "Collapse the player"),
+        (BAR_STOP, STOP_SHAPE, "Stop"),
+    ];
     if bar.volume && one_row {
         right.push((BAR_QUIETER, QUIETER_SHAPE, "Volume down"));
         right.push((BAR_LOUDER, LOUDER_SHAPE, "Volume up"));
@@ -423,6 +428,84 @@ pub(super) fn bar(
     ids
 }
 
+/// The bar folded to a round button in the corner: the cover, which opens it again, with a ring for how far it is, and
+/// Play or Pause beside it.
+pub(super) fn folded(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    bar: &Bar<'_>,
+    paused: bool,
+    lift: f32,
+) -> Vec<NodeId> {
+    let size = base(viewport);
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let (cover, play, pad, gap) = (size * 3.2, size * 2.8, size * 0.6, size * 0.5);
+    let (wide, high) = (pad * 2.0 + cover + gap + play, cover + pad * 2.0);
+    let x = if bar.rtl { inset.left + size } else { width - inset.right - size - wide };
+    let rect = Rect::new(x, height - inset.bottom.max(lift) - high - size * 0.6, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: high / 2.0, border: Some((1.0, theme.border)) };
+    scene.push("bar", rect, None, paint).access = Some(Access::new(Role::Region, "Now playing"));
+    let picture = Rect::new(rect.x + pad, rect.y + pad, cover, cover);
+    let focus = |order: u32| Some(Focus { order, group: Some("bar".to_owned()) });
+    let under = Paint::Box { fill: Fill::Solid(theme.border), radius: cover / 2.0, border: None };
+    let node = scene.push(BAR_EXPAND, picture, None, under);
+    node.focus = focus(100_000);
+    node.action = Some(Action::App(BAR_EXPAND));
+    node.access = Some(Access::new(Role::Button, format!("Show the player: {}", bar.title)));
+    if let Some(url) = bar.picture {
+        let paint = Paint::Image { url: url.to_owned(), fill: true, radius: cover / 2.0, placeholder: theme.border };
+        scene.push("bar/picture", picture, None, paint);
+    }
+    if let Some(done) = bar.done.filter(|done| *done > 0.0) {
+        let around = Rect::new(picture.x - 3.0, picture.y - 3.0, cover + 6.0, cover + 6.0);
+        let paint = Paint::Shape {
+            path: ring(around.w / 2.0, done),
+            fill: Fill::Solid(Rgba::TRANSPARENT),
+            line: Some((2.5, theme.accent)),
+        };
+        scene.push("bar/ring", around, None, paint).access =
+            Some(Access::new(Role::Progress, "Position").range(Range {
+                now: f64::from(done),
+                min: 0.0,
+                max: 1.0,
+                step: None,
+            }));
+    }
+    let (shape, words) = if paused { (PLAY_SHAPE, "Play") } else { (PAUSE_SHAPE, "Pause") };
+    let button = Pill {
+        off: false,
+        key: BAR_PLAY_PAUSE,
+        words: "",
+        spoken: words,
+        rect: Rect::new(picture.right() + gap, rect.y + (high - play) / 2.0, play, play),
+        action: Action::App(BAR_PLAY_PAUSE),
+        fill: theme.accent,
+        color: theme.on_accent,
+        focus: focus(100_001),
+    };
+    round(scene, button, shape);
+    vec![NodeId::of(BAR_EXPAND), NodeId::of(BAR_PLAY_PAUSE)]
+}
+
+/// The path of a ring from the top, clockwise, as far round as `done` of the way, in a square twice `half` across.
+fn ring(half: f32, done: f32) -> String {
+    const STEPS: f32 = 90.0;
+    let steps = (done.clamp(0.0, 1.0) * STEPS).ceil().max(1.0) as usize;
+    let radius = half - 1.25;
+    let point = |at: usize| {
+        let turn = (at as f32 / STEPS).min(done) * std::f32::consts::TAU;
+        format!("{:.2} {:.2}", half + radius * turn.sin(), half - radius * turn.cos())
+    };
+    let mut path = format!("M{}", point(0));
+    for at in 1..=steps {
+        path.push('L');
+        path.push_str(&point(at));
+    }
+    path
+}
+
 /// A button that jumps: the arrow round, with the seconds small inside it.
 pub(super) fn jump(scene: &mut Scene, button: Pill<'_>, shape: &str, seconds: &str) {
     let Pill { off, key, rect, color, .. } = button;
@@ -463,6 +546,13 @@ pub fn scene(
             let ground = Paint::Box { fill: Fill::Solid(black(255)), radius: 0.0, border: None };
             scene.push("ground", everything, None, ground);
             scene.push("visualizer", everything, None, Paint::View { slot: slot.clone() });
+        }
+        (Behind::Shapes(shapes), _) => {
+            let ground = Paint::Box { fill: Fill::Solid(black(255)), radius: 0.0, border: None };
+            scene.push("ground", everything, None, ground);
+            for (at, (rect, paint)) in shapes.iter().enumerate() {
+                scene.push(&format!("spectrum/{at}"), *rect, None, paint.clone());
+            }
         }
         (Behind::Cover, Some(url)) => {
             let paint = Paint::Image { url: url.to_owned(), fill: true, radius: 0.0, placeholder: theme.background };
@@ -654,7 +744,7 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     let y = match now.behind {
         Behind::Cover => room.y + (room.h - side * high) / 2.0,
         // The visualizer's bar stands at the foot of the room.
-        Behind::View(_) => room.y,
+        Behind::View(_) | Behind::Shapes(_) => room.y,
         Behind::Video => room.bottom() - side,
     };
     // Whatever stands out of the sleeve is centred with it.

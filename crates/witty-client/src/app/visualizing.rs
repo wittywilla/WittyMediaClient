@@ -7,6 +7,7 @@ use witty_visualizer::core::stage::{Ask as Wanted, Key as Pressed};
 use super::*;
 use crate::engine::State as Going;
 use crate::screens::visualizer::pressed;
+use crate::spectrum::Spectrum;
 use crate::visualizer::Surroundings;
 
 impl Client {
@@ -65,6 +66,52 @@ impl Client {
                 self.listening.sound(),
             ));
         }
+    }
+
+    /// The app's own visualiser as it is to be drawn now, where the server has none and it is wanted behind the player.
+    pub(super) fn spectrum_shapes(
+        &mut self,
+        viewport: &Viewport,
+        style: crate::spectrum::Style,
+    ) -> Option<Vec<(witty_scene::Rect, witty_scene::Paint)>> {
+        let sound = self.listening.sound();
+        let wanted = self.pack_missing && self.listening.visualizes();
+        let film = self
+            .film
+            .as_ref()
+            .filter(|film| wanted && film.audio_only && !film.declined && (film.local.is_none() || sound.is_some()));
+        let Some(film) = film else {
+            self.spectrum = None;
+            return None;
+        };
+        let followed = sound.is_none().then(|| film.url.clone());
+        if self.spectrum.as_ref().is_none_or(|spectrum| spectrum.followed != followed) {
+            // The old one stops listening before the new one starts.
+            self.spectrum = None;
+            let api = self.api.clone()?;
+            self.spectrum = Some(Box::new(Spectrum::new(api, followed, sound)));
+        }
+        let calm = self.host.calm || viewport.comfort.reduce_motion;
+        let spectrum = self.spectrum.as_mut()?;
+        spectrum.step(film.status.position, film.status.state == Going::Playing, calm);
+        Some(spectrum.shapes(style, viewport.size, self.theme.accent))
+    }
+
+    pub(super) fn spectrum_wake(&mut self, ask: &mut Ask) {
+        if !matches!(self.screen, Screen::Player) || self.film.is_none() {
+            self.spectrum = None;
+        }
+        if let Some(spectrum) = &mut self.spectrum
+            && spectrum.due.is_some_and(|due| due <= Instant::now())
+        {
+            spectrum.due = None;
+            ask.refresh();
+        }
+    }
+
+    /// When the next picture of it is due. Nothing ticks while the window can't be seen.
+    pub(super) fn spectrum_alarm(&self) -> Option<Instant> {
+        self.spectrum.as_ref().filter(|_| !self.unseen).and_then(|spectrum| spectrum.due)
     }
 
     /// The window came into sight, or went out of it.

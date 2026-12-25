@@ -18,6 +18,8 @@ const SIDE: usize = 7;
 /// Pulled less than this, it was a press.
 const PRESS: f32 = 8.0;
 const COVER: &str = "covers/";
+/// The button under the flow that plays the album in the middle.
+pub(super) const PLAY_COVER: &str = "covers/play";
 
 pub(super) struct Cover {
     id: String,
@@ -80,7 +82,8 @@ impl Covers {
         let letters = viewport.comfort.text_scale * if viewport.tv { 1.5 } else { 1.0 };
         let (body, small) = (18.0 * letters, 15.0 * letters);
         let (rect, scroller) = (scene.nodes[place].rect, scene.nodes[place].scroller);
-        let words = body * 1.4 + small * 1.4 + body;
+        let button = body * 2.4;
+        let words = body * 1.4 + small * 1.4 + body + button;
         let side = ((rect.h - words) * 0.85).min(rect.w * 0.6).clamp(80.0, 520.0);
         self.side = side;
         let (middle, top) = (rect.x + rect.w / 2.0, rect.y + ((rect.h - words - side) / 2.0).max(body * 0.5));
@@ -159,6 +162,35 @@ impl Covers {
             let text = Paint::Text { text: year.to_string(), style: line(small, 400, theme.text_secondary) };
             add("year", Rect::new(rect.x, below + body * 1.4, rect.w, small * 1.4), text);
         }
+        let wide = (body * 12.0).min(rect.w);
+        let at = Rect::new(middle - wide / 2.0, below + body * 1.4 + small * 1.4 + body * 0.4, wide, body * 2.2);
+        let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: at.h / 2.0, border: None };
+        let id = NodeId::of(PLAY_COVER);
+        let access = Access::new(Role::Button, format!("Play this album: {}", cover.title));
+        added.push(Node {
+            id,
+            rect: at,
+            scroller,
+            paint,
+            look: Default::default(),
+            when: When::Always,
+            focus: Some(Focus { order: place as u32 + 1, group: None }),
+            action: Some(Action::App(PLAY_COVER)),
+            access: Some(access),
+        });
+        let label = Rect::new(at.x, at.y + (at.h - body * 1.4) / 2.0, at.w, body * 1.4);
+        let text = Paint::Text { text: "Play this album".to_owned(), style: line(body, 600, theme.on_accent) };
+        added.push(Node {
+            id: NodeId::of(&format!("{PLAY_COVER}/label")),
+            rect: label,
+            scroller,
+            paint: text,
+            look: Default::default(),
+            when: When::Always,
+            focus: None,
+            action: Some(Action::App(PLAY_COVER)),
+            access: None,
+        });
         let node = &mut scene.nodes[place];
         node.paint = Paint::None;
         // The ring goes around the cover in the middle.
@@ -171,6 +203,7 @@ impl Covers {
         node.access = Some(access);
         self.node = Some(node.id);
         scene.nodes.splice(place + 1..place + 1, added);
+        ringed(scene, NodeId::of(PLAY_COVER), theme);
     }
 
     fn right_to_left(&self, viewport: &Viewport) -> bool {
@@ -189,6 +222,18 @@ fn is_cover(id: NodeId, covers: &Covers) -> bool {
 }
 
 impl Api {
+    /// An album's tracks in the order of their numbers.
+    fn album_tracks(&self, album: &str) -> Result<Vec<String>, String> {
+        let query = ListItemsQuery { parent: Some(album.to_owned()), limit: Some(200), ..ListItemsQuery::default() };
+        let mut tracks = self.call(async |client| client.list_items(&query).await)?.items;
+        tracks.retain(|item| item.kind == ItemKind::Track);
+        tracks.sort_by_key(|item| item.index.unwrap_or(i32::MAX));
+        if tracks.is_empty() {
+            return Err("This album has no songs to play.".to_owned());
+        }
+        Ok(tracks.into_iter().map(|item| item.id).collect())
+    }
+
     fn covers(&self, library: &str, cursor: Option<String>) -> Result<(Vec<Cover>, Option<String>), String> {
         let query = ListItemsQuery {
             library: Some(library.to_owned()).filter(|library| !library.is_empty()),
@@ -296,6 +341,18 @@ impl Client {
 
     pub(super) fn covers_hold(&self, id: NodeId) -> bool {
         self.paging.covers.node.is_some() && matches!(self.screen, Screen::Page) && !self.page_asks() && is_cover(id, &self.paging.covers)
+    }
+
+    /// Plays the album in the middle, from its first song.
+    pub(super) fn covers_play(&mut self) {
+        let covers = &self.paging.covers;
+        let Some(album) = covers.covers.get(covers.now()).map(|cover| cover.id.clone()) else { return };
+        let Some(api) = self.api.clone() else { return };
+        self.host.casting = false;
+        self.work.start(move || {
+            let tracks = api.album_tracks(&album);
+            Done::Listening(Box::new(listening::Arrived::Songs(tracks, false, Then::Play { resume: false })))
+        });
     }
 
     /// The covers follow the finger, and stop at the nearest. A press goes to the cover, or opens the one in the middle.

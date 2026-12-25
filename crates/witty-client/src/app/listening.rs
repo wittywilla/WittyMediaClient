@@ -14,10 +14,11 @@ use crate::api::music::{Claimed, Known};
 use crate::music::karaoke::{self, Levels};
 use crate::music::lyrics::{self, FURTHEST, Lyrics, Match, NUDGE, Tapping};
 use crate::music::sleep::{self, Sleep};
-use crate::system::conditions::{self, Conditions as _};
 use crate::music::sound::{self as tone, Level};
 use crate::music::voice;
 use crate::screens::music::{self as drawn, Behind, Chip, Following, Item, Kind as Look, Listening, Middle, Pressed};
+use crate::spectrum::Style;
+use crate::system::conditions::{self, Conditions as _};
 
 /// Shuffled play from a page: the list goes to the queue in another order. Not a command of the server's.
 const SHUFFLED: &str = witty_page::SHUFFLED;
@@ -78,6 +79,8 @@ struct Kept {
     read: bool,
     levels: Levels,
     voice: Vec<f32>,
+    /// Which of the app's own visualisers is shown, where the server has none.
+    style: Style,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +149,8 @@ enum Do {
     SleepTitle,
     SleepChapter,
     Behind(Backdrop),
+    /// One of the app's own visualisers behind the song.
+    Own(Style),
     /// The visualizer alone, filling the screen, until something is pressed.
     Alone,
     /// Moving artwork on or off.
@@ -470,6 +475,7 @@ impl Client {
         self.hear_left();
         self.hear_forget_ahead();
         self.hear_engine(false);
+        self.spectrum = None;
         self.listening.about = About::default();
         self.listening.moving = None;
         self.listening.panels.clear();
@@ -1879,6 +1885,13 @@ impl Client {
                     self.show = None;
                 }
             }
+            Do::Own(style) => {
+                (state.kept.backdrop, state.kept.style) = (Backdrop::Visualizer, style);
+                self.hear_keep();
+                if let Some(film) = &mut self.film {
+                    film.declined = false;
+                }
+            }
             Do::Moving => {
                 state.kept.still = !state.kept.still;
                 self.hear_keep();
@@ -2324,7 +2337,10 @@ impl Client {
             None => add(out, Look::Switch(!self.listening.kept.still), "Moving artwork, where a song has it", Do::Moving),
         }
         if self.pack.is_none() {
-            add(out, Look::Words, "The visualizer isn't on this server.", Do::Nothing);
+            for style in Style::ALL {
+                let on = now == Backdrop::Visualizer && self.listening.kept.style == style;
+                add(out, Look::Choice(on), style.words(), Do::Own(style));
+            }
             return;
         }
         add(out, Look::Choice(now == Backdrop::Visualizer), "Visualizer", Do::Behind(Backdrop::Visualizer));
@@ -2587,6 +2603,7 @@ impl Client {
         let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
         let out = self.hear_slide(viewport);
+        let shapes = self.spectrum_shapes(viewport, self.listening.kept.style);
         // Karaoke that follows a playing song has only its words once nothing was pressed for a while.
         let state = &mut self.listening;
         state.bare = state.face == Face::Karaoke
@@ -2611,7 +2628,7 @@ impl Client {
         let behind = match (state.moving.as_ref().is_some_and(|moving| moving.plays), &slot) {
             (true, _) => Behind::Video,
             (_, Some(slot)) => Behind::View(slot.clone()),
-            _ => Behind::Cover,
+            _ => shapes.map_or(Behind::Cover, Behind::Shapes),
         };
         let trouble = film.view.trouble.as_ref();
         let mut note = state.said.as_ref().map(|(words, _)| words.clone());
