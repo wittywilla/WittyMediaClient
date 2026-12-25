@@ -820,6 +820,10 @@ impl Client {
     /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small, and
     /// goes on again only when the person asks. A computer's window that can't be seen plays on unless that was chosen.
     pub(super) fn out_of_sight(&mut self, away: bool) {
+        // A Fire TV allows an app out of sight 150 MB: the pictures go, and are fetched again when it is back.
+        if away && cfg!(vega) {
+            self.artwork.forget();
+        }
         // A download that runs is given what time the system has left to give.
         let busy = away && self.downloads.snapshot().busy;
         if busy != self.own.holding {
