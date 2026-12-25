@@ -260,13 +260,23 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         let node = scene.push("pref/note", Rect::new(x, foot, width, height), None, paint);
         node.access = Some(Access::new(if alert { Role::Alert } else { Role::Status }, words));
     }
+    // The first time round, the way on stands beside the way out: under more cards than a screen holds, a
+    // television would show only the way out.
+    let on = match show.items.last() {
+        Some(Item::Chips(chips)) if show.leaving == "Follow the server" => chips.first().filter(|chip| chips.len() == 1 && chip.main),
+        _ => None,
+    };
     let back = &*tr(show.leaving);
     let focus = Focus { order: 1_000_000, group: Some("pref/bar".into()) };
     let button = Button {
         key: BACK,
         words: back,
         spoken: back.into(),
-        rect: Rect::new(x + (width - width.min(size * 34.0)) / 2.0, bar_y, width.min(size * 34.0), chip_h),
+        rect: {
+            let wide = width.min(size * 34.0);
+            let each = if on.is_some() { (wide - size * 0.8) / 2.0 } else { wide };
+            Rect::new(x + (width - wide) / 2.0, bar_y, each, chip_h)
+        },
         works: true,
         chosen: None,
         group: None,
@@ -275,7 +285,27 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         plain: (theme.card, theme.text),
     };
     let bare = show.leaving.is_empty();
+    let beside = button.rect;
     if !at_top && !bare {
+        chip(&mut scene, theme, size, button);
+    }
+    let last = show.items.len().saturating_sub(1);
+    if let Some(on) = on
+        && let Some(key) = act_name(crate::settings::acts_of(&show.items[..last]).len())
+    {
+        let words = &*tr(&on.words);
+        let button = Button {
+            key,
+            words,
+            spoken: words.into(),
+            rect: Rect { x: beside.right() + size * 0.8, ..beside },
+            works: on.works,
+            chosen: None,
+            group: None,
+            focus: Focus { order: 1_000_001, group: Some("pref/bar".into()) },
+            scroller: None,
+            plain: (theme.accent, theme.on_accent),
+        };
         chip(&mut scene, theme, size, button);
     }
 
@@ -328,6 +358,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let column_wide = laid.width;
     laid.width = several.map_or(column_wide, |(count, _, each, across)| across * (count - 1) as f32 + each);
     for (at, item) in show.items.iter().enumerate() {
+        if on.is_some() && at == last {
+            continue;
+        }
         if at == lead {
             laid.width = column_wide;
         }

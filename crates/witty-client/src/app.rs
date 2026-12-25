@@ -5164,6 +5164,9 @@ impl Client {
                 if self.section_retry(&op, &params) {
                     return ask.refresh();
                 }
+                if self.live_unpicked(&op, &item, ask) {
+                    return;
+                }
                 self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
             }
