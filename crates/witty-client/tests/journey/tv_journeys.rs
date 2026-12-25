@@ -23,11 +23,11 @@ fn a_computer_becomes_a_television_and_stays_one_until_back_leaves_home() {
         .iter()
         .find(|node| node.access.as_ref().is_some_and(|a| a.role == Role::RadioGroup && a.label == "TV mode"))
         .map(|node| node.id);
-    let on = sam.scene.nodes.iter().find(|node| {
+    let turn_on = sam.scene.nodes.iter().find(|node| {
         node.access.as_ref().is_some_and(|a| a.parent == group && a.label.starts_with("On"))
     });
-    let on = on.and_then(|node| node.action.clone()).unwrap_or_else(|| panic!("no On in {:?}", words(&sam.scene)));
-    sam.app.act(on, &mut Ask::default());
+    let turn_on = turn_on.and_then(|node| node.action.clone()).unwrap_or_else(|| panic!("no On in {:?}", words(&sam.scene)));
+    sam.app.act(turn_on, &mut Ask::default());
     sam.look();
     assert!(sam.app.television());
     // The app remembers it, and asks the server for a television's menu and pages.
