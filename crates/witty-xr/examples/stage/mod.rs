@@ -432,6 +432,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
                 open: 1.0,
                 dot: 0.0,
                 grey: 0.0,
+                levels: Vec2::ZERO,
                 channel: None,
                 shade: 0.0,
             };
