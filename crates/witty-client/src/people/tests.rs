@@ -211,3 +211,18 @@ fn a_child_whose_time_is_up_is_told_with_a_picture_and_two_words() {
     assert!(matches!(items[0], crate::settings::Item::Big { words: "Good night", .. }));
     assert_eq!(items.len(), 2, "the picture and the buttons, and nothing else to read");
 }
+
+#[test]
+fn a_child_asks_for_more_time_sees_it_was_asked_and_gets_none_by_it() {
+    let mut room = Room::new(false);
+    room.time_over(serde_json::from_value(json!({"allowed": false, "reason": "allowance", "usedSeconds": 600, "extraSeconds": 0})).unwrap());
+    room.items(Page::Over, true);
+    let Turn::Ask(ask) = room.press(Do::AskMore) else { panic!("it is asked for") };
+    assert!(matches!(ask, Ask::Request(30)));
+    let asked = crate::people::mine::Asked { minutes: 30, given: None };
+    assert!(matches!(room.told(ask, Told::Asked(asked)), Turn::Say(..)));
+    let items = room.items(Page::Over, true);
+    assert!(items.iter().any(|item| format!("{item:?}").contains("No answer yet")));
+    assert!(!items.iter().any(|item| format!("{item:?}").contains("Ask for more time")));
+    assert!(items.iter().any(|item| matches!(item, crate::settings::Item::Big { .. })), "the time is still over");
+}

@@ -77,6 +77,8 @@ pub(super) enum What {
 /// A place and tracks asked for with a title, given to its player once that can take them.
 struct Wanted {
     item: String,
+    /// How loud it begins, when the remote says.
+    level: Option<f64>,
     position: Option<f64>,
     audio: Option<String>,
     subtitle: Option<String>,
@@ -609,6 +611,7 @@ impl Client {
         let now = Instant::now();
         self.remote.wanted = Some(Wanted {
             item: item.clone(),
+            level: command.level.filter(|level| level.is_finite()).map(|level| level.clamp(0.0, 1.0)),
             position: command.position_sec.filter(|at| at.is_finite()).map(|at| at.max(0.0)),
             audio: command.audio.clone(),
             subtitle: command.subtitle.clone(),
@@ -621,7 +624,8 @@ impl Client {
         }
         let many = items.len() > 1;
         if self.playing_item() == Some(item.as_str()) {
-            // Already here: it goes to the place asked for, and plays.
+            // Already here: it goes to the place asked for, and plays. How loud comes before the sound does.
+            self.remote_loudness(&item);
             if many {
                 self.edit_queue(Edit::Start { items, start, shuffle: false }, Then::Nothing);
             }
@@ -641,6 +645,15 @@ impl Client {
         }
         self.remote.opening = Some(Opening { id: command.id.clone(), item, until: now + OPENS_WITHIN });
         Ok(false)
+    }
+
+    /// Sets how loud this title begins, if a remote said so: before any of its sound.
+    pub(super) fn remote_loudness(&mut self, item: &str) {
+        let wanted = self.remote.wanted.as_mut().filter(|wanted| wanted.item == item);
+        let Some(level) = wanted.and_then(|wanted| wanted.level.take()) else { return };
+        if let Some(player) = &mut self.player {
+            player.set_volume(level);
+        }
     }
 
     /// The remote is told that a title plays once its player is here, not when it was asked for.
@@ -1111,6 +1124,7 @@ impl Client {
                 let position = rules::place_now(&device, now_ms() + self.remote.ahead);
                 self.remote.wanted = Some(Wanted {
                     item: item.clone(),
+                    level: None,
                     position: Some(position),
                     audio: device.state.audio.clone(),
                     subtitle: device.state.subtitle.clone(),

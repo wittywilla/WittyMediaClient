@@ -65,7 +65,7 @@ mod tests {
         let json = serde_json::json!({
             "work": {"encoder": "made-up", "gpuEncode": false, "gpuDecode": false, "gpuToneMap": false,
                      "hdrLeft": false, "running": true},
-            "pace": {"speedPercent": makes, "ratePercent": 200, "leadSeconds": 0, "keepingUp": false, "fastest": fastest},
+            "pace": {"speedPercent": makes, "ratePercent": 200, "leadSeconds": 0, "keepingUp": false, "fastest": fastest, "preparing": false},
         });
         serde_json::from_value(json).unwrap()
     }

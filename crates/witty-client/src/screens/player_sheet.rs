@@ -142,7 +142,7 @@ pub struct OptionRow {
 }
 
 /// The lines of the sheet: what the bar of a wide window has as buttons of their own.
-pub fn rows(playing: &Playing<'_>, tv: bool) -> Vec<OptionRow> {
+pub fn rows(playing: &Playing<'_>, frames: bool) -> Vec<OptionRow> {
     let view = &playing.view;
     let film = !playing.music;
     let queued = playing.steps.is_some();
@@ -161,8 +161,8 @@ pub fn rows(playing: &Playing<'_>, tv: bool) -> Vec<OptionRow> {
         (playing::OPEN_SPEED, "Speed", Some(speed), film),
         (playing::OPEN_SCENES, "Chapters", chapter, film && view.scenes),
         // On a phone these are under More, in all the playback settings.
-        (playing::FRAME_BACK, "Previous frame", None, tv && film && playing.paused),
-        (playing::FRAME_ON, "Next frame", None, tv && film && playing.paused),
+        (playing::FRAME_BACK, "Previous frame", None, frames && film && playing.paused),
+        (playing::FRAME_ON, "Next frame", None, frames && film && playing.paused),
         (PREVIOUS, "Previous", None, queued),
         (NEXT, "Next", None, queued && steps.next),
         (UP_NEXT, "Up next", None, queued && !view.no_queue),

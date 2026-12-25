@@ -44,10 +44,11 @@ impl Api {
         self.call(async |client| client.get_playback_work(playback).await)
     }
 
-    /// Tells the server how fast a title is watched, so that it stays ahead.
-    pub fn playback_rate(&self, playback: &str, speed: f64) -> Result<(), String> {
+    /// Tells the server how fast a title is watched, so that it stays ahead. Answers whether the first piece from
+    /// where the player is is still being made.
+    pub fn playback_rate(&self, playback: &str, speed: f64) -> Result<bool, String> {
         let body = PlaybackRate { rate_percent: (speed * 100.0).round().clamp(1.0, 10_000.0) as i32 };
-        self.call(async |client| client.set_playback_rate(playback, &body).await).map(drop)
+        self.call(async |client| client.set_playback_rate(playback, &body).await).map(|pace| pace.preparing)
     }
 
     /// The lines of subtitles that come beside a title.
