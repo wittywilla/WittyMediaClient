@@ -392,7 +392,7 @@ fn hash(p: vec3f) -> f32 {
 // as light as it was. Where the grains are too small to be told apart they are that even light.
 fn snow(uv: vec2f) -> vec3f {
     let wide = item.screen_half.x / item.screen_half.y;
-    let on = uv * vec2f(170.0 * wide, 190.0);
+    let on = uv * vec2f(120.0 * wide, 135.0);
     let cell = floor(on);
     let own = hash(vec3f(cell, 7.0));
     let time = frame.least.w * 7.0 + own * 5.0;
@@ -401,7 +401,7 @@ fn snow(uv: vec2f) -> vec3f {
     let next = hash(vec3f(cell, (step_ + 1.0) % 211.0));
     let grain = mix(one, next, smoothstep(0.0, 1.0, time - step_));
     let small = clamp(1.5 - max(fwidth(on.x), fwidth(on.y)) * 1.1, 0.0, 1.0);
-    return mix(vec3f(0.92, 1.0, 1.08), vec3f(1.0), item.screen.y) * (0.15 + (grain - 0.5) * 0.24 * small);
+    return mix(vec3f(0.92, 1.0, 1.08), vec3f(1.0), item.screen.y) * (0.15 + (grain - 0.5) * 0.62 * small);
 }
 
 // How near a point of a row of numbers is to a line of theirs. `many` of them, from the left.

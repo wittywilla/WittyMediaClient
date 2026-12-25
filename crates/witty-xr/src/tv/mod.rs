@@ -34,7 +34,7 @@ pub use touch::{Deed, Target, Touch, Works};
 /// How large it can be made, of the size it was built in.
 pub const SIZES: (f32, f32) = (0.5, 2.0);
 /// The static that belongs to an old set, while the person has it on.
-const USUAL_FUZZ: f32 = 0.16;
+const USUAL_FUZZ: f32 = 0.24;
 /// How far a wrist turns for one click of a knob, in radians.
 const CLICK: f32 = 0.38;
 /// How long the set is held before a tap becomes carrying it, in seconds, and how far a hand may stray meanwhile.

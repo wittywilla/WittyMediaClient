@@ -1773,11 +1773,14 @@ impl Stage {
         let still = |hand: &HandState| hand.moved.is_none_or(|at| at.elapsed() > STILL);
         let quiet = self.film_runs() && self.controls_hidden() && self.hands.iter().all(still);
         let looks = self.looked.is_some();
-        let shown = self.hands.iter().enumerate().filter(|(at, _)| !quiet && !self.holds_remote(*at));
-        let hands = shown.filter_map(|(at, hand)| {
+        let hands = self.hands.iter().enumerate().filter(|_| !quiet).filter_map(|(at, hand)| {
+            let held = hand.held.clone()?;
+            // No controller through the set's remote; its ray shows where it points, once it points at something.
+            let remote = matches!(held, Held::Controller { .. }) && self.holds_remote(at);
+            let idle = remote && hand.on.is_none() && self.tv_far(at).is_none();
             Some(Hand {
-                held: hand.held.clone()?,
-                ray: hand.ray.filter(|_| !looks),
+                held: if remote { Held::Remote } else { held },
+                ray: hand.ray.filter(|_| !looks && !idle),
                 far: hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at)),
                 pressed: hand.pressed,
                 leads: at == self.leads,
