@@ -294,6 +294,11 @@ pub fn judge(status: u16, body: &[u8]) -> Result<Seen, Trouble> {
                 Some(_) => {}
                 None => return Err(Trouble::NotAServer),
             }
+            // The server says the oldest app it still works with.
+            let oldest = info["oldestApp"].as_str().and_then(release);
+            if oldest.is_some_and(|oldest| release(env!("CARGO_PKG_VERSION")).is_some_and(|app| app < oldest)) {
+                return Err(Trouble::AppTooOld);
+            }
             if info["setupRequired"] == true {
                 return Err(Trouble::SetupNeeded { name: seen.name });
             }
@@ -313,6 +318,21 @@ pub fn judge(status: u16, body: &[u8]) -> Result<Seen, Trouble> {
 
 fn major(api: &str) -> Option<u32> {
     api.split('.').next()?.trim().parse().ok()
+}
+
+/// A version in the order releases come out: an alpha before the beta of the same number, and both before the
+/// release itself. `None` for what isn't a version.
+fn release(version: &str) -> Option<([u32; 3], u8)> {
+    let version = version.trim().split('+').next()?;
+    let (numbers, early) = version.split_once('-').map_or((version, None), |(numbers, early)| (numbers, Some(early)));
+    let mut parts = numbers.split('.').map(|part| part.parse().ok());
+    let numbers = [parts.next()??, parts.next()??, parts.next()??];
+    let stage = match early {
+        None => 2,
+        Some(early) if early.starts_with("beta") => 1,
+        Some(_) => 0,
+    };
+    Some((numbers, stage))
 }
 
 #[cfg(test)]
@@ -342,6 +362,22 @@ mod tests {
         assert_eq!(judge(200, &info("3.0.0", false)), Err(Trouble::AppTooOld));
         assert_eq!(judge(200, &info("2.7.1", false)).map(|seen| seen.api), Ok("2.7.1".to_owned()));
         assert_eq!(judge(200, &info("", false)), Err(Trouble::NotAServer));
+    }
+
+    #[test]
+    fn a_server_that_no_longer_works_with_this_app_says_so() {
+        let asking = |oldest: &str| {
+            let mut said: Value = serde_json::from_slice(&info("2.0.0", false)).unwrap();
+            said["oldestApp"] = oldest.into();
+            judge(200, said.to_string().as_bytes()).map(|_| ())
+        };
+        assert_eq!(asking("99.0.0"), Err(Trouble::AppTooOld));
+        assert_eq!(asking(env!("CARGO_PKG_VERSION")), Ok(()));
+        assert_eq!(asking("0.1.0"), Ok(()));
+        assert_eq!(asking("soon"), Ok(()));
+        assert!(release("0.10.0-alpha") < release("0.10.0-beta.2"));
+        assert!(release("0.10.0-beta") < release("0.10.0"));
+        assert!(release("0.9.5") < release("0.10.0-alpha"));
     }
 
     #[test]
