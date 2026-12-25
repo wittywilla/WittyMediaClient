@@ -338,7 +338,8 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
             look.take(&format!("11-tv-{}", era.file()), false)?;
             let spot = look.stage.prefs.tv.spot(crate::render::Behind::Room(Kind::Living));
             let to = crate::cinema::room(&look.stage.prefs).point(Vec3::new(spot.x, 0.6, spot.z)) - EYE;
-            look.head = Pose::new(EYE + to * 0.45, Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x(-0.2));
+            look.head =
+                Pose::new(EYE + to * 0.45, Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x(-0.2));
             look.settle()?;
             look.take(&format!("11-tv-{}-near", era.file()), false)?;
             look.head = Pose::new(EYE, Quat::IDENTITY);

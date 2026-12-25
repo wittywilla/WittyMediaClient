@@ -806,7 +806,8 @@ impl Stage {
                 (None, Some(grip)) => Some(Held::Controller { grip: back.then(&grip), left: at == 0 }),
                 (None, None) => hand.mouse.then_some(Held::Nothing),
             };
-            boxed[at] = cable[at] && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
+            boxed[at] =
+                cable[at] && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
             state.pressed = hand.select.max(if hand.first && !boxed[at] { 1.0 } else { 0.0 });
             edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
             for (tap, (is, was)) in taps[at].iter_mut().zip([
@@ -852,7 +853,9 @@ impl Stage {
                 if let Some(aim) = aim {
                     // It is nearer than whatever of the app is behind it.
                     self.hands[at].on = None;
-                    if self.looked.is_none() && self.telly.aim[at].is_none_or(|was| was.target.words != aim.target.words) {
+                    if self.looked.is_none()
+                        && self.telly.aim[at].is_none_or(|was| was.target.words != aim.target.words)
+                    {
                         out.buzz[at] = out.buzz[at].max(0.12);
                     }
                 }

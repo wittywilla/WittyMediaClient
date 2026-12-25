@@ -21,8 +21,8 @@ use witty_player::{Snapshot, State, Status};
 use wmp_media::{AudioOutput, NullSink};
 
 pub use dsp::{BANDS, Equalizer, Voice};
-pub use feed::{Loudness, Source};
 use feed::lock;
+pub use feed::{Loudness, Source};
 use mix::{Mixer, Order, Shared, TURN};
 
 /// The slowest and the fastest it plays.
@@ -167,7 +167,13 @@ impl Sound {
             listener: None,
             turn: 0,
         };
-        Self(Arc::new(Inner { heard, short: AtomicU64::new(0), held: Mutex::new(held), wake: Arc::default(), measures: Arc::default() }))
+        Self(Arc::new(Inner {
+            heard,
+            short: AtomicU64::new(0),
+            held: Mutex::new(held),
+            wake: Arc::default(),
+            measures: Arc::default(),
+        }))
     }
 
     /// What wakes the window, from any thread, when there is something new to read.

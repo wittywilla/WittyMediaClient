@@ -730,7 +730,8 @@ impl Tv {
         choice: &Choice,
         room: &Room,
     ) -> Result<(), String> {
-        let found = aim.map(|(aim, _)| aim).filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
+        let found =
+            aim.map(|(aim, _)| aim).filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
         let Some(aim) = found else {
             self.tagged = None;
             return Ok(());
@@ -927,7 +928,8 @@ mod tests {
     fn standing(era: Era) -> (Tv, Choice, Room) {
         let set = Set::load(era).expect("a set in the program");
         let touch = Touch::of(era, &set);
-        let tv = Tv { here: Some((era, touch)), held_remote: era, turned: vec![0.0; parts(era).len()], ..Tv::default() };
+        let tv =
+            Tv { here: Some((era, touch)), held_remote: era, turned: vec![0.0; parts(era).len()], ..Tv::default() };
         let choice = Choice { stands: true, era, ..Choice::default() };
         (tv, choice, Room { behind: Behind::Real, origin: Pose::IDENTITY, floor: 0.0, hand: None })
     }

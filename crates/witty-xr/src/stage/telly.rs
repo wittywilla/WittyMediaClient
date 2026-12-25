@@ -273,9 +273,11 @@ impl Stage {
     /// Hands the set to the painter: once a frame, before the room is drawn.
     pub fn hand_over(&mut self, painter: &mut Painter, device: &wgpu::Device, queue: &wgpu::Queue) {
         let room = self.tv_room();
-        let average = self.telly.walls.as_ref().map_or(Vec3::ZERO, |walls| {
-            walls.glow(1.0).parts.iter().flatten().copied().sum::<Vec3>() / 6.0
-        });
+        let average = self
+            .telly
+            .walls
+            .as_ref()
+            .map_or(Vec3::ZERO, |walls| walls.glow(1.0).parts.iter().flatten().copied().sum::<Vec3>() / 6.0);
         let head = (self.head.at, self.lamps, average);
         self.telly.set.hand_over(painter, (device, queue), (&self.prefs.tv, &room), head);
         let lamp = self.telly.set.screen(&self.prefs.tv, &room).filter(|_| self.telly.set.is_lit() && self.prefs.glow);
