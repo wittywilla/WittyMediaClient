@@ -209,7 +209,7 @@ fn transport(playing: &Playing<'_>, u: f32) -> Vec<Control<'static>> {
 /// The time gone and the whole length.
 fn elapsed(playing: &Playing<'_>) -> String {
     match playing.duration {
-        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position.min(duration)), clock(duration)),
         _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     }
 }
@@ -519,7 +519,7 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
     let time = match playing.duration {
-        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position.min(duration)), clock(duration)),
         _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     };
     let track_y = row - tall / 2.0 - letters * 1.4;
