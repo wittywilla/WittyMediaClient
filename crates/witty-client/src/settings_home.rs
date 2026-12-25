@@ -319,6 +319,7 @@ mod tests {
             form,
             arranged: None,
             shows: Default::default(),
+            canvas: true,
             fingerprint: None,
             reach: crate::servers::Reach::Unknown,
             unread: 0,

@@ -18,6 +18,12 @@ pub const OFFERED: &str = "video/over/title/";
 /// The keys of the on-screen remote, by their place in [`PAD`]. Its card can be held and moved.
 pub const PAD_KEYS: &str = "video/pad/";
 pub const PAD_CARD: &str = "video/pad";
+/// Changes the floating remote between its keys and its numbers.
+pub const PAD_NUMBERS: &str = "video/numbers";
+/// The floating remote's corners, which are pulled to make it bigger or smaller: top left, top right, bottom left,
+/// bottom right.
+pub const PAD_CORNERS: [&str; 4] = ["video/corner/0", "video/corner/1", "video/corner/2", "video/corner/3"];
+const DIGIT_KEYS: &str = "video/digit/";
 /// Sound off and on, and the whole screen, along the foot where there is room.
 pub const HUSH: &str = "video/hush";
 pub const FULL: &str = "video/full";
@@ -68,13 +74,38 @@ fn pad_names() -> &'static [&'static str] {
     numbered(&NAMES, PAD_KEYS, PAD.len())
 }
 
+/// The numbers, each a tenth of the way in, with the titles before and after beside the 0.
+const DIGITS: [(Command, &str, &str); 12] = [
+    (Command::Tenth(1), "1", "Go to 10 percent"),
+    (Command::Tenth(2), "2", "Go to 20 percent"),
+    (Command::Tenth(3), "3", "Go to 30 percent"),
+    (Command::Tenth(4), "4", "Go to 40 percent"),
+    (Command::Tenth(5), "5", "Go to 50 percent"),
+    (Command::Tenth(6), "6", "Go to 60 percent"),
+    (Command::Tenth(7), "7", "Go to 70 percent"),
+    (Command::Tenth(8), "8", "Go to 80 percent"),
+    (Command::Tenth(9), "9", "Go to 90 percent"),
+    (Command::Previous, "|<", "The title before"),
+    (Command::Tenth(0), "0", "Go to the start"),
+    (Command::Next, ">|", "The next title"),
+];
+
+fn digit_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, DIGIT_KEYS, DIGITS.len())
+}
+
 fn offered_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     numbered(&NAMES, OFFERED, 8)
 }
 
 pub fn pad_command(name: &str) -> Option<Command> {
-    PAD.get(numbered_by(name, PAD_KEYS)?).map(|(command, ..)| *command)
+    let key = match numbered_by(name, DIGIT_KEYS) {
+        Some(at) => DIGITS.get(at),
+        None => PAD.get(numbered_by(name, PAD_KEYS)?),
+    };
+    key.map(|(command, ..)| *command)
 }
 
 /// The volume's slider, and the places along it a pointer can press, from silent to full.
@@ -350,7 +381,12 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
     }
     let (width, height) = viewport.size;
     let inset = viewport.insets;
-    let rows = PAD.len().div_ceil(3) as f32;
+    // The last row is the change to numbers and back, and Close.
+    let keys: Vec<_> = match pad.numbers {
+        true => DIGITS.iter().zip(digit_names()).collect(),
+        false => PAD[..PAD.len() - 1].iter().zip(pad_names()).collect(),
+    };
+    let rows = (keys.len().div_ceil(3) + 1) as f32;
     // As big as was chosen, and no bigger than the window has room for.
     let room = (width - inset.left - inset.right - size).min((height - inset.top - inset.bottom - size) * 0.95);
     let unit = (size * f32::from(pad.size) / 100.0).min((height - size) / (rows * 3.2 + 2.8)).min(room / 16.4);
@@ -373,18 +409,22 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
     let node = scene.push(PAD_CARD, Rect::new(x, y, wide, high), None, paint);
     node.action = Some(Action::App(PAD_CARD));
     node.access = Some(Access::new(Role::Group, "Remote"));
-    for (at, (command, words, spoken)) in PAD.iter().enumerate() {
-        let (column, row) = ((at % 3) as f32, (at / 3) as f32);
-        // The last row has one key, as wide as the remote.
-        let key = pad_names()[at];
-        let last = at + 1 == PAD.len();
+    let close = (&PAD[PAD.len() - 1], &pad_names()[PAD.len() - 1]);
+    let change = match pad.numbers {
+        true => ((Command::Remote, "Keys", "Back to the remote's keys"), &PAD_NUMBERS),
+        false => ((Command::Remote, "123", "Numbers"), &PAD_NUMBERS),
+    };
+    let last_row = keys.len().div_ceil(3);
+    let places = keys.iter().enumerate().map(|(at, (key, name))| (at % 3, at / 3, 1.0, **key, **name));
+    let foot = [(0, last_row, 1.0, change.0, *change.1), (1, last_row, 2.0, *close.0, *close.1)];
+    for (order, (column, row, across, (command, words, spoken), key)) in places.chain(foot).enumerate() {
         let rect = Rect::new(
-            x + edge + column * (key_w + gap),
-            y + edge + row * (key_h + gap),
-            if last { key_w * 3.0 + gap * 2.0 } else { key_w },
+            x + edge + column as f32 * (key_w + gap),
+            y + edge + row as f32 * (key_h + gap),
+            key_w * across + gap * (across - 1.0),
             key_h,
         );
-        let main = *command == Command::PlayPause;
+        let main = command == Command::PlayPause;
         let words = if main && !paused { "Pause" } else { words };
         let (fill, color) = if main {
             (theme.accent.with_opacity(f32::from(key_ink as u8) / 255.0), theme.on_accent)
@@ -400,9 +440,21 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
             action: Action::App(key),
             fill,
             color,
-            focus: Some(Focus { order: 40 + at as u32, group: Some("player/pad".into()) }),
+            focus: Some(Focus { order: 40 + order as u32, group: Some("player/pad".into()) }),
         };
         pill(scene, unit * 0.9, button);
+    }
+    let corners = [(x, y), (x + wide, y), (x, y + high), (x + wide, y + high)];
+    for (name, (cx, cy)) in PAD_CORNERS.into_iter().zip(corners) {
+        let reach = edge * 2.0;
+        let node = scene.push(name, Rect::new(cx - reach / 2.0, cy - reach / 2.0, reach, reach), None, Paint::None);
+        node.action = Some(Action::App(name));
+        let dot = unit * 0.5;
+        // The mark sits inside the rounded corner.
+        let (mx, my) =
+            (cx + if cx > x { -edge * 0.7 } else { edge * 0.7 }, cy + if cy > y { -edge * 0.7 } else { edge * 0.7 });
+        let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.45)), radius: dot / 2.0, border: None };
+        scene.push(&format!("{name}/mark"), Rect::new(mx - dot / 2.0, my - dot / 2.0, dot, dot), None, paint);
     }
 }
 
@@ -465,6 +517,14 @@ pub fn no_title(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_number_keys_go_where_their_figure_says() {
+        assert_eq!(pad_command("video/digit/0"), Some(Command::Tenth(1)));
+        assert_eq!(pad_command("video/digit/10"), Some(Command::Tenth(0)));
+        assert_eq!(pad_command("video/digit/11"), Some(Command::Next));
+        assert_eq!(pad_command("video/pad/0"), Some(Command::MinuteBack));
+    }
 
     #[test]
     fn what_stands_at_a_title_s_end_is_in_the_middle_and_large() {

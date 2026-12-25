@@ -77,6 +77,7 @@ fn lyrics_of(answer: witty_client_api::types::Lyrics) -> Lyrics {
     Lyrics {
         source: answer.source,
         credit_name: answer.credit_name,
+        credit_url: answer.credit_url,
         synced: answer.synced,
         lines: answer.lines.into_iter().map(line).collect(),
         plain: answer.plain,

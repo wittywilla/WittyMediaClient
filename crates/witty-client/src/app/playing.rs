@@ -9,7 +9,7 @@ use crate::video::pages::{Page as More, Pick as Chosen};
 use crate::video::shortcuts::Command;
 use crate::video::around::{Patience, Said};
 use crate::video::sleep::Sleep;
-use crate::video::viewing::Pad;
+use crate::video::viewing::{PAD_SIZES, Pad};
 use crate::video::{Beside, Over, Request, Trouble, pace, sidecar};
 use witty_client_api::types::{PlaybackWork, ScreenTime};
 
@@ -75,6 +75,8 @@ pub(super) struct Watch {
     mending: Mending,
     /// When and where the on-screen remote was last let go.
     pad_tap: Option<(Instant, f32, f32)>,
+    /// Where a corner of the remote was first pulled from, and how big it was then.
+    pad_pull: Option<(f32, f32, u16)>,
     limit: Limit,
     work_due: Option<Instant>,
     /// Something the server may be converting is waited for.
@@ -103,6 +105,21 @@ pub(super) struct Watch {
     pub window: (f32, f32),
 }
 
+/// Which corner of the on-screen remote this is, by its place in [`screens::PAD_CORNERS`].
+fn corner_of(id: NodeId) -> Option<usize> {
+    screens::PAD_CORNERS.iter().position(|name| NodeId::of(name) == id)
+}
+
+/// The size a remote of `size` percent comes to when a corner is pulled this far: outwards is bigger. It keeps to the
+/// sizes that can be chosen.
+fn pulled(size: u16, corner: usize, (dx, dy): (f32, f32)) -> u16 {
+    let across = if corner % 2 == 0 { -dx } else { dx };
+    let down = if corner < 2 { -dy } else { dy };
+    let to = f32::from(size) + (across + down) / 2.0;
+    let near = |one: &u16| (f32::from(*one) - to).abs();
+    PAD_SIZES.into_iter().min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(size)
+}
+
 impl Watch {
     /// When the server is next asked about its converting: sooner while that is waited for.
     fn next_work(&self) -> Option<Instant> {
@@ -119,6 +136,7 @@ impl Watch {
             faded: None,
             mending: Mending::default(),
             pad_tap: None,
+            pad_pull: None,
             limit: folder.map(limit::load).unwrap_or_default(),
             work_due: None,
             waits: false,
@@ -810,6 +828,8 @@ impl Client {
                 self.air(ask);
             }
             screens::PAD_CARD | screens::FIND => {}
+            _ if screens::PAD_CORNERS.contains(&name) => {}
+            screens::PAD_NUMBERS => self.viewing.pad.numbers = !self.viewing.pad.numbers,
             screens::SAID => self.what_was_said(ask),
             screens::KEEP_WATCHING => self.keep_watching(),
             screens::STOP_HERE => self.stop_here(),
@@ -911,7 +931,7 @@ impl Client {
     pub(super) fn holds(&self, id: NodeId) -> bool {
         matches!(self.screen, Screen::Player)
             && self.film.as_ref().is_some_and(|film| film.sheet.is_none())
-            && (screens::is_seek(id) || id == NodeId::of(screens::PAD_CARD))
+            && (screens::is_seek(id) || id == NodeId::of(screens::PAD_CARD) || corner_of(id).is_some())
     }
 
     /// What is held is at this place of the window.
@@ -929,6 +949,16 @@ impl Client {
             if done {
                 self.seek_seconds(to);
                 ask.announce(screens::clock(to));
+            }
+        } else if let Some(corner) = corner_of(id) {
+            let (from_x, from_y, size) = *self.playing.pad_pull.get_or_insert((x, y, self.viewing.pad.size));
+            self.viewing.pad.size = pulled(size, corner, (x - from_x, y - from_y));
+            if done {
+                self.playing.pad_pull = None;
+                ask.announce(format!("Remote size {}%", self.viewing.pad.size));
+                if let Some(folder) = &self.folder {
+                    video::viewing::save(folder, &self.viewing);
+                }
             }
         } else {
             let (width, height) = self.playing.window;
@@ -1105,5 +1135,18 @@ mod steps {
     fn a_key_held_steps_further_and_further() {
         let steps: Vec<f64> = [0, 2, 3, 7, 8, 15].map(|row| super::grown(10.0, row)).to_vec();
         assert_eq!(steps, [10.0, 10.0, 20.0, 20.0, 30.0, 60.0]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_corner_pulled_outwards_makes_the_remote_bigger() {
+        assert_eq!(pulled(100, 3, (40.0, 40.0)), 130);
+        assert_eq!(pulled(100, 0, (40.0, 40.0)), 60);
+        assert_eq!(pulled(100, 1, (-2.0, 2.0)), 100);
+        assert_eq!(pulled(160, 2, (-500.0, 500.0)), 160);
     }
 }

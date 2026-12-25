@@ -179,6 +179,8 @@ enum Do {
     /// Follow timed words, or read them all.
     Read(bool),
     CopyWords,
+    /// The page of where the words came from.
+    Source(String),
     LookAgain,
     NoWords,
     DropWords,
@@ -594,6 +596,17 @@ impl Client {
     }
 
     /// Whether moving artwork is to stay still here: turned off, or the device holds back.
+    /// Whether canvas videos are wanted, as the settings and the player both have it.
+    pub(super) fn hear_canvas_wanted(&self) -> bool {
+        !self.listening.kept.still
+    }
+
+    pub(super) fn hear_canvas_set(&mut self, on: bool) {
+        self.listening.kept.still = !on;
+        self.hear_keep();
+        self.hear_clip_fetch();
+    }
+
     pub(super) fn hear_art_still(&self) -> bool {
         self.listening.kept.still || self.listening.conditions.holds_back().is_some()
     }
@@ -2091,6 +2104,11 @@ impl Client {
                 ask.copy(lyrics.words_only());
                 self.hear_say("The words are copied.", false, ask);
             }
+            Do::Source(url) => {
+                if let Err(why) = witty_shell::system::open_link(&url) {
+                    self.hear_say(format!("The browser couldn't be opened: {why}"), true, ask);
+                }
+            }
             Do::LookAgain => {
                 self.hear_ask_words(true, true);
                 self.hear_back();
@@ -2579,6 +2597,14 @@ impl Client {
                 let credit = lyrics.credit_name.clone().unwrap_or_else(|| lyrics.source.clone());
                 let words = if credit.is_empty() { kind.to_owned() } else { format!("{kind}. From {credit}.") };
                 add(out, Look::Words, words, Do::Nothing);
+                // A television has no browser to open it in.
+                if let Some(url) = lyrics.credit_url.as_ref().filter(|url| !url.is_empty() && !self.tv) {
+                    add(out, Look::Button, "Open the source", Do::Source(url.clone()));
+                }
+                // Nothing here, so the way to what decides where words are looked for.
+                if lyrics.is_empty() && !lyrics.instrumental && self.api.as_ref().is_some_and(Api::admin) {
+                    add(out, Look::Button, "Lyrics settings", Do::Go("/settings/lyrics".into()));
+                }
                 if lyrics.synced {
                     let read = self.listening.kept.read;
                     add(out, Look::Choice(!read), "Follow along", Do::Read(false));

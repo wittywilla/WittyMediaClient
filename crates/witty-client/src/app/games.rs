@@ -218,6 +218,7 @@ impl Client {
         let Some(game) = &mut self.game else { return false };
         match name {
             drawn::MENU => game.open_menu(),
+            drawn::HIDE_TOUCH => game.hide_touch(),
             drawn::OK => game.ok(),
             drawn::AGAIN => game.retry(false),
             drawn::DEFAULTS => game.retry(true),

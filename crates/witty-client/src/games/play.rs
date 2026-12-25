@@ -27,6 +27,8 @@ const TRIES: u32 = 8;
 const LONGER: Duration = Duration::from_secs(2);
 /// A break shorter than this isn't said.
 const QUIET: Duration = Duration::from_millis(1500);
+/// A game that is running brings pictures all the time: this long without one, and the connection is made again.
+const STALL: Duration = Duration::from_secs(4);
 /// A game that ends by itself is started again once in this long.
 const RESTART: Duration = Duration::from_secs(120);
 /// A remote's button says only that it was pressed: the game sees it held this long.
@@ -209,6 +211,8 @@ pub struct Game {
     tries: u32,
     /// When a connection has to have brought a picture, or is to be made again.
     due: Option<Instant>,
+    /// When the last picture of this connection came, or when the game was last let go on.
+    seen: Option<Instant>,
     lost_at: Option<Instant>,
     waiting: bool,
     restarted: Option<Instant>,
@@ -331,6 +335,7 @@ impl Game {
             round: 0,
             tries: 0,
             due: None,
+            seen: None,
             lost_at: None,
             waiting: false,
             restarted: None,
@@ -507,7 +512,7 @@ impl Game {
         if self.link.is_none() && self.apart.is_none() {
             return;
         }
-        self.stream = None;
+        (self.stream, self.seen) = (None, None);
         self.sent = Default::default();
         self.line = line;
         self.round += 1;
@@ -637,6 +642,7 @@ impl Game {
                 }
                 // Also after a break that was too short to be said.
                 (self.due, self.lost_at, self.tries) = (None, None, 0);
+                self.seen = Some(Instant::now());
                 if matches!(self.stage, Stage::Coming(_) | Stage::Again) {
                     // As a game starts, whose profile plays it is said once.
                     if matches!(self.stage, Stage::Coming(_)) {
@@ -685,6 +691,10 @@ impl Game {
                 self.broken(Loss::Unreachable("No picture came.".into()));
             }
         }
+        if self.stalls().is_some_and(|at| at <= now) {
+            changed = true;
+            self.broken(Loss::Unreachable("The picture stopped.".into()));
+        }
         // A break long enough to be worth a word.
         if self.lost_at.is_some_and(|at| now >= at + QUIET) && self.stage == Stage::Playing {
             self.stage = Stage::Again;
@@ -719,7 +729,23 @@ impl Game {
         let quiet = self.lost_at.filter(|_| self.stage == Stage::Playing).map(|at| at + QUIET);
         let note = self.note.as_ref().map(|(.., until)| *until);
         let taps = self.taps.iter().map(|(_, until)| *until).min();
-        [self.due, turbo, quiet, note, taps, self.rewinding, self.start_hold.due()].into_iter().flatten().min()
+        [self.due, self.stalls(), turbo, quiet, note, taps, self.rewinding, self.start_hold.due()]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+
+    /// When the picture counts as stopped. Only for this person's own console game while it runs: a paused one, one
+    /// others can pause, and a PC's still screen may rightly bring nothing.
+    fn stalls(&self) -> Option<Instant> {
+        let running = self.stream.is_some()
+            && self.stage == Stage::Playing
+            && self.menu.is_none()
+            && !self.paused
+            && !self.hidden
+            && self.apart.is_none()
+            && self.alone();
+        self.seen.filter(|_| running).map(|at| at + STALL)
     }
 
     fn turbo(&self) -> bool {
@@ -989,6 +1015,7 @@ impl Game {
     /// A connection isn't there, or is no more.
     fn broken(&mut self, loss: Loss) {
         self.stream = None;
+        self.seen = None;
         self.due = None;
         if matches!(self.stage, Stage::Leaving(_) | Stage::Over(_) | Stage::Trouble(_)) {
             return;
@@ -1245,6 +1272,12 @@ impl Game {
     pub fn touch_shown(&self) -> bool {
         // An iPhone or iPad has nothing else in hand, so they are there before the first touch.
         self.touch.unwrap_or((self.finger_seen || cfg!(target_os = "ios")) && self.pads.is_empty())
+    }
+
+    /// Puts the touch controls away at one press; the menu shows them again.
+    pub fn hide_touch(&mut self) {
+        self.touch = Some(false);
+        self.let_go();
     }
 
     /// The controls that are drawn and pressed now, for lighting them up.
@@ -1556,6 +1589,7 @@ impl Game {
             Hot::QuickLoad if on => self.quick_load(),
             Hot::Pause if on => {
                 self.paused = !self.paused;
+                self.seen = self.seen.map(|_| Instant::now());
                 self.act(json!({"type": "pause", "on": self.paused}), After::Nothing);
                 self.say(if self.paused { "Paused." } else { "Going on." }.into(), false);
             }
@@ -1689,6 +1723,8 @@ impl Game {
     }
 
     fn hold(&mut self, on: bool) {
+        // The wait for a picture starts over when the game goes on.
+        self.seen = self.seen.map(|_| Instant::now());
         if let Some(Apart::Emulator(emulated)) = &self.apart {
             let (emulated, on) = (emulated.clone(), on || self.hidden);
             self.work.start(move || Done::Acted(emulated.pause(on).map(|()| Value::Null), After::Nothing));

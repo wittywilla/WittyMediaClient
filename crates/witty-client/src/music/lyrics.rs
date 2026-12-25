@@ -31,6 +31,7 @@ pub struct Line {
 pub struct Lyrics {
     pub source: String,
     pub credit_name: Option<String>,
+    pub credit_url: Option<String>,
     pub synced: bool,
     pub lines: Vec<Line>,
     pub plain: String,

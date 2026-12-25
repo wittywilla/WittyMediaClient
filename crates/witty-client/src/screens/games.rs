@@ -10,6 +10,8 @@ use crate::games::wire::{Control, Layout, Values};
 use crate::games::{keys, touch};
 
 pub const MENU: &str = "game/menu";
+/// Puts the touch controls away; the menu brings them back.
+pub const HIDE_TOUCH: &str = "game/hide-touch";
 /// OK on a TV's remote while a game plays.
 pub const OK: &str = "game/ok";
 pub const AGAIN: &str = "game/again";
@@ -277,6 +279,20 @@ pub fn game(
                         focus: None,
                     };
                     pill(&mut scene, size * 0.85, button);
+                    if drawn_pad {
+                        let button = Pill {
+                            off: false,
+                            key: HIDE_TOUCH,
+                            words: "Hide",
+                            spoken: "Hide touch controls",
+                            rect: Rect::new(rect.x + rect.w + size * 0.5, rect.y, size * 4.0, rect.h),
+                            action: Action::App(HIDE_TOUCH),
+                            fill: black(110),
+                            color: WHITE.with_opacity(0.8),
+                            focus: None,
+                        };
+                        pill(&mut scene, size * 0.85, button);
+                    }
                 }
             }
         }
@@ -487,7 +503,12 @@ fn pad(scene: &mut Scene, theme: &Theme, size: f32, game: &Game, layout: &Layout
             continue;
         }
         let on = !control.is_stick() && control.id < 16 && pressed >> control.id & 1 == 1;
-        let fill = if on { theme.accent.with_opacity(0.8) } else { black(150).with_opacity(opacity * 0.6) };
+        let look = (control.kind == "face").then(|| face_look(&game.item.console, &control.label)).flatten();
+        let fill = match look {
+            _ if on => theme.accent.with_opacity(0.8),
+            Some(Face { fill: Some(fill), .. }) => fill.with_opacity(opacity * 0.7),
+            _ => black(150).with_opacity(opacity * 0.6),
+        };
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: Some(edge) };
         let node = scene.push(&key, rect, None, paint);
         let label = spoken(control);
@@ -503,11 +524,52 @@ fn pad(scene: &mut Scene, theme: &Theme, size: f32, game: &Game, layout: &Layout
         if editing.is_none() {
             node.action = press_names().get(usize::from(control.id)).map(|name| Action::App(name));
         }
-        let letters = control.label.chars().count().max(1) as f32;
+        let words = look.and_then(|look| look.mark).unwrap_or(control.label.as_str());
+        let ink = look.and_then(|look| look.ink).unwrap_or(WHITE);
+        let letters = words.chars().count().max(1) as f32;
         let high = (rect.h * 0.5).min(rect.w * 1.3 / letters).clamp(size * 0.5, size * 2.0);
-        let style = TextStyle::new(high, WHITE.with_opacity(opacity)).bold().centered();
+        let style = TextStyle::new(high, ink.with_opacity(opacity)).bold().centered();
         let inside = Rect::new(rect.x, rect.y + (rect.h - high * 1.25) / 2.0, rect.w, high * 1.25);
-        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: control.label.clone(), style });
+        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.to_owned(), style });
+    }
+}
+
+/// How a face button differs from the plain one.
+#[derive(Clone, Copy, Default)]
+struct Face {
+    fill: Option<Rgba>,
+    ink: Option<Rgba>,
+    /// Drawn in the label's place; a screen reader still says the label.
+    mark: Option<&'static str>,
+}
+
+/// The colours that help tell a console's buttons apart. Shapes are coloured marks on the usual button, the camera
+/// buttons are yellow arrows, and lettered buttons are tinted by console and letter.
+fn face_look(console: &str, label: &str) -> Option<Face> {
+    const RED: Rgba = Rgba([190, 60, 70, 255]);
+    const GREEN: Rgba = Rgba([40, 140, 90, 255]);
+    const BLUE: Rgba = Rgba([60, 100, 190, 255]);
+    const YELLOW: Rgba = Rgba([200, 160, 30, 255]);
+    const PURPLE: Rgba = Rgba([120, 90, 180, 255]);
+    let fill = |fill| Some(Face { fill: Some(fill), ..Face::default() });
+    let ink = |ink| Some(Face { ink: Some(ink), ..Face::default() });
+    let camera = |mark| Some(Face { fill: Some(YELLOW), mark: Some(mark), ..Face::default() });
+    match (console, label) {
+        (_, "\u{25a1}") => ink(Rgba([230, 150, 200, 255])),
+        (_, "\u{25b3}") => ink(Rgba([120, 220, 180, 255])),
+        (_, "\u{2715}") => ink(Rgba([140, 180, 250, 255])),
+        (_, "\u{25cb}") => ink(Rgba([250, 140, 130, 255])),
+        (_, "C up") => camera("\u{25b2}"),
+        (_, "C down") => camera("\u{25bc}"),
+        (_, "C left") => camera("\u{25c0}"),
+        (_, "C right") => camera("\u{25b6}"),
+        ("n64", "A") => fill(BLUE),
+        ("n64", "B") | ("gc", "A") => fill(GREEN),
+        ("gc", "B") | ("nes", "A" | "B") => fill(RED),
+        ("gb" | "gba", "A" | "B") => fill(PURPLE),
+        ("snes", "A" | "B") => fill(PURPLE),
+        ("snes", "X" | "Y") => fill(Rgba([150, 130, 200, 255])),
+        _ => None,
     }
 }
 
@@ -604,6 +666,12 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn camera_buttons_are_arrows_and_an_unknown_button_stays_plain() {
+        assert_eq!(face_look("n64", "C left").and_then(|look| look.mark), Some("\u{25c0}"));
+        assert!(face_look("md", "A").is_none());
+    }
 
     fn values(all: serde_json::Value) -> Values {
         Values(all.as_object().cloned().unwrap_or_default())

@@ -167,13 +167,16 @@ pub struct Pad {
     /// Drawn as a strip: what [`Picture::strip`] says of the title that plays.
     #[serde(skip)]
     pub strip: bool,
+    /// Showing the number keys, until the app is closed.
+    #[serde(skip)]
+    pub numbers: bool,
     /// Its middle, as parts of the window. `None` is its own place at the right.
     pub at: Option<(f32, f32)>,
 }
 
 impl Default for Pad {
     fn default() -> Self {
-        Self { size: 100, clear: 0, strip: false, at: None }
+        Self { size: 100, clear: 0, strip: false, numbers: false, at: None }
     }
 }
 

@@ -259,6 +259,7 @@ pub enum Press {
     OpensOn(Option<String>),
     TextSize(Option<f32>),
     Motion(Option<bool>),
+    Canvas(bool),
     Contrast(Option<bool>),
     Bolder(Option<bool>),
     Solid(Option<bool>),
@@ -591,6 +592,8 @@ pub enum Effect {
         port: i32,
     },
     Prefs(Prefs),
+    /// Canvas videos wanted here, or not.
+    Canvas(bool),
     Habits(Habits),
     Viewing(Box<crate::video::viewing::Kept>),
     /// Delete everything the app keeps on this device.
@@ -664,6 +667,8 @@ pub struct Context<'a> {
     pub reach: crate::servers::Reach,
     /// What this device shows in the system's notifications.
     pub shows: notes::Shows,
+    /// Whether canvas videos are wanted here.
+    pub canvas: bool,
 }
 
 /// How far two-step sign-in is.
@@ -1542,6 +1547,7 @@ impl View {
             Item::Heading("Look".into()),
             tri("Contrast", prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
             tri("Motion", prefs.motion, Press::Motion, ["Reduce", "Don't reduce"]),
+            Item::Switch { label: "Canvas video".into(), on: cx.canvas, press: Press::Canvas(!cx.canvas), works: true },
         ];
         let art = ArtLook::ALL
             .into_iter()
@@ -2054,6 +2060,7 @@ impl View {
             }
             Press::OpensOn(route) => return Effect::Prefs(Prefs { opens_on: route, ..cx.prefs.clone() }),
             Press::TextSize(size) => return Effect::Prefs(Prefs { text: size, ..cx.prefs.clone() }),
+            Press::Canvas(on) => return Effect::Canvas(on),
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
