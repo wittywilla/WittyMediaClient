@@ -838,9 +838,16 @@ impl Client {
         // A channel sees to itself (`live_hidden`). A disc goes on out of sight on a computer.
         let state = film.or_else(|| self.disc_state().filter(|_| hides && self.film.is_none()));
         self.own.away = away;
+        let small = self.own.small;
+        let goes_small = away && hides && self.viewing.small_on_leave && self.own.system.goes_small();
+        // Sound that goes on with nothing to show it on doesn't decode pictures.
+        if let Some(player) = &mut self.player {
+            player.seen(!away || small || goes_small);
+        }
         if away {
-            let goes_small = hides && self.viewing.small_on_leave && self.own.system.goes_small();
-            let plays_on = hides && self.viewing.background;
+            // Locking a phone leaves a film's sound on; leaving the app follows the choice. A television that is switched
+            // off stops.
+            let plays_on = hides && (self.viewing.background || !self.tv && self.own.system.screen_off());
             if state == Some(State::Playing) && !plays_on && !self.own.small && !goes_small {
                 if film.is_some() {
                     self.play_pause();
