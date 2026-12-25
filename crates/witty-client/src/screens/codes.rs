@@ -96,7 +96,7 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     let mut form = form(viewport, theme, text, "Code", 26.0);
     let size = form.size;
     let two = open(&mut form, viewport);
-    heading(&mut form, theme, "Two-factor sign-in");
+    heading(&mut form, theme, "Two-step sign-in");
     let top = form.y;
     if let Some((left, _, each)) = two {
         column_at(&mut form, left, each, top);
@@ -165,7 +165,7 @@ pub fn recovery(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
     let words = if view.busy { "Checking…" } else { "Sign in" };
     let page = super::Entry {
         scene: "Recovery code",
-        title: "Two-factor sign-in",
+        title: "Two-step sign-in",
         intro: Some("Enter one of the recovery codes you kept. Each works once."),
         fields: &fields,
         problem: view.problem,
