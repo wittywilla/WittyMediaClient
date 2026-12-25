@@ -230,8 +230,7 @@ jobs:
           WITTYMEDIASERVER_SRC: .server
         run: bash apple/scripts/build-wittyconnect.sh
       - name: Generate the Xcode project
-        working-directory: apple
-        run: xcodegen generate
+        run: bash apple/scripts/generate.sh
       # Compile only: nothing is signed, and nothing here can run on a device.
       - name: Build for Apple TV, iPhone and iPad, and Apple Vision Pro
         working-directory: apple

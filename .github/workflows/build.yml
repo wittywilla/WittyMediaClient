@@ -176,8 +176,7 @@ jobs:
           WITTYMEDIASERVER_SRC: .server
         run: bash apple/scripts/build-wittyconnect.sh --if-available
       - name: Generate the Xcode project
-        working-directory: apple
-        run: xcodegen generate
+        run: bash apple/scripts/generate.sh
       - name: Resolve Swift packages
         working-directory: apple
         run: xcodebuild -resolvePackageDependencies -project WittyMedia.xcodeproj -scheme WittyMedia-iOS -skipPackagePluginValidation -skipMacroValidation
