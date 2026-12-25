@@ -4760,7 +4760,10 @@ impl App for Client {
                 }
                 // Its page came on screen: the view plays there again.
                 Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
+                // An open menu is over everything at the foot: no bar is drawn across it.
+                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
                 self.bar_nodes = match &bar {
+                    _ if menu_open => Vec::new(),
                     Some(_) if corner => match (&self.film, &self.player) {
                         (Some(film), Some(_)) => {
                             let (_, nodes) =
@@ -4807,7 +4810,6 @@ impl App for Client {
                     self.cast_strip()
                 });
                 // A page with a way back of its own keeps that one only.
-                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
                 if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
                     let side = 44.0 * viewport.comfort.text_scale.max(1.0);
                     let rtl = space(viewport, 0).right_to_left;
