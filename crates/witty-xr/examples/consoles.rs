@@ -14,7 +14,8 @@ use witty_xr::consoles::{Art, Label, Medium, Model, TOP, media};
 use witty_xr::sets::draw::{Light, Sets, Standing};
 use witty_xr::sets::form::{Form, Lay, at};
 use witty_xr::sets::probe::Probe;
-use witty_xr::sets::skin::{self, Canvas, Texel};
+use witty_xr::sets;
+use witty_xr::sets::skin;
 use witty_xr::sets::{Set, Skin, Tube, from_forms};
 
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
