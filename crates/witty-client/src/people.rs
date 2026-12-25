@@ -28,6 +28,8 @@ use limits::{Clock, Day, Draft, Genres, KIDS_AGE, Kind, Named, Treat};
 
 /// The most minutes given at once.
 const EXTRA: [i32; 4] = [15, 30, 60, 120];
+/// How much a child asks for from the page that says the time is up.
+const ASKED: i32 = 30;
 
 /// A page about people.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +191,8 @@ pub enum Do {
     ByPin(bool),
     Minutes(i32),
     Give,
+    /// Asks whoever looks after this profile for more time, from where they are.
+    AskMore,
     SwitchProfile,
     HistoryDays(i32),
     HistoryMore,
@@ -227,6 +231,8 @@ pub enum Ask {
     Find(String),
     ScreenTime(String),
     Extra(String, i32),
+    /// Asks those who look after this profile for more time today.
+    Request(i32),
     Sessions,
     SignOut(Vec<String>),
     /// A parent who is here gives this account more time.
@@ -273,6 +279,7 @@ pub enum Told {
     Sessions(Vec<Session>),
     /// The parent's account wants a code as well.
     CodeNeeded,
+    Asked(mine::Asked),
     Mine(mine::Mine),
     History(history::Part),
     Activity(Box<Activity>),
@@ -655,6 +662,7 @@ impl Room {
                     set.undo();
                 }
             }
+            Do::AskMore => return Turn::Ask(Ask::Request(ASKED)),
             Do::Extra(minutes) => return self.about(|id| Ask::Extra(id, minutes)),
             Do::SignOutDevice(id) => return Turn::Ask(Ask::SignOut(vec![id])),
             Do::SignOutOthers => {
@@ -963,6 +971,11 @@ impl Room {
                 return Turn::Back(format!("{} more today.", limits::length(minutes)));
             }
             (Ask::Mine, Told::Mine(mine)) => self.mine = mine,
+            // Nothing is given by asking: the time stays as the server says.
+            (Ask::Request(_), Told::Asked(asked)) => {
+                self.mine.time_asked = Some(asked);
+                return Turn::Say("Asked.".into(), false);
+            }
             // An answer about other days, or about somebody else, came too late.
             (Ask::History(want), Told::History(part)) if want.whose == self.watcher() && want.days == self.days => {
                 match (&mut self.watched, want.cursor) {

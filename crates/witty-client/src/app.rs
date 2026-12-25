@@ -2450,6 +2450,7 @@ impl Client {
         // A disc or a game is played by its module, and the server says where instead of sending a film.
         let by_module = |route: &&str| route.starts_with(crate::disc::ROUTE) || route.starts_with(crate::modview::GAME);
         if let Some(route) = playback.route.as_deref().filter(by_module) {
+            self.remote_loudness(&item);
             let rules = self.filters_for(false);
             if route.starts_with(crate::disc::ROUTE) && video::filters::hides_any(playback.filters.as_deref(), &rules) {
                 let words = "This disc has parts your content filters are for. They do nothing on a disc.";
@@ -2461,6 +2462,7 @@ impl Client {
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
         self.hear_engine(!playback.has_video);
+        self.remote_loudness(&item);
         self.around_starting(&item, !playback.has_video);
         // A copy on this device has no name of the server's.
         let own = playback.id.is_empty();

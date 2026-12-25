@@ -45,6 +45,8 @@ pub(super) enum Got {
     /// The lines of subtitles beside the film, for this title and the server's number of the track.
     Lines(String, i32, Result<sidecar::Lines, String>),
     Work(String, Result<PlaybackWork, String>),
+    /// Whether what was asked for is still being made, from the answer about how fast it is watched.
+    Pace(String, Result<bool, String>),
     After(String, Result<Over, String>),
     /// What else there is to watch, asked for near the end of a title.
     Suggest(String, Result<Over, String>),
@@ -404,6 +406,13 @@ impl Client {
             Got::Art(id, file) => self.got_art(&id, file),
             Got::About(item, words) => self.got_about(&item, words),
             Got::Shelf(rows) => self.got_shelf(rows),
+            Got::Pace(playback, Ok(true)) => {
+                if let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) {
+                    film.view.making = Some(Instant::now());
+                }
+            }
+            Got::Pace(_, Ok(false)) => {}
+            Got::Pace(_, Err(problem)) => log::info!("The server didn't hear how fast it is watched: {problem}"),
             Got::Patience(Ok(most)) => self.playing.patience.set(most),
             Got::Patience(Err(problem)) => log::info!("The server didn't say when to ask: {problem}"),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
@@ -652,10 +661,8 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         self.playing.work_due = Some(Instant::now() + Duration::from_secs(5));
         self.work.start(move || {
-            if let Err(problem) = api.playback_rate(&playback, speed) {
-                log::info!("The server didn't hear how fast it is watched: {problem}");
-            }
-            Done::Saved
+            let preparing = api.playback_rate(&playback, speed);
+            Done::Playing(Got::Pace(playback, preparing))
         });
     }
 

@@ -1383,11 +1383,13 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let headset = crate::host::in_headset() && !viewport.tv;
     // A film on a phone or a small tablet has the simple bar and its Options sheet.
     let simple = !headset && !playing.music && !viewport.tv && !player_bar::fits(viewport);
-    // A television's "…" opens the same sheet.
-    if (simple || (viewport.tv || headset) && !playing.music)
+    // The "…" of every film's bar opens the same sheet.
+    if !playing.music
         && let Some(scrolled) = playing.options
     {
-        let rows = player_sheet::rows(playing, viewport.tv);
+        // Without a phone's "All playback settings" to hold them, the frame steps are lines of their own.
+        let frames = viewport.tv || player_bar::fits(viewport);
+        let rows = player_sheet::rows(playing, frames);
         player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
         return scene;
     }
