@@ -97,7 +97,7 @@ pub struct View<'a> {
     /// "What did they say?" is offered.
     pub said: bool,
     /// It waits for data.
-    pub waiting: bool,
+    pub waiting: Option<std::time::Duration>,
     /// How much of it is loaded, as a part of the bar.
     pub buffered: Option<f32>,
     pub hushed: bool,

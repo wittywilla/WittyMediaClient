@@ -69,9 +69,9 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     form.line("title", title, TextStyle::new(size * 1.7, colour).bold().centered().lines(3), role);
     form.y += size * 1.2;
     let how = if crate::host::in_headset() {
-        "On a phone or computer that's signed in, open Settings, then Sign in another device, and type this code."
+        "On your phone, open this server, then Settings, Your account. Under Approve a device, type this code. In the app: Settings, Sign in another device."
     } else {
-        "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device."
+        "Scan the QR code with your phone. Or open this server on it, then Settings, Your account, Approve a device (in the app: Settings, Sign in another device), and type this code."
     };
     let words = view.ended.map_or(how, |(_, words)| words);
     let top = form.y;

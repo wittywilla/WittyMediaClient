@@ -35,7 +35,8 @@ impl Client {
             return;
         }
         let mut behind = Scene::new("behind", viewport.size, &self.theme);
-        if screens::codes::is_wide(viewport) {
+        // A television's connect screens have a picture of their own, which would only cover this one.
+        if screens::codes::is_wide(viewport) && !viewport.tv {
             if !self.artwork.pictures.contains(BACKDROP_URL) {
                 if let Some(picture) = decode(BACKDROP, 1920, 1080) {
                     self.artwork.arrived(BACKDROP_URL.to_owned(), picture);

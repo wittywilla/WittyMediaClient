@@ -3057,9 +3057,19 @@ impl Client {
                     ..Row::default()
                 };
                 let shown = Self::shown_tracks(film, &sheet.subtitles);
+                // How large the words are, at the foot of the sheet where they are chosen.
+                let now = kept.of(&film.item).look.size;
+                let sizes = video::pages::SIZES.iter().take(if sheet.subtitles.is_empty() { 0 } else { 4 });
+                let sizes = sizes.map(|size| Row {
+                    label: format!("{} text · Subtitle size", video::pages::size_words(*size)),
+                    chosen: *size == now,
+                    works: true,
+                    ..Row::default()
+                });
                 std::iter::once(off)
                     .chain(Self::find_row(film, &sheet.subtitles))
                     .chain(shown.iter().map(|at| row(&sheet.subtitles[*at])))
+                    .chain(sizes)
                     .collect()
             }
             Tab::Speed => speeds(film.fastest)
@@ -3097,6 +3107,14 @@ impl Client {
             Tab::Subtitles => {
                 if let Some(choice) = track(&sheet.subtitles, 1) {
                     self.pick_track(Kind::Subtitles, Some(&choice), false, ask);
+                } else {
+                    // The sizes come after the tracks.
+                    let head = 1 + usize::from(Self::find_row(film, &sheet.subtitles).is_some());
+                    let tracks = head + Self::shown_tracks(film, &sheet.subtitles).len();
+                    if let Some(size) = at.checked_sub(tracks).and_then(|at| video::pages::SIZES.get(at)) {
+                        let words = format!("{} subtitles", video::pages::size_words(*size));
+                        self.change_picture(video::viewing::Change::Size(*size), words, ask);
+                    }
                 }
             }
             Tab::Speed => {
@@ -4462,7 +4480,7 @@ impl App for Client {
                     over: film.view.over.as_ref(),
                     asking: self.playing.asking.is_some(),
                     said: may_hear_again,
-                    waiting: film.view.waiting.is_some(),
+                    waiting: film.view.waiting.map(|since| since.elapsed()),
                     buffered: (all > 0.0)
                         .then(|| self.player.as_ref().and_then(|player| player.snapshot().buffered))
                         .flatten()
