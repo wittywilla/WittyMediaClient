@@ -2472,7 +2472,8 @@ impl Person {
 
     /// A device that has used a server before starts at the list of servers: the form is one press away.
     fn at_the_form(&mut self) {
-        if words(&self.scene).contains(&"Find your server") {
+        let start = words(&self.scene);
+        if start.contains(&"Find your server") || start.contains(&"Welcome") {
             self.app.show_sign_in_form();
             self.look();
         }
@@ -4024,3 +4025,5 @@ fn one_eye_of_a_3d_film_is_asked_of_the_server() {
         sam.server().sent().iter().any(|line| line.contains(r#""flatten3d":true"#))
     });
 }
+#[path = "journey/remote_walk.rs"]
+mod remote_walk;
