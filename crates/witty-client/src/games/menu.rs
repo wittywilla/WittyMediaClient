@@ -32,6 +32,8 @@ pub enum Do {
     LoadNow(i64),
     Named,
     NextPlayer(usize),
+    /// A port and what is to be in it.
+    Plug(u8, u32),
     Code,
     Join,
     SaveCard,
@@ -228,6 +230,17 @@ impl Game {
                 };
                 Sheet { note, ..with_back(title("Players", self.player_tiles())) }
             }
+            Page::Kind(port) => {
+                let one = self.session.devices.iter().find(|one| one.port == *port);
+                let tiles = one.map_or_else(Vec::new, |one| {
+                    let kinds = one.types.iter();
+                    kinds.map(|kind| tile(kind.name.clone(), Do::Plug(*port, kind.id)).on(kind.id == one.current)).collect()
+                });
+                let first = one.and_then(|one| one.types.iter().position(|kind| kind.id == one.current)).unwrap_or(0);
+                let note = "What this game’s emulator offers for this player.";
+                let title = format!("Player {}: kind of controller", u16::from(*port) + 1);
+                with_back(Sheet { title, note: note.into(), field: None, tiles, first })
+            }
             Page::Sure(sure) => self.sure_sheet(*sure),
         })
     }
@@ -384,6 +397,12 @@ impl Game {
             tiles.push(tile(name, Do::NextPlayer(at)).detail(detail).works(self.seat.is_none()));
         }
         let own = self.seat.is_none();
+        if own && self.apart.is_none() {
+            for one in self.session.devices.iter().filter(|one| one.types.len() > 1) {
+                let words = format!("Player {} has plugged in", u16::from(one.port) + 1);
+                tiles.push(tile(words, Do::Open(Page::Kind(one.port))).detail(one.plugged()));
+            }
+        }
         for (at, holder) in self.table.seats.iter().enumerate() {
             let what = if holder.seat > 0 { format!("Player {}", holder.seat) } else { "Watches".into() };
             let detail = if own { format!("{what} · take out of the game") } else { what };
@@ -491,6 +510,10 @@ impl Game {
             Do::LoadNow(slot) => self.load_now(slot),
             Do::Named => self.named(),
             Do::NextPlayer(at) => self.next_player(at),
+            Do::Plug(port, kind) => {
+                self.plug(port, kind);
+                self.open_page(Page::Players);
+            }
             Do::Code => self.make_code(),
             Do::Join => self.join_by_code(),
             Do::SaveCard => self.save_card(),
@@ -513,6 +536,20 @@ fn with_back(mut sheet: Sheet) -> Sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_port_left_on_auto_is_plugged_in_for_a_new_player() {
+        let port = |current: u32| -> super::super::wire::Port {
+            serde_json::from_value(json!({"port": 2, "current": current, "types": [
+                {"id": 1, "name": "Auto"}, {"id": 259, "name": "Power Pad"}, {"id": 513, "name": "Gamepad"},
+            ]}))
+            .unwrap()
+        };
+        assert_eq!(port(1).for_a_player(), Some(513));
+        assert_eq!(port(259).for_a_player(), None);
+        assert_eq!(port(513).for_a_player(), None);
+        assert_eq!(port(513).plugged(), "Gamepad");
+    }
 
     #[test]
     fn a_save_says_how_old_it_is() {

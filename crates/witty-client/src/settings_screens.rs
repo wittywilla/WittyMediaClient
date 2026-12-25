@@ -14,7 +14,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed};
-use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Tile, Tone, Wire};
+use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Slot, Tile, Tone, Wire};
 use crate::words::tr;
 
 /// What a button or line is named, with its place among the page's.
@@ -915,6 +915,7 @@ impl Laying<'_> {
             }
             Item::Switch { label, on, .. } => self.row(at, label, "", Some(*on), None),
             Item::Chips(chips) => self.chips(at, chips),
+            Item::Map(slots) => self.map(at, slots),
             Item::Choice { label, chips } => self.choice(at, label, chips),
             Item::Picture(url) => {
                 let side = size * 9.0;
@@ -1356,6 +1357,66 @@ impl Laying<'_> {
     fn inline_wide(&mut self, chip: &Chip, style: &TextStyle) -> f32 {
         let pad = if chip.chosen { 2.9 } else { 1.6 };
         (wide(self.text, &tr(&chip.words), style) + self.size * pad).max(self.size * 3.0)
+    }
+
+    /// The window drawn small: what is at the top across it, what is at the sides and in the middle beside each other,
+    /// what is at the foot, and under them what stands inside another part. Narrow, they stand one under another.
+    fn map(&mut self, at: usize, slots: &[Slot]) {
+        const ROWS: [&[&str]; 4] = [&["top"], &["start", "center", "end", "side"], &["bottom"], &["nav", "dock", "floating"]];
+        let size = self.size;
+        let (gap, pad) = (size * 0.5, size * 0.4);
+        for (row, places) in ROWS.iter().enumerate() {
+            let here: Vec<&Slot> = slots.iter().filter(|slot| places.contains(&slot.at.as_str())).collect();
+            if here.is_empty() {
+                continue;
+            }
+            let narrow = (self.width - gap * (here.len() - 1) as f32) / (here.len() as f32) < size * 9.0;
+            let each = if narrow { self.width } else { (self.width - gap * (here.len() - 1) as f32) / here.len() as f32 };
+            let row_top = self.top;
+            let (mut top, mut left, mut foot) = (row_top, 0.0, row_top);
+            let mut boxes = Vec::new();
+            for slot in here {
+                let first = self.scene.nodes.len();
+                let style = TextStyle::new(size * 0.8, self.theme.text_secondary).bold().centered().lines(1);
+                let words = tr(&slot.words);
+                let head = Rect::new(left + pad, top + pad, each - pad * 2.0, size * 1.2);
+                let paint = Paint::Text { text: words.to_string(), style };
+                let node = self.scene.push(&format!("pref/map/{}", slot.at), head, self.scroller, paint);
+                node.access = Some(Access::new(Role::Heading, words.to_string()));
+                self.top = top + pad + size * 1.5;
+                for chip in &slot.chips {
+                    self.chips_in(at, std::slice::from_ref(chip), Some((left + pad, each - pad * 2.0)));
+                }
+                // A place with nothing in it is still a place.
+                let end = self.top.max(top + size * 3.2);
+                boxes.push((first, Rect::new(left, top, each, end - top), slot.at.clone()));
+                foot = foot.max(end);
+                if narrow {
+                    top = end + gap;
+                } else {
+                    left += each + gap;
+                }
+            }
+            // From the last, so that the places found before stay where they are.
+            for (first, mut rect, name) in boxes.into_iter().rev() {
+                // Beside each other they are as tall as the tallest.
+                if !narrow {
+                    rect.h = foot - rect.y;
+                }
+                let paint = Paint::Box {
+                    fill: Fill::Solid(self.theme.background),
+                    radius: size * 0.6,
+                    border: Some((1.0, self.theme.border)),
+                };
+                self.scene.push(&format!("pref/map/{row}/{name}/box"), rect, self.scroller, paint);
+                // Under what stands in it.
+                if let Some(drawn) = self.scene.nodes.pop() {
+                    self.scene.nodes.insert(first, drawn);
+                }
+            }
+            self.top = foot + gap;
+        }
+        self.top += size * 0.4;
     }
 
     fn chips(&mut self, at: usize, chips: &[Chip]) {

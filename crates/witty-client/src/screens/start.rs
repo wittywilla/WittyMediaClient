@@ -38,6 +38,12 @@ const CHEVRON: &str = "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z";
 const DOTS: &str = "outline:M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
 /// A code to point a camera at, on the icons' grid of 24.
 const QR: &str = "outline:M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8zM15 5v4h4V5zM3 13h8v8H3zM5 15v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z";
+/// A tick, on the icons' grid of 24.
+const TICK: &str = "outline:M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z";
+/// What connecting away from home is, and what it promises.
+const AWAY_WORDS: &str =
+    "Reach your server away from home over a private, encrypted connection, with nothing to set up on your router.";
+const PROMISES: [&str; 2] = ["Nothing opened on your router", "Invite only"];
 /// What the code that this device shows is for.
 const SHOWN_CODE: &str = "With your phone, or a server away from here.";
 const INVITED_BY_FILE: &str = "Use an invitation you were sent.";
@@ -290,6 +296,91 @@ impl Page<'_> {
             y += tall;
         }
         y + inset
+    }
+
+    /// A small picture of the connection away from home: this device, a line that says it is encrypted, the server.
+    /// Where that doesn't fit on one line it stands one under the other. Returns where it ends.
+    fn diagram(&mut self, scene: &mut Scene, text: &mut dyn TextMeasure, (x, y, width): (f32, f32, f32)) -> f32 {
+        let (theme, size) = (self.theme, self.size);
+        let style = |ink| TextStyle::new(small_print(size, 0.8), ink).bold().lines(1);
+        let words = [("This device", theme.text), ("Encrypted", accent_text(theme)), ("Your server", theme.text)];
+        let wide: Vec<f32> = words.iter().map(|(word, ink)| text.measure(word, &style(*ink), 10_000.0).width).collect();
+        let (gap, least, pad) = (size * 0.5, size * 1.5, size * 0.6);
+        let tall = size * 1.7;
+        let taken = wide.iter().sum::<f32>() + pad * 2.0 + gap * 4.0;
+        let across = taken + least * 2.0 <= width;
+        let dash = (width - taken) / 2.0;
+        let mut at = (x, y);
+        for (number, ((word, ink), wide)) in words.into_iter().zip(wide).enumerate() {
+            let pill = number == 1;
+            let outer = if pill { wide + pad * 2.0 } else { wide };
+            let left = if across { at.0 } else { x + (width - outer) / 2.0 };
+            if pill {
+                let Rgba([r, g, b, _]) = theme.accent;
+                let paint = Paint::Box { fill: Fill::Solid(Rgba([r, g, b, 40])), radius: tall / 2.0, border: None };
+                scene.push("away/pill", Rect::new(left, at.1, outer, tall), self.scroller, paint);
+            }
+            let inside = Rect::new(left + if pill { pad } else { 0.0 }, at.1 + (tall - size * 1.1) / 2.0, wide + 1.0, size * 1.1);
+            let paint = Paint::Text { text: word.into(), style: style(ink) };
+            scene.push(&format!("away/word/{number}"), inside, self.scroller, paint);
+            if !across {
+                at.1 += tall;
+                continue;
+            }
+            at.0 += outer + gap;
+            if number < 2 {
+                // Short strokes with room between them.
+                let (stroke, mut from) = (size * 0.3, 0.0);
+                let mut count = 0;
+                while from + stroke <= dash {
+                    let line = Rect::new(at.0 + from, at.1 + tall / 2.0, stroke, 1.5);
+                    let paint = Paint::Box { fill: Fill::Solid(theme.text_secondary), radius: 0.0, border: None };
+                    scene.push(&format!("away/dash/{number}/{count}"), line, self.scroller, paint);
+                    from += stroke * 1.8;
+                    count += 1;
+                }
+                at.0 += dash + gap;
+            }
+        }
+        let end = if across { y + tall } else { at.1 };
+        let spoken = "This device connects to your server over an encrypted connection.";
+        scene.push("away/diagram", Rect::new(x, y, width, end - y), self.scroller, Paint::None).access =
+            Some(Access::new(Role::Text, spoken));
+        end + size * 0.6
+    }
+
+    /// What the connection away from home promises, each with a tick, side by side where they fit.
+    fn promises(&mut self, scene: &mut Scene, text: &mut dyn TextMeasure, (x, y, width): (f32, f32, f32)) -> f32 {
+        let (theme, size) = (self.theme, self.size);
+        let style = TextStyle::new(small_print(size, 0.8), theme.text).lines(2);
+        let (icon, gap) = (size * 0.9, size * 0.35);
+        let room = width - icon - gap;
+        let sizes = PROMISES.map(|words| {
+            let wide = text.measure(words, &style, 10_000.0).width.min(room);
+            (wide, text.measure(words, &style, wide + 1.0).height)
+        });
+        let between = size * 1.2;
+        let both: f32 = sizes.iter().map(|(wide, _)| icon + gap + wide).sum::<f32>() + between;
+        let across = both <= width;
+        let mut at = (if across { x + (width - both) / 2.0 } else { x }, y);
+        let mut end = y;
+        for (number, (words, (wide, high))) in PROMISES.into_iter().zip(sizes).enumerate() {
+            let left = if across { at.0 } else { x + (width - icon - gap - wide) / 2.0 };
+            let paint = Paint::Icon { name: TICK.into(), color: accent_text(theme) };
+            let place = Rect::new(left, at.1 + (high - icon) / 2.0, icon, icon);
+            scene.push(&format!("away/tick/{number}"), place, self.scroller, paint);
+            let place = Rect::new(left + icon + gap, at.1, wide + 1.0, high);
+            let paint = Paint::Text { text: words.into(), style: style.clone() };
+            scene.push(&format!("away/promise/{number}"), place, self.scroller, paint).access =
+                Some(Access::new(Role::Text, words));
+            end = end.max(at.1 + high);
+            if across {
+                at.0 += icon + gap + wide + between;
+            } else {
+                at.1 += high + gap;
+            }
+        }
+        end
     }
 
     /// Short buttons two to a row, each half as wide, where their words fit so; one that is alone on the last row, or
@@ -920,8 +1011,12 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     } else if crate::connect::camera::worth_offering(true) {
         ways.push(Press::new(reaching::SCAN, "Scan a QR code", Some("Point the camera at a device's code.")));
     }
-    right = page.section(&mut scene, text, "Other ways", (second, right, at.column));
-    right = page.stack(&mut scene, text, (&ways, false), (second, right, at.column)) + size * 0.75;
+    right = page.section(&mut scene, text, "Connect away from home", (second, right, at.column));
+    // The ways come first, level with the first server, so that the arrows reach across from it.
+    right = page.stack(&mut scene, text, (&ways, true), (second, right, at.column)) + size * 0.5;
+    right = page.note(&mut scene, text, AWAY_WORDS, Role::Text, (second, right, at.column));
+    right = page.diagram(&mut scene, text, (second, right, at.column));
+    right = page.promises(&mut scene, text, (second, right, at.column)) + size * 0.75;
     if ways_first {
         right = then(&mut page, &mut scene, text, list, (second, right, at.column));
     }

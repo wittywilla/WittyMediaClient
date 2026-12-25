@@ -2,11 +2,12 @@
 
 use witty_client_api::types::PersonalFor;
 use witty_screens::themes::{Scheme, Seeds, ThemeData, make};
+use witty_screens::{Region, RegionPlacements};
 
-use super::{Do, Line, Of, Page, Room, hard};
+use super::{Do, Edited, Line, Of, Page, Regions, Room, hard};
 use crate::modform::SWATCHES;
 use crate::people::avatar::called;
-use crate::settings::{Chip, Field, Item, Press, Tone};
+use crate::settings::{Chip, Field, Item, Press, Slot, Tone};
 
 /// The colours of a theme that can be set, by what they are for.
 const TOKENS: [(&str, &[(&str, &str)]); 5] = [
@@ -254,12 +255,62 @@ impl Room {
         Some(items)
     }
 
+    /// The window with the parts that can be moved where they are. One is taken up and put somewhere else it may be,
+    /// or put back.
+    fn region_map(&self, regions: &Regions, placed: &Edited<RegionPlacements>) -> Vec<Item> {
+        let at = |region: &Region| {
+            let own = placed.now.get(&region.id).map(|one| &one.position).filter(|one| !one.is_empty());
+            let force = regions.placements.get(&region.id).map(|one| &one.position);
+            own.or(force).filter(|one| !one.is_empty()).cloned()
+        };
+        let shown = |region: &&Region| {
+            let own = placed.now.get(&region.id).and_then(|one| one.visible);
+            let force = regions.placements.get(&region.id).and_then(|one| one.visible);
+            own.or(force).unwrap_or(!region.off)
+        };
+        let movable: Vec<&Region> = regions.regions.iter().filter(|one| one.positions.len() > 1).filter(shown).collect();
+        if movable.is_empty() {
+            return Vec::new();
+        }
+        let held = self.held.as_ref().and_then(|id| movable.iter().find(|one| one.id == *id));
+        let mut places: Vec<&String> = movable.iter().flat_map(|one| &one.positions).collect();
+        places.sort_unstable();
+        places.dedup();
+        let slots = places.into_iter().map(|place| {
+            let words = readable(place);
+            let here = movable.iter().filter(|one| at(one).as_ref() == Some(place));
+            let mut chips: Vec<Chip> = here
+                .map(|one| match held {
+                    Some(held) if held.id == one.id => {
+                        let spoken = format!("{}: taken up. Put it back", one.label);
+                        chip(one.label.clone(), Do::PutBack).chosen(true).spoken(spoken)
+                    }
+                    _ => {
+                        let spoken = format!("{}, {}. Pick it up", one.label, words.to_lowercase());
+                        chip(one.label.clone(), Do::PickUp(one.id.clone())).spoken(spoken)
+                    }
+                })
+                .collect();
+            if let Some(held) = held.filter(|held| held.positions.contains(place) && at(held).as_ref() != Some(place)) {
+                let spoken = format!("Put {} {}", held.label, words.to_lowercase());
+                chips.push(chip("Put it here", Do::Drop(place.clone())).main().spoken(spoken));
+            }
+            Slot { at: place.clone(), words, chips }
+        });
+        let help = match held {
+            Some(held) => format!("{} is taken up. Choose where it goes, or press it again to put it back.", held.label),
+            None => "Pick up a part and put it somewhere else.".to_owned(),
+        };
+        vec![Item::Text(help, Tone::Plain), Item::Map(slots.collect())]
+    }
+
     fn regions_page(&self, idle: bool) -> Option<Vec<Item>> {
         let (regions, placed) = (self.regions.as_ref()?, self.placed.as_ref()?);
         if !regions.editable {
             return Some(vec![Item::Text("This profile can't change the layout.".into(), Tone::Plain)]);
         }
         let mut items = vec![quiet("Where the parts around the pages are. What you leave alone is where the look has it.")];
+        items.extend(self.region_map(regions, placed));
         for region in &regions.regions {
             let own = placed.now.get(&region.id);
             let force = regions.placements.get(&region.id);
