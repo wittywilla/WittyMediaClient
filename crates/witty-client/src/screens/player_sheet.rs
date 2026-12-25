@@ -148,7 +148,7 @@ pub struct OptionRow {
 }
 
 /// The lines of the sheet: what the bar of a wide window has as buttons of their own.
-pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
+pub fn rows(playing: &Playing<'_>, tv: bool) -> Vec<OptionRow> {
     let view = &playing.view;
     let film = !playing.music;
     let queued = playing.steps.is_some();
@@ -166,8 +166,9 @@ pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
         (playing::OPEN_QUALITY, "Quality", Some(quality.to_owned()), film && view.served),
         (playing::OPEN_SPEED, "Speed", Some(speed), film),
         (playing::OPEN_SCENES, "Chapters", chapter, film && view.scenes),
-        (playing::FRAME_BACK, "Back one frame", None, film && playing.paused),
-        (playing::FRAME_ON, "On one frame", None, film && playing.paused),
+        // On a phone these are under More, in all the playback settings.
+        (playing::FRAME_BACK, "Previous frame", None, tv && film && playing.paused),
+        (playing::FRAME_ON, "Next frame", None, tv && film && playing.paused),
         (PREVIOUS, "Previous", None, queued),
         (NEXT, "Next", None, queued && steps.next),
         (UP_NEXT, "Up next", None, queued && !view.no_queue),
@@ -203,7 +204,7 @@ pub fn options_sheet(
     node.action = Some(Action::App(OPTIONS_CLOSE));
     node.access = Some(Access::new(Role::Button, "Close options"));
 
-    let wide = (width - inset.left - inset.right).min(640.0);
+    let wide = (width - inset.left - inset.right).min(640.0_f32.max(size * 30.0));
     let x = inset.left + (width - inset.left - inset.right - wide) / 2.0;
     let row_h = (size * 3.0).max(TOUCH);
     let grab = size * 1.2;

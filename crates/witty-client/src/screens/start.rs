@@ -753,7 +753,7 @@ pub fn sign_in(
 }
 
 /// The way back, at the top left of the window.
-fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, key: &'static str, works: bool) {
+pub(crate) fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, key: &'static str, works: bool) {
     let rect =
         Rect::new(viewport.insets.left + size * 0.75, viewport.insets.top + size * 0.75, size * 5.5, size * 2.75);
     let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: rect.h / 2.0, border: None };

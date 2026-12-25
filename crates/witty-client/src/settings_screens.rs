@@ -178,6 +178,19 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let chip_h = size * 2.6;
     let mut y = viewport.insets.top + size;
 
+    // Where the way back is: at the top left on a phone, along the foot elsewhere, and on a television the remote's.
+    let leaves = matches!(show.leaving, "Back" | "Done");
+    let at_top = leaves && !viewport.tv && viewport.size.0.min(viewport.size.1) < 600.0;
+    let stage = crate::built::stage(crate::built::VERSION);
+    // The stage's word stands inside the safe area: beside the way back, or on a line over the title.
+    let word_at = if at_top { viewport.insets.top + size * 1.7 } else { y };
+    if at_top {
+        crate::screens::back_at_top(&mut scene, viewport, theme, size, BACK, true);
+        y = viewport.insets.top + size * 4.0;
+    } else if stage.is_some() {
+        y += size;
+    }
+
     let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
     let height = text.measure(&title, &style, width).height;
     let paint = Paint::Text { text: title.clone(), style };
@@ -186,17 +199,17 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     access.level = 1;
     node.access = Some(access);
     // How far along the app is, over the end of the title's line: a long title reaches to the column's edge.
-    if let Some(word) = crate::built::stage(crate::built::VERSION) {
+    if let Some(word) = stage {
         let style = TextStyle::new(size * 0.7, theme.text_secondary).bold().lines(1);
         let style = TextStyle { align: witty_scene::Align::Right, ..style };
-        let at = Rect::new(x + width - size * 7.0, y - size * 0.9, size * 7.0, size * 0.9);
+        let at = Rect::new(x + width - size * 7.0, word_at, size * 7.0, size * 0.9);
         let paint = Paint::Text { text: word.into(), style };
         scene.push("pref/stage", at, None, paint).access = Some(Access::new(Role::Text, word));
     }
     y += height + size * 0.8;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let mut foot = bar_y;
+    let mut foot = if at_top { viewport.size.1 - viewport.insets.bottom } else { bar_y };
     let said = match (show.note, show.busy) {
         (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, note.bad)),
         (None, true) => Some(("Working…", theme.text_secondary, false)),
@@ -224,7 +237,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         scroller: None,
         plain: (theme.card, theme.text),
     };
-    chip(&mut scene, theme, size, button);
+    if !at_top {
+        chip(&mut scene, theme, size, button);
+    }
 
     let list = Rect::new(x, y, width, (foot - size * 0.6 - y).max(chip_h));
     scene.scrollers.push(Scroller {
@@ -335,6 +350,14 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let least = if viewport.tv { (viewport.size.1 * 24.0 / 1080.0).ceil() } else { 12.0 };
     let edge = (size * 0.75).round().max(least);
     let inside = scene.scrollers.len() - 1;
+    // A television's remote goes back by itself. A page with nothing to press keeps the button, to have the focus.
+    if leaves && viewport.tv && first.is_some() {
+        let bar = scene.node(NodeId::of(BACK)).map(|node| node.rect);
+        if let Some(bar) = bar {
+            scene.nodes.retain(|node| node.scroller.is_some() || node.rect.y < bar.y || node.rect.bottom() > bar.bottom());
+            scene.scrollers[inside].viewport.h += bar.h + size * 0.6;
+        }
+    }
     for node in scene.nodes.iter_mut().filter(|node| node.scroller == Some(inside)) {
         node.rect.x += edge;
         node.rect.y += edge;

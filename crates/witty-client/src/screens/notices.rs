@@ -94,12 +94,16 @@ pub fn count(scene: &mut Scene, theme: &Theme, bell: NodeId, unread: i64) {
     let words = if unread > 99 { "99+".to_owned() } else { unread.to_string() };
     let side = (at.h * 0.42).clamp(14.0, 30.0);
     let width = side + (words.len() as f32 - 1.0) * side * 0.4;
-    let x = if crate::words::mirrored() { at.x } else { at.right() - width };
-    let rect = Rect::new(x, at.y, width, side);
+    // On a row of a list the count stands on the row, at its far end; on a bell of its own, on the bell's corner.
+    let row = at.w > at.h * 2.0;
+    let in_from = if row { side * 0.6 } else { 0.0 };
+    let x = if crate::words::mirrored() { at.x + in_from } else { at.right() - width - in_from };
+    let y = if row { at.y + (at.h - side) / 2.0 } else { at.y };
+    let rect = Rect::new(x, y, width, side);
     let paint = Paint::Box { fill: Fill::Solid(theme.danger), radius: side / 2.0, border: None };
     scene.push("bell/count", rect, None, paint);
     let style = TextStyle::new(side * 0.65, Rgba([255; 4])).bold().centered().lines(1);
-    let line = Rect::new(x, at.y + side * 0.08, width, side * 0.85);
+    let line = Rect::new(x, y + side * 0.08, width, side * 0.85);
     scene.push("bell/words", line, None, Paint::Text { text: words, style });
     if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == bell)
         && let Some(access) = &mut node.access

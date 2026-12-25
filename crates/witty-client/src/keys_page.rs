@@ -1,6 +1,26 @@
 //! The "Keyboard shortcuts" page: every key, remote and controller press the app takes, in one place.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::settings::{Item, Tone};
+
+/// A phone or a television, and whether a keyboard has been typed on: neither has one unless it is attached.
+static SMALL: AtomicBool = AtomicBool::new(false);
+static TYPED: AtomicBool = AtomicBool::new(false);
+
+pub fn small(small: bool) {
+    SMALL.store(small, Ordering::Relaxed);
+}
+
+/// A keyboard's own key was pressed.
+pub fn typed() {
+    TYPED.store(true, Ordering::Relaxed);
+}
+
+/// Whether the list of keys is offered here.
+pub fn offered() -> bool {
+    !SMALL.load(Ordering::Relaxed) || TYPED.load(Ordering::Relaxed)
+}
 use crate::video::shortcuts;
 
 /// The keys that work everywhere, then those of pages, and of arranging.

@@ -152,6 +152,10 @@ impl Client {
                 self.player_command(command, ask);
                 return;
             }
+            Chosen::Frame(forward) => {
+                self.step_frame(forward);
+                return;
+            }
             Chosen::ForgetTitle => {
                 self.viewing.forget(&item);
                 changed = true;

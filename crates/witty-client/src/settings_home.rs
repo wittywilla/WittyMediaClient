@@ -106,10 +106,13 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
         "yours" => vec![
             row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Open(Page::Notes)),
         ],
-        "device" => vec![
-            row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device)),
-            row(("Keyboard", "#5d6474"), "Keyboard shortcuts", String::new(), Press::Open(Page::Keys)),
-        ],
+        "device" => {
+            let mut rows = vec![row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device))];
+            if crate::keys_page::offered() {
+                rows.push(row(("Keyboard", "#5d6474"), "Keyboard shortcuts", String::new(), Press::Open(Page::Keys)));
+            }
+            rows
+        }
         // In builds that aren't finished.
         "help" if crate::built::VERSION.contains('-') => {
             vec![row(("Palette", "#5d6474"), "App screens", String::new(), Press::Open(Page::Gallery))]
