@@ -374,6 +374,15 @@ pub struct Chip {
     pub danger: bool,
 }
 
+/// One place of the window on the drawing of it, with what stands there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot {
+    /// The server's word for the place.
+    pub at: String,
+    pub words: String,
+    pub chips: Vec<Chip>,
+}
+
 impl Chip {
     pub(crate) fn new(words: impl Into<String>, press: Press) -> Self {
         let words = words.into();
@@ -469,6 +478,8 @@ pub enum Item {
     /// A line of a list whose lines stand together on one card.
     Tile(Tile),
     Chips(Vec<Chip>),
+    /// A drawing of the window with the parts around the pages where they are, in the order it is drawn in.
+    Map(Vec<Slot>),
     /// A setting's name with its choices, of which one is chosen.
     Choice {
         label: String,
@@ -2755,6 +2766,9 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
             Item::Tile(tile) => out.extend(tile.press.clone().map(Act::Press)),
             Item::Cards(cards) => out.extend(cards.iter().map(|card| Act::Press(card.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),
+            Item::Map(slots) => {
+                out.extend(slots.iter().flat_map(|slot| &slot.chips).map(|chip| Act::Press(chip.press.clone())));
+            }
             Item::Field { field, .. } => out.push(Act::Field(*field)),
             _ => {}
         }

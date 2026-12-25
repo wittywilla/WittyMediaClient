@@ -98,6 +98,8 @@ pub enum Page {
     Connection,
     Picture,
     Players,
+    /// What the player at this port, from 0, has plugged in.
+    Kind(u8),
     /// Whether to, before it is done.
     Sure(Sure),
 }
@@ -157,6 +159,8 @@ enum After {
     Speed,
     Players,
     Screens,
+    /// A port and the kind of controller that is in it now.
+    Plugged(u8, u32),
 }
 
 /// What the app is to do.
@@ -242,6 +246,8 @@ pub struct Game {
     hotkeys: Hotkeys,
     sent: [Pad; 8],
     ports: Vec<u8>,
+    /// The ports that were looked at for a new player, one bit each: each is plugged in by itself only once.
+    plugged_for: u8,
     started: Instant,
     menu_held: bool,
     /// What an Apple TV's own remote holds of OK and Play/Pause.
@@ -366,6 +372,7 @@ impl Game {
             hotkeys: Hotkeys::default(),
             sent: Default::default(),
             ports: Vec::new(),
+            plugged_for: 0,
             started: Instant::now(),
             menu_held: false,
             remote_down: [false; 2],
@@ -583,6 +590,7 @@ impl Game {
         self.muted = self.values.on("audio.mute", false);
         self.layout = touch::layout(&self.controls, self.portrait);
         self.ports = vec![self.first_port()];
+        self.plugged_for = 0;
         let held: Vec<Held> = std::mem::take(&mut self.pads).into_iter().map(|pad| pad.held).collect();
         self.take_pads(held);
         if !self.session.notices.is_empty() {
@@ -681,6 +689,7 @@ impl Game {
                     }
                     self.stage = Stage::Playing;
                     changed = true;
+                    self.plug_new();
                     self.hold(self.menu.is_some());
                     // Only a console with two screens answers this with anything.
                     if self.session.screens.is_none() && self.apart.is_none() {
@@ -865,6 +874,11 @@ impl Game {
                     self.speed = answer.get("speed").and_then(Value::as_f64).unwrap_or(self.speed);
                 }
                 After::Players => self.load_players(),
+                After::Plugged(port, kind) => {
+                    if let Some(one) = self.session.devices.iter_mut().find(|one| one.port == port) {
+                        one.current = kind;
+                    }
+                }
                 After::Screens => {
                     if let Some(screens) = answer.get("screens").and_then(|now| serde_json::from_value(now.clone()).ok()) {
                         self.session.screens = Some(screens);
@@ -1470,6 +1484,32 @@ impl Game {
         if let Some(stream) = &self.stream {
             stream.words(json!({"type": "seats", "ports": self.ports}));
         }
+        if self.stage == Stage::Playing {
+            self.plug_new();
+        }
+    }
+
+    /// Plugs a controller in where someone now plays at a port with nothing sure in it. In one's own game only.
+    fn plug_new(&mut self) {
+        if self.seat.is_some() || self.apart.is_some() {
+            return;
+        }
+        for port in self.ports.clone() {
+            let bit = 1u8.checked_shl(port.into()).unwrap_or(0);
+            if self.plugged_for & bit != 0 {
+                continue;
+            }
+            self.plugged_for |= bit;
+            let wanted = self.session.devices.iter().find(|one| one.port == port).and_then(|one| one.for_a_player());
+            if let Some(kind) = wanted {
+                self.plug(port, kind);
+            }
+        }
+    }
+
+    /// Puts this kind of controller in a player's port.
+    pub fn plug(&mut self, port: u8, kind: u32) {
+        self.act(json!({"type": "device", "port": port, "device": kind}), After::Plugged(port, kind));
     }
 
     /// The controllers, their players and how full they are, for the menu.
@@ -1851,6 +1891,7 @@ impl Game {
                     Page::One(_) | Page::Sure(Sure::Load(_)) => Page::Load,
                     Page::Name { slot, new: false, .. } | Page::Sure(Sure::Delete(slot)) => Page::One(slot),
                     Page::Name { .. } | Page::Sure(Sure::Replace(_)) => Page::Save,
+                    Page::Kind(_) => Page::Players,
                     _ => Page::Main,
                 };
                 self.open_page(to);

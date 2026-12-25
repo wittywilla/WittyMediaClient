@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::settings::Item;
 
 fn room(admin: bool) -> Room {
     let mut room = Room::new(admin);
@@ -103,4 +104,32 @@ fn a_layout_that_is_not_one_is_not_put_in() {
     room.store(Line::Layout, r#"{"nav": {"position": "top"}}"#.into());
     assert!(matches!(room.press(Page::Regions, Do::PasteLayout), Turn::Say(_, false)));
     assert_eq!(room.placed.as_ref().unwrap().now["nav"].position, "top");
+}
+
+#[test]
+fn a_part_is_taken_up_and_put_somewhere_else_on_the_drawing() {
+    let mut room = room(true);
+    room.enter(Page::Regions);
+    let regions: Regions = serde_json::from_value(serde_json::json!({
+        "look": "witty",
+        "editable": true,
+        "regions": [{"id": "nav", "label": "Menu", "positions": ["start", "top"], "locked": true}],
+        "placements": {"nav": {"position": "start"}},
+    }))
+    .unwrap();
+    room.told(Ask::Regions(FormFactor::Desktop), Told::Regions(Box::new(regions)));
+    let chips = |room: &Room| -> Vec<(String, String)> {
+        let slots = room.items(Page::Regions, true).into_iter().find_map(|item| match item {
+            Item::Map(slots) => Some(slots),
+            _ => None,
+        });
+        let slots = slots.expect("a drawing of the window");
+        slots.iter().flat_map(|slot| slot.chips.iter().map(|chip| (slot.at.clone(), chip.words.clone()))).collect()
+    };
+    let one = |at: &str, words: &str| (at.to_owned(), words.to_owned());
+    assert_eq!(chips(&room), [one("start", "Menu")]);
+    room.press(Page::Regions, Do::PickUp("nav".into()));
+    assert_eq!(chips(&room), [one("start", "Menu"), one("top", "Put it here")]);
+    room.press(Page::Regions, Do::Drop("top".into()));
+    assert_eq!(chips(&room), [one("top", "Menu")]);
 }

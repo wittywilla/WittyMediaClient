@@ -697,6 +697,10 @@ impl Client {
         let pinned = self.prefs.menu_open == Some(true);
         let Some(page) = self.page_mut() else { return };
         let mut entries = vec![entry("Ask for this page again", "refresh", "")];
+        if let Some(grid) = games_grid(&page.document().root) {
+            // Kept under the grid's own ID, as a grid's view as a list is.
+            entries.push(entry("How games are shown", "app.games", grid));
+        }
         if page.document().personal.as_ref().is_some_and(|info| info.editable) {
             entries.push(entry("Customize this page", CUSTOMISE_OP, ""));
         }
@@ -789,6 +793,18 @@ impl Client {
                     let done = api.update_server().map(|()| "The server is updating".to_owned());
                     Done::Paged(Box::new(Arrived::Changed(done)))
                 });
+            }
+            "app.games" => {
+                let entries = GAME_VIEWS.iter().map(|(words, op, _)| entry(words, op, item)).collect();
+                self.open_menu("How games are shown".into(), entries, ask);
+            }
+            op if op.starts_with("app.games.") => {
+                let Some((.., view)) = GAME_VIEWS.iter().find(|(_, each, _)| *each == op) else { return };
+                let page = self.top_page().map(|page| page.document().page.id.clone());
+                if let (Some(api), Some(page)) = (self.api.clone(), page) {
+                    let section = item.to_owned();
+                    self.work.start(move || Done::Paged(Box::new(Arrived::Shown(api.show_as(&page, &section, view)))));
+                }
             }
             "app.episodes" => {
                 let entries = vec![
@@ -957,6 +973,23 @@ pub(super) fn held_open(mut menu: Menu, open: bool) -> Menu {
 }
 
 /// An entry of a menu that runs a command.
+/// The ways a grid of games can be shown: what is said, what the menu does, and what the server keeps.
+const GAME_VIEWS: [(&str, &str, &str); 4] = [
+    ("Covers", "app.games.covers", "grid"),
+    ("Cases", "app.games.cases", "cases"),
+    ("Cartridges", "app.games.carts", "carts"),
+    ("Shelf", "app.games.shelf", "spines"),
+];
+
+/// The first grid of games under this node, however it is shown now.
+fn games_grid(node: &witty_screens::Node) -> Option<&str> {
+    let style = node.props.get("cardStyle").and_then(serde_json::Value::as_str);
+    if node.component == "Grid" && matches!(style, Some("game" | "case" | "cart" | "spine")) {
+        return Some(&node.id);
+    }
+    node.children.iter().find_map(games_grid)
+}
+
 fn entry(label: &str, op: &str, item: &str) -> (String, Deed) {
     (label.to_owned(), Deed { action: witty_screens::Action::command(op, item), ..Deed::default() })
 }

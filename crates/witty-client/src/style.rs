@@ -103,6 +103,11 @@ pub enum Do {
     Position(String, String),
     Style(String, String),
     Show(String, bool),
+    /// A part is taken up on the drawing of the window, to be put somewhere else.
+    PickUp(String),
+    /// The part taken up is put here.
+    Drop(String),
+    PutBack,
     CopyLayout,
     PasteLayout,
     // The menu.
@@ -283,6 +288,8 @@ pub struct Room {
     making: Making,
     regions: Option<Box<Regions>>,
     placed: Option<Edited<RegionPlacements>>,
+    /// The part taken up on the drawing of the window.
+    held: Option<String>,
     menu: Option<Edited<Personal>>,
     entries: Option<PersonalInfo>,
     policy: Option<Edited<LookPolicy>>,
@@ -355,6 +362,7 @@ impl Room {
             making: Making { scheme: Scheme::Dark, seeds: seeds(Scheme::Dark), radius: 8 },
             regions: None,
             placed: None,
+            held: None,
             menu: None,
             entries: None,
             policy: None,
@@ -397,7 +405,7 @@ impl Room {
                 None
             }
             Page::Regions => {
-                (self.regions, self.placed) = (None, None);
+                (self.regions, self.placed, self.held) = (None, None, None);
                 Some(Ask::Regions(self.form))
             }
             Page::Menu => {
@@ -644,6 +652,13 @@ impl Room {
             Do::Position(region, position) => return self.place(region, |one| one.position = position),
             Do::Style(region, style) => return self.place(region, |one| one.style = style),
             Do::Show(region, visible) => return self.place(region, |one| one.visible = Some(visible)),
+            Do::PickUp(region) => self.held = Some(region),
+            Do::PutBack => self.held = None,
+            Do::Drop(position) => {
+                if let Some(region) = self.held.take() {
+                    return self.place(region, |one| one.position = position);
+                }
+            }
             Do::CopyLayout => {
                 let words = self.placed.as_ref().and_then(|placed| serde_json::to_string(&placed.now).ok());
                 return words.map_or(Turn::None, Turn::Copy);

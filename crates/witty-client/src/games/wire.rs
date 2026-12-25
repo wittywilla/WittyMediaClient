@@ -27,6 +27,52 @@ pub struct Session {
     pub notices: Vec<String>,
     /// For a console with two screens: how they can be shown, and are.
     pub screens: Option<Screens>,
+    /// What can be plugged into each player's port, where the console's emulator offers a choice.
+    pub devices: Vec<Port>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Port {
+    /// From 0.
+    pub port: u8,
+    pub types: Vec<Kind>,
+    /// What is plugged in now.
+    pub current: u32,
+}
+
+/// One kind of controller.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Kind {
+    pub id: u32,
+    pub name: String,
+}
+
+impl Kind {
+    /// A controller someone holds, by the names emulators give them, and not a light gun, a mouse, a mat or an adapter.
+    fn is_controller(&self) -> bool {
+        let name = self.name.to_lowercase();
+        ["gamepad", "joypad", "controller", "standard", "dualshock", "retropad", "control pad"]
+            .iter()
+            .any(|one| name.contains(one))
+    }
+}
+
+impl Port {
+    pub fn plugged(&self) -> &str {
+        self.types.iter().find(|kind| kind.id == self.current).map_or("", |kind| kind.name.as_str())
+    }
+
+    /// What to plug in for someone who plays at this port. A port left on "Auto" can mean that nothing is there, as
+    /// with the third and fourth player of a console that takes them through an adapter, which is plugged in once a
+    /// controller is in their ports. A port with something else chosen is left as it is.
+    pub fn for_a_player(&self) -> Option<u32> {
+        if !self.plugged().eq_ignore_ascii_case("auto") {
+            return None;
+        }
+        self.types.iter().find(|kind| kind.is_controller()).map(|kind| kind.id)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
