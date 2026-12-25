@@ -291,7 +291,7 @@ pub(super) fn one(
     let ready = machine.lack == Lack::Nothing;
     let line = if ready { format!("Ready · {many}") } else { many };
     let ink = if ready { ACCENT } else { MUTED };
-    draw.words("gameworld/line", Rect::new(left + size * 25.0, y + 14.0, size * 16.0, 44.0), Some(0), &line, TextStyle::new(SMALL, ink));
+    draw.words("gameworld/line", Rect::new(left + machine.name.chars().count() as f32 * 46.0 * 0.58 + 40.0, y + 14.0, size * 16.0, 44.0), Some(0), &line, TextStyle::new(SMALL, ink));
     y += 80.0;
 
     let mut first = None;
@@ -300,7 +300,7 @@ pub(super) fn one(
         let failed = world.failed.as_ref().filter(|(id, _)| *id == machine.id).map(|(_, words)| words.as_str());
         let (words, offer) = explain(&machine, top.admin);
         let button = offer.filter(|_| !installing);
-        let high = size * if button.is_some() { 12.4 } else { 9.2 };
+        let high = size * if button.is_some() { 11.4 } else { 7.6 };
         let card = Rect::new(left, y, room.min(size * 60.0), high);
         draw.card("gameworld/fix", card, Some(0), Fill::Solid(RAISED), size);
         let (x, across) = (card.x + size, card.w - size * 2.0);

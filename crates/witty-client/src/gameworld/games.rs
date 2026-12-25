@@ -1,7 +1,7 @@
 //! The world's "All games": a grid of cartridges, a page at a time, and the dock that leads between the world's screens.
 
 use serde_json::Value;
-use witty_scene::{Fill, NodeId, Paint, Rect, Scene, TextStyle, Theme};
+use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, TextStyle, Theme};
 use witty_shell::Viewport;
 
 use super::consoles::Lack;
@@ -234,7 +234,9 @@ pub(super) fn grid(
         let name = console.map_or_else(|| game.console.to_uppercase(), |console| console.short.clone());
         let waits = console.is_some_and(|console| console.lacks == Lack::Core.word());
         let said = if waits { format!("{}, {}", game.title, Lack::Core.word()) } else { game.title.clone() };
-        draw.press(&key, rect, scroller, Paint::None, "grid", format!("open/{}", game.id), &said);
+        // Clear, and as round as the cartridge, so the focus ring follows it.
+        let shape = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: tile * 0.09, border: None };
+        draw.press(&key, rect, scroller, shape, "grid", format!("open/{}", game.id), &said);
         draw.cartridge(&key, rect, scroller, game);
         if waits {
             mark(draw, &key, rect);
