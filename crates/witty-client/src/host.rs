@@ -18,7 +18,7 @@ pub(crate) fn in_headset() -> bool {
 pub const VERSION: &str = built::VERSION;
 
 /// The folder the app keeps its things in on this computer.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", vega)))]
 pub fn folder() -> Option<PathBuf> {
     crate::keep::folder()
 }
@@ -26,19 +26,19 @@ pub fn folder() -> Option<PathBuf> {
 /// The app starts its own program again as a helper that records its crashes. A host's `main` calls this before anything
 /// else and ends when it says `true`: it was that helper. A host that doesn't would start itself over and over, so
 /// [`begin`] ends such a program.
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))]
 #[must_use]
 pub fn was_helper() -> bool {
     ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
     diagnostics::crash::native::run_if_monitor()
 }
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))]
 static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Begins to keep the log and what is known of a crash in the app's folder.
 pub fn begin(folder: Option<&std::path::Path>) {
-    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))]
     assert!(ASKED.load(std::sync::atomic::Ordering::Relaxed), "main has to call host::was_helper first");
     diagnostics::start(folder);
 }
