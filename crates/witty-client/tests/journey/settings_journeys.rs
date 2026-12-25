@@ -278,10 +278,10 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "This device,", "Opens on");
     let before = sam.server().sent().len();
-    sam.press("Movies");
+    sam.press("Films");
     assert!(
         sam.scene.nodes.iter().any(|node| {
-            node.access.as_ref().is_some_and(|a| a.label == "Movies" && a.checked == Some(Checked::Yes))
+            node.access.as_ref().is_some_and(|a| a.label == "Films" && a.checked == Some(Checked::Yes))
         })
     );
     sam.press("Larger");
