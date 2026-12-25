@@ -3,7 +3,7 @@
 
 use glam::{Vec2, Vec3};
 use witty_shell::hosted::Held as Keys;
-use witty_shell::{Key, NamedKey};
+use witty_shell::{App as _, Key, NamedKey};
 
 use super::{Hold, Stage};
 use crate::around::Walls;
@@ -204,6 +204,7 @@ impl Stage {
                 witty_scene::Direction::Down => NamedKey::ArrowDown,
                 witty_scene::Direction::Left => NamedKey::ArrowLeft,
                 witty_scene::Direction::Right => NamedKey::ArrowRight,
+                witty_scene::Direction::Next | witty_scene::Direction::Previous => NamedKey::Tab,
             })),
             Deed::Back => self.back(),
         }
