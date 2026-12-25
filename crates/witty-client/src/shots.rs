@@ -679,11 +679,22 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
     ];
     let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: matches!(tab, Tab::Audio | Tab::Speed), coming: None, scrolled: None, equalizer: None };
     let aim = Aim { at: 0.62, chapter: Some("Chapter 4"), picture: Some("frame") };
+    let sized: Vec<Row> = [row("Off", false), row("English · Text", true), row("French · Text", false)]
+        .into_iter()
+        .chain(["Small", "Normal", "Large", "Huge"].map(|size| row(&format!("{size} text · Subtitle size"), size == "Normal")))
+        .collect();
+    let drawn = [
+        row("Off", false),
+        row("English · Pictures", true),
+        Row { label: "These subtitles are pictures, so their size can't be changed.".into(), look: Look::Text, ..Row::default() },
+    ];
     let mut out = vec![
         ("player-film".to_owned(), player_one(viewport, theme, text, &film(None, None))),
         ("player-quality".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::More, &qualities)), None))),
         ("player-audio".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Audio, &tracks)), None))),
         ("player-timeline".to_owned(), player_one(viewport, theme, text, &film(None, Some(aim)))),
+        ("player-subtitles".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Subtitles, &sized)), None))),
+        ("player-subtitles-pictures".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Subtitles, &drawn)), None))),
     ];
     let mut options = film(None, None);
     options.options = Some(None);

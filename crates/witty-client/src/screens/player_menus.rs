@@ -272,6 +272,9 @@ fn across(room: f32, size: f32, count: usize) -> (usize, f32) {
 }
 
 /// The big picker for sound tracks and subtitles: large tiles over the dimmed picture, the one in use ticked.
+/// What a subtitle size is called under its words, which is how the grid tells it from a track.
+pub const SIZE_WORDS: &str = "Subtitle size";
+
 pub fn tile_picker(
     scene: &mut Scene,
     viewport: &Viewport,
@@ -295,8 +298,16 @@ pub fn tile_picker(
     let foot_h = size * 2.6;
     let most_h = height - inset.top - inset.bottom - margin * 2.0 - head_h - foot_h - gap * 2.0;
     let tile_h = tile.min(most_h.max(size * 6.0));
-    let lines = list_of.len().div_ceil(columns.max(1));
-    let content = (lines as f32 * (tile_h + gap) - gap).max(0.0);
+    // Subtitle sizes are not tracks, so they stand under them, lower and under a name of their own.
+    let columns = columns.max(1);
+    let tracks = list_of.iter().position(|one| one.sub.as_deref() == Some(SIZE_WORDS)).unwrap_or(list_of.len());
+    let sizes_top = tracks.div_ceil(columns) as f32 * (tile_h + gap);
+    let (sizes_head, small_h) = (size * 2.2, (size * 4.0).min(tile_h));
+    let place = |at: usize| match at.checked_sub(tracks) {
+        None => (at % columns, (at / columns) as f32 * (tile_h + gap), tile_h),
+        Some(nth) => (nth % columns, sizes_top + sizes_head + (nth / columns) as f32 * (small_h + gap), small_h),
+    };
+    let content = list_of.len().checked_sub(1).map_or(0.0, |last| place(last).1 + place(last).2);
     let view_h = content.min(most_h).max(tile_h.min(most_h.max(0.0)));
     let top = inset.top + margin + ((most_h - view_h) / 2.0).max(0.0);
 
@@ -307,21 +318,27 @@ pub fn tile_picker(
 
     let view = Rect::new(left, top + head_h, room, view_h);
     let chosen = list_of.iter().position(|one| one.chosen).unwrap_or(0);
-    let chosen_top = (chosen / columns.max(1)) as f32 * (tile_h + gap);
+    let chosen_top = if list_of.is_empty() { 0.0 } else { place(chosen).1 };
     let offset = scrolled.unwrap_or(chosen_top - (view.h - tile_h) / 2.0).clamp(0.0, (content - view.h).max(0.0));
     // The list keeps the sheet's name, so that what the app knows of its scrolling still holds.
     let scroller = scrolling(scene, "sheet/list", view, content, offset, size);
     let group = choices(scene, PICKER_LIST, view, None, title);
     let used = columns as f32 * tile + (columns.saturating_sub(1)) as f32 * gap;
+    if tracks < list_of.len() {
+        let style = TextStyle::new(size * 1.1, WHITE).bold().centered();
+        let rect = Rect::new(0.0, sizes_top, room, size * 1.6);
+        words(scene, "picker/sizes", rect, scroller, SIZE_WORDS, style);
+    }
     for (at, one) in list_of.iter().enumerate() {
         let key = one.key;
-        let (line, column) = (at / columns, at % columns);
-        let rect = Rect::new(
-            (room - used) / 2.0 + column as f32 * (tile + gap),
-            line as f32 * (tile_h + gap),
-            tile,
-            tile_h,
-        );
+        let (column, y, high) = place(at);
+        // A row that isn't full stands in the middle.
+        let end = if at < tracks { tracks } else { list_of.len() };
+        let held = columns.min(end - (at - column));
+        let row_wide = held as f32 * (tile + gap) - gap;
+        let rect = Rect::new((room - row_wide.min(used)) / 2.0 + column as f32 * (tile + gap), y, tile, high);
+        // Its name is over the row, so a size's tile says only the size.
+        let second = one.sub.as_ref().filter(|sub| sub.as_str() != SIZE_WORDS);
         let fill = if one.chosen { theme.accent } else { theme.card };
         let color = match (one.chosen, one.works) {
             (true, _) => theme.on_accent,
@@ -342,12 +359,13 @@ pub fn tile_picker(
         // The words stand together in the middle of the tile.
         let (edge, wide) = (rect.x + size * 0.5, rect.w - size);
         let marked = if one.marks.is_empty() { 0.0 } else { 1.3 };
-        let under = [&one.sub, &one.detail].into_iter().flatten().count() as f32 + marked;
-        let mut y = rect.y + ((rect.h - size * 2.8 - under * size * 1.3) / 2.0).max(size * 0.3);
+        let under = [second, one.detail.as_ref()].into_iter().flatten().count() as f32 + marked;
+        let label_h = if at < tracks { size * 2.8 } else { size * 1.5 };
+        let mut y = rect.y + ((rect.h - label_h - under * size * 1.3) / 2.0).max(size * 0.3);
         let style = TextStyle::new(size * 1.2, color).bold().centered().lines(2);
-        words(scene, &format!("{key}/label"), Rect::new(edge, y, wide, size * 2.8), scroller, &one.title, style);
-        y += size * 2.8;
-        for (part, text) in [("sub", &one.sub), ("detail", &one.detail)] {
+        words(scene, &format!("{key}/label"), Rect::new(edge, y, wide, label_h), scroller, &one.title, style);
+        y += label_h;
+        for (part, text) in [("sub", second), ("detail", one.detail.as_ref())] {
             let Some(text) = text else { continue };
             let style = TextStyle::new(size * 0.85, color).centered();
             words(scene, &format!("{key}/{part}"), Rect::new(edge, y, wide, size * 1.3), scroller, text, style);
