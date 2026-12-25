@@ -73,6 +73,16 @@ pub(crate) fn give(from: &str, name: &str, view: bool) -> bool {
     .is_some()
 }
 
+/// Removes the copies of files with this ending that were made for another app to read.
+pub(crate) fn unshare(ending: &str) {
+    with_class("com.wittywilla.wittymediaclient.next.Shared", |env, activity, class| {
+        let ending = env.new_string(ending)?;
+        let args = [JValue::Object(activity), JValue::Object(&ending)];
+        let sig = jni_sig!("(Landroid/app/Activity;Ljava/lang/String;)V");
+        env.call_static_method(class, jni_str!("tidy"), sig, &args).map(drop)
+    });
+}
+
 /// Asks for what is sent to every device on the network, or no longer.
 pub(crate) fn nearby(on: bool) {
     with_java(|env, activity, class| {
