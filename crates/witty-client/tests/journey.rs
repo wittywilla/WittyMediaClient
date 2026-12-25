@@ -3142,7 +3142,7 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     queue_is(&mut sam, "the list as the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     assert_eq!(opened(&sam), 1);
     // Music: the title is centred with what it is from under it, and the player has the queue's buttons.
-    assert!(words(&sam.scene).contains(&"Song 1-2, Made-up Band"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).contains(&"Song 1-2") && words(&sam.scene).contains(&"Made-up Band"), "{:?}", words(&sam.scene));
     assert!(words(&sam.scene).contains(&"Previous") && words(&sam.scene).contains(&"Next"));
     all_reachable(&sam.scene);
 
@@ -3180,7 +3180,7 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     assert!(said(&sam.scene, "Song 1-1, Made-up Band").is_some_and(|row| !row.selected));
     assert!(said(&sam.scene, "Move Song 1-1 up").unwrap().disabled);
     assert!(said(&sam.scene, "Move Song 1-3 down").unwrap().disabled);
-    assert!(said(&sam.scene, "Repeat: off").is_some());
+    assert_eq!(said(&sam.scene, "Repeat").and_then(|repeat| repeat.value).as_deref(), Some("Off"));
     all_reachable(&sam.scene);
 
     // Moving down, then removing, then the repeat words.
@@ -3191,10 +3191,12 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     });
     sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed", &["Song 1-2", "Song 1-1"], "Song 1-2");
-    sam.press("Repeat: off");
+    sam.press("Repeat");
     sam.waits_for("repeat all", |sam| sam.server().queue(NAME)["repeat"] == "all");
-    sam.until("the words", |scene| said(scene, "Repeat: all").is_some());
-    sam.press("Repeat: all");
+    sam.until("the words", |scene| {
+        said(scene, "Repeat").and_then(|repeat| repeat.value).as_deref() == Some("The whole queue")
+    });
+    sam.press("Repeat");
     sam.waits_for("repeat one", |sam| sam.server().queue(NAME)["repeat"] == "one");
     // Pressing a row jumps to it, and plays it.
     sam.press("Song 1-1, Made-up Band");
