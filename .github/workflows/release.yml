@@ -42,6 +42,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     # Holds ANDROID_RELEASE_KEYSTORE and ANDROID_RELEASE_KEYSTORE_PASSWORD, for version tags only.
     environment: android-release
     permissions:
@@ -50,31 +51,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          gradle-version: 9.8.2
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          path: .server
-      # Wittyconnect, which reaches a server from away (peer to peer), is built from the server's source with
-      # gomobile into android/app/libs; the build then requires it (-Pp2p=required), so no APK leaves without it.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Android NDK for the peer-to-peer library
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
-      - name: Build Wittyconnect from the server's source
-        env:
-          WITTYMEDIASERVER_SRC: .server
-        run: bash android/scripts/build-wittyconnect.sh
       # The release key, from the android-release environment. Without it the release stops
       # here: a release signed with any other key would refuse to install over the last one.
       - name: The release key
@@ -89,34 +65,31 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "WMC_ANDROID_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
-      - name: Test and build
-        working-directory: android
+      - uses: ./.github/actions/android-apks
         env:
           WMC_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           WMC_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS || 'wittymediaclient' }}
-        run: gradle --no-daemon testDebugUnitTest lintRelease assembleRelease -Pp2p=required -PreleaseSigning=required
       - name: Forget the release key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12"
-      - name: Native code for all four processors
-        working-directory: android
-        run: sh scripts/check-abis.sh app/build/outputs/apk/release
       - name: Name each APK as the release's other files are
-        working-directory: android/app/build/outputs/apk/release
         run: |
-          for abi in universal arm64-v8a armeabi-v7a x86_64 x86; do
-            mv "app-$abi-release.apk" "wittymediaclient-${GITHUB_REF_NAME#v}-android-$abi.apk"
+          mkdir release-apks
+          name=wittymediaclient-${GITHUB_REF_NAME#v}-android
+          cp target/android/WittyMediaClient.apk "release-apks/$name-universal.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "target/android/WittyMediaClient-$abi.apk" "release-apks/$name-$abi.apk"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android
-          path: android/app/build/outputs/apk/release/wittymediaclient-*.apk
+          path: release-apks/*.apk
           if-no-files-found: error
 
   # Before anything is published: the new APKs must install over the previous release's as an update. Same app ID,
-  # same certificate, higher versionCode (android/scripts/check-upgrade.sh), then an emulator installs the previous
+  # same certificate, higher versionCode (packaging/android/check-upgrade.sh), then an emulator installs the previous
   # release, keeps some state, installs this one over it with adb install -r, and checks the state is kept and it opens
-  # (android/scripts/upgrade-test.sh). Releases up to 0.6.0 were signed with throwaway debug keys, which nothing can
+  # (packaging/android/upgrade-test.sh). Releases up to 0.6.0 were signed with throwaway debug keys, which nothing can
   # update: the first release with the release key is let through once, and its notes say to uninstall once.
   android-update:
     needs: android
@@ -139,9 +112,9 @@ jobs:
           UPGRADE_NOTE: ${{ runner.temp }}/notes/android.md
         run: |
           mkdir -p "$RUNNER_TEMP/notes"
-          prev=$(bash android/scripts/previous-release.sh previous "$GITHUB_REF_NAME")
+          prev=$(bash packaging/android/previous-release.sh previous "$GITHUB_REF_NAME")
           echo "previous=$prev" >> "$GITHUB_OUTPUT"
-          bash android/scripts/check-upgrade.sh new ${prev:+previous}
+          bash packaging/android/check-upgrade.sh new ${prev:+previous}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-notes-android
@@ -163,7 +136,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          script: bash android/scripts/upgrade-test.sh previous/*-android-x86_64.apk new/*-android-x86_64.apk
+          script: bash packaging/android/upgrade-test.sh previous/*-android-x86_64.apk new/*-android-x86_64.apk
       - name: No emulator test this once
         if: steps.check.outputs.same_key != 'true'
         env:
