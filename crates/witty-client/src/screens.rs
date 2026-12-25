@@ -504,6 +504,12 @@ fn entry_top<'a>(
 pub use start::{ADD, ADD_GO, servers, sign_in as connect};
 pub(crate) use start::back as back_at_top;
 
+/// Whether the way back of a page stands at its top left, as on every page but a television's, where the remote goes
+/// back and the pill at the foot says so, and a headset's, where a ray finds the foot.
+pub(crate) fn back_on_top(viewport: &Viewport) -> bool {
+    !viewport.tv && !crate::host::in_headset()
+}
+
 /// One of the profiles to pick from.
 pub struct Who<'a> {
     pub name: &'a str,

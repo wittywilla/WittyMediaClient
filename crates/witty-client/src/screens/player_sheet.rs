@@ -6,6 +6,7 @@ use super::music::{
     BACK_SHAPE as TURN_BACK_SHAPE, FULL_SHAPE, MORE_SHAPE, ON_SHAPE as TURN_ON_SHAPE, PAUSE_SHAPE, PLAY_SHAPE,
     WINDOW_SHAPE, jump, round,
 };
+use super::player_bar::SUBS;
 use super::*;
 
 /// The arrow of the way back.
@@ -84,13 +85,14 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
-    // At the foot: Options and Full screen, the timeline over them, and the times over that.
+    // At the foot: the timeline, and under it the time at the start with Subtitles, Options and Full screen at the end.
     let foot = height - inset.bottom - size * 0.6 - TOUCH;
     let mut edge = right;
     let full = if playing.view.full { (WINDOW_SHAPE, "Leave the full screen") } else { (FULL_SHAPE, "Full screen") };
     let ends = [
         (playing::FULL, full, 9, playing.view.can_full),
         (OPTIONS, (MORE_SHAPE, "Options: audio, subtitles, quality and more"), 8, true),
+        (playing::OPEN_SUBTITLES, (SUBS, "Choose subtitles"), 7, !playing.music && playing.view.subtitles),
     ];
     for (key, (shape, spoken), order, there) in ends {
         if !there {
@@ -100,15 +102,13 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
         round(scene, square(key, spoken, edge, foot, order, "player/foot"), shape);
         edge -= gap;
     }
-    let line = foot - TOUCH - size * 1.3;
-    let half = (right - left) / 2.0;
-    let elapsed = match playing.duration {
-        Some(_) => clock(playing.position),
-        None => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
+    let time = match playing.duration {
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position.min(duration)), clock(duration)),
+        _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     };
-    let paint = Paint::Text { text: elapsed.clone(), style: TextStyle::new(size, WHITE) };
-    scene.push("time", Rect::new(left, line, half, size * 1.3), None, paint).access =
-        Some(Access::new(Role::Text, elapsed));
+    let paint = Paint::Text { text: time.clone(), style: TextStyle::new(size * 0.9, WHITE) };
+    let place = Rect::new(left, foot + (TOUCH - size * 1.2) / 2.0, (edge - left).max(0.0), size * 1.2);
+    scene.push("time", place, None, paint).access = Some(Access::new(Role::Text, time));
     if playing.view.no_bar {
         return;
     }
@@ -119,12 +119,6 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
         scene.push("track", track, None, paint);
         return;
     };
-    let left_over = format!("−{}", clock(duration - playing.position));
-    let mut style = TextStyle::new(size, WHITE);
-    style.align = Align::Right;
-    let paint = Paint::Text { text: left_over.clone(), style };
-    scene.push("remaining", Rect::new(left + half, line, half, size * 1.3), None, paint).access =
-        Some(Access::new(Role::Text, format!("{left_over} left")));
     let mut said = format!("{} of {}", clock(playing.position), clock(duration));
     if let Some(name) = playing.view.scene {
         said = format!("{said}, {name}");
