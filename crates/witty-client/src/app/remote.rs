@@ -906,6 +906,7 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
+            over: "",
             leaving: "Back",
         };
         screens::own(&viewport.comfort, &self.theme, text, |theme, text| {

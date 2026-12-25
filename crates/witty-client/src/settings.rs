@@ -15,7 +15,7 @@ use witty_client_api::types::{
     Account, FormFactor, LookChoice, NameMarkKind, Network, PersonalFor, PortSetBy, Preferences, PreferencesChange,
     Settings, SettingsChange, SignInScreen, SpoilerChoice, TwoFactor, TwoFactorSetup,
 };
-use witty_scene::{Range, Scene};
+use witty_scene::{Range, Rgba, Scene};
 use witty_screens::ServerName;
 
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
@@ -558,8 +558,64 @@ pub struct Card {
     pub words: String,
     pub detail: String,
     pub scene: Option<Arc<Scene>>,
+    /// Where there's no drawn screen: the look's layout, as a wireframe.
+    pub wire: Option<Wire>,
     pub chosen: bool,
+    pub works: bool,
     pub press: Press,
+}
+
+/// A look's layout in few shapes, as the catalogue says a picker draws it on one kind of device, and its colors.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wire {
+    /// `top`, `side`, `rail`, `bottom` or `none`, where the categories are part of the page.
+    pub nav: String,
+    /// A side menu that stays open.
+    pub open: bool,
+    /// How the menu's entries are drawn.
+    pub style: String,
+    /// How Home starts.
+    pub home: String,
+    /// The shape of the cards.
+    pub cards: String,
+    /// A dock of keys at the foot.
+    pub dock: bool,
+    pub ground: Rgba,
+    pub surface: Rgba,
+    pub accent: Rgba,
+    pub ink: Rgba,
+}
+
+/// The wireframe of a look on a kind of device, in the colors of `theme` where the app has it, else of the look's own.
+fn wire_of(look: &str, form: FormFactor, theme: Option<&str>) -> Option<Wire> {
+    let catalogue = witty_screens::catalogue::catalogue();
+    let look = catalogue.experiences.iter().find(|each| each.id == look)?;
+    let form = match form {
+        FormFactor::Tv => "tv",
+        FormFactor::Phone => "phone",
+        FormFactor::Tablet => "tablet",
+        _ => "desktop",
+    };
+    let said = look.wire.get(form).or_else(|| look.wire.get("web"))?;
+    let word = |name: &str, usual: &str| said.get(name).and_then(serde_json::Value::as_str).unwrap_or(usual).to_owned();
+    let yes = |name: &str| said.get(name).and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let built = witty_screens::themes::built_in;
+    let theme = theme.and_then(built).or_else(|| built(&look.theme));
+    let house = witty_screens::scene::Theme::sample();
+    let theme = theme.map_or_else(|| house.clone(), |theme| house.with(&theme.colours));
+    let color = |role: &str| Rgba(theme.role("Frame", role).parts());
+    Some(Wire {
+        nav: word("nav", "top"),
+        open: yes("open"),
+        style: word("style", "pill"),
+        home: word("home", "hero"),
+        cards: word("cards", "poster"),
+        dock: yes("dock"),
+        ground: color("background"),
+        surface: color("surface"),
+        accent: color("brand"),
+        ink: color("name"),
+    })
 }
 
 /// Something on a page to press or type into, in the order the page has them.
@@ -909,6 +965,12 @@ impl View {
             (false, Some(_)) => "Follow the server",
             (false, None) => "Done",
         }
+    }
+
+    /// Where the page is, above its title: the pages that were gone through to it. Nothing on the first page.
+    pub fn over(&self) -> String {
+        let words: Vec<_> = self.trail.iter().map(|page| crate::words::tr(page.title())).collect();
+        words.join(" \u{b7} ")
     }
 
     /// Whether there's a page to go back to.
@@ -1749,6 +1811,8 @@ impl View {
             words: info.name.clone(),
             detail: info.tagline.clone(),
             scene: first.of_look(&info.id),
+            wire: None,
+            works: true,
             chosen: info.id == first.look,
             press: Press::FirstLook(info.id.clone()),
         });
@@ -1769,6 +1833,8 @@ impl View {
             words: theme.name.clone(),
             detail: if theme.scheme == "light" { "Light" } else { "Dark" }.into(),
             scene: first.of_theme(&theme.id),
+            wire: None,
+            works: true,
             chosen: worn.as_ref() == Some(&theme.id),
             press: Press::FirstTheme(theme.id.clone()),
         });
@@ -1812,16 +1878,21 @@ impl View {
         if scope.whose == PersonalFor::Me && there.list.required_look.is_some() {
             items.push(Item::Text("An administrator chose the look here.".into(), Tone::Plain));
         }
-        let looks = there.list.looks.iter().map(|info| {
-            Chip::new(info.name.clone(), Press::Look(info.id.clone()))
-                .spoken(format!("{}. {}", info.name, info.tagline))
-                .chosen(info.id == look)
-                .works(idle && there.may_look(scope, info))
+        // Each look as its layout on the kind of device the choice is for, in the theme it would be worn in.
+        let form = scope.device.unwrap_or(cx.form);
+        let wearing = trying
+            .map(|trying| trying.trial.choice.theme.clone())
+            .unwrap_or_else(|| looks::kept(&there.list, scope).and_then(|chosen| chosen.theme.clone()));
+        let looks = there.list.looks.iter().map(|info| Card {
+            words: info.name.clone(),
+            detail: info.tagline.clone(),
+            scene: None,
+            wire: wire_of(&info.id, form, wearing.as_deref()),
+            chosen: info.id == look,
+            works: idle && there.may_look(scope, info),
+            press: Press::Look(info.id.clone()),
         });
-        items.push(Item::Chips(looks.collect()));
-        if let Some(info) = looks::info(&there.list, look) {
-            items.push(Item::Text(info.tagline.clone(), Tone::Quiet));
-        }
+        items.push(Item::Cards(looks.collect()));
 
         let kept = looks::kept(&there.list, scope);
         let theme = match trying {

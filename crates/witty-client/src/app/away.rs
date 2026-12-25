@@ -1003,6 +1003,7 @@ impl Client {
             fresh,
             names: &self.page_theme,
             // A television's remote goes back by itself, and its code is only looked at.
+            over: "",
             leaving: if viewport.tv && view.what == For::Code { "" } else { "Back" },
         };
         let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {

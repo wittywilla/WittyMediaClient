@@ -86,12 +86,18 @@ impl Client {
         }
         let Some(want) = modview::route(to) else { return false };
         // The app plays the game itself where this device can't show the module's view, or the person chose so.
-        if want.game && (self.prefs.own_games == Some(true) || !self.can_show_views()) {
+        if want.game && (self.plays_itself() || !self.can_show_views()) {
             self.play_game(&want);
             return true;
         }
         self.open_module(want);
         true
+    }
+
+    /// Whether games play on the app's own screen, by the person's choice or, where they made none, on an iPhone, iPad
+    /// or Vision Pro, where it has the touch controls and comes back to the page it was started from.
+    pub(super) fn plays_itself(&self) -> bool {
+        self.prefs.own_games.unwrap_or(cfg!(any(target_os = "ios", target_os = "visionos")))
     }
 
     pub(super) fn open_module(&mut self, want: Want) {

@@ -10,6 +10,7 @@ use witty_sound::{BANDS, Parts, Sound};
 
 use super::*;
 use crate::engine::State as Going;
+use crate::api::extras::Beside;
 use crate::api::music::{Claimed, Known};
 use crate::music::karaoke::{self, Levels};
 use crate::music::lyrics::{self, FURTHEST, Lyrics, Match, NUDGE, Tapping};
@@ -106,6 +107,7 @@ enum Panel {
     Playlists,
     SaveQueue,
     Words,
+    Extras,
     Versions,
     Edit,
     Tap,
@@ -172,6 +174,8 @@ enum Do {
     AllMusic,
     Go(String),
     PlayOn,
+    /// Opens a file from beside the song.
+    Beside(String),
     Fullscreen,
     Video(String, bool),
     Songs(String),
@@ -231,6 +235,8 @@ struct About {
     item: String,
     known: Option<Known>,
     lyrics: Reply<Lyrics>,
+    /// The booklet, notes and scans beside it.
+    beside: Vec<Beside>,
     karaoke: Reply<karaoke::Status>,
     /// The way of taking the voice out that was chosen for this song; empty leaves it to the server.
     way: String,
@@ -307,6 +313,7 @@ pub(super) struct State {
 pub(super) enum Arrived {
     Known(String, Result<Known, String>),
     Lyrics(String, Result<Lyrics, String>),
+    Beside(String, Vec<Beside>),
     WordsKept(String, Result<(), String>, &'static str),
     Versions(String, Result<Vec<Match>, String>),
     Karaoke(String, Result<karaoke::Status, String>),
@@ -682,7 +689,7 @@ impl Client {
         state.about = About { item: item.clone(), again, ..About::default() };
         state.words_held = None;
         state.panels.retain(|panel| {
-            !matches!(panel, Panel::Chapters | Panel::Words | Panel::Versions | Panel::Edit | Panel::Tap | Panel::About)
+            !matches!(panel, Panel::Chapters | Panel::Words | Panel::Extras | Panel::Versions | Panel::Edit | Panel::Tap | Panel::About)
         });
         (state.words_held, state.look) = (None, Some(Instant::now()));
         if matches!(state.sleep, Sleep::Chapter(_)) {
@@ -1109,6 +1116,10 @@ impl Client {
                 self.listening.about.lyrics = answered(result);
                 self.listening.look = Some(Instant::now());
             }
+            Arrived::Beside(item, files) if item == now => {
+                self.listening.about.beside = files;
+                self.listening.look = Some(Instant::now());
+            }
             Arrived::WordsKept(item, result, words) => {
                 let bad = result.is_err();
                 if item == now && !bad {
@@ -1250,6 +1261,9 @@ impl Client {
         let finished = known.finished.clone();
         self.listening.about.known = Some(known);
         self.hear_clip_fetch();
+        if !spoken {
+            self.hear_beside();
+        }
         // A kept speed may be over what this server allows.
         let fastest = self.hear_fastest();
         if self.film.as_ref().is_some_and(|film| film.speed > fastest) {
@@ -1281,6 +1295,17 @@ impl Client {
             let words = format!("From where you left off, at {}. More has Start over.", screens::clock(at));
             self.hear_say(words, false, ask);
         }
+    }
+
+    /// Asks what there is to read beside the song that plays.
+    fn hear_beside(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        let item = self.listening.about.item.clone();
+        let album = self.listening.about.known.as_ref().and_then(|known| known.album.as_ref()).map(|(id, _)| id.clone());
+        self.work.start(move || {
+            let files = api.beside_song(&item, album.as_deref());
+            Done::Listening(Box::new(Arrived::Beside(item, files)))
+        });
     }
 
     /// The chapters there are, by the server or in the file, with their names.
@@ -1724,6 +1749,7 @@ impl Client {
             drawn::LIKE => self.hear_do(Do::Like, ask),
             drawn::SING => self.hear_do(Do::Sing, ask),
             drawn::QUEUE => self.hear_open(Panel::Queue),
+            drawn::EXTRAS => self.hear_open(Panel::Extras),
             drawn::SLEEP => self.hear_open(Panel::Sleep),
             drawn::SPEED => self.hear_open(Panel::Speed),
             drawn::SOUND => self.hear_open(Panel::Sound),
@@ -2077,6 +2103,14 @@ impl Client {
                 self.settle();
                 self.go(&to);
             }
+            Do::Beside(to) => {
+                // A booklet is read in the app, so the player is left for it; anything else the device opens over it.
+                if to.to_ascii_lowercase().ends_with(".pdf") {
+                    state.panels.clear();
+                    self.settle();
+                }
+                self.reader_route(&to);
+            }
             Do::PlayOn => {
                 state.panels.clear();
                 let handed = self.handed();
@@ -2277,6 +2311,12 @@ impl Client {
             Panel::More => {
                 self.hear_more_lines(out);
                 "More"
+            }
+            Panel::Extras => {
+                for file in &state.about.beside {
+                    with(out, Look::Button, file.name.clone(), file.kind, Do::Beside(file.to.clone()));
+                }
+                "Read"
             }
             Panel::Mix => {
                 self.hear_mix_lines(out);
@@ -2652,7 +2692,7 @@ impl Client {
     fn hear_chips(&self, viewport: &Viewport) -> Vec<Chip> {
         let state = &self.listening;
         let spoken = state.spoken();
-        let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on };
+        let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on, count: None };
         let mut chips = Vec::new();
         if self.film.as_ref().and_then(|film| film.view.trouble.as_ref()).is_some_and(|trouble| !trouble.trying) {
             chips.push(chip(screens::TRY_AGAIN, "Try again", None));
@@ -2674,7 +2714,7 @@ impl Client {
             let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
             let on = if ready { state.levels.sing } else { state.about.cut > 0.0 };
             let spoken = Some("Sing: take the singer out, or put them back".to_owned());
-            chips.push(Chip { name: drawn::SING, words: "Sing".into(), spoken, on: Some(on) });
+            chips.push(Chip { name: drawn::SING, words: "Sing".into(), spoken, on: Some(on), count: None });
             chips.push(chip(drawn::MIX, "Mix", None));
         }
         if let Some(known) = state.about.known.as_ref().filter(|_| !spoken) {
@@ -2685,7 +2725,13 @@ impl Client {
                 words: words.into(),
                 spoken: Some(said.into()),
                 on: Some(known.liked),
+                count: None,
             });
+        }
+        let files = state.about.beside.len();
+        if !spoken && files > 0 {
+            let said = if files == 1 { "Read: 1 file".to_owned() } else { format!("Read: {files} files") };
+            chips.push(Chip { name: drawn::EXTRAS, words: "Read".into(), spoken: Some(said), on: None, count: Some(files) });
         }
         if self.hear_chapters().len() > 1 {
             if spoken {

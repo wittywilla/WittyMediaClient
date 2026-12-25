@@ -193,9 +193,11 @@ impl Client {
     }
 
     pub(super) fn reader_route(&mut self, to: &str) -> bool {
-        if let Some(rest) = to.strip_prefix(extras::ROUTE) {
-            self.open_extra(rest);
-            return true;
+        for (route, song) in [(extras::ROUTE, false), (extras::SONG_ROUTE, true)] {
+            if let Some(rest) = to.strip_prefix(route) {
+                self.open_extra(rest, song);
+                return true;
+            }
         }
         let Some(item) = route(to) else { return false };
         let Some(api) = self.api.clone() else { return true };
@@ -208,17 +210,20 @@ impl Client {
         true
     }
 
-    /// A file beside an album: a PDF is read here, anything else is handed to the device to open.
-    fn open_extra(&mut self, rest: &str) {
+    /// A file beside an album or a `song`: a PDF is read here, anything else is handed to the device to open.
+    fn open_extra(&mut self, rest: &str, song: bool) {
         let (Some(api), Some((album, name))) = (self.api.clone(), rest.split_once('/')) else { return };
         let (album, name) = (album.to_owned(), plain(name));
+        let had = move |api: &Api, id: &str, name: &str| {
+            if song { api.song_extra(id, name) } else { api.album_extra(id, name) }
+        };
         if name.to_ascii_lowercase().ends_with(".pdf") {
             self.reader_leave();
             let item = format!("{EXTRA}{album}/{name}");
             self.screen = Screen::Reader(Box::new(Reader::open(&item)));
             self.work.start(move || {
                 let arrived = Arrived::Opened(
-                    api.album_extra(&album, &name)
+                    had(&api, &album, &name)
                         .and_then(|(_, bytes)| pdf::Document::open(bytes))
                         .map(|document| {
                             Box::new(Opening {
@@ -239,7 +244,7 @@ impl Client {
         }
         let Some(folder) = self.folder.as_ref().map(|folder| folder.join("extras")) else { return };
         self.work.start(move || {
-            let opened = api.album_extra(&album, &name).and_then(|(file, bytes)| hand_over(&folder, &file, &bytes));
+            let opened = had(&api, &album, &name).and_then(|(file, bytes)| hand_over(&folder, &file, &bytes));
             Done::Paged(Box::new(paging::Arrived::Changed(opened.map(|()| "Opened on this device".to_owned()))))
         });
     }

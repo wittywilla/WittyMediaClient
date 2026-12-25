@@ -35,6 +35,8 @@ pub const SING: &str = "hear/sing";
 /// Karaoke goes to the line before the one that is sung, or to the next.
 pub const LINE_BACK: &str = "hear/line/back";
 pub const LINE_ON: &str = "hear/line/on";
+/// The booklet, notes and scans there are to read beside the song.
+pub const EXTRAS: &str = "hear/extras";
 /// The whole text to read, instead of following the song.
 pub const READ: &str = "hear/read";
 /// Brings back the controls that karaoke put away.
@@ -146,6 +148,8 @@ pub struct Chip {
     pub spoken: Option<String>,
     /// Something that is on.
     pub on: Option<bool>,
+    /// How many there are behind it, in a small round mark on its corner.
+    pub count: Option<usize>,
 }
 
 /// How a line of a panel looks and what it does.
@@ -253,6 +257,7 @@ const REPEAT_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-
 const REPEAT_ONE_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2zM11 9.5h2.5v5H12V11h-1z";
 const QUEUE_SHAPE: &str = "M3 5h14v2H3zM3 10h14v2H3zM3 15h9v2H3zM15 14l7 4l-7 4z";
 const READ_SHAPE: &str = "M3 5h18v2H3zM3 9h18v2H3zM3 13h18v2H3zM3 17h12v2H3z";
+const BOOK_SHAPE: &str = "M3 5h7l2 2l2-2h7v14h-7l-2 2l-2-2H3zM5 7v10h6V8.5L9.5 7zM13 8.5V17h6V7h-4.5z";
 const LYRICS_SHAPE: &str = "M3 5h10v2H3zM3 10h10v2H3zM3 15h8v2H3zM17 5h5v3h-3v9a3 3 0 1 1-2-2.8z";
 const VOLUME_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 8.5l1.4-1.4a7 7 0 0 1 0 9.8L15 15.5a5 5 0 0 0 0-7z";
 const QUIETER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h7v2h-7z";
@@ -821,6 +826,19 @@ fn shade_art(scene: &mut Scene, size: f32, look: ArtLook) {
     }
 }
 
+/// The count on the top corner of a button. The button's own spoken words say it too.
+fn badge(scene: &mut Scene, theme: &Theme, size: f32, key: &str, over: Rect, count: usize) {
+    let text = if count > 99 { "99+".to_owned() } else { count.to_string() };
+    let high = size * 1.25;
+    let wide = high.max(text.len() as f32 * size * 0.55 + size * 0.5);
+    let rect = Rect::new(over.right() - wide * 0.75, over.y - high * 0.25, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: high / 2.0, border: None };
+    scene.push(&format!("{key}/count"), rect, None, paint);
+    let style = TextStyle::new(size * 0.75, theme.on_accent).bold().centered();
+    let inside = Rect::new(rect.x, rect.y + (high - size * 0.95) / 2.0, wide, size * 0.95);
+    scene.push(&format!("{key}/count/words"), inside, None, Paint::Text { text, style });
+}
+
 /// A button with its picture and then its words.
 fn pictured(scene: &mut Scene, size: f32, button: Pill<'_>, shape: &str, words: &str) {
     let (key, rect, color) = (button.key, button.rect, button.color);
@@ -843,6 +861,7 @@ fn chip_shape(name: &str) -> Option<&'static str> {
         QUEUE => Some(QUEUE_SHAPE),
         FACE_LYRICS => Some(LYRICS_SHAPE),
         READ => Some(READ_SHAPE),
+        EXTRAS => Some(BOOK_SHAPE),
         LINE_BACK => Some(PREVIOUS_SHAPE),
         LINE_ON => Some(NEXT_SHAPE),
         SOUND => Some(VOLUME_SHAPE),
@@ -945,6 +964,9 @@ fn controls(
             }
             if let Some(access) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of(chip.name)) {
                 access.access = access.access.take().map(|access| access.selected(on));
+            }
+            if let Some(count) = chip.count.filter(|count| *count > 0) {
+                badge(scene, theme, size, chip.name, Rect::new(x, y, *wide, square), count);
             }
             x += wide + between;
         }

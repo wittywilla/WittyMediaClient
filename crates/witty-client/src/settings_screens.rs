@@ -14,7 +14,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed};
-use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Tile, Tone};
+use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Tile, Tone, Wire};
 use crate::words::tr;
 
 /// What a button or line is named, with its place among the page's.
@@ -70,6 +70,8 @@ pub struct Show<'a> {
     pub names: &'a witty_screens::scene::Theme,
     /// What the button at the foot says.
     pub leaving: &'static str,
+    /// The way to the page, in small words over its title. Empty on a first page.
+    pub over: &'a str,
 }
 
 /// Some words with their first letter large, as a heading has it.
@@ -235,6 +237,15 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     }
 
     let title_y = y;
+    // The way here, over the title.
+    if !pictured && !show.over.is_empty() {
+        let style = TextStyle::new(size * 0.8, theme.text_secondary).bold().centered().lines(1);
+        let paint = Paint::Text { text: show.over.to_owned(), style };
+        let at = Rect::new(x, y, width, size * 1.1);
+        scene.push("pref/over", at, None, paint).access = Some(Access::new(Role::Text, show.over));
+        y += size * 1.3;
+    }
+
     let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
     let height = if pictured { 0.0 } else { text.measure(&title, &style, width).height };
     if !pictured {
@@ -500,7 +511,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         } else {
             spare * 0.35
         };
-        let moves = [Some("pref/title"), (middle && !at_top).then_some("pref/stage")];
+        let moves = [Some("pref/title"), Some("pref/over"), (middle && !at_top).then_some("pref/stage")];
         for id in moves.into_iter().flatten().map(NodeId::of) {
             if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == id) {
                 node.rect.y += down;
@@ -1487,7 +1498,9 @@ impl Laying<'_> {
             () => (((self.width + gap) / (size * 16.0 + gap)).floor() as usize).max(2),
         };
         let width = (self.width - gap * (per - 1) as f32) / per as f32;
-        let picture = (width - pad * 2.0, (width - pad * 2.0) * self.shape);
+        // A wireframe is read as well on a picture that is no taller than it is a little wide, on a phone too.
+        let shape = if cards.iter().any(|card| card.wire.is_some()) { self.shape.min(1.2) } else { self.shape };
+        let picture = (width - pad * 2.0, (width - pad * 2.0) * shape);
         let bold = TextStyle::new(size, self.theme.text).bold();
         let quiet = TextStyle::new(size * 0.85, self.theme.text_secondary).lines(3);
         let rows = cards.len().div_ceil(per);
@@ -1512,10 +1525,11 @@ impl Laying<'_> {
                 let paint = Paint::Box { fill, radius: size * 0.8, border: Some(border) };
                 let node = self.scene.push(key, rect, self.scroller, paint);
                 node.focus = Some(focus);
-                node.action = Some(Action::App(key));
+                node.action = card.works.then_some(Action::App(key));
                 let spoken = [card.words.as_str(), card.detail.as_str()];
                 let spoken: Vec<&str> = spoken.into_iter().filter(|words| !words.is_empty()).collect();
-                node.access = Some(Access::new(Role::Radio, spoken.join(". ")).checked(card.chosen).inside(group));
+                let access = Access::new(Role::Radio, spoken.join(". ")).checked(card.chosen).inside(group);
+                node.access = Some(access.disabled(!card.works));
                 let (x, y) = (rect.x + pad, rect.y + pad);
                 let there = Rect::new(x, y, picture.0, picture.1);
                 let name = format!("{key}/picture");
@@ -1527,11 +1541,14 @@ impl Laying<'_> {
                             node.access = None;
                         }
                     }
-                    None => {
-                        let paint =
-                            Paint::Box { fill: Fill::Solid(self.theme.border), radius: size * 0.4, border: None };
-                        self.scene.push(&name, there, self.scroller, paint);
-                    }
+                    None => match &card.wire {
+                        Some(wire) => self.wire(&name, there, wire),
+                        None => {
+                            let paint =
+                                Paint::Box { fill: Fill::Solid(self.theme.border), radius: size * 0.4, border: None };
+                            self.scene.push(&name, there, self.scroller, paint);
+                        }
+                    },
                 }
                 let under = y + picture.1 + pad;
                 let words = Paint::Text { text: card.words.clone(), style: bold };
@@ -1543,6 +1560,140 @@ impl Laying<'_> {
                 }
             }
             self.top += height + if row + 1 < rows { gap } else { size * 0.8 };
+        }
+    }
+
+    /// A look's layout in shapes: the menu where it is, how Home starts, what its cards are and its dock.
+    fn wire(&mut self, key: &str, rect: Rect, wire: &Wire) {
+        let mut shapes: Vec<(Rect, Rgba, f32)> = Vec::new();
+        let (w, h) = (rect.w, rect.h);
+        let square = matches!(wire.style.as_str(), "cable" | "tele" | "bevel");
+        let round = if square { 0.0 } else { (h * 0.03).max(2.0) };
+        let faint = blend(wire.ground, wire.ink, 0.3);
+        let mut put = |x: f32, y: f32, wide: f32, high: f32, colour: Rgba, radius: f32| {
+            shapes.push((Rect::new(rect.x + x, rect.y + y, wide.max(0.0), high.max(0.0)), colour, radius));
+        };
+        put(0.0, 0.0, w, h, wire.ground, round);
+        // The menu, and what it takes from the page. Its first entry is the one that is open.
+        let (mut left, mut top, mut foot) = (0.0, 0.0, 0.0);
+        let bar = (h * 0.11).min(w * 0.11);
+        let entry = |at: usize| if at == 0 { wire.accent } else { faint };
+        match wire.nav.as_str() {
+            "side" => {
+                left = w * if wire.open { 0.24 } else { 0.13 };
+                put(0.0, 0.0, left, h, wire.surface, 0.0);
+                put(left * 0.15, h * 0.05, left * 0.55, bar * 0.45, wire.accent, round);
+                for at in 0..5 {
+                    put(left * 0.15, h * (0.2 + 0.09 * at as f32), left * 0.7, h * 0.04, entry(at), round);
+                }
+            }
+            "rail" => {
+                left = w * 0.09;
+                put(0.0, 0.0, left, h, wire.surface, 0.0);
+                put(left * 0.25, h * 0.05, left * 0.5, left * 0.5, wire.accent, round);
+                for at in 0..5 {
+                    put(left * 0.3, h * 0.2 + left * 0.75 * at as f32, left * 0.4, left * 0.4, entry(at), round);
+                }
+            }
+            "bottom" => {
+                foot = bar * 1.4;
+                put(w * 0.08, h - bar * 1.25, w * 0.84, bar, wire.surface, bar * 0.5);
+                for at in 0..4 {
+                    put(w * (0.19 + 0.18 * at as f32), h - bar, w * 0.08, bar * 0.5, entry(at), bar * 0.25);
+                }
+            }
+            "top" => {
+                top = bar;
+                put(0.0, 0.0, w, bar, wire.surface, 0.0);
+                put(w * 0.04, bar * 0.28, w * 0.14, bar * 0.44, wire.accent, round);
+                for at in 0..5 {
+                    put(w * (0.28 + 0.13 * at as f32), bar * 0.32, w * 0.09, bar * 0.36, entry(at), round);
+                }
+            }
+            // The categories are part of the page.
+            _ => {
+                top = bar * 1.3;
+                put(0.0, 0.0, w, top, wire.surface, 0.0);
+                for at in 0..6 {
+                    let big = if at == 2 { w * 0.11 } else { w * 0.07 };
+                    let colour = if at == 2 { wire.accent } else { faint };
+                    put(w * (0.1 + 0.14 * at as f32), bar * 0.3, big, bar * 0.7, colour, round);
+                }
+            }
+        }
+        if wire.dock {
+            for at in 0..4 {
+                put(w * (0.3 + 0.1 * at as f32), h - h * 0.07, w * 0.07, h * 0.035, faint, round);
+            }
+            foot = f32::max(foot, h * 0.09);
+        }
+        // Home, in what is left.
+        let gap = w * 0.03;
+        let (x, wide) = (left + gap, w - left - gap * 2.0);
+        let (y, end) = (top + gap, h - foot - gap);
+        let high = (end - y).max(0.0);
+        let ratio = match wire.cards.as_str() {
+            "poster" => 1.5,
+            "landscape" => 0.56,
+            _ => 0.75,
+        };
+        let row = |put: &mut dyn FnMut(f32, f32, f32, f32, Rgba, f32), y: f32, count: usize| {
+            let each = (wide - gap * (count - 1) as f32) / count as f32;
+            let tall = (each * ratio).min(end - y);
+            if tall > 2.0 {
+                for at in 0..count {
+                    put(x + (each + gap) * at as f32, y, each, tall, wire.surface, round);
+                }
+            }
+        };
+        match wire.home.as_str() {
+            "hero" => {
+                row(&mut put, y + high * 0.55 + gap, 5);
+                put(x, y, wide, high * 0.55, wire.surface, round);
+                put(x + gap, y + high * 0.43, wide * 0.22, high * 0.07, wire.accent, round);
+            }
+            "banner" => {
+                row(&mut put, y + high * 0.28 + gap, 5);
+                row(&mut put, y + high * 0.65 + gap, 5);
+                put(x, y, wide, high * 0.28, wire.surface, round);
+            }
+            "carousel" => {
+                for (at, (from, across, down)) in
+                    [(0.0, 0.2, 0.55), (0.24, 0.52, 0.72), (0.8, 0.2, 0.55)].into_iter().enumerate()
+                {
+                    let colour = if at == 1 { blend(wire.surface, wire.accent, 0.4) } else { wire.surface };
+                    put(x + wide * from, y + high * (0.72 - down) / 2.0, wide * across, high * down, colour, round);
+                }
+                row(&mut put, y + high * 0.72 + gap, 6);
+            }
+            "cross" => {
+                row(&mut put, y + high * 0.12, 5);
+                for at in 0..3 {
+                    let from = y + high * (0.62 + 0.12 * at as f32);
+                    put(x + wide * 0.2, from, wide * 0.45, high * 0.08, entry(at), round);
+                }
+            }
+            "tiles" | "widgets" => {
+                let each = (wide - gap * 2.0) / 3.0;
+                let tall = (high - gap) / 2.0;
+                for at in 0..6 {
+                    let (column, line) = ((at % 3) as f32, (at / 3) as f32);
+                    let colour = if at == 0 { blend(wire.surface, wire.accent, 0.4) } else { wire.surface };
+                    put(x + (each + gap) * column, y + (tall + gap) * line, each, tall, colour, round);
+                }
+            }
+            // A list.
+            _ => {
+                for at in 0..5 {
+                    let from = y + high * 0.2 * at as f32;
+                    put(x, from, wide, high * 0.14, if at == 0 { wire.accent } else { wire.surface }, round);
+                }
+            }
+        }
+        for (number, (at, colour, radius)) in shapes.into_iter().enumerate() {
+            let paint = Paint::Box { fill: Fill::Solid(colour), radius, border: None };
+            let key = if number == 0 { key.to_owned() } else { format!("{key}/{number}") };
+            self.scene.push(&key, at, self.scroller, paint);
         }
     }
 
@@ -1671,7 +1822,131 @@ impl Laying<'_> {
             left += w;
         }
         self.top += height + size * 0.5;
+        self.name_places(&key, server);
     }
+
+    /// Small pictures of where else the name is seen: the menus, the sign-in, and a light and a black theme.
+    fn name_places(&mut self, key: &str, server: &ServerName) {
+        let size = self.size;
+        let themed = |id: &str| witty_screens::themes::built_in(id).map(|theme| self.names.with(&theme.colours));
+        let here = self.names.clone();
+        let light = themed("light").unwrap_or_else(|| here.clone());
+        let black = themed("oled").unwrap_or_else(|| here.clone());
+        let places = [
+            (Place::Side, "Side menu", &here),
+            (Place::Top, "Top bar", &here),
+            (Place::Rail, "Rail", &here),
+            (Place::SignIn, "Sign-in", &here),
+            (Place::Alone, "Light theme", &light),
+            (Place::Alone, "Black", &black),
+        ];
+        let across = if self.width >= size * 30.0 { 3 } else { 2 };
+        let gap = size * 0.6;
+        let wide = (self.width - gap * (across - 1) as f32) / across as f32;
+        let (high, under) = (size * 5.0, size * 1.3);
+        for (at, (place, caption, theme)) in places.into_iter().enumerate() {
+            let x = (wide + gap) * (at % across) as f32;
+            let y = self.top + (high + under + gap) * (at / across) as f32;
+            let rect = Rect::new(x, y, wide, high);
+            let key = format!("{key}/place/{at}");
+            self.name_place(&key, rect, place, server, theme);
+            let style = TextStyle::new(size * 0.75, self.theme.text_secondary).centered().lines(1);
+            let below = Rect::new(x, y + high + size * 0.15, wide, under);
+            let paint = Paint::Text { text: tr(caption).into(), style };
+            let node = self.scene.push(&format!("{key}/caption"), below, self.scroller, paint);
+            node.access = Some(Access::new(Role::Text, format!("{}: {}", tr(caption), server.name)));
+        }
+        self.top += (high + under + gap) * places.len().div_ceil(across) as f32;
+    }
+
+    fn name_place(&mut self, key: &str, rect: Rect, place: Place, server: &ServerName, theme: &witty_screens::scene::Theme) {
+        let size = self.size;
+        let ground = rgba(theme.role("Frame", "background"));
+        let surface = rgba(theme.role("Frame", "surface"));
+        let border = rgba(theme.role("Frame", "border"));
+        let flat = |colour: Rgba, radius: f32| Paint::Box { fill: Fill::Solid(colour), radius, border: None };
+        let paint = Paint::Box { fill: Fill::Solid(ground), radius: size * 0.6, border: Some((1.0, border)) };
+        self.scene.push(key, rect, self.scroller, paint);
+        let inner = Rect::new(rect.x + size * 0.4, rect.y + size * 0.4, rect.w - size * 0.8, rect.h - size * 0.8);
+        let bar = |scene: &mut Scene, at: usize, x: f32, y: f32, w: f32, scroller| {
+            scene.push(&format!("{key}/bar/{at}"), Rect::new(x, y, w, size * 0.35), scroller, flat(border, size * 0.17));
+        };
+        // Where the name stands, whether it is in the middle there, and how large it is.
+        let (room, middle, points) = match place {
+            Place::Side => {
+                let menu = Rect::new(inner.x, inner.y, inner.w * 0.62, inner.h);
+                self.scene.push(&format!("{key}/surface"), menu, self.scroller, flat(surface, size * 0.4));
+                for at in 0..3 {
+                    let y = menu.y + size * (1.8 + 0.7 * at as f32);
+                    bar(&mut self.scene, at, menu.x + size * 0.4, y, menu.w * 0.6, self.scroller);
+                }
+                (Rect::new(menu.x + size * 0.3, menu.y + size * 0.2, menu.w - size * 0.6, size * 1.3), false, 0.8)
+            }
+            Place::Top => {
+                let top = Rect::new(inner.x, inner.y, inner.w, size * 1.6);
+                self.scene.push(&format!("{key}/surface"), top, self.scroller, flat(surface, size * 0.4));
+                bar(&mut self.scene, 0, inner.x, inner.y + size * 2.3, inner.w * 0.7, self.scroller);
+                (Rect::new(top.x + size * 0.3, top.y + size * 0.15, top.w * 0.7, size * 1.3), false, 0.8)
+            }
+            Place::Rail => {
+                let rail = Rect::new(inner.x, inner.y, size * 2.0, inner.h);
+                self.scene.push(&format!("{key}/surface"), rail, self.scroller, flat(surface, size * 0.4));
+                for at in 0..3 {
+                    let y = rail.y + size * (2.0 + 0.7 * at as f32);
+                    bar(&mut self.scene, at, rail.x + size * 0.45, y, size * 1.1, self.scroller);
+                }
+                // A rail has room for the badge only.
+                let mark = if server.mark.is_empty() {
+                    server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+                } else {
+                    server.mark.clone()
+                };
+                let style = TextStyle::new(size * 0.8, rgba(theme.role("Frame", "brand"))).bold().centered().lines(1);
+                let at = Rect::new(rail.x, rail.y + size * 0.4, rail.w, size * 1.1);
+                self.scene.push(&format!("{key}/mark"), at, self.scroller, Paint::Text { text: mark, style });
+                return;
+            }
+            Place::SignIn => {
+                bar(&mut self.scene, 0, inner.x + inner.w * 0.2, inner.y + size * 2.5, inner.w * 0.6, self.scroller);
+                (Rect::new(inner.x, inner.y + size * 0.5, inner.w, size * 1.6), true, 1.0)
+            }
+            Place::Alone => (Rect::new(inner.x, inner.y + (inner.h - size * 1.6) / 2.0, inner.w, size * 1.6), true, 1.0),
+        };
+        let runs = brand::runs(server, theme);
+        let style = |run: &brand::Run, points: f32| {
+            let mut style = TextStyle::new(points, Rgba(run.colour));
+            style.weight = if run.bold { 800 } else { 600 };
+            style
+        };
+        // Smaller where the whole name wouldn't go in.
+        let large = size * points;
+        let all: f32 = runs.iter().map(|run| wide(self.text, &run.text, &style(run, large))).sum();
+        let points = large * (room.w / all.max(1.0)).clamp(0.5, 1.0);
+        let all = all * points / large;
+        let mut left = room.x + if middle { ((room.w - all) / 2.0).max(0.0) } else { 0.0 };
+        for (number, run) in runs.into_iter().enumerate() {
+            let style = style(&run, points);
+            let w = wide(self.text, &run.text, &style);
+            let free = room.right() - left;
+            if free <= 1.0 {
+                break;
+            }
+            let at = Rect::new(left, room.y, w.min(free) + 2.0, room.h);
+            self.scene.push(&format!("{key}/run/{number}"), at, self.scroller, Paint::Text { text: run.text, style });
+            left += w;
+        }
+    }
+}
+
+/// Where the server's name is seen, for the small pictures of it.
+#[derive(Clone, Copy)]
+enum Place {
+    Side,
+    Top,
+    Rail,
+    SignIn,
+    /// The name by itself on a theme's ground.
+    Alone,
 }
 
 /// The name of the button or line at a place among the page's, or none if there are too many.

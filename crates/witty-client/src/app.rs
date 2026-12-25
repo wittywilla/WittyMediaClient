@@ -747,6 +747,26 @@ fn name_page(document: &mut witty_screens::Document) {
     }
 }
 
+/// The most entries a games world's menu takes with the app's own Search among them: more don't fit a phone's foot.
+const WORLD_WITH_SEARCH: usize = 6;
+
+/// The games world's menu gets a way to the app's search, which looks through everything, where it has none.
+fn add_app_search(document: &mut witty_screens::Document) {
+    let world = document.layout.as_mut().and_then(|layout| layout.shell.as_mut()).and_then(|shell| shell.world.as_mut());
+    let Some(world) = world.filter(|world| world.id == "games") else { return };
+    if world.menu.len() >= WORLD_WITH_SEARCH || world.menu.iter().any(|entry| entry.route == "/search") {
+        return;
+    }
+    let own = world.menu.iter().any(|entry| entry.label.eq_ignore_ascii_case("search"));
+    world.menu.push(witty_screens::DockEntry {
+        id: "app-search".into(),
+        label: if own { "Search all" } else { "Search" }.into(),
+        icon: "search".into(),
+        route: "/search".into(),
+        ..Default::default()
+    });
+}
+
 fn form_for(viewport: &Viewport) -> FormFactor {
     let (width, height) = viewport.size;
     crate::keys_page::small(viewport.tv || width.min(height) < 600.0);
@@ -1456,6 +1476,8 @@ impl Client {
     /// Goes back to signing in. Whoever's there keeps the address and name to start from.
     fn leave(&mut self, tell_server: bool, problem: Option<String>) {
         self.events = None;
+        // A problem of the one who leaves isn't the next one's to close.
+        self.toast = None;
         if let (Some(folder), Some(server)) = (&self.folder, self.current_server()) {
             keep::forget(folder, &server);
         }
@@ -1686,6 +1708,8 @@ impl Client {
         let window = self.window(&viewport);
         let folder = self.folder.clone();
         let can_keep = !viewport.tv && self.downloads.allowed();
+        // On a touch screen or in a headset of Apple's; a television has its own games screens.
+        let app_search = cfg!(any(target_os = "ios", target_os = "visionos")) && !viewport.tv;
         self.work.start(move || {
             let mut from_here = false;
             let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
@@ -1698,6 +1722,9 @@ impl Client {
             // An album's page also lists its booklet and extras.
             let result = result.map(|mut document| {
                 name_page(&mut document);
+                if app_search {
+                    add_app_search(&mut document);
+                }
                 if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
                     api.add_album_extras(item, &mut document);
                 }
@@ -5442,7 +5469,7 @@ impl App for Client {
             self.leave(false, Some(self.signed_out_words().into()));
             ask.refresh();
         }
-        if self.toast.as_ref().is_some_and(|(.., until)| *until <= Instant::now()) {
+        if self.toast.as_ref().is_some_and(|(.., until)| *until <= Instant::now()) && !self.toast_stays() {
             self.toast = None;
             ask.refresh();
         }
@@ -5556,7 +5583,7 @@ impl App for Client {
             .chain(self.tv_alarm())
             .chain(saver)
             .chain(self.time_alarm())
-            .chain(self.toast.as_ref().map(|(.., until)| *until))
+            .chain(self.toast.as_ref().filter(|_| !self.toast_stays()).map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .chain(self.spectrum_alarm())
             .chain(self.shut_until)
@@ -5565,6 +5592,17 @@ impl App for Client {
 }
 
 impl Client {
+    /// A problem stays until its cross is pressed; other words go by themselves, and so does everything said over a
+    /// picture that plays.
+    fn toast_stays(&self) -> bool {
+        let picture = match &self.screen {
+            Screen::Player => !self.film.as_ref().is_some_and(|film| film.audio_only),
+            Screen::Disc | Screen::Game | Screen::Live => true,
+            _ => false,
+        };
+        !picture && self.toast.as_ref().is_some_and(|(_, bad, _)| *bad)
+    }
+
     /// What a press does.
     fn acted(&mut self, action: Action, ask: &mut Ask) {
         self.remote.stir();
