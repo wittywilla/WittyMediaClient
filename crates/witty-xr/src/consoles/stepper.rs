@@ -76,7 +76,7 @@ fn build(form: &mut Form) {
     // Stripes round its front.
     for (skin, y) in [(SECOND, 0.040), (ACCENT, 0.030)] {
         form.skin(skin, Lay::Grain(0));
-        form.at(at(X, TOP + y, 0.1252), |form| form.slab(Vec3::new(0.318, 0.0065, 0.0012), 0.002, 0.0004));
+        form.at(at(X, TOP + y, 0.1252), |form| form.slab(Vec3::new(0.320, 0.0065, 0.0012), 0.002, 0.0004));
     }
     plate(form, 0, at(X + 0.085, TOP + 0.0505, 0.1256), 0.110);
     // The upper step, open in the middle for the slot: four walls round it.
