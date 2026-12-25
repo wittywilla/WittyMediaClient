@@ -55,15 +55,6 @@ pub fn strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, strip: &Stri
     let size = base(viewport);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
-    let rect = Rect::new(
-        inset.left + size,
-        height - inset.bottom.max(lift) - HIGH - size * 0.6,
-        width - inset.left - inset.right - size * 2.0,
-        HIGH,
-    );
-    let paint = Paint::Box { fill: Fill::Solid(Rgba([20, 20, 24, 245])), radius: 16.0, border: None };
-    scene.push("cast", rect, None, paint);
-
     let mut row: Vec<(&'static str, &str, &str, bool)> = Vec::new();
     if let Some((_, paused)) = &strip.on {
         row.push((PAUSE, if *paused { "Play" } else { "Pause" }, if *paused { "Play on the TV" } else { "Pause the TV" }, false));
@@ -76,32 +67,47 @@ pub fn strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, strip: &Stri
         row.push((offer, words, words, true));
     }
     let across: f32 = row.iter().map(|one| wide(one.1, size)).sum::<f32>() + APART * row.len().saturating_sub(1) as f32;
-    let mut x = rect.x + rect.w - APART - across;
-
-    let room = (x - rect.x - size - APART).max(0.0);
+    let full = width - inset.left - inset.right - size * 2.0;
     let (first, second) = match &strip.on {
         Some((title, _)) => ("On the TV".to_owned(), title.clone()),
         None => {
             let what = match strip.offer {
                 Some(_) => "Watch this on it",
-                None => "Open a film or a show to cast it",
+                None => "Open a movie or a show to cast it",
             };
             ("The TV in the room".to_owned(), what.to_owned())
         }
     };
-    for (key, words, style, top) in [
-        ("cast/where", first, TextStyle::new(size, theme.accent).bold(), rect.y + HIGH / 2.0 - size * 1.3),
-        ("cast/what", second, TextStyle::new(size, WHITE), rect.y + HIGH / 2.0),
-    ] {
+    // Where the buttons leave no room beside them for the name, it has a line of its own above them.
+    let above = full - across - APART - size * 2.0 < size * 10.0;
+    let extra = if above { size * 1.7 } else { 0.0 };
+    let high = HIGH + extra;
+    let rect = Rect::new(inset.left + size, height - inset.bottom.max(lift) - high - size * 0.6, full, high);
+    let paint = Paint::Box { fill: Fill::Solid(Rgba([20, 20, 24, 245])), radius: 16.0, border: None };
+    scene.push("cast", rect, None, paint);
+    let mut x = rect.x + rect.w - APART - across;
+
+    let room = (x - rect.x - size - APART).max(0.0);
+    let middle = rect.y + extra + HIGH / 2.0;
+    let what = TextStyle::new(size, WHITE);
+    let words = if above {
+        vec![("cast/what", format!("{first}: {second}"), what, Rect::new(rect.x + size, rect.y + size * 0.6, full - size * 2.0, size * 1.3))]
+    } else {
+        let at = |top| Rect::new(rect.x + size, top, room, size * 1.3);
+        vec![
+            ("cast/where", first, TextStyle::new(size, theme.accent).bold(), at(middle - size * 1.3)),
+            ("cast/what", second, what, at(middle)),
+        ]
+    };
+    for (key, words, style, at) in words {
         let paint = Paint::Text { text: words.clone(), style };
-        scene.push(key, Rect::new(rect.x + size, top, room, size * 1.3), None, paint).access =
-            Some(Access::new(Role::Text, words));
+        scene.push(key, at, None, paint).access = Some(Access::new(Role::Text, words));
     }
 
     row.into_iter()
         .map(|(key, words, spoken, main)| {
             let across = wide(words, size);
-            button(scene, theme, size, Rect::new(x, rect.y + (HIGH - BUTTON) / 2.0, across, BUTTON), key, words, spoken, main);
+            button(scene, theme, size, Rect::new(x, middle - BUTTON / 2.0, across, BUTTON), key, words, spoken, main);
             x += across + APART;
             NodeId::of(key)
         })

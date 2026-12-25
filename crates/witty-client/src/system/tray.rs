@@ -35,6 +35,7 @@ pub(super) fn listen() {
             "away" => Heard::Go("/away"),
             "paste" => Heard::Paste,
             "help" => Heard::Go("native:help"),
+            "keys" => Heard::Go("native:keys"),
             "copy-diagnostics" => Heard::Go("native:copy-diagnostics"),
             "open-logs" => Heard::Go("native:open-logs"),
             _ => return,

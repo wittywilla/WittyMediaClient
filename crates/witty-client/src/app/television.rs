@@ -420,7 +420,7 @@ impl Client {
                     self.go("/search");
                 }
             }
-            (Key::Char('['), true) if cfg!(target_os = "macos") => {
+            (Key::Char('['), true) if cfg!(any(target_os = "macos", target_os = "ios", target_os = "visionos")) => {
                 if self.tv_back(ask).is_none() {
                     self.back();
                 }

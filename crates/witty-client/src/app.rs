@@ -90,6 +90,7 @@ mod around;
 mod saver;
 mod searching;
 mod shortcuts;
+use shortcuts::KEYS_TITLE;
 mod sharing;
 mod streams;
 mod reach;
@@ -624,6 +625,31 @@ impl Film {
     }
 }
 
+/// Read across a room, no words are smaller than 24 on a screen 1080 high.
+pub(crate) fn readable(scene: &mut Scene, height: f32) {
+    let least = 29.0 * height / 1296.0;
+    for node in &mut scene.nodes {
+        if let Paint::Text { style, .. } = &mut node.paint
+            && style.size < least
+            // The names of keys stand in caps drawn to their size.
+            && style.family != witty_scene::Family::Mono
+        {
+            let more = least - style.size;
+            style.size = least;
+            node.rect.y -= more * 0.6;
+            node.rect.h += more * 1.3;
+            // Words that filled their place need that much more of it across as well.
+            let wider = node.rect.w * more / (least - more);
+            match style.align {
+                witty_scene::Align::Center => node.rect.x -= wider / 2.0,
+                witty_scene::Align::Right => node.rect.x -= wider,
+                _ => {}
+            }
+            node.rect.w += wider;
+        }
+    }
+}
+
 /// What stands where the corner's view goes until a host draws the view there: its ground.
 fn corner_placeholder(scene: &mut Scene, view: Rect, theme: &Theme) {
     let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 6.0, border: None };
@@ -837,6 +863,8 @@ pub struct Client {
     newcomer_checked: bool,
     /// What there is to choose from, for somebody new, until Home is on the screen.
     welcome: Option<Box<crate::looks::Appearance>>,
+    /// The list of keys is over the screen.
+    keys_sheet: bool,
     /// The system asked for light colours when the frame was asked for.
     frame_light: bool,
     frame_form: Option<FormFactor>,
@@ -1079,6 +1107,7 @@ impl Client {
             frame_stale: false,
             newcomer_checked: false,
             welcome: None,
+            keys_sheet: false,
             frame_form: None,
             frame_light: false,
             in_frame: false,
@@ -1711,6 +1740,10 @@ impl Client {
             _ = self.customise();
             return;
         }
+        if to == "native:keys" {
+            self.keys_sheet = true;
+            return;
+        }
         if matches!(to, "native:settings" | "/settings") {
             self.open_preferences();
             return;
@@ -2177,6 +2210,9 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if std::mem::take(&mut self.keys_sheet) {
+            return true;
+        }
         if self.sure_back() {
             return true;
         }
@@ -3892,6 +3928,11 @@ impl App for Client {
         if let Some(saver) = self.saver_scene(&viewport) {
             return saver;
         }
+        if self.keys_sheet {
+            let mut scene = self.keys_scene(&viewport, before, text);
+            self.draw_frame(&mut scene, &viewport);
+            return scene;
+        }
         let mut scene = self.reached(scene, &viewport, before, text);
         self.stand_behind(&mut scene, &viewport);
         self.draw_title_art(&mut scene);
@@ -3901,6 +3942,9 @@ impl App for Client {
         self.draw_frame(&mut scene, &viewport);
         self.draw_bell(&mut scene, &viewport);
         self.draw_notice(&mut scene, &viewport, text);
+        if viewport.tv {
+            readable(&mut scene, viewport.size.1);
+        }
         scene
     }
 
@@ -4064,8 +4108,12 @@ impl App for Client {
             }
             self.letters += 1;
         }
-        let shown = self.page_theme.clone();
+        let mut shown = self.page_theme.clone();
         let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
+        // A page's buttons are pills in a headset, as on the other screens that are seen from across a room.
+        if crate::host::in_headset() {
+            shown.shape.insert("button".to_owned(), 999.0);
+        }
         if self.theme != before_theme {
             if light(self.theme.background) != light(before_theme.background) {
                 self.artwork.forget_logos();
@@ -4073,7 +4121,7 @@ impl App for Client {
             self.modules_restyle();
         }
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
-        if let Some(before) = before {
+        if let Some(before) = before.filter(|before| before.id != NodeId::of(KEYS_TITLE)) {
             for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
                 page.leave(before);
             }
@@ -4445,7 +4493,8 @@ impl App for Client {
                     here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
                 if cast_here {
-                    here.insets.bottom += screens::cast::HIGH + 12.0;
+                    // With the line for what is on it, while something is.
+                    here.insets.bottom += screens::cast::HIGH + if self.host.casting { 40.0 } else { 12.0 };
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 // A page with no app bar over it would scroll under the status bar.
@@ -4862,6 +4911,14 @@ impl App for Client {
             return ask.refresh();
         }
         self.someone_there();
+        // Over the list of keys, only its way back and the title bar are pressed.
+        if self.keys_sheet && !matches!(action, Action::App(name) if name.starts_with("titlebar/")) {
+            if matches!(action, Action::Back) || matches!(action, Action::App(name) if name == crate::settings_screens::BACK) {
+                self.keys_sheet = false;
+                ask.refresh();
+            }
+            return;
+        }
         // A programme that is on now is watched when it is pressed.
         if !(matches!(action, Action::Navigate(_)) && self.live_press_plays()) {
             self.acted(action, ask);
@@ -4896,6 +4953,9 @@ impl App for Client {
                 self.party_shown();
                 self.notes.look();
             }
+        }
+        if self.keys_event(&event, ask) {
+            return true;
         }
         if self.corner_event(&event, ask) || self.party_banner_key(&event, ask) {
             return true;
@@ -5062,7 +5122,7 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
-        if self.tv_goes_back() || self.cards.showing() {
+        if self.keys_sheet || self.tv_goes_back() || self.cards.showing() {
             return true;
         }
         match self.screen {
