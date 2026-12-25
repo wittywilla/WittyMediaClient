@@ -352,6 +352,12 @@ public final class Playing extends Service {
         return ratio > 2.38 ? new Rational(238, 100) : ratio < 0.42 ? new Rational(42, 100) : new Rational(wide, high);
     }
 
+    /** Whether the screen is switched off or going off. */
+    static boolean screenOff(Activity activity) {
+        PowerManager power = activity.getSystemService(PowerManager.class);
+        return power != null && !power.isInteractive();
+    }
+
     static boolean canBeSmall(Activity activity) {
         return activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
     }

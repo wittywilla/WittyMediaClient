@@ -88,6 +88,18 @@ pub struct Play {
     /// What is running.
     running: Option<usize>,
     near: [bool; 2],
+    /// What the console is doing by itself, for who asked with a button.
+    auto: Auto,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Auto {
+    #[default]
+    Rest,
+    /// Takes out what is in, if anything, and puts this one in.
+    Put(usize),
+    /// Takes out what is in.
+    Take,
 }
 
 impl Play {
@@ -104,7 +116,17 @@ impl Play {
                 Some(Game { id, medium, at: Where::Rack, pos, turn, place, grip: (Vec3::ZERO, Quat::IDENTITY) })
             })
             .collect();
-        Self { model, games, door: 0.0, open: false, power: false, pressed: 0.0, running: None, near: [false; 2] }
+        Self {
+            model,
+            games,
+            door: 0.0,
+            open: false,
+            power: false,
+            pressed: 0.0,
+            running: None,
+            near: [false; 2],
+            auto: Auto::Rest,
+        }
     }
 
     /// The game that is in the console, or going in.
@@ -156,9 +178,109 @@ impl Play {
         games.chain(buttons).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, target)| target)
     }
 
+    /// Puts a game in and starts it with no hand: what a button does for who can't reach.
+    pub fn insert(&mut self, k: usize) {
+        if k < self.games.len() && !matches!(self.games[k].at, Where::Held(_)) {
+            self.auto = Auto::Put(k);
+        }
+    }
+
+    /// Takes out what is in, with no hand.
+    pub fn eject(&mut self) {
+        self.auto = Auto::Take;
+    }
+
+    /// Where a game starts on its way in, for a hand that carries it from afar.
+    pub fn entry(&self, k: usize) -> Option<Vec3> {
+        let dock = self.dock(self.games[k].medium)?;
+        Some(self.docked(&dock) + dock.approach)
+    }
+
+    /// What a ray from `from` along `way` comes to first, and how far along it.
+    pub fn aimed(&self, from: Vec3, way: Vec3) -> Option<(Target, f32)> {
+        let games = self.games.iter().enumerate().map(|(k, game)| (Target::Game(k), game.pos));
+        let buttons = self.model.about().buttons.iter().map(|button| (Target::Control(button.control), button.at));
+        games
+            .chain(buttons)
+            .filter_map(|(target, middle)| {
+                let far = (middle - from).dot(way);
+                (far > 0.0 && self.target(from + way * far) == Some(target)).then_some((target, far))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// One frame of what was asked for with a button.
+    fn by_itself(&mut self, deeds: &mut Vec<Deed>) {
+        let wanted = match self.auto {
+            Auto::Rest => return,
+            Auto::Put(k) => Some(k),
+            Auto::Take => None,
+        };
+        if let Some(inside) = self.inside() {
+            // It is where it should be: shut the console on it and switch it on.
+            if wanted == Some(inside) {
+                if self.games[inside].at != Where::In {
+                    return;
+                }
+                let lid = self.dock(self.games[inside].medium).is_some_and(|dock| dock.door);
+                if lid && self.open {
+                    self.open = false;
+                    deeds.push(Deed::DoorMoves { open: false });
+                }
+                if !self.power {
+                    self.power = true;
+                    deeds.push(Deed::Switched { on: true });
+                }
+                self.auto = Auto::Rest;
+                return;
+            }
+            self.stop(deeds);
+            if !self.way_opens(inside, deeds) {
+                return;
+            }
+            let game = &mut self.games[inside];
+            game.at = Where::Back { from: game.pos, turn: game.turn, t: 0.0 };
+            deeds.push(Deed::PulledOut);
+            return;
+        }
+        let Some(k) = wanted else {
+            // Out: the lid shuts and the power goes off.
+            if self.open && matches!(self.model.about().door, Door::Lid { .. } | Door::Tray { .. }) {
+                self.open = false;
+                deeds.push(Deed::DoorMoves { open: false });
+            }
+            if self.power {
+                self.power = false;
+                deeds.push(Deed::Switched { on: false });
+            }
+            self.auto = Auto::Rest;
+            return;
+        };
+        if self.games[k].at == Where::Rack && self.way_opens(k, deeds) {
+            let Some(dock) = self.dock(self.games[k].medium) else { return };
+            let entry = self.docked(&dock) + dock.approach;
+            let game = &mut self.games[k];
+            game.at = Where::Going(0.0);
+            (game.pos, game.turn) = (entry, dock.turn);
+            deeds.push(Deed::SlidIn);
+        }
+    }
+
+    /// Opens what is in the way of a game's dock. `true` once it is open.
+    fn way_opens(&mut self, k: usize, deeds: &mut Vec<Deed>) -> bool {
+        let Some(dock) = self.dock(self.games[k].medium) else { return false };
+        if dock.door && !self.open {
+            self.pressed = 1.0;
+            self.open = true;
+            deeds.push(Deed::DoorMoves { open: true });
+        }
+        self.reachable(&dock)
+    }
+
     /// A hand closes at `at`, turned `turn`: takes the game there.
     pub fn grab(&mut self, hand: usize, at: Vec3, turn: Quat) -> Vec<Deed> {
         let Some(Target::Game(k)) = self.target(at) else { return Vec::new() };
+        self.auto = Auto::Rest;
         let mut deeds = vec![Deed::Took(hand)];
         if matches!(self.games[k].at, Where::In | Where::Going(_)) {
             self.stop(&mut deeds);
@@ -227,6 +349,7 @@ impl Play {
         if self.button(control).is_none() {
             return deeds;
         }
+        self.auto = Auto::Rest;
         match control {
             Control::Power => {
                 self.power = !self.power;
@@ -290,6 +413,7 @@ impl Play {
             self.door = 0.0;
             deeds.push(Deed::DoorShut);
         }
+        self.by_itself(&mut deeds);
         for k in 0..self.games.len() {
             let dock = self.dock(self.games[k].medium);
             match self.games[k].at {
@@ -475,6 +599,37 @@ mod tests {
                 assert!(deeds.contains(&Deed::Start("game0".into())), "{model:?} {:?}: {deeds:?}", dock.medium);
             }
         }
+    }
+
+    #[test]
+    fn a_button_puts_a_game_in_takes_the_other_out_and_starts_it() {
+        for model in Model::ALL {
+            let medium = model.about().docks[0].medium;
+            let mut play = console(model, &[medium, medium]);
+            play.insert(0);
+            let deeds = pass(&mut play, 4.0);
+            assert!(deeds.contains(&Deed::Start("game0".into())), "{model:?}: {deeds:?}");
+            play.insert(1);
+            let deeds = pass(&mut play, 5.0);
+            let stop = deeds.iter().position(|d| *d == Deed::Stop).expect("stopped");
+            let start = deeds.iter().position(|d| *d == Deed::Start("game1".into())).expect("started");
+            assert!(stop < start, "{model:?}: {deeds:?}");
+            play.eject();
+            let deeds = pass(&mut play, 4.0);
+            assert!(deeds.contains(&Deed::Stop), "{model:?}: {deeds:?}");
+            assert_eq!((play.inside(), play.power, play.running()), (None, false, None), "{model:?}");
+            assert!(play.games.iter().all(|game| game.at == Where::Rack), "{model:?}");
+        }
+    }
+
+    #[test]
+    fn a_ray_finds_a_game_and_a_button_from_across_the_room() {
+        let play = console(Model::Orbit, &[Medium::Cartridge]);
+        let from = Vec3::new(0.0, 1.3, 1.8);
+        let way = (play.games[0].pos - from).normalize();
+        assert!(matches!(play.aimed(from, way), Some((Target::Game(0), _))));
+        let at = play.model.about().buttons[0].at;
+        assert!(matches!(play.aimed(from, (at - from).normalize()), Some((Target::Control(_), _))));
     }
 
     #[test]

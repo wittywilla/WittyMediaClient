@@ -87,6 +87,12 @@ impl Api {
                     .map(|time| Told::ScreenTime(Box::new(time)))
             }
             Ask::More { whose, minutes, parent } => self.more_time(whose, *minutes, parent),
+            Ask::Request(minutes) => {
+                let body = ExtraTime { minutes: *minutes };
+                self.attempt(async |client| client.request_extra_time(&body).await).map(|asked| {
+                    Told::Asked(crate::people::mine::Asked { minutes: asked.minutes, given: asked.given })
+                })
+            }
             Ask::Mine => self.mine().map(Told::Mine),
             Ask::History(want) => self.history(want).map(Told::History),
             Ask::ClearHistory(None) => {

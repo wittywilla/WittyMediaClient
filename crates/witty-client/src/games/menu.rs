@@ -128,6 +128,15 @@ pub fn battery(full: Option<(u8, bool)>) -> String {
     }
 }
 
+/// How to get back to the menu, by what the device is held with.
+fn opens_again(device: &str) -> &'static str {
+    match device {
+        "tv" => "To open this menu again: hold Start, press Start with Select, or press Back on the remote.",
+        "desktop" => "To open this menu again: hold Start on a controller, press Start with Select, or press Escape.",
+        _ => "To open this menu again: tap Menu, hold Start on a controller, or press Start with Select.",
+    }
+}
+
 impl Game {
     /// The page of the menu that is open.
     pub fn sheet(&self) -> Option<Sheet> {
@@ -142,7 +151,11 @@ impl Game {
         Some(match page {
             Page::Main => {
                 let own = battery(self.power);
-                let note = if own.is_empty() { "Paused".to_owned() } else { format!("Paused · This device: {own}") };
+                let mut note =
+                    if own.is_empty() { "Paused".to_owned() } else { format!("Paused · This device: {own}") };
+                if self.menus == 1 {
+                    note = format!("{note}\n{}", opens_again(self.device()));
+                }
                 Sheet { note, ..title(self.name(), self.main_tiles()) }
             }
             Page::Load => {

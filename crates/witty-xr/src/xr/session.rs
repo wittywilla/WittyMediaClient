@@ -599,7 +599,9 @@ fn android(app: &witty_shell::AndroidApp, stage: &mut Stage, running: bool) -> b
         while events.next(|event| {
             let InputEvent::KeyEvent(key) = event else { return InputStatus::Unhandled };
             let down = key.action() == KeyAction::Down;
-            let taken = stage.hosted.android_pad(u32::from(key.key_code()), down);
+            let code = u32::from(key.key_code());
+            // A game on the television takes the controller whole.
+            let taken = stage.console_pad_key(code, down) || stage.hosted.android_pad(code, down);
             if taken { InputStatus::Handled } else { InputStatus::Unhandled }
         }) {}
     }

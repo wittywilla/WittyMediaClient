@@ -106,10 +106,23 @@ impl Room {
         items.extend(time.message.clone().map(|message| Item::Text(message, Tone::Lead)));
         let next = time.next_at.as_deref().and_then(|at| when::clock(at, jiff::tz::TimeZone::system()));
         items.extend(next.map(|next| quiet(format!("Again from {next}."))));
-        items.push(Item::Chips(vec![
-            chip("Ask a parent", Do::Open(Page::Parent)).main(),
-            chip("Switch profile", Do::SwitchProfile),
-        ]));
+        // More minutes don't add episodes.
+        let asks = !matches!(time.reason, Some(ScreenTimeReason::Episodes));
+        let asked = self.mine.time_asked.filter(|_| asks);
+        items.extend(asked.map(|asked| {
+            let length = limits::length;
+            quiet(match asked.given {
+                None => format!("You asked for {} more. No answer yet.", length(asked.minutes)),
+                Some(0) => "The answer was no for now.".to_owned(),
+                Some(given) => format!("You were given {} more.", length(given)),
+            })
+        }));
+        let mut chips = vec![chip("Ask a parent", Do::Open(Page::Parent)).main()];
+        if asks && asked.is_none_or(|asked| asked.given.is_some()) {
+            chips.push(chip("Ask for more time", Do::AskMore));
+        }
+        chips.push(chip("Switch profile", Do::SwitchProfile));
+        items.push(Item::Chips(chips));
         items
     }
 
@@ -273,6 +286,7 @@ impl Room {
         vec![
             self.line(Line::Name, "Name to sign in with"),
             self.line(Line::Shown, "Name to show, if it's another one"),
+            switch("Show the name to sign in with too", self.show_username, idle, Do::ShowUsername),
             Item::Chips(vec![chip("Save", Do::SaveNames).main().works(idle)]),
         ]
     }

@@ -259,6 +259,8 @@ pub struct Tv {
     held_remote: Era,
     loading: Option<JoinHandle<Option<Box<Loaded>>>>,
     fresh: Option<Box<Loaded>>,
+    /// How far the set that is there reaches to each side, before it is scaled.
+    wide: f32,
     /// Which the painter has: the set, and the set whose remote it is.
     given: Option<(usize, usize)>,
     probing: Option<JoinHandle<Probe>>,
@@ -293,6 +295,7 @@ impl Default for Tv {
             held_remote: Era::Seventies,
             loading: None,
             fresh: None,
+            wide: 0.0,
             given: None,
             probing: None,
             probed: None,
@@ -359,6 +362,10 @@ impl Tv {
     /// It is there to be seen and touched.
     pub fn is_here(&self) -> bool {
         self.here.is_some()
+    }
+
+    pub fn half_wide(&self) -> f32 {
+        self.wide
     }
 
     pub fn aerial(&self) -> &Aerial {
@@ -867,6 +874,7 @@ impl Tv {
             let set = sets.put(device, queue, &fresh.set, light);
             let remote = fresh.remote.1.as_ref().map_or(set, |other| sets.put(device, queue, other, light));
             (self.given, self.held_remote) = (Some((set, remote)), fresh.remote.0);
+            self.wide = fresh.set.vertices.iter().map(|vertex| vertex.at[0].abs()).fold(0.0, f32::max);
             self.here = Some((fresh.era, fresh.touch));
         }
         if let Some(probe) = self.probe.take() {

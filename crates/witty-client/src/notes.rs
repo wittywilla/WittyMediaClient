@@ -117,6 +117,8 @@ pub enum Do {
     Remove(i64),
     /// Changes the person's choices (`false`) or this device's (`true`): the named fields.
     Put(bool, serde_json::Value),
+    /// The older ones too, under the newest.
+    Older,
     /// Clearing them is asked about first.
     Clear(bool),
     ClearGo,
@@ -132,6 +134,9 @@ pub enum Ask {
     Clear,
 }
 
+/// How many show before the older ones are asked for.
+const NEWEST: usize = 20;
+
 /// The newest ones, on the settings page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct News {
@@ -139,6 +144,7 @@ pub struct News {
     pub list: Option<List>,
     pub removing: bool,
     pub clears: bool,
+    pub older: bool,
 }
 
 impl News {
@@ -153,7 +159,8 @@ impl News {
             return;
         }
         let now = jiff::Timestamp::now();
-        for note in &list.notifications {
+        let shown = if self.older { list.notifications.len() } else { list.notifications.len().min(NEWEST) };
+        for note in &list.notifications[..shown] {
             let what = if self.removing { Do::Remove(note.id) } else { Do::Open(note.id, note.page().map(str::to_owned)) };
             items.push(Item::Tile(Tile {
                 icon: crate::settings_icons::named("Bell"),
@@ -164,6 +171,9 @@ impl News {
                 press: Some(Press::Notes(what)),
                 ..Tile::default()
             }));
+        }
+        if shown < list.notifications.len() {
+            items.push(Item::Chips(vec![Chip::new("Show older", Press::Notes(Do::Older))]));
         }
         if self.clears {
             items.push(Item::Text("All of them are removed, also those that aren't in this list. This can't be undone.".into(), Tone::Bad));
@@ -212,6 +222,7 @@ fn kind_words(kind: &str) -> (String, &'static str) {
         "requests" => ("Requests for titles", "When someone asks for a title, or one you asked for is answered or here."),
         "people" => ("From people here", "What someone here sent you, or did for you."),
         "scans" => ("Failed scans", "When looking through a library stops on an error."),
+        "weekly" => ("A weekly letter", "On Friday evening: what is new this week, and what you are part way through."),
         "modules" => ("Module updates", "When modules you have get new versions."),
         "server" => ("Server updates", "When a new version of the server is out."),
         "messages" => ("Messages of modules", "What an installed module has to say."),

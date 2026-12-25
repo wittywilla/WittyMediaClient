@@ -632,6 +632,15 @@ impl Painter {
         self.standing = standing;
     }
 
+    /// Stands these too, under the same lamp, whose shadow is widened to reach `over`. Nothing when nothing stands.
+    pub fn stand_more(&mut self, more: Vec<Standing>, over: Vec3) {
+        if let Some((light, standing)) = &mut self.standing {
+            light.reach += light.over.distance(over) / 2.0;
+            light.over = light.over.midpoint(over);
+            standing.extend(more);
+        }
+    }
+
     /// Shows a name in the room from now on, turned to the eyes, before everything that stands there.
     pub fn tag(&mut self, tag: Option<(Vec3, wgpu::TextureView, (u32, u32))>) {
         self.tag = tag;

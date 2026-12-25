@@ -1078,7 +1078,8 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert_eq!(sam.player.status().position, 10.0);
 
     // The sheet opens on the sound, with the film's own choice marked, named in words.
-    sam.press("Options: audio, subtitles, quality and more");
+    sam.press("More: speed");
+    sam.press("All playback settings");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable_by_scrolling(&sam.scene);
     assert_eq!(chosen_of(&sam.scene, "English · 5.1"), Some(Checked::Yes));

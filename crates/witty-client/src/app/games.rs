@@ -6,6 +6,54 @@ use crate::games::play::{Change, Game, Next, Stage};
 use crate::games::wire::Want as WantGame;
 use crate::screens::games as drawn;
 
+/// How a game that a host put in stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GameNow {
+    /// Being started, with what happens now.
+    Coming(String),
+    Playing,
+    /// It couldn't go on, or is over, with a word about why.
+    Stopped(String),
+}
+
+/// For a host that shows games on a screen of its own, as the headset's consoles do on the television.
+impl Client {
+    pub fn game_shelf(&self) -> Option<crate::games::shelf::Shelf> {
+        self.api.clone().map(crate::games::shelf::Shelf::new)
+    }
+
+    /// Plays a game on the app's own screen, from where it was left, also where a web view could show the module's.
+    pub fn game_insert(&mut self, item: &str) {
+        let Some(api) = self.api.clone() else { return };
+        self.clear_for_game();
+        let want = WantGame { item: item.to_owned(), resume: true, ..WantGame::default() };
+        let device = self.game_device();
+        self.show_game(Game::open(api, want, device, &self.waker, self.muted));
+    }
+
+    /// `None` once no game is on the screen any more.
+    pub fn game_stage(&self) -> Option<GameNow> {
+        let game = self.game.as_ref().filter(|_| matches!(self.screen, Screen::Game))?;
+        Some(match &game.stage {
+            Stage::Coming(step) => GameNow::Coming(step.words.clone()),
+            Stage::Playing | Stage::Again => GameNow::Playing,
+            Stage::Trouble(problem) => GameNow::Stopped(problem.title.clone()),
+            Stage::Leaving(words) => GameNow::Stopped((*words).to_owned()),
+            Stage::Over(words) => GameNow::Stopped(words.clone()),
+            Stage::Choose(_) => GameNow::Stopped("Choose how to play it in the window.".into()),
+        })
+    }
+
+    pub fn game_picture(&self) -> Option<Video<'_>> {
+        self.game.as_deref().filter(|_| matches!(self.screen, Screen::Game)).and_then(Self::game_video)
+    }
+
+    /// Stops the game and keeps where it is, as leaving it does.
+    pub fn game_eject(&mut self) {
+        self.end_game();
+    }
+}
+
 impl Client {
     /// Plays a game on the app's own screen: where no web view can show the module's.
     pub(super) fn play_game(&mut self, want: &crate::modview::Want) {
@@ -130,6 +178,11 @@ impl Client {
 
     pub(super) fn game_plays(&self) -> bool {
         matches!(self.screen, Screen::Game) && self.game.as_ref().is_some_and(|game| game.takes_hands())
+    }
+
+    pub(super) fn game_wants_pads(&self) -> Option<witty_shell::GamePads> {
+        let game = self.game.as_ref().filter(|_| matches!(self.screen, Screen::Game))?;
+        Some(game.wants_pads())
     }
 
     pub(super) fn game_hand(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {

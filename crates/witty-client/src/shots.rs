@@ -1170,6 +1170,7 @@ fn mixing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, S
                 steps: Some(Steps { previous: true, next: true }),
                 chips: &[],
                 note: None,
+                bare: false,
                 panel: Some(music::Panel { title: "Mix", inner: false, items: &items, scrolled: None, first: Some(3) }),
             };
             let scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
@@ -1289,6 +1290,7 @@ fn listening(viewport: &Viewport, theme: &Theme, text: &mut Text, rtl: bool) -> 
                 steps: Some(Steps { previous: true, next: true }),
                 chips: &chips,
                 note: None,
+                bare: false,
                 panel: None,
             };
             let scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
@@ -1303,7 +1305,11 @@ fn listening(viewport: &Viewport, theme: &Theme, text: &mut Text, rtl: bool) -> 
 fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
     let mut scene = Scene::new("Page", viewport.size, theme);
     let bar = screens::Bar {
-        kind: screens::BarKind::Now { paused: false, steps: Some(Steps { previous: true, next: true }) },
+        kind: screens::BarKind::Now {
+            paused: false,
+            steps: Some(Steps { previous: true, next: true }),
+            collapsed: false,
+        },
         title: "Song 1",
         subtitle: Some("Artist 1"),
         picture: Some("cover"),

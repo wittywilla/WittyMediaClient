@@ -157,6 +157,10 @@ pub const BAR_PLAY_PAUSE: &str = "bar/play-pause";
 pub const BAR_NEXT: &str = "bar/next";
 pub const BAR_OPEN: &str = "bar/open";
 pub const BAR_STOP: &str = "bar/stop";
+/// Folds the music bar to a round button, and opens it again.
+pub const PAGE_BACK: &str = "page/back";
+pub const BAR_COLLAPSE: &str = "bar/collapse";
+pub const BAR_EXPAND: &str = "bar/expand";
 pub const BAR_CONTINUE: &str = "bar/continue";
 pub const BAR_DISMISS: &str = "bar/dismiss";
 pub const BAR_QUIETER: &str = "bar/quieter";
@@ -569,8 +573,10 @@ pub fn who(
     }
     // The choice between the views.
     {
-        let (wide, tall, gap) = (size * 6.0, size * 2.3, size * 0.4);
+        let (tall, gap) = (size * 2.3, size * 0.4);
         let all = WhoView::ALL.len() as f32;
+        // With large text the three still stand within the page.
+        let wide = (size * 6.0).min((form.width - gap * (all - 1.0)) / all);
         let mut at = form.x + (form.width - wide * all - gap * (all - 1.0)) / 2.0;
         for one in WhoView::ALL {
             let focus = form.focus().unwrap_or(Focus { order: 0, group: None });
@@ -1383,11 +1389,13 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let headset = crate::host::in_headset() && !viewport.tv;
     // A film on a phone or a small tablet has the simple bar and its Options sheet.
     let simple = !headset && !playing.music && !viewport.tv && !player_bar::fits(viewport);
-    // A television's "…" opens the same sheet.
-    if (simple || (viewport.tv || headset) && !playing.music)
+    // The "…" of every film's bar opens the same sheet.
+    if !playing.music
         && let Some(scrolled) = playing.options
     {
-        let rows = player_sheet::rows(playing, viewport.tv);
+        // Without a phone's "All playback settings" to hold them, the frame steps are lines of their own.
+        let frames = viewport.tv || player_bar::fits(viewport);
+        let rows = player_sheet::rows(playing, frames);
         player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
         return scene;
     }
@@ -3737,7 +3745,8 @@ pub enum Search {
 /// What the bar over a page is for.
 pub enum BarKind<'a> {
     /// What plays here: Previous and Next when the title is the queue's, Play or Pause, Open and Stop.
-    Now { paused: bool, steps: Option<crate::queue::Steps> },
+    /// Folded, it is the round button in the corner.
+    Now { paused: bool, steps: Option<crate::queue::Steps>, collapsed: bool },
     /// What another device of this profile plays, to carry on from here.
     Continue { device: &'a str },
 }
@@ -3766,12 +3775,39 @@ pub fn bar_room(viewport: &Viewport, carries_on: bool) -> f32 {
     if viewport.tv && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
 }
 
+/// The round Back over a page that was opened from another, on a device that is touched: at the start edge, under
+/// what the frame keeps at the top.
+pub fn page_back(scene: &mut Scene, theme: &Theme, (x, y): (f32, f32), side: f32, rtl: bool) {
+    let button = Pill {
+        off: false,
+        key: PAGE_BACK,
+        words: "",
+        spoken: "Back",
+        rect: Rect::new(x, y, side, side),
+        action: Action::Back,
+        fill: theme.card.with_opacity(0.9),
+        color: theme.text,
+        focus: Some(Focus { order: 200_000, group: None }),
+    };
+    let shape =
+        if rtl { "M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z" } else { "M15.5 4L17 5.5L10.5 12l6.5 6.5L15.5 20l-8-8z" };
+    music::round(scene, button, shape);
+}
+
+/// The room the folded bar takes: the round button and its margins.
+pub fn folded_room(viewport: &Viewport) -> f32 {
+    base(viewport) * 5.2
+}
+
 /// Draws the bar over the foot of a page, above `lift`: what the page leaves at the window's edge (the safe area, and a
 /// frame's own bar of tabs or key hints when there is one). The
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
 /// reached.
 pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>, lift: f32) -> Vec<NodeId> {
-    if let BarKind::Now { paused, steps } = bar.kind {
+    if let BarKind::Now { paused, steps, collapsed } = bar.kind {
+        if collapsed {
+            return music::folded(scene, viewport, theme, bar, paused, lift);
+        }
         return music::bar(scene, viewport, theme, bar, (paused, steps), lift);
     }
     let size = base(viewport);
@@ -3848,7 +3884,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let group = Some("bar".to_owned());
     let mut buttons: Vec<(&'static str, &str, &str, Action, bool, bool)> = Vec::new();
     match &bar.kind {
-        BarKind::Now { paused, steps } => {
+        BarKind::Now { paused, steps, .. } => {
             let play = if *paused { "Play" } else { "Pause" };
             if steps.is_some() {
                 buttons.push((BAR_PREVIOUS, "Prev", "Previous", Action::App(BAR_PREVIOUS), false, false));
