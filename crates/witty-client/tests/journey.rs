@@ -600,6 +600,11 @@ fn live_events_ask_for_home_again() {
 }
 
 /// Whether the frame's menu is drawn.
+/// Where an arrow takes focus, as the window does it: where the app says, and else the next thing that way.
+fn towards(app: &Client, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+    app.next(scene, from, direction).or_else(|| witty_scene::step(scene, Some(from), direction))
+}
+
 fn has_frame(scene: &Scene) -> bool {
     scene.nodes.iter().any(|node| {
         node.focus.as_ref().is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
