@@ -1,7 +1,7 @@
 //! The game console beside the television (`consoles/`) as the hands, the menu and the app have it. Its game is the app's
 //! own, shown on the set's glass and played with the controllers or a paired gamepad.
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use witty_client::GameNow;
 use witty_shell::{Held as Pad, Input as ToGame};
 
@@ -14,7 +14,7 @@ use crate::hands::{Edge, Input};
 use crate::render::Painter;
 use crate::sets;
 use crate::sets::draw::Standing;
-use crate::space::Pose;
+use crate::space::{Pose, Which};
 use crate::tv;
 
 /// Where the console's table stands: to the set's right by this share of the set's half width and a little more, and
@@ -76,6 +76,11 @@ impl Stage {
     /// A game was put in and its own screen is there.
     pub(super) fn console_runs(&self) -> bool {
         self.console.running.is_some()
+    }
+
+    /// A game plays on the app's own window, with no console: it was started there.
+    pub(super) fn window_plays(&self) -> bool {
+        !self.console_runs() && self.hosted.app().game_stage() == Some(GameNow::Playing)
     }
 
     /// Its picture is coming, and what the hands do is the game's.
@@ -177,6 +182,19 @@ impl Stage {
         }
     }
 
+    /// Leaves the game for another input of the set.
+    pub(super) fn console_leave(&mut self) {
+        self.console_stop();
+        self.console.stand.ended();
+    }
+
+    /// Starts the game that is in the console again. Returns whether there is one.
+    pub(super) fn console_resume(&mut self) -> bool {
+        let Some(game) = self.console.stand.inside().map(|entry| entry.id.clone()) else { return false };
+        self.console_came(Came { start: Some(game), ..Came::default() }, &mut Out::default());
+        true
+    }
+
     pub(crate) fn console_put(&mut self, game: usize) {
         self.console.stand.put(game);
     }
@@ -211,8 +229,11 @@ impl Stage {
         out: &mut Out,
     ) -> bool {
         self.console.aim[at] = None;
-        if self.console.stand.model().is_none() || self.menu_open || self.hint || self.typing.is_some() {
+        if self.menu_open || self.hint || self.typing.is_some() {
             return false;
+        }
+        if self.console.stand.model().is_none() {
+            return self.window_hand(at, menu, out);
         }
         let reach = self.console_reach(at);
         let mut came = Came::default();
@@ -257,9 +278,24 @@ impl Stage {
         true
     }
 
+    /// A hand while a game plays on the window: it is the game's unless it points at the row under the window, at the
+    /// set or at the keyboard. Returns whether the game has it.
+    fn window_hand(&mut self, at: usize, menu: bool, out: &mut Out) -> bool {
+        let elsewhere = self.hands[at].on.is_some_and(|(which, _)| which != Which::App);
+        if !self.window_plays() || elsewhere || self.telly.aim[at].is_some() || self.hands[at].hold.is_some() {
+            return false;
+        }
+        if menu {
+            self.toggle_menu();
+        }
+        self.point(at, out);
+        true
+    }
+
     /// The two controllers, and a paired gamepad, as the one controller the game has.
     pub(super) fn console_pads(&mut self, input: &Input) {
-        if !self.console_plays() {
+        let window = self.window_plays();
+        if !self.console_plays() && !window {
             self.console.sent = None;
             self.console.keys = [0.0; 17];
             return;
@@ -270,7 +306,7 @@ impl Stage {
                 && !self.hint
                 && self.console.aim[at].is_none()
                 && self.telly.aim[at].is_none()
-                && self.hands[at].on.is_none()
+                && self.hands[at].on.is_none_or(|(which, _)| window && which == Which::App)
                 && self.hands[at].hold.is_none()
         };
         let mut press = |button: usize, by: f32| pad.buttons[button] = pad.buttons[button].max(by);
@@ -369,6 +405,7 @@ fn standing(play: &Play, console: usize, games: Option<usize>, place: Mat4) -> V
         open: 1.0,
         dot: 0.0,
         grey: 0.0,
+        levels: Vec2::ZERO,
         channel: None,
         shade: 1.0,
     };

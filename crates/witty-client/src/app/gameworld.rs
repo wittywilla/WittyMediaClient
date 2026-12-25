@@ -45,11 +45,28 @@ fn ask(api: &Api) -> Result<Home, String> {
 }
 
 impl Client {
-    /// The module's page for devices with no web view came: on a television the world takes its place.
+    /// The world is what the app shows: a headset's host lays its window out wider for it.
+    pub fn in_game_world(&self) -> bool {
+        matches!(self.screen, Screen::GameWorld(_))
+    }
+
+    /// Puts the world on the screen with what these answers of the module would say, only for pictures drawn without a
+    /// server.
+    pub fn show_demo_world(&mut self, home: &str, consoles: &str) {
+        let read = |json: &str| serde_json::from_str(json).unwrap_or_default();
+        let home = gameworld::read(&read(home), &read(consoles));
+        self.api = None;
+        self.trail.clear();
+        self.screen = Screen::GameWorld(Box::new(gameworld::World { home: Some(home), ..Default::default() }));
+        self.waker.wake();
+    }
+
+    /// The module's page for devices with no web view came: on a television, and in a headset's window, the world takes
+    /// its place.
     pub(super) fn gameworld_page(&mut self, id: u64, page: &str) -> bool {
         let television = self.viewport.as_ref().is_some_and(|viewport| viewport.tv);
         let top = self.trail.last().is_some_and(|top| top.id == id);
-        if !television || !top || page != format!("{MODULE}-couch") || self.trail.len() < 2 {
+        if !(television || crate::host::in_headset()) || !top || page != format!("{MODULE}-couch") || self.trail.len() < 2 {
             return false;
         }
         if !matches!(self.screen, Screen::Page | Screen::Loading) {
@@ -233,6 +250,8 @@ impl Client {
         let Screen::GameWorld(world) = &mut self.screen else { return Scene::new("Games", viewport.size, &theme) };
         let picture = |id: &str, width: i32| api.as_ref()?.sized_picture(id, width);
         let top = Top { person: &person, server: &server, clock: &clock };
-        gameworld::scene(world, viewport, &theme, &top, &picture)
+        // Its letters in a headset are a television's: the host gives the window a width to match.
+        let viewport = Viewport { tv: viewport.tv || crate::host::in_headset(), ..viewport.clone() };
+        gameworld::scene(world, &viewport, &theme, &top, &picture)
     }
 }

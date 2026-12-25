@@ -520,6 +520,27 @@ impl Client {
         self.waker.wake();
     }
 
+    /// A set's tone knob, from -1 for more bass to 1 for more treble. At 0 the person's own equalizer is back.
+    pub fn cast_tone(&mut self, tone: f32) {
+        if tone == 0.0 {
+            if self.film.as_ref().is_some_and(|film| !film.audio_only) {
+                self.apply_equalizer();
+            } else if let Some(player) = &mut self.player {
+                player.set_equalizer(None);
+            }
+            return;
+        }
+        let by = tone.clamp(-1.0, 1.0) * 9.0;
+        let mut equalizer = witty_player::Equalizer::default();
+        // A tilt about the middle: what one end gains the other gives up.
+        for (at, gain) in equalizer.gains.iter_mut().enumerate() {
+            *gain = by * (at as f32 - 4.5) / 4.5;
+        }
+        if let Some(player) = &mut self.player {
+            player.set_equalizer(Some(equalizer));
+        }
+    }
+
     /// Turns the sound of what is cast off or on again. Returns whether it is off.
     pub fn cast_hush(&mut self) -> bool {
         if self.film.is_none() {

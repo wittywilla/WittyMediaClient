@@ -90,6 +90,8 @@ pub struct Standing {
     pub dot: f32,
     /// How much of the colour is taken out: 1 is all.
     pub grey: f32,
+    /// How much brighter and how much harder its picture is than usual: 0 is usual, -1 none at all.
+    pub levels: Vec2,
     /// The channel it was switched to, with what comes after its point, and how much of the number is still seen: for a
     /// moment only.
     pub channel: Option<((u32, Option<u32>), f32)>,
@@ -591,7 +593,7 @@ impl Sets {
                 channel: one.channel.map_or(Vec4::ZERO, |((whole, part), seen)| {
                     Vec4::new(whole as f32, seen, tube.green, part.map_or(0.0, |part| part as f32 + 1.0))
                 }),
-                more: Vec4::new(one.bars, f32::from(u8::from(one.remote)), 0.0, 0.0),
+                more: Vec4::new(one.bars, f32::from(u8::from(one.remote)), one.levels.x, one.levels.y),
                 shade: here.reach.extend(one.shade).extend(one.shade * light.dark),
                 parts,
                 skins: here.skins,

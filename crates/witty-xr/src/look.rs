@@ -386,6 +386,75 @@ fn television(look: &mut Looking) -> Result<(), String> {
     look.wait(0.5)
 }
 
+const DEMO_HOME: &str = r#"{"continue": [{"item": {"id": "1", "title": "Harbor Run", "console": "gba"}, "lastPlayed": 100,
+"save": {"slot": 0}}, {"item": {"id": "2", "title": "Paper Knight", "console": "nes"}, "lastPlayed": 90},
+{"item": {"id": "3", "title": "Comet Post", "console": "ps1"}, "lastPlayed": 80}],
+"recent": [{"id": "4", "title": "Night Gardener", "console": "gb"}, {"id": "5", "title": "Tin Robot", "console": "snes"},
+{"id": "6", "title": "Moth Racer", "console": "gba"}, {"id": "7", "title": "Star Tide", "console": "ps1"}],
+"favourites": [], "shelves": []}"#;
+const DEMO_CONSOLES: &str = r#"[{"id": "gba", "short": "GBA", "name": "Wide handheld", "ready": true, "totalGames": 12, "media": "pocket"},
+{"id": "nes", "short": "NES", "name": "Eight bit", "ready": true, "totalGames": 30, "media": "cart"},
+{"id": "ps1", "short": "PS1", "name": "First disc", "ready": true, "totalGames": 8, "media": "disc"},
+{"id": "n64", "short": "N64", "name": "Sixty-four", "ready": false, "totalGames": 4, "media": "cart"}]"#;
+
+/// The set's knobs and remote keys at work, and WittyPlay's world on the window, each from the seat.
+fn controls_and_world(look: &mut Looking) -> Result<(), String> {
+    use crate::sets::Era;
+    use crate::tv::{Deed, Knob, Reception};
+    look.settle()?;
+    look.stage.show_demo_world(DEMO_HOME, DEMO_CONSOLES);
+    look.input.hands[0] = None;
+    look.wait(2.0)?;
+    look.settle()?;
+    look.take("world-home", false)?;
+    let room = Kind::Living;
+    let mut see = |look: &mut Looking, name: &str, era: Era, deeds: &[Deed], behind: bool| -> Result<(), String> {
+        look.prefs(|prefs| {
+            (prefs.room, prefs.calm) = (room, true);
+            (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, era, Reception::Clean);
+        });
+        look.stage.hide_panel(true);
+        look.input.hands = Default::default();
+        look.head = Pose::new(EYE, Quat::IDENTITY);
+        look.stage.tv_stand_in(640, 480, demo_frame().2, "7");
+        look.settle()?;
+        look.wait(4.0)?;
+        for deed in deeds {
+            look.stage.tv_work(*deed);
+        }
+        let spot = look.stage.prefs.tv.spot(crate::render::Behind::Room(room));
+        let set = crate::cinema::room(&look.stage.prefs).then(&spot.pose(0.0));
+        let size = look.stage.prefs.tv.scale();
+        // From the seat; for the knobs on the back, from a step behind it, as who walks round the set sees it.
+        let eye = if behind { set.point(Vec3::new(0.25, 0.0, -0.9) * size).with_y(EYE.y) } else { EYE };
+        let to = set.point(Vec3::new(0.0, 0.55, 0.0) * size) - eye;
+        let turn = Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x((to.y / to.length()).asin());
+        look.head = Pose::new(eye, turn);
+        let low = |v: Vec3| look.head.point(v);
+        let knob = if behind { Vec3::new(0.081, 0.348, -0.205) } else { Vec3::new(-0.027, 0.2903, 0.196) };
+        let at = low(Vec3::new(0.2, -0.3, -0.35));
+        let pointing = hand(false, at, set.point(knob * size));
+        let left = hand(true, low(Vec3::new(-0.13, -0.16, -0.38)), low(Vec3::new(-0.4, -0.05, -1.4)));
+        look.input.hands = [Some(left), (era == Era::Fifties).then_some(pointing)];
+        look.wait(0.8)?;
+        look.stage.tv_stand_in(640, 480, demo_frame().2, "7");
+        look.wait(0.4)?;
+        look.take(name, false)?;
+        look.stage.hide_panel(false);
+        // Stood anew for the next, so that its knobs are at rest.
+        look.prefs(|prefs| prefs.tv.stands = false);
+        look.wait(0.3)
+    };
+    let knob = |knob, by| Deed::Knob(knob, by);
+    see(look, "set-1950s-front", Era::Fifties, &[knob(Knob::Contrast, 2)], false)?;
+    see(look, "set-1950s-focus", Era::Fifties, &[knob(Knob::Focus, 3)], false)?;
+    see(look, "set-1950s-back", Era::Fifties, &[knob(Knob::VerticalHold, 2)], true)?;
+    see(look, "set-1950s-height", Era::Fifties, &[knob(Knob::Height, -3)], false)?;
+    see(look, "set-1970s-tint", Era::Seventies, &[knob(Knob::Tint, -4)], false)?;
+    see(look, "remote-1990s", Era::Nineties, &[], false)?;
+    Ok(())
+}
+
 /// Made-up games, some of each thing a game comes on.
 fn demo_games() -> Vec<witty_client::ShelfGame> {
     let titles = ["Star Tide", "Moth Racer", "Harbor Run", "Paper Knight", "Night Gardener", "Comet Post", "Tin Robot"];
@@ -526,6 +595,11 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         Some(hand(true, Vec3::new(-0.25, 0.8, -0.3), Vec3::new(-0.5, 0.6, -1.6))),
         Some(hand(false, right, Vec3::new(0.2, 1.2, -1.9))),
     ];
+    // Only the set's controls and WittyPlay's world, from the seat. `WITTY_PLAY` asks for them.
+    if std::env::var_os("WITTY_PLAY").is_some() {
+        look.stage.back();
+        return controls_and_world(&mut look);
+    }
     look.settle()?;
     look.take("01-first-steps", false)?;
     look.stage.back();

@@ -12,6 +12,46 @@ const NEAR: f32 = 0.028;
 /// How far beyond the remote's edge a ray still means one of its keys, in metres.
 const EDGE: f32 = 0.02;
 
+/// A knob that works on the picture or the sound. Each rests at 0, as the set was built, and goes from -1 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Knob {
+    Brightness,
+    Contrast,
+    /// Below 0 more bass, above it more treble.
+    Tone,
+    /// How soft the picture is, either way.
+    Focus,
+    /// Towards green or towards pink.
+    Tint,
+    /// Off its place the picture rolls.
+    VerticalHold,
+    /// Off its place the picture slips sideways.
+    HorizontalHold,
+    Height,
+    Width,
+    /// Off its place there is static.
+    FineTuning,
+}
+
+impl Knob {
+    pub const COUNT: usize = 10;
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Brightness => "Brightness",
+            Self::Contrast => "Contrast",
+            Self::Tone => "Tone",
+            Self::Focus => "Focus",
+            Self::Tint => "Tint",
+            Self::VerticalHold => "Vertical hold",
+            Self::HorizontalHold => "Horizontal hold",
+            Self::Height => "Picture height",
+            Self::Width => "Picture width",
+            Self::FineTuning => "Fine tuning",
+        }
+    }
+}
+
 /// What touching something does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Deed {
@@ -36,6 +76,12 @@ pub enum Deed {
     Colour,
     /// The little door on the front.
     Flap,
+    /// A knob of the picture or the sound: 0 is a press, which goes a step on and round again, else so many steps.
+    Knob(Knob, i32),
+    /// The old remote's one key for sound and power: on, then louder, then off.
+    VolumeOn,
+    /// What the set shows: the channels, or the console.
+    Input,
     /// One of the aerial's rods.
     Rod(usize),
     /// The set itself: held it is carried, and a tap is a thump.
@@ -62,6 +108,32 @@ pub struct Target {
     pub deed: Deed,
     pub works: Works,
     pub words: &'static str,
+}
+
+/// The small knobs that are made as part of the case: on the strip under the old picture and, behind, those a repairman
+/// turns.
+fn fixed(era: Era, targets: &mut Vec<Target>) {
+    use Knob::{Brightness, Contrast, Focus, Height, HorizontalHold, Tone, VerticalHold, Width};
+    let mut knob = |at: Vec3, knob: Knob| {
+        let deed = Deed::Knob(knob, 0);
+        targets.push(Target { part: 0, at, reach: 0.006, deed, works: Works::Turn, words: knob.words() });
+    };
+    match era {
+        Era::Fifties => {
+            for (k, which) in [Brightness, Contrast, Tone, Focus].into_iter().enumerate() {
+                knob(Vec3::new(-0.081 + 0.054 * k as f32, 0.2903, 0.1964), which);
+            }
+            // Seen from behind, their names run the other way.
+            for (k, which) in [VerticalHold, HorizontalHold, Height, Width].into_iter().enumerate() {
+                knob(Vec3::new(0.081 - 0.054 * k as f32, 0.348, -0.2050), which);
+            }
+        }
+        Era::Seventies => {
+            knob(Vec3::new(-0.030, 0.5035, -0.1900), VerticalHold);
+            knob(Vec3::new(-0.090, 0.5035, -0.1900), HorizontalHold);
+        }
+        _ => {}
+    }
 }
 
 /// All of a set that a hand can find.
@@ -127,6 +199,7 @@ impl Touch {
                 add("UHF knob", None, Deed::Channel(-1), turn, "Channel down, or turn");
                 add("volume slider", None, Deed::Volume(0), slide, "Volume");
                 add("color slider", None, Deed::Colour, slide, "Color");
+                add("tint slider", None, Deed::Knob(Knob::Tint, 0), slide, "Tint");
                 add("power button", None, Deed::Power, press, "Power");
             }
             Era::Eighties => {
@@ -147,6 +220,19 @@ impl Touch {
                 add("flap", None, Deed::Flap, press, "Little door");
             }
             Era::Today => {}
+        }
+        fixed(era, &mut targets);
+        // The rings around the old knobs, at their upper edge.
+        if era == Era::Fifties {
+            for (ring, deed, words) in [
+                ("fine tuning", Deed::Knob(Knob::FineTuning, 0), "Fine tuning"),
+                ("tone ring", Deed::Knob(Knob::Tone, 0), "Tone"),
+            ] {
+                if let Some((part, (least, most))) = find(ring) {
+                    let at = Vec3::new((least.x + most.x) / 2.0, most.y - 0.006, most.z);
+                    targets.push(Target { part, at, reach: 0.004, deed, works: Works::Turn, words });
+                }
+            }
         }
         let rod = |name: &str, tip: &str| {
             let (foot, tip) = (index(name)?, index(tip)?);
@@ -181,9 +267,9 @@ impl Touch {
                 best = Some((beside, target, far));
             }
         };
-        // Its controls are on the front, and can't be reached through the back.
-        if ahead.z < 0.0 {
-            for target in &self.targets {
+        // A control can't be reached through the set: the front ones from before it, the back ones from behind.
+        {
+            for target in self.targets.iter().filter(|target| (target.at.z < 0.0) == (ahead.z > 0.0)) {
                 let to = target.at - ray.at;
                 let far = to.length();
                 offer(to.angle_between(ahead) - (target.reach / far.max(0.05)).atan(), *target, far);
@@ -279,14 +365,14 @@ fn keys(era: Era, front: f32) -> Vec<Target> {
         Era::Seventies => vec![
             one(part("button 1"), (0.0, 0.018), 0.009, Deed::Channel(1), up),
             one(part("button 2"), (0.0, -0.018), 0.009, Deed::Channel(-1), down),
-            one(part("button 3"), (0.0, -0.053), 0.009, Deed::Power, "On or off"),
+            one(part("button 3"), (0.0, -0.053), 0.009, Deed::VolumeOn, "Volume, and on or off"),
         ],
         Era::Eighties => {
             let part = part("remote keys");
             let mut all = vec![
                 one(part, (-0.016, 0.066), 0.004, Deed::Power, "Power"),
                 one(part, (0.0, 0.066), 0.004, Deed::Mute, "Mute"),
-                one(part, (0.016, 0.066), 0.004, Deed::Options, "Options"),
+                one(part, (0.016, 0.066), 0.004, Deed::Input, "Input: TV or console"),
                 one(part, (-0.016, -0.003), 0.004, Deed::Digit('.'), "Point"),
                 one(part, (0.016, -0.003), 0.004, Deed::Last, "Last channel"),
                 one(part, (-0.016, -0.024), 0.005, Deed::Channel(1), up),
@@ -301,18 +387,24 @@ fn keys(era: Era, front: f32) -> Vec<Target> {
             let part = part("remote keys");
             let mut all = vec![
                 one(part, (-0.0165, 0.074), 0.004, Deed::Power, "Power"),
-                one(part, (0.0165, 0.074), 0.004, Deed::Options, "Options"),
-                one(part, (-0.016, 0.0131), 0.004, Deed::Guide, "Guide"),
-                one(part, (0.016, 0.0131), 0.004, Deed::Last, "Last channel"),
-                one(part, (-0.0165, -0.0085), 0.004, Deed::Info, "Info"),
+                one(part, (0.0165, 0.074), 0.004, Deed::Input, "Input: TV or console"),
+                // TEXT and JUMP, beside the 0.
+                one(part, (-0.016, 0.0131), 0.004, Deed::Info, "Info"),
+                one(part, (0.016, 0.0131), 0.004, Deed::Recent, "Recent channels"),
+                one(part, (-0.0165, -0.0085), 0.004, Deed::Options, "Menu"),
                 one(part, (0.0165, -0.0085), 0.004, Deed::Mute, "Mute"),
                 one(part, (-0.019, -0.0230), 0.004, Deed::Volume(1), "Louder"),
                 one(part, (-0.019, -0.0350), 0.004, Deed::Volume(-1), "Quieter"),
                 one(part, (0.019, -0.0230), 0.004, Deed::Channel(1), up),
                 one(part, (0.019, -0.0350), 0.004, Deed::Channel(-1), down),
-                one(part, (0.0, -0.0290), 0.012, Deed::Ok, "OK"),
+                one(part, (0.0, -0.0290), 0.005, Deed::Ok, "OK"),
+                // The wheel around it.
+                one(part, (0.0, -0.0190), 0.002, Deed::Move(Direction::Up), up),
+                one(part, (0.0, -0.0390), 0.002, Deed::Move(Direction::Down), down),
+                one(part, (-0.0100, -0.0290), 0.002, Deed::Move(Direction::Left), "Guide"),
+                one(part, (0.0100, -0.0290), 0.002, Deed::Move(Direction::Right), "Recent channels"),
                 one(part, (-0.0165, -0.050), 0.004, Deed::Last, "Swap with the last channel"),
-                one(part, (0.0165, -0.050), 0.004, Deed::Recent, "Recent channels"),
+                one(part, (0.0165, -0.050), 0.004, Deed::Guide, "Small guide"),
             ];
             all.extend(digits(part, 0.016, 0.0545, 0.0138, 0.004));
             all
@@ -354,11 +446,13 @@ mod tests {
             assert_eq!(touch.rods.is_some(), !matches!(era, Era::Nineties | Era::Today), "{era:?}");
             let eye = Vec3::new(0.2, 1.1, 1.8);
             for target in &touch.targets {
+                let eye = if target.at.z < 0.0 { eye * Vec3::new(1.0, 1.0, -1.0) } else { eye };
                 let (found, far) = touch.on_set(&towards(eye, target.at), None).expect("something");
                 assert_eq!((found.deed, found.words), (target.deed, target.words), "{era:?}");
                 assert!((far - eye.distance(target.at)).abs() < 0.01);
             }
-            let power = |all: &[Target]| all.iter().any(|one| one.deed == Deed::Power);
+            let power =
+                |all: &[Target]| all.iter().any(|one| matches!(one.deed, Deed::Power | Deed::VolumeOn));
             assert!(power(&touch.targets) || era == Era::Today, "{era:?} can be switched on by hand");
             assert!(power(&touch.keys) && touch.keys.iter().any(|key| key.words == "Channel up"), "{era:?}");
             for key in &touch.keys {

@@ -44,6 +44,8 @@ const PANEL: (f32, f32) = (WIDE.0 / MM, WIDE.1 / MM);
 /// How wide the words and controls on the cinema's screen are laid out, in millimetres: narrower than the panel, as
 /// the screen is narrower to the eye.
 const ON_SCREEN: f32 = 1000.0;
+/// How many points across the app's window is while WittyPlay's world is on it: it is drawn for a television.
+const WORLD_WIDE: f32 = 1600.0;
 /// Its shape.
 const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
 /// The visualizer's picture is wider than the panel: its guard counts parts of a picture of this shape (see `around.rs`).
@@ -273,6 +275,8 @@ pub struct Stage {
     playing_music: bool,
     /// The app's player is what the panel shows: it is narrower then, so that no control takes a turn of the head.
     player: bool,
+    /// WittyPlay's world is what it shows.
+    world: bool,
     around: Option<Around>,
     walls: Option<Walls>,
     guests: Vec<(Person, bool, Board)>,
@@ -461,6 +465,7 @@ impl Stage {
             music: Canvas::default(),
             playing_music: false,
             player: false,
+            world: false,
             around: None,
             walls: None,
             guests: Vec::new(),
@@ -580,6 +585,11 @@ impl Stage {
         if self.on_screen() {
             size.0 = ON_SCREEN / MM / self.prefs.text;
             size.1 = size.0 * 9.0 / 16.0;
+        }
+        if self.world && !self.on_screen() {
+            // Larger words make it a little narrower, as far as its rows still fit beside each other.
+            let wide = WORLD_WIDE / self.prefs.text.min(1.25);
+            size = (wide, wide * size.1 / size.0);
         }
         let size = (size.0.round(), size.1.round());
         let pixels = if self.on_screen() { PANEL.0 } else { PANEL.0 * share };
@@ -724,6 +734,10 @@ impl Stage {
         let cinema = shows && (there || player);
         if self.player != player {
             (self.player, self.changed) = (player, true);
+        }
+        let world = self.hosted.app().in_game_world();
+        if self.world != world {
+            (self.world, self.changed) = (world, true);
         }
         if self.cinema != cinema {
             self.cinema = cinema;

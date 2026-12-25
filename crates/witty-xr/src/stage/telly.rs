@@ -14,7 +14,7 @@ use crate::render::{Behind, Glow, Painter};
 use crate::rooms::Kind;
 use crate::sets;
 use crate::space::{Pose, WHOLE};
-use crate::tv::{self, Aim, Came, Deed, Tv};
+use crate::tv::{self, Aim, Came, Deed, Knob, Tv};
 
 /// What an empty set says.
 const HOW: &str = "Pick something in the window, then press Cast to TV";
@@ -28,6 +28,8 @@ pub(super) struct Telly {
     walls: Option<Walls>,
     /// What each hand points at on it.
     pub(super) aim: [Option<Aim>; 2],
+    /// What the tone knob was last told, and of what that was playing.
+    tone: (f32, Option<String>),
     /// The channel whose number was shown last.
     channel: Option<String>,
     /// It stood there in the last frame.
@@ -122,6 +124,13 @@ impl Stage {
                 None => {}
             }
         }
+        // The tone knob works on what is cast, for as long as the set plays it.
+        let tone = if casting && stands && self.telly.set.is_on() { self.telly.set.knob(Knob::Tone) } else { 0.0 };
+        let heard = channel.map(|channel| channel.key.clone()).or_else(|| film.map(|film| film.title.clone()));
+        if (tone != 0.0 || self.telly.tone.0 != 0.0) && (tone, &heard) != (self.telly.tone.0, &self.telly.tone.1) {
+            self.telly.tone = (tone, heard);
+            self.hosted.app_mut().cast_tone(tone);
+        }
         let picture = started || self.console_plays() || self.telly.set.says() || self.telly.set.has_stand_in();
         // In the theatre it is put away, and is still the person's choice for the rooms that take one.
         let mut choice = tv::Choice { stands, ..self.prefs.tv.clone() };
@@ -153,6 +162,12 @@ impl Stage {
             Some(film) => film.run != Run::Loading,
             None => now.channel.as_ref().is_some_and(|channel| channel.started),
         }
+    }
+
+    /// WittyPlay's world on the app's window with made-up games, only for pictures drawn without a server.
+    pub(crate) fn show_demo_world(&mut self, home: &str, consoles: &str) {
+        self.hosted.app_mut().show_demo_world(home, consoles);
+        self.hosted.refresh();
     }
 
     /// A frame and a channel's number on the set as though one played: only for pictures drawn without a headset.
@@ -250,15 +265,40 @@ impl Stage {
         }
     }
 
+    /// Turns a knob of the set or presses a key of its remote, only for pictures drawn without a headset.
+    pub(crate) fn tv_work(&mut self, deed: Deed) {
+        self.tv_deed(deed);
+    }
+
     pub(super) fn tv_deed(&mut self, deed: Deed) {
         let on = self.telly.set.is_on();
         match deed {
+            // It comes on quietly, and each press after is louder, until the last one turns it off.
+            Deed::VolumeOn if !on => {
+                self.tv_power(true);
+                let loud = self.hosted.app().loudness();
+                self.hosted.app_mut().turn_volume(0.34 - loud);
+            }
+            Deed::Input => self.tv_input(),
             Deed::Power => self.tv_power(!on),
             Deed::Body => self.hosted.app().play_short(sets::sound::RATE, tv::thump),
             // Worked inside the set itself.
             Deed::Colour | Deed::Flap | Deed::Rod(_) => {}
             Deed::Ok if !on => self.tv_power(true),
             _ if !on => {}
+            Deed::VolumeOn => {
+                let now = self.hosted.app().loudness();
+                if now > 0.99 {
+                    self.tv_power(false);
+                } else {
+                    let now = self.hosted.app_mut().turn_volume(0.34);
+                    self.telly.set.say(format!("Volume {}%", (now * 100.0).round()));
+                }
+            }
+            Deed::Knob(knob, by) => {
+                let words = self.telly.set.turn_knob(knob, by);
+                self.telly.set.say(words);
+            }
             Deed::Channel(by) => self.hosted.app_mut().cast_channel(i64::from(by)),
             Deed::Volume(by) => {
                 let now = self.hosted.app_mut().turn_volume(f64::from(by) * 0.05);
@@ -290,6 +330,22 @@ impl Stage {
         }
         // What the remote did shows on the window too.
         self.hosted.refresh();
+    }
+
+    /// Between the channels and the console's game, which keeps its place. The set has to be on.
+    fn tv_input(&mut self) {
+        if !self.telly.set.is_on() {
+            self.tv_power(true);
+        }
+        let words = if self.console_runs() {
+            self.console_leave();
+            "Input: TV"
+        } else if self.console_resume() {
+            "Input: console"
+        } else {
+            "Input: TV. No game is in a console."
+        };
+        self.telly.set.say(words.into());
     }
 
     /// A key of the cable box, with the channel on the app's screen to take it.
