@@ -1182,7 +1182,6 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     }
     let (width, height) = viewport.size;
     let text = captions.words.join("\n");
-    let lines = text.lines().count().clamp(1, 6);
     let scale = match captions.look.size {
         SubtitleSize::Small => 1.1,
         SubtitleSize::Normal => 1.4,
@@ -1210,11 +1209,17 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         },
         _ => captions.look.style,
     };
-    let points = size * scale * comfort.caption_scale;
-    let high = points * 1.35 * lines as f32;
+    // A phone held sideways has little height, so the words may not take too much of it.
+    let points = (size * scale * comfort.caption_scale).min(height * 0.075 * comfort.caption_scale);
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
+    // A long line wraps, and each row of it needs room, or it would be cut off.
+    let rows = text.lines().map(|line| (about_wide(line, points) / wide).ceil().max(1.0) as usize).sum::<usize>();
+    let lines = rows.clamp(1, 6);
+    let high = points * 1.35 * lines as f32;
     let x = (width - wide) / 2.0;
-    let bottom = height - viewport.insets.bottom - if controls { size * 13.0 } else { size * 3.0 };
+    // Over the controls: on a low window that is just over the time line, under the buttons in the middle.
+    let lift = if height < size * 34.0 { size * 8.5 } else { size * 13.0 };
+    let bottom = height - viewport.insets.bottom - if controls { lift } else { size * 3.0 };
     let rect = Rect::new(x, bottom - high, wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
