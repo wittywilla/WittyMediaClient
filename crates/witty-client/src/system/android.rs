@@ -73,6 +73,23 @@ pub(crate) fn give(from: &str, name: &str, view: bool) -> bool {
     .is_some()
 }
 
+/// Asks for what is sent to every device on the network, or no longer.
+pub(crate) fn nearby(on: bool) {
+    with_java(|env, activity, class| {
+        let args = [JValue::Object(activity), JValue::Bool(on)];
+        env.call_static_method(class, jni_str!("nearby"), jni_sig!("(Landroid/app/Activity;Z)V"), &args).map(drop)
+    });
+}
+
+/// Starts the system's chooser of an invitation's file, of which at most this much is read.
+pub(crate) fn pick_file(most: i32) -> bool {
+    with_class("com.wittywilla.wittymediaclient.next.PickImage", |env, activity, class| {
+        let args = [JValue::Object(activity), JValue::Int(most)];
+        env.call_static_method(class, jni_str!("file"), jni_sig!("(Landroid/app/Activity;I)V"), &args).map(drop)
+    })
+    .is_some()
+}
+
 impl System for Phone {
     fn has(&self) -> Has {
         Has { small: true, turns: true, hides: true, shelf: true, ..Has::default() }

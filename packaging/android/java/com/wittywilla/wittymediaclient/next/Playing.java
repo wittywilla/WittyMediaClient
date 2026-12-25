@@ -196,6 +196,25 @@ public final class Playing extends Service {
         }
     }
 
+    private static WifiManager.MulticastLock nearby;
+
+    /** What is sent to every device on the network comes to the app, or no longer. */
+    static void nearby(Activity activity, boolean on) {
+        if (nearby == null) {
+            WifiManager network = activity.getApplicationContext().getSystemService(WifiManager.class);
+            if (network == null) {
+                return;
+            }
+            nearby = network.createMulticastLock("WittyMediaClient:nearby");
+            nearby.setReferenceCounted(false);
+        }
+        if (on) {
+            nearby.acquire();
+        } else if (nearby.isHeld()) {
+            nearby.release();
+        }
+    }
+
     private static void rest() {
         LATER.removeCallbacks(REST);
         if (wake != null && wake.isHeld()) {

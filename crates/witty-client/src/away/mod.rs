@@ -1,8 +1,15 @@
 //! Reaching the person's own server from away from home. The node that does it is `witty-away`; here is what the app and
 //! the server say to each other about it, what is kept for each server, and what the screen holds.
 
+pub mod giving;
+pub mod helper;
+pub mod invite_pages;
 pub mod learn;
+pub mod making;
+pub mod opening;
 pub mod pages;
+pub mod pictures;
+pub mod showing;
 pub mod wire;
 
 use serde::{Deserialize, Serialize};
@@ -35,17 +42,18 @@ pub fn said(path: Path, limits: Option<Limits>) -> String {
     if most.is_empty() { words.to_owned() } else { format!("{words} (up to {})", most.join(", ")) }
 }
 
-/// What the QR code of a television that waits says.
-const CODE_LINK: &str = "wms://away?c=";
-
-pub fn code_link(code: &str) -> String {
-    format!("{CODE_LINK}{code}")
-}
-
-/// The code in what a camera read, when it is such a television's.
-pub fn code_in(read: &str) -> Option<String> {
-    let code: String = read.strip_prefix(CODE_LINK)?.chars().filter(char::is_ascii_alphanumeric).collect();
-    (!code.is_empty() && code.len() <= pages::CODE + 2).then(|| code.to_ascii_uppercase())
+/// Why a server didn't take an invitation or a code, in words, where it gave none of its own.
+pub fn refusal(reason: &str) -> String {
+    match reason {
+        "wrong" => "The server doesn't know that invitation. Ask for a new one.",
+        "used" => "That invitation was used already. Ask for a new one.",
+        "expired" => "That invitation ran out. Ask for a new one.",
+        "too-many-tries" => "There were too many tries. Wait a few minutes, then ask for a new one.",
+        "off" => "Private connections are turned off on that server.",
+        "unreachable" => "The server wasn't reached. Check that it is switched on, then try again.",
+        _ => "The server didn't take it. Ask for a new one.",
+    }
+    .into()
 }
 
 /// The few words that stand at the top of every page while the server is reached from away.

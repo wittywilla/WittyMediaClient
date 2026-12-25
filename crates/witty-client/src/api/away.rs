@@ -3,7 +3,10 @@
 use std::time::Duration;
 
 use witty_client_api::Secret;
-use witty_client_api::types::{GetP2pQuery, ListP2pDevicesQuery, P2pDeviceNew, P2pInviteRequest, P2pJoinRequest};
+use witty_client_api::types::{
+    EndP2pInvitationQuery, GetP2pQuery, ListP2pDevicesQuery, P2pDeviceNew, P2pInvitation, P2pInvitationAnswer,
+    P2pInvitationFile, P2pInvitationFileNew, P2pInviteRequest, P2pJoinRequest, RemoveP2pDeviceQuery,
+};
 
 use super::{Api, Failed};
 use crate::away::wire::{Device, Info, Invite, Joining};
@@ -44,8 +47,35 @@ impl Api {
         self.attempt_within(PATIENCE, async |client| client.add_p2p_device(&body).await)
     }
 
-    pub(crate) fn remove_away_device(&self, id: &str) -> Result<(), Failed> {
-        self.attempt_within(PATIENCE, async |client| client.remove_p2p_device(id).await)
+    /// Takes a device off the list, and with `added` every device it let in too.
+    pub(crate) fn remove_away_device(&self, id: &str, added: bool) -> Result<(), Failed> {
+        let query = RemoveP2pDeviceQuery { added: added.then_some(true) };
+        self.attempt_within(PATIENCE, async |client| client.remove_p2p_device(id, &query).await)
+    }
+
+    pub(crate) fn invitations(&self) -> Result<Vec<P2pInvitation>, Failed> {
+        let list = self.attempt_within(PATIENCE, async |client| client.list_p2p_invitations().await);
+        list.map(|list| list.invitations)
+    }
+
+    pub(crate) fn make_invitation_file(&self, body: &P2pInvitationFileNew) -> Result<P2pInvitationFile, Failed> {
+        self.attempt_within(PATIENCE, async |client| client.create_p2p_invitation_file(body).await)
+    }
+
+    /// Takes an invitation back, and with `devices` those it let in.
+    pub(crate) fn end_invitation(&self, id: &str, devices: bool) -> Result<(), Failed> {
+        let query = EndP2pInvitationQuery { devices: devices.then_some(true) };
+        self.attempt_within(PATIENCE, async |client| client.end_p2p_invitation(id, &query).await)
+    }
+
+    pub(crate) fn end_invitations(&self) -> Result<(), Failed> {
+        self.attempt_within(PATIENCE, async |client| client.end_p2p_invitations().await)
+    }
+
+    /// Lets a waiting device in with the number it shows. Without one it is turned away.
+    pub(crate) fn answer_waiting(&self, invitation: &str, device: String, number: Option<String>) -> Result<(), Failed> {
+        let body = P2pInvitationAnswer { device, number };
+        self.attempt_within(PATIENCE, async |client| client.answer_p2p_invitation(invitation, &body).await)
     }
 
     pub(crate) fn invite_from_away(&self, proof: &Proof) -> Result<Invite, Failed> {

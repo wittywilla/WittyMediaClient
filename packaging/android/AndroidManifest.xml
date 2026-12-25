@@ -8,6 +8,8 @@
     <!-- A server at home: from Android 17 the local network is asked for. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Setting up a television: the two devices look for each other on the network at home. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- A game shakes the controller in the hand. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Saving a file from a game page goes to Downloads; from Android 10 on that needs no permission. -->
@@ -99,6 +101,23 @@
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="application/x-matroska" />
                 <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/vnd.wittyrelay" />
+            </intent-filter>
+            <!-- An invitation's file. Most apps have no type for it, so there it goes by its ending. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.wittyrelay" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.wittyrelay" />
             </intent-filter>
             <!-- A film or a song handed over by a file manager or another app. -->
             <intent-filter>
