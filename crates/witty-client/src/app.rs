@@ -4659,8 +4659,11 @@ impl App for Client {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
                     if carries_on {
                         // An offer nobody asked for never lies over the page: the page ends where it begins.
-                        here.size.1 -= screens::bar_room(viewport, true) + here.insets.bottom;
+                        let room = screens::bar_room(viewport, true) + here.insets.bottom;
+                        here.size.1 -= room;
                         here.insets.bottom = 0.0;
+                        // Given back to the scene below, as the headset's is.
+                        cut += room;
                     } else {
                         here.insets.bottom +=
                             if folded { screens::folded_room(viewport) } else { screens::bar_room(viewport, false) };
