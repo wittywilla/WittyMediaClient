@@ -114,6 +114,20 @@ impl Client {
             })
     }
 
+    /// A channel over the whole screen with nothing on it, or put full screen: the device's own bars go, as for a film.
+    pub(super) fn live_only_picture(&self) -> bool {
+        matches!(self.screen, Screen::Live)
+            && self.live.watch.as_ref().is_some_and(|watch| {
+                watch.place == Place::Full
+                    && (self.fullscreen
+                        || watch.panel.is_none()
+                            && watch.refusal.is_none()
+                            && watch.controls_until.is_none()
+                            && watch.banner_until.is_none()
+                            && watch.status.state == State::Playing)
+            })
+    }
+
     /// The TV module's settings closed: the look is read again and the page asked for again.
     fn live_settings_closed(&mut self) {
         let open = matches!(&self.screen, Screen::Settings(form) if form.module == MODULE);
@@ -1805,7 +1819,9 @@ impl Client {
             badges.push("HD".to_owned());
         }
         if watch.started {
-            badges.extend(self.live_tracks(Kind::Audio).into_iter().find(|one| one.chosen).map(|one| one.label));
+            let sound = self.live_tracks(Kind::Audio).into_iter().find(|one| one.chosen).map(|one| one.label);
+            // A stream that names no language says "und", which tells a person nothing.
+            badges.extend(sound.filter(|label| !label.eq_ignore_ascii_case("und")));
             if !self.live_tracks(Kind::Subtitles).is_empty() {
                 badges.push("CC".to_owned());
             }

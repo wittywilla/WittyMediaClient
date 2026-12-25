@@ -52,6 +52,8 @@ impl Programme {
             (season, episode) if season > 0 && episode > 0 => format!("S{season} E{episode}"),
             _ => String::new(),
         };
+        // Some guides put the number in the episode's name too.
+        let number = if self.sub.starts_with(&number) { String::new() } else { number };
         [number, self.sub.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
     }
 

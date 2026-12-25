@@ -583,7 +583,7 @@ impl Client {
         self.own.held = film && on_player && self.own.turned.unwrap_or(turns && wide);
         self.own.system.sideways(self.own.held);
         // A film with nothing over it, and karaoke, have the whole screen.
-        let bare = self.only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
+        let bare = self.only_picture() || self.live_only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
         self.own.system.bars_hidden(bare);
         let dark = matches!(self.screen, Screen::Game) || film && on_player;
         let [red, green, blue, _] = self.theme.background.0;
