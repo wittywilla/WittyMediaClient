@@ -55,6 +55,13 @@ pub fn read(text: &str) -> Option<Link> {
     }
 }
 
+impl Link {
+    /// A file from this device: a film, music or an invitation.
+    pub fn is_file(&self) -> bool {
+        matches!(self, Self::File(_) | Self::Invitation(_) | Self::Handed(_))
+    }
+}
+
 /// A handed file, when its name ends as a film or music does. Only `witty_player::hand` makes numbers that open.
 fn handed(text: &str) -> Option<Link> {
     let (_, name) = text.split_once('/')?;

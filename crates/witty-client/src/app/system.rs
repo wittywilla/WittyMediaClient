@@ -269,7 +269,9 @@ impl Client {
             ask.refresh();
         }
         // A link the app was started with waits for the first page too: some places open only from one.
-        if self.api.is_some()
+        // A file needs no server to be looked at, only for the start to be over.
+        let ready = self.api.is_some() || self.own.waiting.as_ref().is_some_and(Link::is_file);
+        if ready
             && !matches!(self.screen, Screen::Loading)
             && let Some(link) = self.own.waiting.take()
         {
@@ -393,6 +395,8 @@ impl Client {
     /// Goes where a link from outside says. What needs a server waits until someone is signed in.
     pub(super) fn follow(&mut self, link: Link, ask: &mut Ask) {
         match link {
+            // The kept sign-in, once it is back, would take the screen away from what the file opened.
+            link if link.is_file() && matches!(self.screen, Screen::Loading) => self.own.waiting = Some(link),
             Link::Pair(text) => {
                 if let Some(link) = crate::connect::scan::parse(&text) {
                     self.scanned(link);
