@@ -138,6 +138,22 @@ impl Lyrics {
         Some((next.at_ms - ms) / 1000.0)
     }
 
+    /// The line to go to from a time of the lyrics: the one before the line sung then, or the one after it. `None`
+    /// where there is none that way.
+    pub fn step(&self, ms: f64, on: bool) -> Option<usize> {
+        let now = self.line(ms);
+        let to = if on { now.map_or(0, |at| at + 1) } else { now?.saturating_sub(1) };
+        (to < self.lines.len()).then_some(to)
+    }
+
+    /// The words alone, without their times: what is copied.
+    pub fn words_only(&self) -> String {
+        if self.lines.is_empty() {
+            return self.plain.clone();
+        }
+        self.lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
+    }
+
     /// The words to change by hand: with their times when they have them, as the server reads them back.
     pub fn text(&self) -> String {
         if !self.synced {
@@ -202,5 +218,24 @@ impl Tapping {
 
     pub fn text(&self) -> String {
         self.times.iter().zip(&self.lines).map(|(ms, line)| format!("{}{line}", stamp(*ms))).collect::<Vec<_>>().join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn lines_are_stepped_through_and_copied_without_their_times() {
+        let lyrics: Lyrics = serde_json::from_value(json!({
+            "synced": true,
+            "lines": [{"atMs": 1000, "text": "One"}, {"atMs": 2000, "text": "Two"}],
+        }))
+        .unwrap();
+        assert_eq!((lyrics.step(0.0, false), lyrics.step(0.0, true)), (None, Some(0)));
+        assert_eq!((lyrics.step(2500.0, false), lyrics.step(2500.0, true)), (Some(0), None));
+        assert_eq!(lyrics.words_only(), "One\nTwo");
     }
 }

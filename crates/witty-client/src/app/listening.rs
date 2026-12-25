@@ -37,6 +37,8 @@ const CONDITIONS: Duration = Duration::from_secs(30);
 const CLIP: u64 = 64 << 20;
 /// How long something said stays over the buttons.
 const SAID: Duration = Duration::from_secs(5);
+/// How long karaoke's controls stay when nothing is pressed.
+const STAY: Duration = Duration::from_secs(5);
 /// How long the words stay where someone scrolled them, before they follow the song again.
 const HELD: Duration = Duration::from_secs(6);
 /// How far down a finger pulls the full player to close it, in points.
@@ -72,6 +74,8 @@ struct Kept {
     backdrop: Backdrop,
     /// A song's moving artwork was turned off.
     still: bool,
+    /// Timed words are read as a whole text rather than followed.
+    read: bool,
     levels: Levels,
     voice: Vec<f32>,
 }
@@ -160,6 +164,9 @@ enum Do {
     Video(String, bool),
     Songs(String),
     ReadWords,
+    /// Follow timed words, or read them all.
+    Read(bool),
+    CopyWords,
     LookAgain,
     NoWords,
     DropWords,
@@ -255,6 +262,9 @@ pub(super) struct State {
     panel_at: Option<f32>,
     words_at: Option<f32>,
     words_held: Option<(f32, Instant)>,
+    /// When something was last pressed, and whether karaoke's controls are put away on the screen.
+    stirred: Instant,
+    bare: bool,
     /// What is typed: a name, words to look for, or the lines of a song.
     typed: Vec<String>,
     tapping: Tapping,
@@ -342,6 +352,8 @@ impl State {
             panel_at: None,
             words_at: None,
             words_held: None,
+            stirred: Instant::now(),
+            bare: false,
             typed: Vec::new(),
             tapping: Tapping::default(),
             sleep: Sleep::Off,
@@ -593,6 +605,7 @@ impl Client {
             }
         }
         state.about = About { item: item.clone(), again, ..About::default() };
+        state.words_held = None;
         state.panels.retain(|panel| {
             !matches!(panel, Panel::Chapters | Panel::Words | Panel::Versions | Panel::Edit | Panel::Tap | Panel::About)
         });
@@ -751,6 +764,7 @@ impl Client {
             self.hear_keep();
         } else {
             self.listening.levels.sing = true;
+            self.listening.stirred = Instant::now();
         }
         self.listening.words_held = None;
         self.hear_words();
@@ -1260,7 +1274,8 @@ impl Client {
         if self.listening.said.as_ref().is_some_and(|(_, until)| *until <= now) {
             self.listening.said = None;
         }
-        if self.listening.words_held.is_some_and(|(_, until)| until <= now) {
+        // A text that is read stays where it was scrolled to.
+        if self.listening.words_held.is_some_and(|(_, until)| until <= now) && !self.listening.kept.read {
             self.listening.words_held = None;
         }
         // The volume can be changed from anywhere, and is kept.
@@ -1455,6 +1470,19 @@ impl Client {
         ask.refresh();
     }
 
+    /// Something was pressed or moved: karaoke's controls stay a while longer. `true` when they were away.
+    pub(super) fn hear_stir(&mut self) -> bool {
+        self.listening.stirred = Instant::now();
+        std::mem::take(&mut self.listening.bare)
+    }
+
+    /// The focus went somewhere. Onto what stands in for controls that are away is nobody's doing.
+    pub(super) fn hear_focused(&mut self, id: NodeId) {
+        if !self.listening.bare && id != NodeId::of(drawn::WAKE) {
+            self.listening.stirred = Instant::now();
+        }
+    }
+
     /// Typing in a panel, and the arrows while one is open. `true` when it was for here.
     pub(super) fn hear_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
         if self.listening.alone && !matches!(event, Event::Hidden | Event::Shown | Event::PlayPause) {
@@ -1465,6 +1493,14 @@ impl Client {
             return true;
         }
         let audio = self.film.as_ref().is_some_and(|film| film.audio_only);
+        // The arrows only bring back controls that are away; what else was pressed does what it does as well.
+        let user = matches!(self.screen, Screen::Player) && audio && !matches!(event, Event::Hidden | Event::Shown);
+        if user && self.hear_stir() {
+            ask.refresh();
+            if matches!(event, Event::Left | Event::Right | Event::Up | Event::Down) {
+                return true;
+            }
+        }
         if !matches!(self.screen, Screen::Player) || !audio || self.listening.panels.is_empty() {
             return false;
         }
@@ -1560,7 +1596,11 @@ impl Client {
         if !matches!(self.screen, Screen::Player) || !self.film.as_ref().is_some_and(|film| film.audio_only) {
             return false;
         }
+        self.hear_stir();
         match *name {
+            drawn::WAKE => {}
+            drawn::LINE_BACK | drawn::LINE_ON => self.hear_line(*name == drawn::LINE_ON),
+            drawn::READ => self.hear_do(Do::Read(!self.listening.kept.read), ask),
             ALONE => self.hear_back_from_alone(ask),
             drawn::COLLAPSE => drop(self.back()),
             drawn::FULL => drop(self.player_command(Command::Fullscreen, ask)),
@@ -1623,6 +1663,15 @@ impl Client {
         self.listening.look = Some(Instant::now());
         ask.refresh();
         true
+    }
+
+    /// Karaoke goes to the line before, or the next one.
+    fn hear_line(&mut self, on: bool) {
+        let Reply::Here(lyrics) = &self.listening.about.lyrics else { return };
+        let Some(position) = self.film.as_ref().map(|film| film.status.position) else { return };
+        let Some(to) = lyrics.step(lyrics.at(position), on).and_then(|to| lyrics.second(to)) else { return };
+        // A hair past its start, so that it counts as that line.
+        self.seek_seconds(to + 0.001);
     }
 
     /// A level went a step up or down.
@@ -1911,6 +1960,17 @@ impl Client {
             }
             Do::Songs(song) => self.play(song, false, None),
             Do::ReadWords => self.hear_face(Face::Lyrics, ask),
+            Do::Read(read) => {
+                state.kept.read = read;
+                state.words_held = None;
+                self.hear_keep();
+                ask.announce(if read { "The whole text" } else { "Following the song" });
+            }
+            Do::CopyWords => {
+                let Reply::Here(lyrics) = &state.about.lyrics else { return };
+                ask.copy(lyrics.words_only());
+                self.hear_say("The words are copied.", false, ask);
+            }
             Do::LookAgain => {
                 self.hear_ask_words(true, true);
                 self.hear_back();
@@ -2389,7 +2449,14 @@ impl Client {
                 let words = if credit.is_empty() { kind.to_owned() } else { format!("{kind}. From {credit}.") };
                 add(out, Look::Words, words, Do::Nothing);
                 if lyrics.synced {
+                    let read = self.listening.kept.read;
+                    add(out, Look::Choice(!read), "Follow along", Do::Read(false));
+                    add(out, Look::Choice(read), "Read the whole text", Do::Read(true));
                     self.hear_offset_line(out, lyrics);
+                }
+                // A television has nowhere to paste them.
+                if !lyrics.is_empty() && !self.tv {
+                    add(out, Look::Button, "Copy the words", Do::CopyWords);
                 }
                 if lyrics.online {
                     add(out, Look::Button, "Look online again", Do::LookAgain);
@@ -2438,7 +2505,15 @@ impl Client {
             chips.push(chip(drawn::FACE_LYRICS, "Lyrics", Some(state.face == Face::Lyrics)));
             chips.push(chip(drawn::FACE_KARAOKE, "Karaoke", Some(state.face == Face::Karaoke)));
         }
+        let timed = matches!(&state.about.lyrics, Reply::Here(lyrics) if lyrics.synced && !lyrics.lines.is_empty());
+        if state.face == Face::Lyrics && timed {
+            chips.push(chip(drawn::READ, "Whole text", Some(state.kept.read)));
+        }
         if state.face == Face::Karaoke {
+            if timed {
+                chips.push(chip(drawn::LINE_BACK, "Previous line", None));
+                chips.push(chip(drawn::LINE_ON, "Next line", None));
+            }
             let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
             let on = if ready { state.levels.sing } else { state.about.cut > 0.0 };
             let spoken = Some("Sing: take the singer out, or put them back".to_owned());
@@ -2512,6 +2587,16 @@ impl Client {
         let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
         let out = self.hear_slide(viewport);
+        // Karaoke that follows a playing song has only its words once nothing was pressed for a while.
+        let state = &mut self.listening;
+        state.bare = state.face == Face::Karaoke
+            && state.panels.is_empty()
+            && state.stirred.elapsed() >= STAY
+            && matches!(&state.about.lyrics, Reply::Here(lyrics) if lyrics.synced && !lyrics.lines.is_empty() && !lyrics.instrumental)
+            && self
+                .film
+                .as_ref()
+                .is_some_and(|film| film.status.state == Going::Playing && film.view.trouble.is_none());
         let state = &self.listening;
         let Some(film) = &self.film else {
             return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -2550,6 +2635,7 @@ impl Client {
                 ms: lyrics.at(position),
                 karaoke: face == Face::Karaoke,
                 scrolled: state.words_held.map(|(at, _)| at),
+                read: face == Face::Lyrics && state.kept.read,
             }),
             (_, Reply::Failed(why)) => Middle::Note(why),
             _ => Middle::Note("Looking for the words…"),
@@ -2591,13 +2677,14 @@ impl Client {
                 scrolled: state.panel_at,
                 first: (panel == Panel::Tap).then_some(0),
             }),
+            bare: state.bare,
         };
         if state.alone
             && let Behind::View(slot) = &shown.behind
         {
             return alone_scene(viewport, &self.theme, slot);
         }
-        let show = self.show.as_mut().filter(|_| matches!(shown.behind, Behind::View(_)));
+        let show = self.show.as_mut().filter(|_| matches!(shown.behind, Behind::View(_)) && !shown.bare);
         let visual = show.map(|show| drawn::Visual { show, scrolled: visual_scroll });
         let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             drawn::scene(viewport, theme, text, &shown, visual)

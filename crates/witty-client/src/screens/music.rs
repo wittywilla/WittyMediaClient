@@ -32,6 +32,18 @@ pub const CHAPTER_ON: &str = "hear/chapter/on";
 pub const MORE: &str = "hear/more";
 pub const MIX: &str = "hear/mix";
 pub const SING: &str = "hear/sing";
+/// Karaoke goes to the line before the one that is sung, or to the next.
+pub const LINE_BACK: &str = "hear/line/back";
+pub const LINE_ON: &str = "hear/line/on";
+/// The whole text to read, instead of following the song.
+pub const READ: &str = "hear/read";
+/// Brings back the controls that karaoke put away.
+pub const WAKE: &str = "hear/wake";
+/// What a cover's reflection is asked for by, before the cover's own address.
+pub const MIRROR: &str = "mirror:";
+/// How high the reflection is, and how far under the cover, in parts of the cover's side.
+pub(crate) const REFLECTION: f32 = 0.16;
+const REFLECTION_GAP: f32 = 0.02;
 /// Puts the panel away, or goes back to the one it was opened from.
 pub const PANEL_CLOSE: &str = "hear/panel/close";
 const PANEL: &str = "hear/panel";
@@ -120,6 +132,8 @@ pub struct Following<'a> {
     pub karaoke: bool,
     /// Where someone scrolled to. `None` follows the song.
     pub scrolled: Option<f32>,
+    /// Timed words are read as a whole text, without following the song.
+    pub read: bool,
 }
 
 /// One of the buttons under the others.
@@ -210,6 +224,8 @@ pub struct Listening<'a> {
     pub chips: &'a [Chip],
     pub note: Option<&'a str>,
     pub panel: Option<Panel<'a>>,
+    /// Karaoke with its controls put away: only the words, and a press anywhere brings the rest back.
+    pub bare: bool,
 }
 
 /// The visualizer behind it all, whose controls are drawn over the player.
@@ -234,6 +250,7 @@ const SHUFFLE_SHAPE: &str = "M3 6h4l8 10h2v-3l5 4l-5 4v-3h-3L6 8H3zM3 16h3l2.5-3
 const REPEAT_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2z";
 const REPEAT_ONE_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2zM11 9.5h2.5v5H12V11h-1z";
 const QUEUE_SHAPE: &str = "M3 5h14v2H3zM3 10h14v2H3zM3 15h9v2H3zM15 14l7 4l-7 4z";
+const READ_SHAPE: &str = "M3 5h18v2H3zM3 9h18v2H3zM3 13h18v2H3zM3 17h12v2H3z";
 const LYRICS_SHAPE: &str = "M3 5h10v2H3zM3 10h10v2H3zM3 15h8v2H3zM17 5h5v3h-3v9a3 3 0 1 1-2-2.8z";
 const VOLUME_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 8.5l1.4-1.4a7 7 0 0 1 0 9.8L15 15.5a5 5 0 0 0 0-7z";
 const QUIETER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h7v2h-7z";
@@ -476,12 +493,16 @@ pub fn scene(
             height - inset.top - inset.bottom - size * 2.0,
         )
     };
-    top(&mut scene, theme, size, free, now);
-    let foot = controls(&mut scene, theme, text, size, viewport.tv, free, now);
-    let room = Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0));
+    let (foot, room) = if now.bare {
+        (free.bottom(), free)
+    } else {
+        top(&mut scene, theme, size, free, now);
+        let foot = controls(&mut scene, theme, text, size, viewport.tv, free, now);
+        (foot, Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0)))
+    };
     match &now.middle {
         Middle::Cover => {
-            cover(&mut scene, theme, size, room, now);
+            cover(&mut scene, theme, size, room, now, !viewport.comfort.reduce_transparency);
             if !viewport.comfort.reduce_transparency {
                 shade_art(&mut scene, size, now.art);
             }
@@ -497,13 +518,20 @@ pub fn scene(
         }
         Middle::Words(following) => lyrics(&mut scene, text, size, room, following),
     }
-    if let Some(note) = now.note {
+    if let Some(note) = now.note.filter(|_| !now.bare) {
         let rect = Rect::new(free.x, foot - size * 2.2, free.w, size * 2.0);
         let style = TextStyle::new(size * 0.9, WHITE).centered().lines(2);
         scene.push("hear/note", rect, None, Paint::Text { text: note.to_owned(), style }).access =
             Some(Access::new(if note == MONO { Role::Text } else { Role::Status }, note));
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
+    if now.bare {
+        let node = scene.push(WAKE, everything, None, Paint::None);
+        node.action = Some(Action::App(WAKE));
+        node.focus = Some(Focus { order: 0, group: None });
+        node.access = Some(Access::new(Role::Button, "Show the controls"));
+        scene.default_focus = Some(NodeId::of(WAKE));
+    }
     if let Some(Visual { show, scrolled }) = visual {
         // The controls stand between the buttons at the top and the title; a card or a sheet may have it all.
         let foot = if now.note.is_some() { foot - size * 2.2 } else { foot };
@@ -608,19 +636,23 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
         Some(Access::new(Role::Status, words));
 }
 
-fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listening<'_>) {
+fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listening<'_>, finer: bool) {
     // Over something that moves the cover is small, so that it can be seen.
     let most = match now.behind {
         Behind::Cover => size * 30.0,
         _ => size * 9.0,
     };
     let wide = sleeve::wide(now.art);
-    let side = (room.w / wide).min(room.h).min(most);
+    // Only a square cover that stands by itself has a floor to be seen in.
+    let square = matches!(now.art, ArtLook::Cover | ArtLook::Sleeve);
+    let reflected = now.cover.filter(|_| finer && square && matches!(now.behind, Behind::Cover));
+    let high = if reflected.is_some() { 1.0 + REFLECTION_GAP + REFLECTION } else { 1.0 };
+    let side = (room.w / wide).min(room.h / high).min(most);
     if side < size * 4.0 {
         return;
     }
     let y = match now.behind {
-        Behind::Cover => room.y + (room.h - side) / 2.0,
+        Behind::Cover => room.y + (room.h - side * high) / 2.0,
         // The visualizer's bar stands at the foot of the room.
         Behind::View(_) => room.y,
         Behind::Video => room.bottom() - side,
@@ -635,6 +667,12 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     let said = format!("Cover of {}", now.title);
     let through = now.duration.filter(|all| *all > 0.0).map_or(0.0, |all| (now.position / all) as f32);
     sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn, now.out, through, now.paused));
+    if let Some(url) = reflected {
+        let under = Rect::new(rect.x, rect.bottom() + side * REFLECTION_GAP, side, side * REFLECTION);
+        let url = format!("{MIRROR}{url}");
+        let paint = Paint::Image { url, fill: true, radius: side * 0.03, placeholder: Rgba::TRANSPARENT };
+        scene.push("hear/reflection", under, None, paint);
+    }
 }
 
 /// A soft shadow under the large art, and under the record where it stands out of its sleeve.
@@ -669,6 +707,9 @@ fn chip_shape(name: &str) -> Option<&'static str> {
         MORE => Some(MORE_SHAPE),
         QUEUE => Some(QUEUE_SHAPE),
         FACE_LYRICS => Some(LYRICS_SHAPE),
+        READ => Some(READ_SHAPE),
+        LINE_BACK => Some(PREVIOUS_SHAPE),
+        LINE_ON => Some(NEXT_SHAPE),
         SOUND => Some(VOLUME_SHAPE),
         crate::screens::HUSH => Some(MUTE_SHAPE),
         crate::screens::TRY_AGAIN => Some(AGAIN_SHAPE),
@@ -907,9 +948,10 @@ fn lyrics(scene: &mut Scene, text: &mut dyn TextMeasure, size: f32, room: Rect, 
     } else {
         lyrics.lines.iter().map(|line| line.text.as_str()).collect()
     };
-    let now = if lyrics.synced { lyrics.line(following.ms) } else { None };
-    let points = if lyrics.synced { size * 1.5 } else { size * 1.15 };
-    let gap = size * if lyrics.synced { 0.9 } else { 0.35 };
+    let follows = lyrics.synced && !following.read;
+    let now = if follows { lyrics.line(following.ms) } else { None };
+    let points = if follows { size * 1.5 } else { size * 1.15 };
+    let gap = size * if follows { 0.9 } else { 0.35 };
     let mut y = gap;
     let mut places = Vec::with_capacity(own.len());
     for line in own.iter().take(MOST) {
@@ -923,17 +965,19 @@ fn lyrics(scene: &mut Scene, text: &mut dyn TextMeasure, size: f32, room: Rect, 
     let scroller = list(scene, "hear/lyrics", room, y, offset, size * 3.0);
     for (at, (line, (top, high))) in own.iter().zip(&places).enumerate() {
         let sung = now == Some(at);
-        let color = if sung || !lyrics.synced { WHITE } else { WHITE.with_opacity(0.55) };
+        let color = if sung || !follows { WHITE } else { WHITE.with_opacity(0.55) };
         let style = TextStyle::new(points, color).lines(6);
-        let style = if lyrics.synced { style.bold() } else { style };
-        let shown = if line.trim().is_empty() && lyrics.synced { "♪" } else { line };
+        let style = if follows { style.bold() } else { style };
+        let shown = if line.trim().is_empty() && follows { "♪" } else { line };
         let rect = Rect::new(0.0, *top, wide, *high);
         let node = scene.push(word_name(at), rect, Some(scroller), Paint::Text { text: shown.to_owned(), style });
-        if lyrics.synced {
+        if follows {
             node.focus = Some(Focus { order: 100 + at as u32, group: None });
             node.action = Some(Action::App(word_name(at)));
             node.access = Some(Access::new(Role::Button, shown).selected(sung));
         } else if !line.trim().is_empty() {
+            // Reached by a remote's arrows too, which is how a long text is scrolled there.
+            node.focus = following.read.then(|| Focus { order: 100 + at as u32, group: None });
             node.access = Some(Access::new(Role::Text, *line));
         }
     }

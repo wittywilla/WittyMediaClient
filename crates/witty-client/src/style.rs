@@ -210,6 +210,8 @@ pub enum File {
     Logo,
     /// No file, but a colour from the system's picker, for this page. It starts at this one, and comes as `#rrggbb`.
     Colour(Page, [u8; 3]),
+    /// The same, for the server's name on its own page.
+    NameColour([u8; 3]),
 }
 
 /// A file somebody chose: its name, its type when it's a picture, and its bytes.
@@ -721,6 +723,8 @@ impl Room {
         match (file, chosen) {
             (_, Err(words)) => Turn::Say(words, true),
             (File::Colour(page, _), Ok((colour, ..))) => self.set_colour(page, &colour),
+            // The settings' own page takes it before it gets here.
+            (File::NameColour(_), Ok(_)) => Turn::None,
             // Looked through here by the rules the server has, without anything being written anywhere: its size, its
             // names (none that leaves the package) and what each file is. The server checks it again.
             (File::Theme(whose), Ok((name, _, data))) => match witty_screens::themes::ThemePackage::read(&data, &name) {
