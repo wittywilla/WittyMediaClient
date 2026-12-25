@@ -4875,7 +4875,7 @@ impl App for Client {
         }
         self.someone_there();
         if self.keys_sheet {
-            if matches!(action, Action::Back) || matches!(action, Action::App(name) if name == settings_screens::BACK) {
+            if matches!(action, Action::Back) || matches!(action, Action::App(name) if name == crate::settings_screens::BACK) {
                 self.keys_sheet = false;
                 ask.refresh();
             }
