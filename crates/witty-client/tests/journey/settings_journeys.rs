@@ -206,7 +206,6 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
             .find(|window| window.iter().map(|(letter, _)| *letter).collect::<String>() == "Moo")
             .map(<[_]>::to_vec)
     };
-    for node in &sam.scene.nodes { if let Paint::Text{text,style}=&node.paint { if text.starts_with("M") { eprintln!("DBG name {:?} {:?} {text:?} {:?} {:?}", node.id, sam.scene.title, style.color, node.access.as_ref().map(|a|&a.label)); } } }
     let end = Instant::now() + Duration::from_secs(10);
     while found(&sam.scene).is_none() {
         let texts: Vec<String> = sam
