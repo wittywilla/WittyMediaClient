@@ -21,7 +21,18 @@ plutil -insert CFBundleVersion -string "$APPLE_BUNDLE_VERSION" "$app/Contents/In
 for lib in "$app"/Contents/MacOS/*.dylib; do codesign --force --sign - "$lib"; done
 codesign --force --sign - "$app"
 cp "packaging/macos/Uninstall WittyMediaClient.command" "$work/image/"
-ln -s /Applications "$work/image/Applications"
 image="$out/wittymediaclient-$APP_VERSION-macos-$(uname -m).dmg"
-hdiutil create -volname WittyMediaClient -srcfolder "$work/image" -ov -format UDZO "$image"
+# The window with its background and the icons in their places (dmgbuild, which needs no Finder). With an older Python,
+# as a Mac has of its own, the image is a plain one.
+if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+	python3 -m venv "$work/venv"
+	"$work/venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r packaging/macos/dmg-requirements.txt
+	rm -f "$image"
+	"$work/venv/bin/dmgbuild" -s packaging/macos/dmg-settings.py -D folder="$work/image" \
+		-D art="$PWD/packaging/macos/dmg-background.png" WittyMediaClient "$image"
+else
+	echo "Python 3.11 or newer isn't here: the disk image is a plain one" >&2
+	ln -s /Applications "$work/image/Applications"
+	hdiutil create -volname WittyMediaClient -srcfolder "$work/image" -ov -format UDZO "$image"
+fi
 echo "$image"
