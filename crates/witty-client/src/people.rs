@@ -19,8 +19,8 @@ mod tests;
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, AccountInput, Activity, LimitFeature, Limits, NewAccount, Picture, PictureColour, PictureShape, Role,
-    ScreenTime, Session,
+    Account, AccountInput, Activity, LimitFeature, Limits, NewAccount, Picture, PictureColour, PictureShape,
+    RatingSystem, Role, ScreenTime, Session,
 };
 
 use crate::settings::LEAST_PASSWORD;
@@ -214,8 +214,10 @@ pub enum Do {
 #[derive(Clone, Debug)]
 pub enum Ask {
     List,
-    /// A new profile, with its limits put on it before anybody can use it.
-    Create(Box<NewAccount>, Option<Box<Limits>>),
+    /// A new profile, with its limits put on it before anybody can use it, and the name it is shown by.
+    Create(Box<NewAccount>, Option<Box<Limits>>, Option<String>),
+    /// The server's rating systems, for saying what an age lets through.
+    Ratings,
     Change(String, Box<AccountInput>),
     MyPicture(Option<Picture>),
     SetPassword(String, Secret),
@@ -274,6 +276,7 @@ pub enum Told {
     Limits(Box<Limits>),
     Switches(Box<switches::Answer>),
     Choices(Box<Choices>),
+    Ratings(Vec<RatingSystem>),
     /// Titles found by name: what each is, its id and its name.
     Found(Vec<(Named, String, String)>),
     ScreenTime(Box<ScreenTime>),
@@ -343,6 +346,8 @@ pub struct Room {
     limits: Read<Draft>,
     switches: Read<switches::Set>,
     choices: Option<Choices>,
+    /// Empty until the server has said.
+    ratings: Vec<RatingSystem>,
     age_of: Option<Kind>,
     found: Option<Vec<(Named, String, String)>>,
     time: Option<ScreenTime>,
@@ -375,6 +380,7 @@ impl Room {
             limits: Read::Waiting,
             switches: Read::Waiting,
             choices: None,
+            ratings: Vec::new(),
             age_of: None,
             found: None,
             time: None,
@@ -435,6 +441,7 @@ impl Room {
             }
             Page::New => {
                 self.fresh = Fresh { role: Role::Kids, age: KIDS_AGE };
+                self.picture = None;
                 None
             }
             Page::Names => {
@@ -498,7 +505,8 @@ impl Room {
                 self.switches = Read::Waiting;
                 self.whose.clone().map(Ask::Switches)
             }
-            Page::Password | Page::Sees | Page::Delete | Page::Over => None,
+            Page::Sees => self.ratings.is_empty().then_some(Ask::Ratings),
+            Page::Password | Page::Delete | Page::Over => None,
         }
     }
 
@@ -761,7 +769,9 @@ impl Room {
             draft.set_age(None, Some(self.fresh.age));
             Box::new(draft.tidy())
         });
-        Turn::Ask(Ask::Create(Box::new(NewAccount { name, password, role, picture: None }), limits))
+        let shown = Some(self.text(Line::Shown).trim().to_owned()).filter(|shown| !shown.is_empty());
+        let new = NewAccount { name, password, role, picture: self.picture.clone() };
+        Turn::Ask(Ask::Create(Box::new(new), limits, shown))
     }
 
     /// A parent who is here says yes to more time.
@@ -840,6 +850,8 @@ impl Room {
             // Never "no limits": they aren't known.
             Ask::Limits(id) if self.whose.as_ref() == Some(id) => self.limits = Read::Failed(words.to_owned()),
             Ask::Sessions => self.sessions = Read::Failed(words.to_owned()),
+            // The ages are offered without the ratings' names.
+            Ask::Ratings => return Turn::None,
             Ask::Activity(id) => {
                 if self.whose.as_ref() == Some(id) {
                     self.report = Read::Failed(words.to_owned());
@@ -953,6 +965,7 @@ impl Room {
                 return Turn::Ask(Ask::Activity(id));
             }
             (Ask::Choices(_), Told::Choices(choices)) => self.choices = Some(*choices),
+            (Ask::Ratings, Told::Ratings(systems)) => self.ratings = systems,
             (Ask::Find(_), Told::Found(found)) => {
                 let none = found.is_empty();
                 self.found = Some(found);

@@ -303,6 +303,8 @@ pub enum Press {
     Gallery(usize),
     // The session.
     SignOut,
+    /// No, to being asked about signing out.
+    StaySignedIn,
     SignOutEverywhere,
     ChooseServer,
     /// The servers this device knows, with this sign-in kept.
@@ -734,6 +736,8 @@ pub struct View {
     two: Two,
     texts: BTreeMap<Field, String>,
     confirming: Option<Confirming>,
+    /// "Sign out" was pressed on the first page, and is asked about.
+    leaving_asked: bool,
     naming: Naming,
     networking: Networking,
     /// The server's settings the household page shows.
@@ -781,6 +785,7 @@ impl View {
             two: Two::Loading,
             texts: BTreeMap::new(),
             confirming: None,
+            leaving_asked: false,
             naming: Naming::new(),
             networking: Networking::default(),
             household: None,
@@ -1082,7 +1087,15 @@ impl View {
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
             Page::People(page) => self.people.items(page, self.busy == 0),
-            Page::Style(page) => self.style.items(page, self.busy == 0),
+            Page::Style(page) => {
+                let mut items = self.style.items(page, self.busy == 0);
+                // The server's name is part of how the pages are laid out, and only an administrator's to change.
+                if page == style::Page::Regions && self.admin {
+                    let press = Press::Open(Page::Name);
+                    items.push(Item::Row { label: "Edit name and logo".into(), value: String::new(), press });
+                }
+                items
+            }
             Page::Wipe => self.wipe_page(),
             Page::Notes => {
                 let choices = self.told_of.as_ref().map(Option::as_deref);
@@ -1109,6 +1122,7 @@ impl View {
             features: &self.features,
             mine: &self.people.mine,
             find: self.texts.get(&Field::Find).map_or("", String::as_str),
+            leaving: self.leaving_asked,
         };
         settings_home::items(&home, cx)
     }
@@ -1375,6 +1389,15 @@ impl View {
             items.push(Item::Heading("Check".into()));
             items.extend(hard.into_iter().take(3).map(|words| Item::Text(words, Tone::Bad)));
             items.push(Item::Text("You can still save it.".into(), Tone::Quiet));
+        }
+        let themes = draft.hard_themes();
+        if !themes.is_empty() {
+            let more = themes.len().saturating_sub(4);
+            let mut names = themes.into_iter().take(4).collect::<Vec<_>>().join(", ");
+            if more > 0 {
+                names = format!("{names} and {more} more");
+            }
+            items.push(Item::Text(format!("People who use these themes may find it hard to read: {names}."), Tone::Quiet));
         }
         let dirty = self.name_dirty();
         let works = dirty && draft.problem().is_none() && self.busy == 0;
@@ -1888,7 +1911,11 @@ impl View {
     /// Does what pressing something on the page does.
     pub fn press(&mut self, press: Press, cx: &Context<'_>) -> Effect {
         self.note = None;
+        // Signing out is asked about first; anything else pressed meanwhile is the answer no.
+        let asked = std::mem::take(&mut self.leaving_asked);
         match press {
+            Press::SignOut if !asked => self.leaving_asked = true,
+            Press::StaySignedIn => {}
             Press::Open(page) => {
                 self.style.around(style::Around { form: cx.form, look: cx.look, menu: cx.arranged });
                 return self.go(page);

@@ -132,6 +132,8 @@ pub enum Do {
     /// Shares it where the system does, and saves it in the app's own folder where it doesn't.
     Share(What),
     OpenFolder,
+    /// Opens the server's help pages in the browser.
+    OpenHelp(String),
     /// Whether errors and crashes may be sent to the server.
     SendReports(bool),
     /// Sends the log's last lines, redacted, to the server now.

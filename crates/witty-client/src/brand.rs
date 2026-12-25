@@ -376,6 +376,24 @@ impl Draft {
         ServerName { name: self.name.clone(), parts, mark: self.mark.shown(&self.name) }
     }
 
+    /// The built-in themes, by name, in which some fixed colour is hard to read on the menu's background or the
+    /// badge's surface.
+    pub fn hard_themes(&self) -> Vec<String> {
+        use witty_screens::themes;
+        themes::built_in_ids()
+            .filter_map(themes::built_in)
+            .filter(|theme| {
+                // The frame's background and surface, by the tokens the catalogue gives them.
+                let surfaces: Vec<(&str, [u8; 3])> = ["bg2", "bg3"]
+                    .iter()
+                    .filter_map(|token| Some((*token, rgb(theme.colours.get(*token)?)?)))
+                    .collect();
+                !self.contrast(&surfaces).is_empty()
+            })
+            .map(|theme| theme.file.name.clone())
+            .collect()
+    }
+
     /// The fixed colours that are hard to read on the theme's surfaces, in words. A name can still be saved with them.
     pub fn contrast(&self, surfaces: &[(&str, [u8; 3])]) -> Vec<String> {
         let mut out = Vec::new();
@@ -655,6 +673,11 @@ mod tests {
 
     fn named(name: &str) -> Draft {
         Draft::automatic(name, Mark::default())
+    }
+
+    #[test]
+    fn a_name_in_the_themes_own_colours_is_hard_to_read_in_none() {
+        assert!(named("Den").hard_themes().is_empty());
     }
 
     /// The parts of a name, with those in the accent in [brackets].

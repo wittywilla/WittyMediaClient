@@ -77,10 +77,15 @@ struct Kept {
     still: bool,
     /// Timed words are read as a whole text rather than followed.
     read: bool,
-    levels: Levels,
-    voice: Vec<f32>,
     /// Which of the app's own visualisers is shown, where the server has none.
     style: Style,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Levelled {
+    levels: Levels,
+    voice: Vec<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +262,8 @@ pub(super) struct State {
     alone: bool,
     /// How far a finger has pulled the full player down, and when it last did.
     pub(super) pulled: Option<(f32, Instant)>,
+    /// Songs passed over in a row because they would not play.
+    pub(super) skipped: u8,
     kept: Kept,
     levels: Levels,
     voice: voice::Values,
@@ -349,8 +356,10 @@ impl State {
             on: false,
             alone: false,
             pulled: None,
-            levels: kept.levels.sane(),
-            voice: voice::sane(&kept.voice),
+            // Each profile's own: taken up with the first song.
+            levels: Levels::default(),
+            voice: voice::sane(&[]),
+            skipped: 0,
             face: kept.face,
             kept,
             panels: Vec::new(),
@@ -487,10 +496,32 @@ impl Client {
         self.hear_dim(1.0);
     }
 
+    /// Where the karaoke levels of this profile on this server are kept.
+    fn hear_levels_key(&self) -> String {
+        let api = self.api.as_ref();
+        let server = api.map(Api::server).unwrap_or_default();
+        format!("{KEPT} levels {server} {}", api.and_then(Api::account).unwrap_or_default())
+    }
+
+    /// Takes up this profile's karaoke levels, or the usual ones.
+    fn hear_levels(&mut self) {
+        let kept: Levelled = self
+            .here
+            .get(HERE, &self.hear_levels_key())
+            .and_then(|kept| serde_json::from_value(kept.clone()).ok())
+            .unwrap_or_default();
+        self.listening.levels = kept.levels.sane();
+        self.listening.voice = voice::sane(&kept.voice);
+    }
+
     fn hear_keep(&mut self) {
+        let levelled = Levelled { levels: self.listening.levels, voice: self.listening.voice.to_vec() };
+        let key = self.hear_levels_key();
+        match serde_json::to_value(&levelled) {
+            Ok(levelled) => self.here.set(self.folder.as_deref(), HERE, &key, levelled),
+            Err(error) => log::warn!("The karaoke levels weren't kept: {error}"),
+        }
         let state = &mut self.listening;
-        state.kept.levels = state.levels;
-        state.kept.voice = state.voice.to_vec();
         match serde_json::to_value(&state.kept) {
             Ok(kept) => self.here.set(self.folder.as_deref(), HERE, KEPT, kept),
             Err(error) => log::warn!("The sound settings weren't kept: {error}"),
@@ -560,8 +591,28 @@ impl Client {
         self.listening.about.known.as_ref().and_then(|known| known.max_speed).map_or(FASTEST, |most| most.min(FASTEST))
     }
 
+    /// Whether moving artwork is to stay still here: turned off, or the device holds back.
+    pub(super) fn hear_art_still(&self) -> bool {
+        self.listening.kept.still || self.listening.conditions.holds_back().is_some()
+    }
+
+    /// What the bar over a page has on a wide window, for music that plays from the queue.
+    pub(super) fn hear_bar_extras(&self) -> Option<screens::BarExtras> {
+        let film = self.film.as_ref().filter(|film| film.audio_only && !self.listening.spoken())?;
+        let queue = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item))?;
+        let known = self.listening.about.known.as_ref().filter(|_| self.listening.about.item == film.item);
+        let clock = screens::clock(film.status.position);
+        let all = film.status.duration.or(film.duration);
+        Some(screens::BarExtras {
+            shuffle: queue.shuffle,
+            repeat: queue::repeat_words(queue.repeat),
+            liked: known.map(|known| known.liked),
+            time: all.map_or_else(|| clock.clone(), |all| format!("{clock} / {}", screens::clock(all))),
+        })
+    }
+
     /// Asks the device how its battery, connection and memory are.
-    fn hear_conditions(&mut self) {
+    pub(super) fn hear_conditions(&mut self) {
         self.listening.asked_conditions = Some(Instant::now());
         self.work.start(|| Done::Listening(Box::new(Arrived::Conditions(conditions::here().read()))));
     }
@@ -604,6 +655,7 @@ impl Client {
             self.hear_level(&item, turn);
         }
         self.hear_conditions();
+        self.hear_levels();
         let duration = self.film.as_ref().and_then(|film| film.duration);
         let state = &mut self.listening;
         state.heard = Some(Heard { item: item.clone(), seconds: 0.0, last: None, position: 0.0, duration });
@@ -1612,6 +1664,26 @@ impl Client {
                 ask.refresh();
                 return true;
             }
+            Action::App(screens::BAR_SHUFFLE) => {
+                self.act(Action::App(SHUFFLE), ask);
+                return true;
+            }
+            Action::App(screens::BAR_REPEAT) => {
+                self.act(Action::App(REPEAT), ask);
+                return true;
+            }
+            Action::App(screens::BAR_LIKE) => {
+                self.hear_do(Do::Like, ask);
+                ask.refresh();
+                return true;
+            }
+            Action::App(name @ (screens::BAR_QUEUE | screens::BAR_MORE)) => {
+                let panel = if *name == screens::BAR_QUEUE { Panel::Queue } else { Panel::More };
+                self.act(Action::App(screens::BAR_OPEN), ask);
+                self.hear_open(panel);
+                ask.refresh();
+                return true;
+            }
             _ => {}
         }
         let Action::App(name) = action else { return false };
@@ -2307,7 +2379,15 @@ impl Client {
         };
         let now = queue::current_index(queue).unwrap_or(0);
         let coming = queue.items.len().saturating_sub(now + 1);
-        let words = if coming == 0 { "Nothing comes after this one".to_owned() } else { format!("{coming} to come") };
+        let mut words = if coming == 0 { "Nothing comes after this one".to_owned() } else { format!("{coming} to come") };
+        // How long it all still takes, where every length is known.
+        let here = self.film.as_ref().and_then(|film| {
+            let all = film.status.duration.or(film.duration)?;
+            Some((all - film.status.position).max(0.0))
+        });
+        if let Some(left) = here.and_then(|here| queue::left(queue, here)) {
+            words = format!("{words}, {} left", crate::music::spoken(left));
+        }
         add(out, Look::Words, words, Do::Nothing);
         if let Some(note) = &self.queue_note {
             add(out, Look::Words, note.clone(), Do::Nothing);
@@ -2666,7 +2746,9 @@ impl Client {
             note = Some("Waiting for the server…".to_owned());
         }
         if note.is_none() && state.face == Face::Karaoke {
-            note = Some(self.hear_karaoke_words());
+            let untimed = matches!(&state.about.lyrics,
+                Reply::Here(lyrics) if !lyrics.synced && !lyrics.instrumental && !lyrics.is_empty());
+            note = Some(if untimed { UNTIMED.to_owned() } else { self.hear_karaoke_words() });
         }
         let middle = match (state.face, &state.about.lyrics) {
             (Face::Cover, _) => Middle::Cover,
@@ -2690,6 +2772,9 @@ impl Client {
             .unwrap_or_default();
         let chapter = chapters.iter().rev().find(|(_, start)| *start <= position + 0.01).map(|(name, _)| name.as_str());
         let queue = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item));
+        let from = state.about.known.as_ref().and_then(|known| known.album.as_ref()).map(|(_, name)| {
+            format!("{} \u{b7} {name}", if state.spoken() { "Book" } else { "Album" })
+        });
         let shown = Listening {
             title: if film.title.is_empty() { "Playing" } else { &film.title },
             line: film.subtitle.as_deref(),
@@ -2707,7 +2792,7 @@ impl Client {
             position,
             duration,
             ticks: &ticks,
-            chapter,
+            chapter: chapter.or(from.as_deref()),
             spoken: state.spoken(),
             shuffle: queue.map(|queue| queue.shuffle),
             repeat: queue.map(|queue| queue::repeat_words(queue.repeat)),
@@ -2738,6 +2823,9 @@ impl Client {
         scene
     }
 }
+
+/// What karaoke says of words that have no times.
+const UNTIMED: &str = "These words aren't timed, so they can't follow the song.";
 
 /// The node that fills the screen while only the visualizer is seen: a press on it brings the player back.
 const ALONE: &str = "hear/alone";
