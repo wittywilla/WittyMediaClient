@@ -82,6 +82,12 @@ fn rgba(colour: witty_screens::scene::Colour) -> Rgba {
     Rgba(colour.parts())
 }
 
+/// A colour `part` of the way from `ground` to `over`.
+fn blend(ground: Rgba, over: Rgba, part: f32) -> Rgba {
+    let mix = |at: usize| (f32::from(ground.0[at]) * (1.0 - part) + f32::from(over.0[at]) * part).round() as u8;
+    Rgba([mix(0), mix(1), mix(2), 255])
+}
+
 /// How wide some words are, with the room a space takes when they begin or end with one.
 fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
     let measure = |text: &mut dyn TextMeasure, words: &str| text.measure(words, style, 10_000.0).width;
@@ -164,8 +170,7 @@ enum Shape {
 }
 
 fn shape(show: &Show<'_>) -> Shape {
-    let has = |wanted: fn(&Item) -> bool| show.items.iter().any(wanted);
-    if matches!(show.items.first(), Some(Item::Person { .. })) && has(|item| matches!(item, Item::Tile(_))) {
+    if matches!(show.items.first(), Some(Item::Header { .. })) {
         return Shape::Home;
     }
     let headings = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
@@ -200,7 +205,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let groups = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
     let kind = shape(show);
     let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size) };
-    let several = several.filter(|_| groups > 1);
+    let several = several.filter(|_| groups > 1 || kind == Shape::Home);
     // A grid of looks takes up to 1200 points; other pages of one column are as narrow as is comfortably read.
     let grid = show.items.iter().any(|item| matches!(item, Item::Cards(_)));
     let (x, width) = match several {
@@ -354,6 +359,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         groups: 0,
         shape: viewport.size.1 / viewport.size.0.max(1.0),
         tv: viewport.tv,
+        question: asks(show.items),
     };
     // What stands across the top, over the columns.
     let lead = match kind {
@@ -363,7 +369,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         }
         Shape::Plain => 0,
         _ if several.is_none() && kind == Shape::Cards => 0,
-        Shape::Home => 1,
+        Shape::Home => show.items.iter().position(|item| matches!(item, Item::Heading(_))).unwrap_or(show.items.len()),
         Shape::Cards => show.items.iter().position(|item| matches!(item, Item::Heading(_))).unwrap_or(0),
     };
     let column_wide = laid.width;
@@ -374,6 +380,17 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         }
         if at == lead {
             laid.width = column_wide;
+        }
+        if let Item::Header { avatar, label, value } = item {
+            let buttons = match show.items.get(at + 1) {
+                Some(Item::Chips(chips)) => &chips[..],
+                _ => &[],
+            };
+            laid.header(at, avatar, label, value, buttons);
+            continue;
+        }
+        if matches!(item, Item::Chips(_)) && at > 0 && matches!(show.items.get(at - 1), Some(Item::Header { .. })) {
+            continue;
         }
         if at < lead {
             match item {
@@ -550,6 +567,8 @@ struct Laying<'a> {
     shape: f32,
     /// A television: long words take focus, as that is what scrolls to them.
     tv: bool,
+    /// The page is one question, whose words stand in its middle.
+    question: bool,
 }
 
 impl Laying<'_> {
@@ -670,6 +689,60 @@ impl Laying<'_> {
         }
     }
 
+    /// Who is signed in: the picture, the names, and the buttons beside them, or under them where there is no room.
+    fn header(&mut self, at: usize, avatar: &crate::people::avatar::Avatar, label: &str, value: &str, buttons: &[Chip]) {
+        let size = self.size;
+        let (pad, side, high) = (size * 1.1, size * 3.4, size * 2.4);
+        let style = TextStyle::new(size * 0.9, self.theme.text).bold();
+        let widths: Vec<f32> =
+            buttons.iter().map(|chip| wide(self.text, &tr(&chip.words), &style) + size * 2.0).collect();
+        let all = widths.iter().sum::<f32>() + size * 0.5 * buttons.len().saturating_sub(1) as f32;
+        let beside = self.width - side - pad * 4.0 - all >= size * 10.0;
+        let height = pad * 2.0 + side + if beside { 0.0 } else { high + pad * 0.7 };
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let paint = Paint::Box {
+            fill: Fill::Solid(self.theme.card),
+            radius: size * 0.8,
+            border: Some((1.0, self.theme.border)),
+        };
+        self.scene.push("pref/person", rect, self.scroller, paint);
+        avatar.draw(self.scene, "pref/person/avatar", Rect::new(pad, self.top + pad, side, side), self.scroller, None);
+        let left = pad * 2.0 + side;
+        let room = (self.width - left - pad - if beside { all + pad } else { 0.0 }).max(size * 4.0);
+        let name = Rect::new(left, self.top + pad + size * 0.25, room, size * 1.6);
+        let paint = Paint::Text { text: label.to_owned(), style: TextStyle::new(size * 1.2, self.theme.text).bold().lines(1) };
+        self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, paint).access =
+            Some(Access::new(Role::Text, format!("{label}, {value}")));
+        let style_under = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
+        let under = Rect::new(left, name.bottom() + size * 0.1, room, size * 1.3);
+        let paint = Paint::Text { text: value.to_owned(), style: style_under };
+        self.scene.push(&format!("pref/item/{at}/value"), under, self.scroller, paint);
+        let mut x = if beside { self.width - pad - all } else { pad };
+        let y = if beside { self.top + (height - high) / 2.0 } else { self.top + pad * 1.7 + side };
+        self.groups += 1;
+        let group = format!("pref/chips/{}/0", self.groups);
+        for (chip_of, wanted) in buttons.iter().zip(widths) {
+            let Some(key) = self.take() else { continue };
+            let focus = self.focus(Some(group.clone()));
+            let words = tr(&chip_of.words);
+            let button = Button {
+                key,
+                words: &words,
+                spoken: tr(&chip_of.spoken).into(),
+                rect: Rect::new(x, y, wanted, high),
+                works: chip_of.works,
+                chosen: None,
+                group: None,
+                focus,
+                scroller: self.scroller,
+                plain: (self.theme.background, self.theme.text),
+            };
+            chip(self.scene, self.theme, size, button);
+            x += wanted + size * 0.5;
+        }
+        self.top += height + size * 0.8;
+    }
+
     /// The person, in a card across the top: the picture, and beside it the name and what a press on it does.
     fn person(&mut self, at: usize, avatar: &crate::people::avatar::Avatar, label: &str, value: &str, window: f32) {
         let size = self.size;
@@ -756,8 +829,19 @@ impl Laying<'_> {
                     self.top += size * 0.9;
                 }
                 self.mark(None);
-                let style = TextStyle::new(size * 0.9, self.theme.text_secondary).bold().centered().lines(2);
-                self.top += self.words(&format!("pref/item/{at}"), words, style, Role::Heading, 2) + size * 0.4;
+                let style = TextStyle::new(size * 0.75, self.theme.text_secondary).bold().lines(2);
+                // Small capitals at the start of the column, but over a question, which stands in its middle.
+                let (shown, style) = match self.question {
+                    true => (words.clone(), TextStyle::new(size * 0.9, self.theme.text_secondary).bold().centered().lines(2)),
+                    false => (words.to_uppercase(), style),
+                };
+                let key = format!("pref/item/{at}");
+                self.top += self.words(&key, &shown, style, Role::Heading, 2) + size * 0.4;
+                // A screen reader has the words as they are.
+                let id = NodeId::of(&key);
+                if let Some(access) = self.scene.nodes.iter_mut().find(|node| node.id == id).and_then(|node| node.access.as_mut()) {
+                    access.label.clone_from(words);
+                }
             }
             Item::Text(words, tone) => {
                 let words = &tr(words);
@@ -789,7 +873,7 @@ impl Laying<'_> {
                 }
             }
             // Drawn by the page, which knows its neighbours.
-            Item::Tile(_) => {}
+            Item::Tile(_) | Item::Header { .. } => {}
             Item::Avatar(avatar, whose) => {
                 let side = size * 6.0;
                 let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
@@ -1018,10 +1102,11 @@ impl Laying<'_> {
         let (pad, side) = (size * 0.8, size * 1.8);
         let square = Rect::new(pad, self.top + (height - side) / 2.0, side, side);
         let tint = colour_of(&tile.tint).unwrap_or(if tile.danger { self.theme.danger } else { self.theme.accent });
-        let paint = Paint::Box { fill: Fill::Solid(tint), radius: size * 0.45, border: None };
+        let ground = blend(self.theme.card, tint, 0.22);
+        let paint = Paint::Box { fill: Fill::Solid(ground), radius: size * 0.45, border: None };
         self.scene.push(&format!("{name}/tint"), square, self.scroller, paint);
         let inner = Rect::new(square.x + side * 0.2, square.y + side * 0.2, side * 0.6, side * 0.6);
-        let paint = Paint::Icon { name: tile.icon.clone(), color: Rgba([255; 4]) };
+        let paint = Paint::Icon { name: tile.icon.clone(), color: blend(self.theme.text, tint, 0.65) };
         self.scene.push(&format!("{name}/icon"), inner, self.scroller, paint);
 
         let left = square.right() + pad;
@@ -1476,6 +1561,9 @@ impl Laying<'_> {
     fn field(&mut self, at: usize, field: Field, label: &str, value: &str) {
         let size = self.size;
         let Some(key) = self.take() else { return };
+        if field == Field::Find {
+            return self.search(at, key, label, value);
+        }
         let style = TextStyle::new(size * 0.85, self.theme.text_secondary).lines(2);
         let label_h = self.text.measure(label, &style, self.width).height;
         let rect = Rect::new(0.0, self.top, self.width, label_h);
@@ -1498,6 +1586,23 @@ impl Laying<'_> {
         let line = Typed { key, label, shown: &shown, spoken, rect, focus, scroller: self.scroller };
         typed(self.scene, self.theme, size, line);
         self.top += rect.h + size * 0.7;
+    }
+
+    /// The search over the rows, in the middle: what it is for stands in it until something is typed.
+    fn search(&mut self, at: usize, key: &'static str, label: &str, value: &str) {
+        let size = self.size;
+        let width = self.width.min(size * 36.0);
+        let rect = Rect::new((self.width - width) / 2.0, self.top, width, size * 2.6);
+        let focus = self.focus(None);
+        let line = Typed { key, label, shown: value, spoken: value.to_owned(), rect, focus, scroller: self.scroller };
+        typed(self.scene, self.theme, size, line);
+        if value.is_empty() {
+            let inside = Rect::new(rect.x + size * 0.8, rect.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
+            let style = TextStyle::new(size, self.theme.text_secondary).lines(1);
+            let paint = Paint::Text { text: tr(label), style };
+            self.scene.push(&format!("pref/item/{at}/hint"), inside, self.scroller, paint);
+        }
+        self.top += rect.h + size * 0.4;
     }
 
     /// The server's name as the frame draws it: its badge, then the name run by run.

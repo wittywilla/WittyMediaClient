@@ -47,6 +47,12 @@ pub fn named(name: &str) -> String {
             "M12 2a10 10 0 1 0 0 20a2.5 2.5 0 0 0 2-4c-.8-1.2 0-3 2-3h2a4 4 0 0 0 4-4c0-5-4.5-9-10-9zM5.5 11a1.5 1.5 0 1 \
              1 3 0a1.5 1.5 0 1 1-3 0zM8.5 6.8a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1-3 0zM13.5 7.2a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1-3 0z"
         }
+        "Calendar" => "M4 5h16v16H4zM6 10v9h12v-9zM7 2h2v4H7zM15 2h2v4h-2z",
+        "Star" => "M12 2l3 7h7l-5.5 4.5l2 7.5l-6.5-4.5L5.5 21l2-7.5L2 9h7z",
+        "Lock" => "M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zM9 10h6V7a3 3 0 0 0-6 0z",
+        "Folder" => "M2 5h7l2 3h11v11H2z",
+        "Audio" => "M9 4l11-2v14a3 3 0 1 1-2-2.8V7l-7 1.3V18a3 3 0 1 1-2-2.8z",
+        "Skip" => "M4 5l9 7l-9 7zM14 5h3v14h-3z",
         "Keyboard" => "M2 6h20v12H2zM5 9v2h2V9zM9 9v2h2V9zM13 9v2h2V9zM17 9v2h2V9zM7 14v2h10v-2z",
         "Server" => "M3 4h18v7H3zM6 6.5v2h2v-2zM3 13h18v7H3zM6 15.5v2h2v-2z",
         "Wand" => "M3 19L14 8l2 2L5 21zM17 2l1 3l3 1l-3 1l-1 3l-1-3l-3-1l3-1z",

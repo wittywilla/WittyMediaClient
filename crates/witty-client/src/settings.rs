@@ -92,13 +92,13 @@ impl Page {
             Self::Password => "Password",
             Self::TwoFactor => "Two-step sign-in",
             Self::Confirm => "Your password again",
-            Self::Name => "Server name and badge",
+            Self::Name => "Name and logo",
             Self::Network => "Network",
             Self::Device => "This device",
             Self::Look => "Look and theme",
             Self::FirstLook => "Choose a layout",
             Self::FirstTheme => "Choose colors",
-            Self::Playing => "While watching",
+            Self::Playing => "Playing on this device",
             Self::Household => "Signing in and kids",
             Self::People(page) => page.title(),
             Self::Style(page) => page.title(),
@@ -142,6 +142,8 @@ pub enum Field {
     /// A line of a page about people.
     People(people::Line),
     Style(style::Line),
+    /// The search over the settings' rows.
+    Find,
 }
 
 impl Field {
@@ -169,6 +171,7 @@ impl Field {
             Self::ConfirmCode => 32,
             Self::ServerName => brand::MOST_LETTERS,
             Self::Hex => 7,
+            Self::Find => 64,
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
@@ -297,7 +300,7 @@ pub enum Press {
     Servers,
     /// A page of the server, by its route.
     Route(String),
-    /// Sign in another device from this one.
+    /// Connect a device from this one.
     ApproveDevice,
     /// A button of the help and diagnostics pages.
     Diagnostics(crate::diagnostics::Do),
@@ -438,6 +441,12 @@ pub enum Group {
 pub enum Item {
     Heading(String),
     Text(String, Tone),
+    /// Who is signed in, on a card across the top with the buttons that follow.
+    Header {
+        avatar: Avatar,
+        label: String,
+        value: String,
+    },
     /// A whole-width button: what it opens, and what that holds now.
     Row {
         label: String,
@@ -1053,6 +1062,7 @@ impl View {
             looks_after: self.people.looks_after(),
             features: &self.features,
             mine: &self.people.mine,
+            find: self.texts.get(&Field::Find).map_or("", String::as_str),
         };
         settings_home::items(&home, cx)
     }
@@ -2232,7 +2242,8 @@ impl View {
             | Field::AwayPassword
             | Field::AwaySecond
             | Field::AwayCode
-            | Field::Invite(_) => {
+            | Field::Invite(_)
+            | Field::Find => {
                 Effect::Next
             }
             Field::People(line) => {

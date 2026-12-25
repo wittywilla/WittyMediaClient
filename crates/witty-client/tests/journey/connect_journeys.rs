@@ -339,7 +339,7 @@ fn a_signed_in_device_approves_the_code_of_another() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.until("the code field", |scene| words(scene).contains(&"The code it shows"));
     sam.type_in("The code it shows", DEVICE_CODE);
     sam.press("Find the device");
@@ -356,7 +356,7 @@ fn a_device_can_be_refused_and_the_password_may_be_asked_for_first() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.type_in("The code it shows", DEVICE_CODE);
     sam.press("Find the device");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
@@ -378,7 +378,7 @@ fn the_password_given_again_lets_the_device_in_and_a_wrong_one_does_not() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.type_in("The code it shows", DEVICE_CODE);
     sam.press("Find the device");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
@@ -403,7 +403,7 @@ fn a_made_code_says_which_device_used_it_and_is_taken_back_when_nobody_did() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.press("Make a code to type on it");
     sam.until("the code", |scene| words(scene).contains(&"W X Y Z 2 3 4 5 6 7"));
     sam.server().made_code_used_by(Some("Living room TV"));
@@ -414,7 +414,7 @@ fn a_made_code_says_which_device_used_it_and_is_taken_back_when_nobody_did() {
     sam.server().made_code_used_by(None);
     sam.until("Home", home);
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.press("Make a code to type on it");
     sam.until("the code", |scene| words(scene).contains(&"W X Y Z 2 3 4 5 6 7"));
     sam.press("Done");
@@ -506,7 +506,7 @@ fn a_scanned_code_of_another_device_is_approved_when_signed_in() {
     let link = format!("wms://pair?v=1&u={}&c={DEVICE_CODE}", sam.address().replace(':', "%3A").replace('/', "%2F"));
     sam.with_camera(Some(picture(&link)), false);
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.press("Scan its QR code");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
 }
@@ -597,7 +597,7 @@ fn approving_takes_the_pin_and_a_wrong_one_says_so() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.type_in("The code it shows", DEVICE_CODE);
     sam.press("Find the device");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
@@ -617,7 +617,7 @@ fn a_signed_in_device_makes_a_code_to_type_on_another() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     open_settings(&mut sam);
-    sam.press("Sign in another device");
+    sam.press("Connect a device");
     sam.press("Make a code to type on it");
     // Drawn in its two halves, and spelled out to a screen reader.
     sam.until("the code", |scene| {

@@ -62,7 +62,7 @@ const SIGNED_BY_CODE: &str = "A code signed this device in";
 const NO_SUCH_LETTER: &str = "Codes have no letters I or O and no digits 0 or 1, as they look alike.";
 
 /// What is said of a QR code that is something else.
-const NOT_OURS: &str = "That QR code isn't from a WittyMediaServer. Look for the one under Sign in another device.";
+const NOT_OURS: &str = "That QR code isn't from a WittyMediaServer. Look for the one under Connect a device.";
 
 /// What is done once a server has been reached and trusted.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -576,6 +576,30 @@ impl Client {
             (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
         );
         let items = view.items(&cx);
+        // On a computer the top menu stays, as the web keeps it: the page stands under it, with nothing at its foot to
+        // close it.
+        let wide = !viewport.tv && !crate::host::in_headset() && viewport.size.0 >= 600.0;
+        let under = self.trail.iter().rev().find_map(|entry| entry.page.as_deref()).map(Page::document);
+        let framed = under.filter(|under| wide && view.first.is_none() && witty_page::framed(under));
+        let around = framed.map(|under| {
+            let mut around = witty_screens::Document {
+                regions: under.regions.clone(),
+                page: under.page.clone(),
+                layout: under.layout.clone(),
+                ..Default::default()
+            };
+            around.page.route = "/settings".into();
+            around
+        });
+        let chrome = self.chrome.as_ref().filter(|_| around.is_some());
+        let room = chrome.zip(around.as_ref()).map_or(*viewport, |(chrome, around)| {
+            let space = chrome.page_space(around);
+            Viewport { size: space.size, insets: space.insets, ..*viewport }
+        });
+        let leaving = match view.leaving() {
+            "Done" if around.is_some() => "",
+            other => other,
+        };
         let show = Show {
             title: view.page.title(),
             items: &items,
@@ -584,11 +608,15 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
-            leaving: view.leaving(),
+            leaving,
         };
         let mut scene = crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-            settings_screens::page(viewport, theme, text, &show)
+            settings_screens::page(&room, theme, text, &show)
         });
+        if let (Some(chrome), Some(around)) = (&mut self.chrome, &around) {
+            chrome.show(around, false);
+            chrome.paint(&mut scene, before, text);
+        }
         // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
         if fresh {
             scene.claim = scene.claim.or(scene.default_focus);
