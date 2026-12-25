@@ -625,7 +625,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
                 .any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
     });
     assert_ne!(sam.scene.background, dawn);
-    assert!(drawn(&sam.scene, "Movies"), "its menu is there");
+    assert!(drawn(&sam.scene, "Films"), "its menu is there");
     sam.press("Leave it as it was");
     sam.until("no preview", |scene| !words(scene).contains(&"Use this"));
     assert_eq!(choices(&sam), 0);
@@ -685,7 +685,7 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     assert!(chosen(&sam.scene)[0].starts_with("classic."), "{:?}", chosen(&sam.scene));
     // Every look is drawn: its Home has the same made-up titles in it.
     let pictures = |scene: &Scene| {
-        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Movies")).count()
+        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Films")).count()
     };
     sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
     sam.press("rail. ");
@@ -1013,9 +1013,8 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 5.0).abs() < 0.01);
     sam.press("Back 10 seconds");
     assert!(sam.player.status().position < 0.2);
-    sam.press("Forward 10 seconds");
-    assert_eq!(sam.player.status().position, 10.0);
-    sam.press("Forward 10 seconds");
+    // Forward goes further than back, and stops at the end.
+    sam.press("Forward 30 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");
     assert_eq!(sam.player.status().position, 10.0);
@@ -1466,7 +1465,7 @@ impl Person {
         sam.signs_in_as(NAME);
         // The menu is asked for after the page is shown, and a page can say "Films" itself: wait for the menu's own
         // stops, or the walk can begin before there is a menu to walk into.
-        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Movies"));
+        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Films"));
         sam.settles();
         sam
     }
@@ -1609,11 +1608,11 @@ fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
 fn a_library_in_the_menu_opens_its_page() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "classic");
-    sam.press("Movies");
+    sam.press("Films");
     sam.until("the library", |scene| on(scene, "library", "/library/1"));
     // It's the entry now.
     let current = sam.scene.nodes.iter().find_map(|node| node.access.as_ref().filter(|access| access.selected));
-    assert_eq!(current.map(|access| access.label.as_str()), Some("Movies"));
+    assert_eq!(current.map(|access| access.label.as_str()), Some("Films"));
     assert!(sam.asked_about("library", "library", "1") > 0);
 }
 
@@ -1646,7 +1645,7 @@ fn a_change_of_look_redraws_the_frame() {
     let mut sam = Person::framed(DESKTOP, "lumen");
     let place = |sam: &Person| {
         let node =
-            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Movies"));
+            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Films"));
         sam.scene.on_screen(node.unwrap()).0
     };
     // Along the top: Films is high up.
@@ -1658,7 +1657,7 @@ fn a_change_of_look_redraws_the_frame() {
     // Films is at the left in both looks, so what tells the sidebar is that Films has gone down.
     sam.until("a sidebar", |scene| {
         scene.nodes.iter().any(|node| {
-            node.access.as_ref().is_some_and(|access| access.label == "Movies") && scene.on_screen(node).0.y > top.y
+            node.access.as_ref().is_some_and(|access| access.label == "Films") && scene.on_screen(node).0.y > top.y
         }) && scene.scrollers[0].viewport.w > 0.0
     });
     let side = place(&sam);
@@ -1856,7 +1855,7 @@ fn the_corner_stands_above_the_pages_dock() {
         sam.server().look("lumen");
         sam.view = DESKTOP;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Movies"));
+        sam.until("the menu", |scene| words(scene).contains(&"Films"));
         assert!(sam.app.play_in_corner(playing("/")));
         go(&mut sam, "/library/1");
         sam.until("the library", |scene| on(scene, "library", "/library/1"));
@@ -1923,7 +1922,7 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         sam.server().look(look.split(' ').nth(1).unwrap());
         sam.view = view;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Movies"));
+        sam.until("the menu", |scene| words(scene).contains(&"Films"));
         sam.settles();
         if form == "phone" {
             assert!(sam.rect_of("Options").is_some(), "{look}: the dock is behind an Options button");
@@ -1980,7 +1979,7 @@ fn a_corner_keeps_clear_of_a_dock_at_the_side() {
     sam.server().look("lumen");
     sam.view = DESKTOP;
     sam.signs_in_as(NAME);
-    sam.until("the menu", |scene| words(scene).contains(&"Movies"));
+    sam.until("the menu", |scene| words(scene).contains(&"Films"));
     sam.settles();
     assert!(sam.app.play_in_corner(playing("/")));
     go(&mut sam, "/library/1");
@@ -2810,7 +2809,7 @@ fn change_server_opens_the_list_and_an_address_can_be_typed_there() {
     assert!(words(&sam.scene).contains(&"Used before"));
     // Nothing is before it: Back leaves the app.
     assert!(!sam.app.event(Event::Back, &mut Ask::default()));
-    sam.press("Enter an address");
+    sam.at_the_form();
     assert_eq!(field_value(&sam, "Server address"), "");
 
     // From the profiles, too.
@@ -2936,7 +2935,7 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     );
     assert!(asked.load(Ordering::Relaxed) >= 1);
     // Leaving the list stops the asking.
-    sam.press("Enter an address");
+    sam.at_the_form();
     std::thread::sleep(Duration::from_millis(200));
     let then = asked.load(Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(600));
@@ -3122,7 +3121,7 @@ fn plays_songs(sam: &mut Person, start: usize) {
     let note = "Not now";
     sam.until("the note", |scene| words(scene).contains(&note));
     sam.press(note);
-    sam.until("the controls", |scene| words(scene).contains(&"Up next") && !words(scene).contains(&note));
+    sam.until("the controls", |scene| words(scene).contains(&"Queue") && !words(scene).contains(&note));
 }
 
 /// Waits until the queue is on the server and the bar or the player shows it.
@@ -3143,7 +3142,7 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     queue_is(&mut sam, "the list as the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     assert_eq!(opened(&sam), 1);
     // Music: the title is centred with what it is from under it, and the player has the queue's buttons.
-    assert!(words(&sam.scene).contains(&"Song 1-2, Made-up Band"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).contains(&"Song 1-2") && words(&sam.scene).contains(&"Made-up Band"), "{:?}", words(&sam.scene));
     assert!(words(&sam.scene).contains(&"Previous") && words(&sam.scene).contains(&"Next"));
     all_reachable(&sam.scene);
 
@@ -3171,35 +3170,36 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     sam.signs_in();
     plays_songs(&mut sam, 1);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
-    sam.press("Up next");
-    // It is the first tab; the current row has no buttons, the others have them, and the ends have the right ones disabled.
+    sam.press("Queue");
+    // The current row is marked, every row has its buttons, and the ends have the right ones disabled.
     assert!(!words(&sam.scene).contains(&"Nothing plays after this."));
     let said = |scene: &Scene, label: &str| {
         scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label == label).cloned()
     };
-    assert!(said(&sam.scene, "Now playing: Song 1-2, Made-up Band").is_some());
-    assert!(said(&sam.scene, "Play Song 1-1, Made-up Band").is_some());
-    assert!(said(&sam.scene, "Move Song 1-2, Made-up Band up").is_none());
-    assert!(said(&sam.scene, "Move Song 1-1, Made-up Band up").unwrap().disabled);
-    assert!(said(&sam.scene, "Move Song 1-3, Made-up Band down").unwrap().disabled);
-    assert!(said(&sam.scene, "Repeat: off").is_some());
+    assert!(said(&sam.scene, "Song 1-2, Made-up Band").is_some_and(|row| row.selected));
+    assert!(said(&sam.scene, "Song 1-1, Made-up Band").is_some_and(|row| !row.selected));
+    assert!(said(&sam.scene, "Move Song 1-1 up").unwrap().disabled);
+    assert!(said(&sam.scene, "Move Song 1-3 down").unwrap().disabled);
+    assert_eq!(said(&sam.scene, "Repeat").and_then(|repeat| repeat.value).as_deref(), Some("Off"));
     all_reachable(&sam.scene);
 
     // Moving down, then removing, then the repeat words.
-    sam.press("Move Song 1-1, Made-up Band down");
+    sam.press("Move Song 1-1 down");
     queue_is(&mut sam, "moved", &["Song 1-2", "Song 1-1", "Song 1-3"], "Song 1-2");
     sam.until("the new order", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1, Made-up Band up")
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1 up")
     });
-    sam.press("Remove Song 1-3, Made-up Band");
+    sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed", &["Song 1-2", "Song 1-1"], "Song 1-2");
-    sam.press("Repeat: off");
+    sam.press("Repeat");
     sam.waits_for("repeat all", |sam| sam.server().queue(NAME)["repeat"] == "all");
-    sam.until("the words", |scene| said(scene, "Repeat: all").is_some());
-    sam.press("Repeat: all");
+    sam.until("the words", |scene| {
+        said(scene, "Repeat").and_then(|repeat| repeat.value).as_deref() == Some("The whole queue")
+    });
+    sam.press("Repeat");
     sam.waits_for("repeat one", |sam| sam.server().queue(NAME)["repeat"] == "one");
     // Pressing a row jumps to it, and plays it.
-    sam.press("Play Song 1-1, Made-up Band");
+    sam.press("Song 1-1, Made-up Band");
     queue_is(&mut sam, "jumped", &["Song 1-2", "Song 1-1"], "Song 1-1");
     sam.waits_for("it plays", |sam| opened(sam) == 2);
 }
@@ -3270,15 +3270,15 @@ fn a_stale_queue_is_redrawn_and_the_edit_goes_again_when_it_still_applies() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.press("Up next");
+    sam.press("Queue");
     // Another screen of this sign-in changed the queue; its event hasn't been heard yet when this one edits.
     sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
     sam.server().add_from_elsewhere(NAME, "song-4-1", false);
-    sam.press("Remove Song 1-3, Made-up Band");
+    sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed on the fresh queue", &["Song 1-1", "Song 1-2", "Song 4-1"], "Song 1-1");
     // The redrawn list has the other screen's title too.
     sam.until("the new title", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Play Song 4-1, Made-up Band")
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Song 4-1, Made-up Band")
     });
 }
 
@@ -3289,12 +3289,12 @@ fn an_edit_of_an_entry_that_is_gone_says_so() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.press("Up next");
+    sam.press("Queue");
     // The other screen removes the entry this one is about to move.
     let queue = sam.server().queue(NAME);
     let gone = queue["items"][2]["entryId"].as_str().unwrap().to_owned();
     sam.server().remove_from_elsewhere(NAME, &gone);
-    sam.press("Move Song 1-3, Made-up Band up");
+    sam.press("Move Song 1-3 up");
     sam.until("the note", |scene| words(scene).iter().any(|text| text.contains("changed")));
     assert_eq!(kept(&sam).0, ["Song 1-1", "Song 1-2"]);
 }
@@ -3349,7 +3349,7 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     assert!(sam.scene.nodes.iter().any(|node| node.action.as_ref() == Some(&action)), "{there:?}");
     assert!(sam.scene.nodes.iter().any(|node| node.action == Some(Action::App("bar/dismiss"))), "{there:?}");
     sam.app.act(action, &mut Ask::default());
-    sam.until("the player", |scene| words(scene).contains(&"Up next"));
+    sam.until("the player", |scene| words(scene).contains(&"Queue"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 5-2"));
     assert_eq!(opened(&sam), 1);
