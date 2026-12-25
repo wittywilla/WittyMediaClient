@@ -93,7 +93,8 @@ pub fn tag() -> String {
 /// A time of day as the region writes it: `15:57`, or `3:57 PM` where the hours are told in twelves.
 pub fn time_of_day(hour: i64, minute: i64) -> String {
     static TWELVES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let twelves = *TWELVES.get_or_init(|| sys_locale::get_locale().is_some_and(|locale| in_twelves(&locale)));
+    // The tests read the same whatever machine runs them.
+    let twelves = *TWELVES.get_or_init(|| !cfg!(test) && sys_locale::get_locale().is_some_and(|locale| in_twelves(&locale)));
     written(hour, minute, twelves)
 }
 
