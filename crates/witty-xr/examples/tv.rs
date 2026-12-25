@@ -9,7 +9,7 @@ mod stage;
 
 use std::path::Path;
 
-use glam::{EulerRot, Mat4, Quat, Vec3};
+use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use witty_xr::render::{Behind, Glow, Painter, Targets, World, eyes_at};
 use witty_xr::rooms::{self, Kind};
 use witty_xr::sets::draw::{Light, Standing};
@@ -101,6 +101,7 @@ fn living(folder: &Path, only: &str) {
             open: 1.0,
             dot: 0.0,
             grey: 0.0,
+            levels: Vec2::ZERO,
             channel: None,
             shade: 1.0,
         };
