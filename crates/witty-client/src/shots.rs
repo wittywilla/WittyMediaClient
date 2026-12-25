@@ -767,14 +767,14 @@ fn channels(now: i64) -> Vec<crate::livetv::Channel> {
     use crate::livetv::{Channel, Programme};
     let start = now - now.rem_euclid(1800);
     let on = [
-        ("Harbour Lights", "The Long Way Round", 2, 5),
+        ("Harbor Lights", "The Long Way Round", 2, 5),
         ("The Evening Garden", "", 0, 0),
         ("A Very Long Programme Title That Goes On For Quite A While", "Part One: Everything Before Breakfast", 1, 12),
         ("Mountain Weather", "", 0, 0),
         ("Quiet Trains", "Across the Valley", 4, 3),
     ];
     let names =
-        ["Harbour One", "Garden", "Lantern Films", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
+        ["Harbor One", "Garden", "Lantern Films", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
     names
         .into_iter()
         .enumerate()
@@ -1328,7 +1328,8 @@ fn view_of(wide: u32, high: u32, turn: u32) -> Vec<u8> {
 
 /// The made-up server's page or menu, with its titles called movies.
 fn movies(json: &[u8]) -> Vec<u8> {
-    String::from_utf8_lossy(json).replace("Film", "Movie").into_bytes()
+    let words = String::from_utf8_lossy(json).replace("Film", "Movie").replace("film ", "movie ");
+    words.replace("\"Movie 1\"", "\"The Paper Lighthouse\"").into_bytes()
 }
 
 /// Home, a movie's page, playing, Live TV and the settings, as a computer shows them in the house theme: the pictures
@@ -1349,12 +1350,18 @@ fn the_pages_put_beside_the_webs() {
     let space = witty_page::Space { size: viewport.size, ..witty_page::Space::default() };
     let menu = movies(&witty_mock_server::menu("desktop", "lumen").expect("a menu"));
     let menu = witty_page::parse_menu(&menu).expect("a menu");
+    let shell = menu.shell.clone();
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, &names, &mut text).expect("a frame");
 
     let page = |screen: &str, about: &str| {
         let json = movies(&witty_mock_server::page(screen, "desktop", about).expect("a page"));
-        witty_page::parse(&json).expect("a page")
+        let mut document = witty_page::parse(&json).expect("a page");
+        // The made-up pages say nothing of the frame they stand in: the menu's own is theirs, as a server has it.
+        if let Some(layout) = &mut document.layout {
+            layout.shell.clone_from(&shell);
+        }
+        document
     };
     for (file, document) in [("home", page("home", "")), ("movie", page("detail", "101"))] {
         let around = chrome.page_space(&document);
