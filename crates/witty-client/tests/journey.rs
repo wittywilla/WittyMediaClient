@@ -600,20 +600,6 @@ fn live_events_ask_for_home_again() {
 }
 
 /// Whether the frame's menu is drawn.
-<<<<<<< HEAD
-fn dbg_walk(tag: &str, scene: &Scene, reached: &std::collections::HashSet<NodeId>) {
-    for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
-        eprintln!("WALK {tag} {} {:?} {:?} {:?} {:?}", reached.contains(&node.id), node.id, node.access.as_ref().map(|a| &a.label), node.focus.as_ref().map(|f| &f.group), (node.rect.x as i32, node.rect.y as i32, node.rect.w as i32, node.rect.h as i32));
-    }
-}
-
-/// Where an arrow takes focus, as the window does it: where the app says, and else the next thing that way.
-fn towards(app: &Client, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
-    app.next(scene, from, direction).or_else(|| witty_scene::step(scene, Some(from), direction))
-}
-
-=======
->>>>>>> parent of a72c6a69 (TEMP debug)
 fn has_frame(scene: &Scene) -> bool {
     scene.nodes.iter().any(|node| {
         node.focus.as_ref().is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
