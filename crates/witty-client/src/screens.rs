@@ -2003,7 +2003,7 @@ fn list_sheet(
     }
     let (row_h, between) = (size * 2.8, size * 0.4);
     let pitch = row_h + between;
-    let Laid { places, across, high: at_y } = laid;
+    let Laid { head, places, across, high: at_y } = laid;
     let content = at_y.max(list.h.min(pitch));
     let most = (content - list.h).max(0.0);
     // What is chosen, or else the first line there is to press.
@@ -2037,6 +2037,13 @@ fn list_sheet(
             Some(Access::new(Role::Text, words));
     }
     let names = choose_names();
+    if let Some(top) = head {
+        let words = player_menus::SIZE_WORDS;
+        let style = TextStyle::new(size * 0.9, theme.text_secondary).bold();
+        let rect = Rect::new(size * 0.5, top, list.w - size, size * 1.3);
+        scene.push("sheet/sizes", rect, scroller, Paint::Text { text: words.into(), style }).access =
+            Some(Access::new(Role::Heading, words));
+    }
     let group = choices(scene, "sheet/choices", list, None, named.map_or(sheet.tab.label(), |(name, _)| name));
     let mut order = 10_u32;
     for (at, row) in rows.iter().enumerate() {
@@ -2125,6 +2132,13 @@ fn list_sheet(
             }
             continue;
         }
+        if let Some(word) = size_word(row) {
+            // Its name is over the row, so it says only how large.
+            let inside = Rect::new(rect.x, rect.y + (row_h - size * 1.3) / 2.0, rect.w, size * 1.3);
+            let style = TextStyle::new(size * 0.9, color).bold().centered();
+            scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: word.into(), style });
+            continue;
+        }
         let before = if let Some(url) = &row.picture {
             let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.4, placeholder: theme.border };
             let wide = (row_h - size * 0.4) * 16.0 / 9.0;
@@ -2154,6 +2168,8 @@ fn list_sheet(
 /// Where the lines of a list stand (left edge, top, width and height), how many are beside each other, and how tall
 /// they are together.
 struct Laid {
+    /// Where the name over the subtitle sizes stands, when there are sizes.
+    head: Option<f32>,
     places: Vec<(f32, f32, f32, f32)>,
     across: usize,
     high: f32,
@@ -2165,15 +2181,28 @@ fn sliver(laid: &Laid, room: f32) -> f32 {
     if laid.high <= room {
         return 0.0;
     }
-    let Some(last) = laid.places.iter().rposition(|place| place.1 < room) else { return 0.0 };
+    // The lowest line that starts in the room. Lines don't always stand in the order of their rows.
+    let lowest = |under: f32| {
+        let places = laid.places.iter().enumerate().filter(|(_, place)| place.1 < under);
+        places.max_by(|a, b| a.1.1.total_cmp(&b.1.1)).map(|(at, _)| at)
+    };
+    let Some(last) = lowest(room) else { return 0.0 };
     let shows = |at: usize| (room - laid.places[at].1) / laid.places[at].3.max(1.0);
     if shows(last) >= 0.4 {
         return 0.0;
     }
     // The line before it is the one to cut, then.
     let top = laid.places[last].1;
-    let before = laid.places[..last].iter().rfind(|place| place.1 < top);
+    let before = lowest(top).map(|at| laid.places[at]);
     before.map_or(0.0, |place| (room - place.1 - place.3 * 0.6).max(0.0))
+}
+
+/// What is said instead of the sizes for subtitles that are pictures.
+pub const PICTURE_SIZE: &str = "These subtitles are pictures, so their size can't be changed.";
+
+/// "Large" out of a row that sets the subtitle size.
+fn size_word(row: &Row) -> Option<&str> {
+    row.label.strip_suffix(player_menus::SIZE_WORDS)?.strip_suffix(" text · ")
 }
 
 fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {
@@ -2187,7 +2216,31 @@ fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {
     // Tiles share a line; anything else has its own.
     let mut places: Vec<(f32, f32, f32, f32)> = Vec::with_capacity(rows.len());
     let (mut at_y, mut column, mut line_h) = (0.0_f32, 0_usize, 0.0_f32);
+    // Subtitle sizes, or why there are none, stand over the tracks, so that they are seen without scrolling past
+    // every language: under their name, side by side.
+    let sizes = rows.iter().filter(|row| size_word(row).is_some()).count();
+    let beside = if room >= size * 16.0 { 4 } else { 2 };
+    let head = (sizes > 0).then_some(0.0);
+    let chip = (room - between * (beside - 1) as f32) / beside as f32;
+    let sizes_top = if sizes > 0 { size * 1.8 } else { 0.0 };
+    let band = if sizes > 0 { sizes_top + sizes.div_ceil(beside) as f32 * (row_h + between) } else { 0.0 };
+    at_y += band;
+    let note_top = at_y;
+    let notes: f32 = rows.iter().filter(|row| row.label == PICTURE_SIZE).map(|_| size * 3.6 + between).sum();
+    at_y += notes;
+    let mut nth = 0;
     for row in rows {
+        if size_word(row).is_some() {
+            let (line, place) = (nth / beside, nth % beside);
+            let left = place as f32 * (chip + between);
+            places.push((left, sizes_top + line as f32 * (row_h + between), chip, row_h));
+            nth += 1;
+            continue;
+        }
+        if row.label == PICTURE_SIZE {
+            places.push((0.0, note_top, room, size * 3.6));
+            continue;
+        }
         let tile = across > 1 && row.look == Look::Radio;
         if !tile && column > 0 {
             at_y += line_h + between;
@@ -2211,7 +2264,7 @@ fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {
         at_y += line_h + between;
     }
     // Nothing in it is said in words, which take a line and a half.
-    Laid { places, across, high: if rows.is_empty() { size * 3.0 } else { (at_y - between).max(row_h) } }
+    Laid { head, places, across, high: if rows.is_empty() { size * 3.0 } else { (at_y - between).max(row_h) } }
 }
 
 /// How a line's room is shared between its words and what stands at its end, which takes only what it needs. Where both
@@ -3805,4 +3858,23 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         x += wide + text * 0.5;
     }
     ids
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn subtitle_sizes_stand_side_by_side_over_every_language() {
+        let row = |label: &str| Row { label: label.into(), works: true, ..Row::default() };
+        let rows: Vec<Row> = std::iter::once(row("Off"))
+            .chain((0..20).map(|_| row("English · Text")))
+            .chain(["Small", "Normal", "Large", "Huge"].map(|size| row(&format!("{size} text · Subtitle size"))))
+            .collect();
+        let laid = lay(&rows, 16.0, 350.0, true);
+        let sizes = &laid.places[21..];
+        assert!(sizes.iter().all(|place| place.1 == sizes[0].1 && place.1 < laid.places[0].1));
+        assert!(sizes[3].0 + sizes[3].2 <= 350.5);
+        assert_eq!(size_word(&rows[24]), Some("Huge"));
+    }
 }
