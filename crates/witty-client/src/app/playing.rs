@@ -238,6 +238,7 @@ impl Client {
             let place = film.view.filterer.allowed(place, false, film.duration);
             film.view.sent(film.status.position, place, Instant::now());
             if let Some(player) = &mut self.player {
+                super::signs_in(player.as_mut(), self.api.as_ref());
                 match player.open(&film.url, place) {
                     Ok(()) => {
                         (film.view.trouble, film.applied) = (None, false);

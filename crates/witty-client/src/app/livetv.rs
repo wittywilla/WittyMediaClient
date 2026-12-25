@@ -653,10 +653,13 @@ impl Client {
             (When::Past { .. }, _) => LiveStart::Oldest,
         };
         let opened = match &mut self.player {
-            Some(player) => player.open_live(&url, start).map(|()| {
-                player.mute(muted);
-                player.play();
-            }),
+            Some(player) => {
+                super::signs_in(player.as_mut(), self.api.as_ref());
+                player.open_live(&url, start).map(|()| {
+                    player.mute(muted);
+                    player.play();
+                })
+            }
             None => Err(self.no_player.clone()),
         };
         if let Err(problem) = opened {
