@@ -234,6 +234,9 @@ pub struct Game {
     ports: Vec<u8>,
     started: Instant,
     menu_held: bool,
+    start_hold: keys::StartHold,
+    /// How often the menu was opened here.
+    pub menus: u32,
     rumbles: Vec<Rumble>,
     /// The players whose controller's movement the game reads.
     moved: BTreeSet<u8>,
@@ -349,6 +352,8 @@ impl Game {
             ports: Vec::new(),
             started: Instant::now(),
             menu_held: false,
+            start_hold: keys::StartHold::default(),
+            menus: 0,
             rumbles: Vec::new(),
             moved: BTreeSet::new(),
             moved_at: Instant::now(),
@@ -379,6 +384,11 @@ impl Game {
             next: Vec::new(),
             then: None,
         }
+    }
+
+    /// "tv", "phone", "desktop" or "tablet".
+    pub fn device(&self) -> &'static str {
+        self.device
     }
 
     fn begin(&mut self) {
@@ -675,6 +685,11 @@ impl Game {
         if self.turbo() {
             self.send();
         }
+        if self.start_hold.over(now) && self.playing() {
+            self.menu_held = true;
+            self.open_menu();
+            changed = true;
+        }
         changed
     }
 
@@ -683,7 +698,7 @@ impl Game {
         let quiet = self.lost_at.filter(|_| self.stage == Stage::Playing).map(|at| at + QUIET);
         let note = self.note.as_ref().map(|(.., until)| *until);
         let taps = self.taps.iter().map(|(_, until)| *until).min();
-        [self.due, turbo, quiet, note, taps, self.rewinding].into_iter().flatten().min()
+        [self.due, turbo, quiet, note, taps, self.rewinding, self.start_hold.due()].into_iter().flatten().min()
     }
 
     fn turbo(&self) -> bool {
@@ -1209,9 +1224,13 @@ impl Game {
 
     /// The controllers as they are now. A new one is the next player that nobody is.
     fn take_pads(&mut self, held: Vec<Held>) {
-        let before = self.pads.len();
-        self.pads.retain(|pad| held.iter().any(|held| held.id == pad.held.id));
-        let mut changed = before != self.pads.len();
+        let (kept, gone): (Vec<Hooked>, Vec<Hooked>) =
+            std::mem::take(&mut self.pads).into_iter().partition(|pad| held.iter().any(|held| held.id == pad.held.id));
+        self.pads = kept;
+        let mut changed = !gone.is_empty();
+        for pad in gone {
+            self.say(format!("Player {}’s controller disconnected.", pad.port + 1), true);
+        }
         for held in held {
             if let Some(pad) = self.pads.iter_mut().find(|pad| pad.held.id == held.id) {
                 pad.held = held;
@@ -1250,6 +1269,8 @@ impl Game {
         if changed {
             self.seated();
         }
+        let start = self.pads.iter().any(|pad| keys::holds_start(&pad.held));
+        self.start_hold.seen(start, self.playing(), Instant::now());
         let asks = self.pads.iter().any(|pad| keys::asks_menu(&pad.held));
         if asks && !self.menu_held && self.playing() {
             self.menu_held = true;
@@ -1619,6 +1640,7 @@ impl Game {
         if self.stage != Stage::Playing || self.menu.is_some() {
             return;
         }
+        self.menus = self.menus.saturating_add(1);
         self.open_page(Page::Main);
         self.let_go();
         self.hold(true);
@@ -1639,6 +1661,7 @@ impl Game {
             self.hold(false);
             // What is still held from the menu isn't pressed in the game until it is pressed again.
             self.menu_held = true;
+            self.start_hold.spent();
         }
     }
 
