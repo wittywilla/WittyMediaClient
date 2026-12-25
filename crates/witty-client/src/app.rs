@@ -2434,6 +2434,10 @@ impl Client {
                 if playback.has_video && named.series.is_none() {
                     named.series = api.series(&item);
                 }
+                // A title started from its page comes with no picture, and the lock screen shows one.
+                if named.picture.is_none() {
+                    named.picture = api.art(&item);
+                }
                 (playback, named)
             });
             // Read on the page of a book says play as well, and the server has nothing to play for it.
