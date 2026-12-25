@@ -33,6 +33,8 @@ const STALL: Duration = Duration::from_secs(4);
 const RESTART: Duration = Duration::from_secs(120);
 /// A remote's button says only that it was pressed: the game sees it held this long.
 const TAP: Duration = Duration::from_millis(110);
+/// A remote's Play/Pause, as the key it is.
+const PLAY_PAUSE: &str = "MediaPlayPause";
 /// How far Rewind in the menu goes back.
 const REWIND: Duration = Duration::from_secs(3);
 const NOTE: Duration = Duration::from_secs(4);
@@ -238,6 +240,8 @@ pub struct Game {
     ports: Vec<u8>,
     started: Instant,
     menu_held: bool,
+    /// What an Apple TV's own remote holds of OK and Play/Pause.
+    remote_down: [bool; 2],
     /// Each port's buttons that were down when the menu closed: the game hears them once they were let go.
     spent: [u16; 8],
     start_hold: keys::StartHold,
@@ -359,6 +363,7 @@ impl Game {
             ports: Vec::new(),
             started: Instant::now(),
             menu_held: false,
+            remote_down: [false; 2],
             spent: [0; 8],
             start_hold: keys::StartHold::default(),
             menus: 0,
@@ -637,8 +642,7 @@ impl Game {
                 (picture, self.fresh) = (true, true);
                 let hints = self.values.on("controller.hints", true);
                 if hints && self.only_remote() && self.device == "tv" && self.started_once() {
-                    let words = "A remote has only arrows and OK. Connect a controller for every button. Back opens the menu.";
-                    self.say(words.into(), false);
+                    self.say(self.remote_words(), false);
                 }
                 // Also after a break that was too short to be said.
                 (self.due, self.lost_at, self.tries) = (None, None, 0);
@@ -673,6 +677,20 @@ impl Game {
     /// Whether no controller is here: none at all, or only the TV's own remote.
     fn only_remote(&self) -> bool {
         self.pads.iter().all(|pad| is_remote(&pad.held))
+    }
+
+    /// What someone with only a TV's remote is told as the game starts.
+    fn remote_words(&self) -> String {
+        let id = self.keyboard.target(PLAY_PAUSE);
+        let button = self.controls.targets.iter().find(|target| Some(target.id) == id);
+        let (has, does) = match button {
+            Some(target) if !target.label.is_empty() => {
+                (", OK and Play/Pause", format!(" Play/Pause is the {} button.", target.label))
+            }
+            Some(_) => (", OK and Play/Pause", String::new()),
+            None => (" and OK", String::new()),
+        };
+        format!("A remote has only arrows{has}.{does} Connect a controller for every button. Menu or Back opens the menu.")
     }
 
     /// The first picture there ever was of this game, and not one after a break.
@@ -1206,6 +1224,34 @@ impl Game {
         self.press_key("Enter");
     }
 
+    /// Play/Pause, where the system tells of it as such and not as a key. On a TV it is the remote's button: the game's
+    /// button for it, and the menu where the game has none. Elsewhere it opens the menu.
+    pub fn play_pause(&mut self) {
+        if self.device == "tv" && self.playing() && self.keyboard.has_key(PLAY_PAUSE) {
+            return self.press_key(PLAY_PAUSE);
+        }
+        self.open_menu();
+    }
+
+    /// An Apple TV's own remote is read as a controller, whose buttons are not the remote's: its OK and Play/Pause are
+    /// what the remote map says they are, and its Menu button is Back, and no Start of the game's.
+    fn remote_pad(&mut self, held: &mut Held) {
+        held.buttons[9] = 0.0;
+        // A PC has no remote map.
+        if matches!(self.apart, Some(Apart::Pc(_))) {
+            return;
+        }
+        for (at, (button, code)) in [(0, "Enter"), (1, PLAY_PAUSE)].into_iter().enumerate() {
+            let down = std::mem::take(&mut held.buttons[button]) > 0.5;
+            let was = std::mem::replace(&mut self.remote_down[at], down);
+            if down && self.keyboard.has_key(code) {
+                self.keys_down.insert(code.to_owned());
+            } else if was {
+                self.keys_down.remove(code);
+            }
+        }
+    }
+
     /// The PC's bits for the modifier keys that are down.
     fn mods(&self) -> u8 {
         let held = |name: &str| self.keys_down.iter().any(|code| code.starts_with(name));
@@ -1307,9 +1353,8 @@ impl Game {
             self.say(format!("Player {}’s controller disconnected.", pad.port + 1), true);
         }
         for mut held in held {
-            // An Apple TV's own remote is read as a controller: its Menu button is Back, and no Start of the game's.
             if cfg!(target_os = "tvos") && is_remote(&held) {
-                held.buttons[9] = 0.0;
+                self.remote_pad(&mut held);
             }
             if let Some(pad) = self.pads.iter_mut().find(|pad| pad.held.id == held.id) {
                 let was = pad.held.touchpad;
@@ -2296,13 +2341,14 @@ fn is_remote(held: &Held) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::wire::Target;
 
     /// A game that plays, on a TV, whose server is never there.
     fn playing(remote: serde_json::Value) -> Game {
         let waker = Waker::new(|| {});
         let mut game = Game::new(Api::new("http://127.0.0.1:1".into()), Want::default(), "tv", &waker, true);
         game.controls = serde_json::from_value(json!({
-            "targets": [{"id": 8}], "defaults": { "remote": remote },
+            "targets": [{"id": 0}, {"id": 8}], "defaults": { "remote": remote },
         }))
         .unwrap();
         game.keyboard = keys::Way::keyboard(&game.controls, true);
@@ -2320,6 +2366,33 @@ mod tests {
         // A game with no button for OK opens its menu instead.
         let mut game = playing(json!({}));
         game.ok();
+        assert!(game.menu.is_some() && game.taps.is_empty());
+    }
+
+    #[test]
+    fn a_tv_remotes_play_pause_is_the_games_button() {
+        let mut game = playing(json!({"0": "MediaPlayPause", "8": "OK"}));
+        game.controls.targets = vec![Target { id: 0, label: "B".into() }, Target { id: 8, label: "A".into() }];
+        game.keyboard = keys::Way::keyboard(&game.controls, true);
+        assert!(game.remote_words().contains("Play/Pause is the B button."));
+        // As a key, and as the system's own word for it.
+        assert!(game.input(Input::Key { code: "MediaPlayPause".into(), down: true }));
+        game.input(Input::Key { code: "MediaPlayPause".into(), down: false });
+        game.play_pause();
+        assert_eq!(game.taps.iter().map(|(code, _)| *code).collect::<Vec<_>>(), [PLAY_PAUSE]);
+        assert!(game.menu.is_none());
+        // As an Apple TV's remote holds it, read as a controller: the map's button, not the controller's.
+        let mut held = Held { name: "Apple TV Remote".into(), ..Held::default() };
+        (held.buttons[0], held.buttons[1], held.buttons[9]) = (1.0, 1.0, 1.0);
+        game.remote_pad(&mut held);
+        assert!(held.buttons.iter().all(|button| *button == 0.0));
+        assert!(game.keys_down.contains("Enter") && game.keys_down.contains(PLAY_PAUSE));
+        game.remote_pad(&mut held);
+        assert!(game.keys_down.is_empty());
+        // A game with no button for it opens its menu.
+        let mut game = playing(json!({"8": "OK"}));
+        assert!(!game.remote_words().contains("Play/Pause"));
+        game.play_pause();
         assert!(game.menu.is_some() && game.taps.is_empty());
     }
 

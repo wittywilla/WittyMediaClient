@@ -151,6 +151,11 @@ impl Way {
         Self { keys, ..Self::with(&controls.defaults.options, own.map(|own| &own.options)) }
     }
 
+    /// The game's button a key presses.
+    pub fn target(&self, code: &str) -> Option<u8> {
+        self.keys.get(code).copied()
+    }
+
     pub fn has_key(&self, code: &str) -> bool {
         self.keys.contains_key(code)
     }

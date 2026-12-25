@@ -176,7 +176,8 @@ impl Client {
         let Some(game) = &mut self.game else { return false };
         match heard {
             Heard::PlayPause if game.menu.is_some() => game.close_menu(),
-            Heard::PlayPause | Heard::Pause | Heard::Interrupted(true) => game.open_menu(),
+            Heard::PlayPause => game.play_pause(),
+            Heard::Pause | Heard::Interrupted(true) => game.open_menu(),
             Heard::Play => game.close_menu(),
             _ => return false,
         }
@@ -280,7 +281,7 @@ impl Client {
             Event::Type(node, words) if *node == NodeId::of(drawn::NAME) => game.type_name(Some(words)),
             Event::Erase(node) if *node == NodeId::of(drawn::NAME) => game.type_name(None),
             Event::PlayPause if game.menu.is_some() => game.close_menu(),
-            Event::PlayPause => game.open_menu(),
+            Event::PlayPause => game.play_pause(),
             _ => return false,
         }
         self.game_asked(ask);
