@@ -691,7 +691,7 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     sam.press("rail. ");
     assert!(chosen(&sam.scene)[0].starts_with("rail."));
     sam.press("Next");
-    sam.until("the themes", |scene| words(scene).contains(&"Choose colours"));
+    sam.until("the themes", |scene| words(scene).contains(&"Choose colors"));
     assert_eq!(chosen(&sam.scene), ["House. Dark"]);
     sam.until("the look in the light theme", |scene| {
         scene.nodes.iter().any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
@@ -1013,9 +1013,8 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 5.0).abs() < 0.01);
     sam.press("Back 10 seconds");
     assert!(sam.player.status().position < 0.2);
-    sam.press("Forward 10 seconds");
-    assert_eq!(sam.player.status().position, 10.0);
-    sam.press("Forward 10 seconds");
+    // Forward goes further than back, and stops at the end.
+    sam.press("Forward 30 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");
     assert_eq!(sam.player.status().position, 10.0);
@@ -1160,7 +1159,7 @@ fn a_page_is_asked_for_with_what_it_is_about_in_the_body_and_not_in_the_address(
 
 /// Whether the arranging screen is what is shown.
 fn arranging(scene: &Scene) -> bool {
-    scene.id == NodeId::of("Customise")
+    scene.id == NodeId::of("Customize")
 }
 
 /// The sections as the arranging screen lists them, with what's said about each.
@@ -1283,7 +1282,7 @@ fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it(
     let mut sam = Person::new();
     sam.signs_in();
     // The phone's own way in: a button on the page.
-    sam.press("Customise this page");
+    sam.press("Customize this page");
     sam.until("the arranging screen", ready);
     let first = sections(&sam.scene);
     let Some(top) = drawn_section(&first) else {
@@ -2064,21 +2063,21 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
     }
     sam.press("Blue, #1e88e5");
     assert!(selected(&sam.scene, "Blue"));
-    sam.press("Use this colour");
+    sam.press("Use this color");
     sam.waits_for("kept", |sam| sam.server().setting(NAME, "tint").is_some());
     assert_eq!(sam.server().setting(NAME, "tint"), Some(serde_json::json!("#1e88e5")));
     assert!(words(&sam.scene).contains(&"Tint: #1e88e5"));
 
     // A code is typed too, and what isn't a colour is refused without asking the server.
     sam.press("Change Tint");
-    erase_all(&mut sam, "Colour code");
-    sam.type_in("Colour code", "12");
-    sam.press("Use this colour");
+    erase_all(&mut sam, "Color code");
+    sam.type_in("Color code", "12");
+    sam.press("Use this color");
     assert!(on_settings(&sam.scene, "PickColour"));
     assert!(words(&sam.scene).iter().any(|said| said.contains("six letters or numbers")));
-    erase_all(&mut sam, "Colour code");
-    sam.type_in("Colour code", "FF00ff");
-    sam.press("Use this colour");
+    erase_all(&mut sam, "Color code");
+    sam.type_in("Color code", "FF00ff");
+    sam.press("Use this color");
     sam.waits_for("kept again", |sam| sam.server().setting(NAME, "tint") == Some(serde_json::json!("#ff00ff")));
 
     // It comes back from the server, for this account only.
@@ -2172,7 +2171,7 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     assert!(words(&sam.scene).contains(&"Rows on this screen: 7"));
     sam.press("Change This screen's tint");
     sam.press("Pink, #d81b60");
-    sam.press("Use this colour");
+    sam.press("Use this color");
     assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
 
     let file = sam.folder.join("device.json");
@@ -2810,7 +2809,7 @@ fn change_server_opens_the_list_and_an_address_can_be_typed_there() {
     assert!(words(&sam.scene).contains(&"Used before"));
     // Nothing is before it: Back leaves the app.
     assert!(!sam.app.event(Event::Back, &mut Ask::default()));
-    sam.press("Enter an address");
+    sam.at_the_form();
     assert_eq!(field_value(&sam, "Server address"), "");
 
     // From the profiles, too.
@@ -2936,7 +2935,7 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     );
     assert!(asked.load(Ordering::Relaxed) >= 1);
     // Leaving the list stops the asking.
-    sam.press("Enter an address");
+    sam.at_the_form();
     std::thread::sleep(Duration::from_millis(200));
     let then = asked.load(Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(600));
@@ -3122,7 +3121,7 @@ fn plays_songs(sam: &mut Person, start: usize) {
     let note = "Not now";
     sam.until("the note", |scene| words(scene).contains(&note));
     sam.press(note);
-    sam.until("the controls", |scene| words(scene).contains(&"Up next") && !words(scene).contains(&note));
+    sam.until("the controls", |scene| words(scene).contains(&"Queue") && !words(scene).contains(&note));
 }
 
 /// Waits until the queue is on the server and the bar or the player shows it.
@@ -3143,7 +3142,7 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     queue_is(&mut sam, "the list as the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     assert_eq!(opened(&sam), 1);
     // Music: the title is centred with what it is from under it, and the player has the queue's buttons.
-    assert!(words(&sam.scene).contains(&"Song 1-2, Made-up Band"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).contains(&"Song 1-2") && words(&sam.scene).contains(&"Made-up Band"), "{:?}", words(&sam.scene));
     assert!(words(&sam.scene).contains(&"Previous") && words(&sam.scene).contains(&"Next"));
     all_reachable(&sam.scene);
 
@@ -3171,35 +3170,36 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     sam.signs_in();
     plays_songs(&mut sam, 1);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
-    sam.press("Up next");
-    // It is the first tab; the current row has no buttons, the others have them, and the ends have the right ones disabled.
+    sam.press("Queue");
+    // The current row is marked, every row has its buttons, and the ends have the right ones disabled.
     assert!(!words(&sam.scene).contains(&"Nothing plays after this."));
     let said = |scene: &Scene, label: &str| {
         scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label == label).cloned()
     };
-    assert!(said(&sam.scene, "Now playing: Song 1-2, Made-up Band").is_some());
-    assert!(said(&sam.scene, "Play Song 1-1, Made-up Band").is_some());
-    assert!(said(&sam.scene, "Move Song 1-2, Made-up Band up").is_none());
-    assert!(said(&sam.scene, "Move Song 1-1, Made-up Band up").unwrap().disabled);
-    assert!(said(&sam.scene, "Move Song 1-3, Made-up Band down").unwrap().disabled);
-    assert!(said(&sam.scene, "Repeat: off").is_some());
+    assert!(said(&sam.scene, "Song 1-2, Made-up Band").is_some_and(|row| row.selected));
+    assert!(said(&sam.scene, "Song 1-1, Made-up Band").is_some_and(|row| !row.selected));
+    assert!(said(&sam.scene, "Move Song 1-1 up").unwrap().disabled);
+    assert!(said(&sam.scene, "Move Song 1-3 down").unwrap().disabled);
+    assert_eq!(said(&sam.scene, "Repeat").and_then(|repeat| repeat.value).as_deref(), Some("Off"));
     all_reachable(&sam.scene);
 
     // Moving down, then removing, then the repeat words.
-    sam.press("Move Song 1-1, Made-up Band down");
+    sam.press("Move Song 1-1 down");
     queue_is(&mut sam, "moved", &["Song 1-2", "Song 1-1", "Song 1-3"], "Song 1-2");
     sam.until("the new order", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1, Made-up Band up")
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1 up")
     });
-    sam.press("Remove Song 1-3, Made-up Band");
+    sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed", &["Song 1-2", "Song 1-1"], "Song 1-2");
-    sam.press("Repeat: off");
+    sam.press("Repeat");
     sam.waits_for("repeat all", |sam| sam.server().queue(NAME)["repeat"] == "all");
-    sam.until("the words", |scene| said(scene, "Repeat: all").is_some());
-    sam.press("Repeat: all");
+    sam.until("the words", |scene| {
+        said(scene, "Repeat").and_then(|repeat| repeat.value).as_deref() == Some("The whole queue")
+    });
+    sam.press("Repeat");
     sam.waits_for("repeat one", |sam| sam.server().queue(NAME)["repeat"] == "one");
     // Pressing a row jumps to it, and plays it.
-    sam.press("Play Song 1-1, Made-up Band");
+    sam.press("Song 1-1, Made-up Band");
     queue_is(&mut sam, "jumped", &["Song 1-2", "Song 1-1"], "Song 1-1");
     sam.waits_for("it plays", |sam| opened(sam) == 2);
 }
@@ -3270,15 +3270,15 @@ fn a_stale_queue_is_redrawn_and_the_edit_goes_again_when_it_still_applies() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.press("Up next");
+    sam.press("Queue");
     // Another screen of this sign-in changed the queue; its event hasn't been heard yet when this one edits.
     sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
     sam.server().add_from_elsewhere(NAME, "song-4-1", false);
-    sam.press("Remove Song 1-3, Made-up Band");
+    sam.press("Remove Song 1-3");
     queue_is(&mut sam, "removed on the fresh queue", &["Song 1-1", "Song 1-2", "Song 4-1"], "Song 1-1");
     // The redrawn list has the other screen's title too.
     sam.until("the new title", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Play Song 4-1, Made-up Band")
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Song 4-1, Made-up Band")
     });
 }
 
@@ -3289,12 +3289,12 @@ fn an_edit_of_an_entry_that_is_gone_says_so() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.press("Up next");
+    sam.press("Queue");
     // The other screen removes the entry this one is about to move.
     let queue = sam.server().queue(NAME);
     let gone = queue["items"][2]["entryId"].as_str().unwrap().to_owned();
     sam.server().remove_from_elsewhere(NAME, &gone);
-    sam.press("Move Song 1-3, Made-up Band up");
+    sam.press("Move Song 1-3 up");
     sam.until("the note", |scene| words(scene).iter().any(|text| text.contains("changed")));
     assert_eq!(kept(&sam).0, ["Song 1-1", "Song 1-2"]);
 }
@@ -3349,7 +3349,7 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     assert!(sam.scene.nodes.iter().any(|node| node.action.as_ref() == Some(&action)), "{there:?}");
     assert!(sam.scene.nodes.iter().any(|node| node.action == Some(Action::App("bar/dismiss"))), "{there:?}");
     sam.app.act(action, &mut Ask::default());
-    sam.until("the player", |scene| words(scene).contains(&"Up next"));
+    sam.until("the player", |scene| words(scene).contains(&"Queue"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 5-2"));
     assert_eq!(opened(&sam), 1);

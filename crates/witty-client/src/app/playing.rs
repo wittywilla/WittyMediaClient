@@ -84,6 +84,8 @@ pub(super) struct Watch {
     tapped: Option<(Instant, f32)>,
     /// The last press was a mouse's, or one has moved over the window since, so a press is a click.
     mouse: bool,
+    /// The last press was a finger's.
+    pub(super) finger: bool,
     /// When to draw the mark of a skip again.
     mark_due: Option<Instant>,
     /// The last step by a key: when, which way, and how many came in a row.
@@ -118,6 +120,7 @@ impl Watch {
             flipped: false,
             tapped: None,
             mouse: false,
+            finger: false,
             mark_due: None,
             stepped: None,
             language: sys_locale::get_locale(),
@@ -989,12 +992,14 @@ impl Client {
     /// What the press that is beginning is made with: only a mouse's is a click, a finger or a pen taps.
     pub(super) fn pointed(&mut self, pointer: witty_shell::Pointer) {
         self.playing.mouse = pointer == witty_shell::Pointer::Mouse;
+        self.playing.finger = pointer == witty_shell::Pointer::Touch;
     }
 
     /// The mouse moved: the controls come, and stay while it does.
     pub(super) fn mouse_moved(&mut self, ask: &mut Ask) {
         // A finger never stirs the pointer; a press says for itself ([`Self::pointed`]).
         self.playing.mouse = true;
+        self.playing.finger = false;
         if !matches!(self.screen, Screen::Player) {
             return;
         }

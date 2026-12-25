@@ -76,7 +76,7 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     y += height + size * 0.4;
 
     let intro =
-        "Everything this app is built from, and the licence each part is under. Open a part to read its licence.";
+        "Everything this app is built from, and the license each part is under. Open a part to read its license.";
     let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(3);
     let height = text.measure(intro, &style, width).height;
     scene
@@ -90,10 +90,10 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     let node = scene.push(SEARCH, field, None, paint);
     node.focus = Some(Focus { order: 1, group: Some("credits/search".into()) });
     node.action = Some(Action::App(SEARCH));
-    node.access = Some(Access::new(Role::SearchField, "Search by name or licence")
+    node.access = Some(Access::new(Role::SearchField, "Search by name or license")
         .value(view.query)
         .typing(witty_scene::Keyboard::Words, witty_scene::Enter::Search));
-    let shown = if view.query.is_empty() { "Search by name or licence" } else { view.query };
+    let shown = if view.query.is_empty() { "Search by name or license" } else { view.query };
     let ink = if view.query.is_empty() { theme.text_secondary } else { theme.text };
     let inside =
         Rect::new(field.x + size * 0.8, field.y + (field.h - size * 1.3) / 2.0, field.w - size * 1.6, size * 1.3);
@@ -221,7 +221,7 @@ pub fn detail(
     node.access = Some(access);
     y += height + size * 0.3;
 
-    let mut facts = format!("{} · Licence: {}", kind_words(entry.kind), entry.licence);
+    let mut facts = format!("{} · License: {}", kind_words(entry.kind), entry.licence);
     if !entry.note.is_empty() {
         facts.push('\n');
         facts.push_str(&entry.note);
@@ -250,7 +250,7 @@ pub fn detail(
         buttons.push((LINK, "Open source page", format!("Open the source page of {}", entry.name)));
     }
     if view.can_copy {
-        buttons.push((COPY, "Copy licence text", format!("Copy the licence text of {}", entry.name)));
+        buttons.push((COPY, "Copy license text", format!("Copy the license text of {}", entry.name)));
     }
     let plain = (theme.card, theme.text);
     for (at, (rect, (key, words, spoken))) in

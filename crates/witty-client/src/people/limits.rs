@@ -36,7 +36,7 @@ impl Kind {
 
     pub fn words(self) -> &'static str {
         match self {
-            Self::Films => "Films",
+            Self::Films => "Movies",
             Self::Shows => "TV shows",
             Self::Games => "Games",
             Self::Music => "Music",

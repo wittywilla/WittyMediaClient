@@ -71,7 +71,7 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "network" => ("Network", String::new(), Press::Open(Page::Network)),
         "nameAndLogo" => ("Server name and badge", cx.server_name.into(), Press::Open(Page::Name)),
         "activity" => ("Activity", String::new(), Press::Open(Page::Activity)),
-        "licences" => ("About and licences", cx.version.into(), Press::Open(Page::About)),
+        "licences" => ("About and licenses", cx.version.into(), Press::Open(Page::About)),
         "appLog" => {
             let press = Press::Diagnostics(diagnostics::Do::Show(diagnostics::Page::Home));
             ("Help and diagnostics", String::new(), press)
@@ -222,7 +222,7 @@ mod tests {
         for hidden in ["Password", "Two-step sign-in", "Profiles", "Network", "Module store", "Reset", "Backup"] {
             assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
-        for shown in ["Your devices", "Look and theme", "This device", "About and licences"] {
+        for shown in ["Your devices", "Look and theme", "This device", "About and licenses"] {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
         }
     }

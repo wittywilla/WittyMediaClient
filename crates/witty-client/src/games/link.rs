@@ -415,7 +415,7 @@ impl Link {
         let link = Self::player(api, "desktop")?;
         let admin = link.api.admin();
         if !step(Step::new("Starting the emulator…")) {
-            return Err(Problem::new("Cancelled", ""));
+            return Err(Problem::new("Canceled", ""));
         }
         let path = format!("/games/{}/play/emulator", encode(item));
         let body = json!({"emulator": emulator, "device": crate::device::name()});
@@ -429,7 +429,7 @@ impl Link {
         }
         if !step(Step::new("Connecting to this device…")) {
             _ = emulated.stop();
-            return Err(Problem::new("Cancelled", ""));
+            return Err(Problem::new("Canceled", ""));
         }
         Ok(emulated)
     }

@@ -26,7 +26,7 @@ pub const SWATCHES: [(&str, &str); 16] = [
     ("Purple", "#8e24aa"),
     ("Pink", "#d81b60"),
     ("Brown", "#6d4c41"),
-    ("Grey", "#757575"),
+    ("Gray", "#757575"),
     ("White", "#ffffff"),
     ("Black", "#000000"),
 ];
@@ -476,7 +476,7 @@ impl Form {
             Pick::Colour(pick) => match pick.colour() {
                 Some(colour) => (pick.key.clone(), colour),
                 None => {
-                    self.note = Some("A colour is # and six letters or numbers, such as #3a7bd5.".into());
+                    self.note = Some("A color is # and six letters or numbers, such as #3a7bd5.".into());
                     return None;
                 }
             },
@@ -562,7 +562,7 @@ mod tests {
         let tint = rows[0].clone();
         let change = form.set(&tint, Value::from("#aa0000")).unwrap();
         assert_eq!(change.value, Value::from("#aa0000"));
-        form.refuse("tint", "tint is a colour such as #3a7bd5".into());
+        form.refuse("tint", "tint is a color such as #3a7bd5".into());
         assert_eq!(form.told(&tint), "");
         assert!(form.refused.contains_key("tint"));
         form.set(&tint, Value::from("#00aa00"));

@@ -143,10 +143,10 @@ impl Room {
             Item::Heading(label(&self.pick).to_owned()),
             Item::Text(now.clone().unwrap_or_else(|| "The theme's own".into()), Tone::Plain),
             Item::Chips(swatches.collect()),
-            self.line(Line::Hex, "Or a colour code, such as #3a7bd5"),
+            self.line(Line::Hex, "Or a color code, such as #3a7bd5"),
             Item::Chips(
                 std::iter::once(chip("Use this code", Do::UseHex))
-                    .chain(crate::colour::THERE.then(|| chip("More colours…", Do::AskSystem)))
+                    .chain(crate::colour::THERE.then(|| chip("More colors…", Do::AskSystem)))
                     .collect(),
             ),
         ]
@@ -175,20 +175,20 @@ impl Room {
 
     fn colours_page(&self, idle: bool) -> Option<Vec<Item>> {
         let colours = self.colours.as_ref()?;
-        let mut items = vec![quiet("Colours of your own over the theme. What you leave alone follows the theme.")];
+        let mut items = vec![quiet("Colors of your own over the theme. What you leave alone follows the theme.")];
         for (group, tokens) in TOKENS {
             items.push(heading(group));
             items.push(self.token_chips(Page::Colours, tokens));
         }
         items.extend(self.colour_items(Page::Colours));
         if colours.now.contains_key(&self.pick) {
-            items.push(Item::Chips(vec![chip("Use the theme's own colour", Do::Clear)]));
+            items.push(Item::Chips(vec![chip("Use the theme's own color", Do::Clear)]));
         }
         let hard = self.unreadable();
         let told: Vec<String> = if hard.is_empty() { self.warned.clone() } else { hard };
         items.extend(told.into_iter().take(5).map(|words| Item::Text(words, Tone::Bad)));
         let steps = (!colours.before.is_empty(), !colours.after.is_empty());
-        items.push(self.foot(idle, colours.changed(), steps, Some("Use the theme's colours")));
+        items.push(self.foot(idle, colours.changed(), steps, Some("Use the theme's colors")));
         Some(items)
     }
 
@@ -199,7 +199,7 @@ impl Room {
             chip(*words, Do::Radius(*radius)).chosen(self.making.radius == *radius)
         });
         let mut items = vec![
-            quiet("A whole theme from a few colours. Everything else is worked out from them."),
+            quiet("A whole theme from a few colors. Everything else is worked out from them."),
             self.line(Line::ThemeName, "Name of the theme"),
             Item::Chips(vec![
                 chip("Dark", Do::Light(false)).chosen(!light),
@@ -207,7 +207,7 @@ impl Room {
             ]),
             heading("Corners"),
             Item::Chips(corners.collect()),
-            heading("Colours"),
+            heading("Colors"),
             self.token_chips(Page::Maker, &seeds),
         ];
         items.extend(self.colour_items(Page::Maker));

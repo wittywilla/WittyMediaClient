@@ -48,7 +48,7 @@ impl Cause {
         let has = |some: &[&str]| some.iter().any(|one| words.contains(one));
         if has(&[&witty_player::UNPLAYABLE.to_lowercase()]) {
             Self::Unplayable
-        } else if has(&["500 for a part of the film", "can't convert"]) {
+        } else if has(&["500 for a part of the movie", "can't convert"]) {
             Self::Converting
         } else if has(&["404", "410", "not found", "no such"]) {
             Self::Missing
@@ -205,18 +205,18 @@ mod tests {
 
     #[test]
     fn words_say_what_kind_of_trouble_it_is() {
-        assert_eq!(Cause::of("The film can't be reached: status 503."), Cause::Busy);
+        assert_eq!(Cause::of("The movie can't be reached: status 503."), Cause::Busy);
         // Was: "The server stopped answering", when the server had no FFmpeg it could start.
-        assert_eq!(Cause::of("The server answered 500 for a part of the film."), Cause::Converting);
+        assert_eq!(Cause::of("The server answered 500 for a part of the movie."), Cause::Converting);
         assert_eq!(Cause::of("This server can't convert video"), Cause::Converting);
         assert_eq!(Cause::of("No decoder for this"), Cause::Device);
         assert_eq!(Cause::of("connection reset"), Cause::Lost);
         assert_eq!(Cause::of("Screen time is over for today."), Cause::Refused);
-        let away = |fault: Fault| Cause::of(&format!("The film stopped coming: {fault}"));
+        let away = |fault: Fault| Cause::of(&format!("The movie stopped coming: {fault}"));
         assert_eq!(away(Fault::Away), Cause::Away(Fault::Away));
         assert!(away(Fault::Starting).mends() && !away(Fault::NotListed).mends());
-        assert_eq!(Cause::of("The server answered 502 for the film."), Cause::Server);
-        let broke = format!("The film stopped coming: {}", witty_player::UNPLAYABLE);
+        assert_eq!(Cause::of("The server answered 502 for the movie."), Cause::Server);
+        let broke = format!("The movie stopped coming: {}", witty_player::UNPLAYABLE);
         assert_eq!(Mending::default().stopped(Cause::of(&broke), Instant::now()), None);
     }
 }

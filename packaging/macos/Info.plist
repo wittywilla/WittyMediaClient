@@ -26,7 +26,7 @@
 	</dict></array>
 	<key>CFBundleDocumentTypes</key>
 	<array><dict>
-		<key>CFBundleTypeName</key><string>Film or music</string>
+		<key>CFBundleTypeName</key><string>Movie or music</string>
 		<key>CFBundleTypeRole</key><string>Viewer</string>
 		<!-- Offered, and never taken from the app that opens them now. -->
 		<key>LSHandlerRank</key><string>Alternate</string>

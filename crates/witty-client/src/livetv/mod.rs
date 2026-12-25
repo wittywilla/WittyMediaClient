@@ -315,7 +315,7 @@ impl Refusal {
             401 | 403 => Self::NotAllowed(or("This channel isn't for this profile.")),
             409 => Self::LiveNow,
             404 if past => {
-                Self::NotKept("This programme is no longer kept, so it can't be watched from the start.".to_owned())
+                Self::NotKept("This program is no longer kept, so it can't be watched from the start.".to_owned())
             }
             404 => Self::Gone,
             503 => Self::Busy(or("Every tuner is in use. Try again when one is free.")),

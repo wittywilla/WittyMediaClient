@@ -24,7 +24,7 @@ fn view(comfort: Comfort) -> Viewport {
 }
 
 fn sign_in(comfort: Comfort) -> Scene {
-    let mut app = Client::new(&Waker::new(|| {}), Err("no film plays in this test".into()), None);
+    let mut app = Client::new(&Waker::new(|| {}), Err("no movie plays in this test".into()), None);
     // A new install opens the start page: these journeys start at the sign-in form.
     app.show_sign_in_form();
     read(&mut app, &view(comfort), None, &mut Text::default())
