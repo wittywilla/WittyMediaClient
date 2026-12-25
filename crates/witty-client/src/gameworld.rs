@@ -79,6 +79,8 @@ pub struct Game {
     /// When it was last played, in seconds, and whether there is a place to go on from.
     pub played: Option<i64>,
     pub saved: bool,
+    /// What the server puts it in order by under "A to Z", where that isn't its title.
+    pub sort_title: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -91,6 +93,12 @@ pub struct Console {
     pub media: String,
     /// Empty when it is ready.
     pub lacks: &'static str,
+    /// The time of consoles it is of, as the module names it.
+    pub era: String,
+    /// What its pad has, by the names on it.
+    pub pad: Vec<String>,
+    /// It has a touch screen.
+    pub pointer: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -123,6 +131,7 @@ fn game(item: &Value) -> Option<Game> {
         picture: ["poster", "thumbnail", "backdrop"].iter().find_map(|role| text_of(&item[*role]).or_else(|| text_of(&pictures[*role]))),
         played: item["lastPlayed"].as_i64(),
         saved: false,
+        sort_title: text_of(&item["sortTitle"]),
     })
 }
 
@@ -138,8 +147,26 @@ fn console(one: &Value) -> Option<Console> {
         games: one["totalGames"].as_u64().unwrap_or(0),
         lacks: consoles::Lack::of(one).word(),
         media: text_of(&one["media"]).unwrap_or_else(|| "cart".to_owned()),
+        era: text_of(&one["era"]).unwrap_or_default(),
+        pad: pad(&one["pad"]),
+        pointer: one["pad"]["pointer"].as_bool() == Some(true),
         id,
     })
+}
+
+/// The D-pad and stick, then the pad's buttons as they are labeled.
+fn pad(pad: &Value) -> Vec<String> {
+    if !pad.is_object() {
+        return Vec::new();
+    }
+    let mut all = vec!["D-pad".to_owned()];
+    if pad["sticks"].as_bool() == Some(true) {
+        all.push("Stick".to_owned());
+    }
+    for part in ["face", "shoulder", "meta"] {
+        all.extend(pad[part].as_array().into_iter().flatten().filter_map(|button| text_of(&button["label"])));
+    }
+    all
 }
 
 /// Reads what `/games/home` and `/games/consoles` answered.
@@ -332,6 +359,15 @@ impl Drawing<'_> {
         if group == "hero" && self.scene.default_focus.is_none() {
             self.scene.default_focus = Some(NodeId::of(key));
         }
+    }
+
+    /// Words with nothing to press that a remote can still go to, so the page moves along to them.
+    fn stop(&mut self, key: &str, rect: Rect, list: Option<usize>, fill: Fill, radius: f32, said: &str) {
+        self.order += 1;
+        let order = self.order;
+        let node = self.scene.push(key, rect, list, Paint::Box { fill, radius, border: Some((1.0, LINE)) });
+        node.focus = Some(Focus { order, group: Some("about".into()) });
+        node.access = Some(Access::new(Role::Text, said));
     }
 
     fn button(&mut self, key: &str, rect: Rect, list: Option<usize>, words: &str, main: bool, group: &str, part: String) {
