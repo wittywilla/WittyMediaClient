@@ -233,12 +233,12 @@ impl Person {
         self.press_exactly("Download");
         self.until("the sizes", |scene| has(scene, "Keep Original"));
         self.press("Keep Original");
-        self.until("the list", |scene| has(scene, "Film 1, "));
+        self.until("the list", |scene| has(scene, "Movie 1, "));
     }
 
     /// Waits for the copy to be all there.
     fn until_kept(&mut self) {
-        self.until("the copy to be kept", |scene| has(scene, "Play Film 1"));
+        self.until("the copy to be kept", |scene| has(scene, "Play Movie 1"));
     }
 
     /// Ends the server, and starts the app again, as a device with no network does.
@@ -259,7 +259,7 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
     // The sizes the server offered were asked, and the page's Download was the way in.
     assert!(sam.mock().seen().iter().any(|seen| seen == "GET /api/v2/offline/items/101"));
     sam.until_kept();
-    assert!(has(&sam.scene, "Film 1, 300 KB"), "{:?}", words(&sam.scene));
+    assert!(has(&sam.scene, "Movie 1, 300 KB"), "{:?}", words(&sam.scene));
     assert!(drawn(&sam.scene, "300 KB on this device"), "{:?}", words(&sam.scene));
     // Nothing of it is in the person's own folders: only the app's, under `downloads`.
     let kept: Vec<_> = std::fs::read_dir(sam.folder.join("downloads")).unwrap().filter_map(Result::ok).collect();
@@ -267,10 +267,10 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
 
     let address = sam.goes_offline();
     // No server answers: the app opens on what is kept, saying so, and can try again.
-    sam.until("what is kept", |scene| has(scene, "Play Film 1") && has(scene, "Try again"));
+    sam.until("what is kept", |scene| has(scene, "Play Movie 1") && has(scene, "Try again"));
     assert!(drawn(&sam.scene, "What is kept on this device is below."), "{:?}", words(&sam.scene));
     assert!(!has(&sam.scene, "Back"), "there's nowhere to go back to");
-    sam.press("Play Film 1");
+    sam.press("Play Movie 1");
     // The player reads its place once a second.
     sam.until("the place", |scene| drawn(scene, "0:13"));
     let told = sam.player.told();
@@ -278,7 +278,7 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
     // Where it was left starts from where the server said it was, and what is played goes on from there.
     assert!(told.iter().any(|said| said.ends_with(" at 5")), "{told:?}");
     sam.back();
-    sam.until("the list again", |scene| has(scene, "Film 1, ") && has(scene, "Try again"));
+    sam.until("the list again", |scene| has(scene, "Movie 1, ") && has(scene, "Try again"));
     assert!(drawn(&sam.scene, "Place not sent yet"), "{:?}", words(&sam.scene));
 
     // The server comes back: trying again signs in, and where it was left is sent.
@@ -292,7 +292,7 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
         std::thread::sleep(Duration::from_millis(20));
     }
     sam.go("native:downloads");
-    sam.until("the list with its place sent", |scene| has(scene, "Film 1, ") && !drawn(scene, "Place not sent yet"));
+    sam.until("the list with its place sent", |scene| has(scene, "Movie 1, ") && !drawn(scene, "Place not sent yet"));
     sam.mock = Some(again);
 }
 
@@ -323,7 +323,7 @@ fn a_child_does_not_get_a_copy_whose_marked_parts_are_not_known() {
     // The filters were never read, so everything marked is left out, and what is marked isn't known.
     marked(serde_json::Value::Null);
     kit.restart();
-    kit.until("what is kept", |scene| has(scene, "Play Film 1"));
+    kit.until("what is kept", |scene| has(scene, "Play Movie 1"));
     kit.press("Play Film 1");
     kit.until("why not", |scene| drawn(scene, "doesn't say which parts"));
     assert!(!opened(&kit));
@@ -331,7 +331,7 @@ fn a_child_does_not_get_a_copy_whose_marked_parts_are_not_known() {
     // Known, it plays, but for the part that is marked: left at 5 seconds, it goes on after it.
     marked(serde_json::json!([{"category": "violence", "severity": 1, "startMs": 4000, "endMs": 7000, "action": "warn"}]));
     kit.restart();
-    kit.until("what is kept", |scene| has(scene, "Play Film 1"));
+    kit.until("what is kept", |scene| has(scene, "Play Movie 1"));
     kit.press("Play Film 1");
     assert!(opened(&kit) && kit.player.told().iter().any(|said| said.ends_with(" at 7")), "{:?}", kit.player.told());
 }
@@ -415,7 +415,7 @@ fn every_control_of_the_list_and_the_sizes_can_be_reached_and_is_named() {
     sam.until_kept();
     reachable(&sam.scene);
     // The smaller one is half.
-    assert!(has(&sam.scene, "Film 1, 150 KB"), "{:?}", words(&sam.scene));
+    assert!(has(&sam.scene, "Movie 1, 150 KB"), "{:?}", words(&sam.scene));
 }
 
 /// Everything that can be focused is named, and everything that does something can be focused.

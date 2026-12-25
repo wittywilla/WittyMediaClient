@@ -259,7 +259,7 @@ fn a_pages_menu_gives_focus_back_to_its_button() {
 fn a_card_held_down_opens_its_menu_and_back_comes_to_the_card() {
     mock_only!();
     let mut remote = arrive("/");
-    let card = remote.goes_to("Film 3, 1993, 42 percent");
+    let card = remote.goes_to("Movie 3, 1993, 42 percent");
     remote.press(Press::Hold);
     assert!(drawn(&remote.sam.scene, "Open"), "{}", remote.here());
     remote.press(Press::Back);

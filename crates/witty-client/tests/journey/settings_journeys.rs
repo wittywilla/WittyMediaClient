@@ -279,10 +279,10 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "This device,", "Opens on");
     let before = sam.server().sent().len();
-    sam.press("Films");
+    sam.press("Movies");
     assert!(
         sam.scene.nodes.iter().any(|node| {
-            node.access.as_ref().is_some_and(|a| a.label == "Films" && a.checked == Some(Checked::Yes))
+            node.access.as_ref().is_some_and(|a| a.label == "Movies" && a.checked == Some(Checked::Yes))
         })
     );
     sam.press("Larger");
@@ -291,7 +291,7 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     assert_eq!(sam.server().sent().len(), before);
     // The sign-in is kept, so the app opens where this device says.
     sam.restart();
-    sam.until("Films, where it opens", |scene| on(scene, "library", "/library/1"));
+    sam.until("Movies, where it opens", |scene| on(scene, "library", "/library/1"));
 }
 
 /// What a screen reader is told of the node with this label and role.
