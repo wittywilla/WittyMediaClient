@@ -9,8 +9,8 @@ use super::*;
 use crate::music::karaoke::MONO;
 use crate::music::lyrics::Lyrics;
 use crate::prefs::ArtLook;
-use crate::screens::sleeve;
 use crate::queue::Steps;
+use crate::screens::sleeve;
 use crate::visualizer::Show;
 
 pub const SCENE: &str = "Listening";
@@ -165,7 +165,11 @@ pub enum Kind {
     Level(f32),
     Field,
     /// An entry of a list that can be moved and taken out: whether it is the one that plays, and which ways it goes.
-    Entry { now: bool, up: bool, down: bool },
+    Entry {
+        now: bool,
+        up: bool,
+        down: bool,
+    },
 }
 
 pub struct Item {
@@ -248,7 +252,8 @@ pub(super) const PLAY_SHAPE: &str = "M7 4l13 8l-13 8z";
 pub(super) const PAUSE_SHAPE: &str = "M6 4h4v16H6zM14 4h4v16h-4z";
 const PREVIOUS_SHAPE: &str = "M5 5h3v14H5zM20 5v14L9 12z";
 const NEXT_SHAPE: &str = "M16 5h3v14h-3zM4 5l11 7L4 19z";
-const SHUFFLE_SHAPE: &str = "M3 6h4l8 10h2v-3l5 4l-5 4v-3h-3L6 8H3zM3 16h3l2.5-3l1.5 2l-3 3H3zM12.5 9L15 6h2V3l5 4l-5 4V8h-1l-2 3z";
+const SHUFFLE_SHAPE: &str =
+    "M3 6h4l8 10h2v-3l5 4l-5 4v-3h-3L6 8H3zM3 16h3l2.5-3l1.5 2l-3 3H3zM12.5 9L15 6h2V3l5 4l-5 4V8h-1l-2 3z";
 const REPEAT_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2z";
 const REPEAT_ONE_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2zM11 9.5h2.5v5H12V11h-1z";
 const QUEUE_SHAPE: &str = "M3 5h14v2H3zM3 10h14v2H3zM3 15h9v2H3zM15 14l7 4l-7 4z";
@@ -320,14 +325,13 @@ pub(super) fn bar(
     if let Some(done) = bar.done {
         let track = Rect::new(rect.x + size, rect.y, (rect.w - size * 2.0).max(0.0), 3.0);
         let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 1.5, border: None };
-        scene.push("bar/track", track, None, line(theme.border)).access = Some(
-            Access::new(Role::Progress, "Position").range(Range {
+        scene.push("bar/track", track, None, line(theme.border)).access =
+            Some(Access::new(Role::Progress, "Position").range(Range {
                 now: f64::from(done),
                 min: 0.0,
                 max: 1.0,
                 step: None,
-            }),
-        );
+            }));
         let played = Rect { w: track.w * done.clamp(0.0, 1.0), ..track };
         if played.w > 1.0 {
             scene.push("bar/done", played, None, line(theme.accent));
@@ -357,7 +361,11 @@ pub(super) fn bar(
     let extras = bar.extras.as_ref().filter(|_| rect.w > size * 62.0);
     if let Some(extras) = extras {
         let more = [
-            (BAR_LIKE, HEART_SHAPE, if extras.liked == Some(true) { "Remove from liked songs" } else { "Add to liked songs" }),
+            (
+                BAR_LIKE,
+                HEART_SHAPE,
+                if extras.liked == Some(true) { "Remove from liked songs" } else { "Add to liked songs" },
+            ),
             (BAR_QUEUE, QUEUE_SHAPE, "Queue"),
             (BAR_MORE, MORE_SHAPE, "More"),
         ];
@@ -375,9 +383,7 @@ pub(super) fn bar(
     let side = if one_row { size * 5.0 } else { size * 3.2 };
     let picture = Rect::new(rect.x + pad, if one_row { level - side / 2.0 } else { rect.y + pad }, side, side);
     let paint = match bar.picture {
-        Some(url) => {
-            Paint::Image { url: url.to_owned(), fill: true, radius: size * 0.5, placeholder: theme.border }
-        }
+        Some(url) => Paint::Image { url: url.to_owned(), fill: true, radius: size * 0.5, placeholder: theme.border },
         None => Paint::Box { fill: Fill::Solid(theme.border), radius: size * 0.5, border: None },
     };
     scene.push("bar/picture", picture, None, paint);
@@ -696,7 +702,8 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
     // Never under what a finger needs.
     let tall = (size * 2.6).max(44.0);
     let group = || Some("hear/top".to_owned());
-    let buttons = [(COLLAPSE, COLLAPSE_SHAPE, "Close the full player"), (BAR_STOP, STOP_SHAPE, "Stop playing and close")];
+    let buttons =
+        [(COLLAPSE, COLLAPSE_SHAPE, "Close the full player"), (BAR_STOP, STOP_SHAPE, "Stop playing and close")];
     for (at, (key, shape, spoken)) in (0..).zip(buttons) {
         let x = if at == 0 { free.x } else { free.right() - tall };
         let button = Pill {
@@ -1040,18 +1047,23 @@ fn controls(
     if let Some(words) = now.line.filter(|words| !words.is_empty()) {
         y -= size * 1.4;
         let style = TextStyle::new(size, WHITE.with_opacity(0.85)).centered();
-        scene.push("hear/line", Rect::new(left, y, widest, size * 1.4), None, Paint::Text {
-            text: words.to_owned(),
-            style,
-        }).access = Some(Access::new(Role::Text, words));
+        scene
+            .push(
+                "hear/line",
+                Rect::new(left, y, widest, size * 1.4),
+                None,
+                Paint::Text { text: words.to_owned(), style },
+            )
+            .access = Some(Access::new(Role::Text, words));
     }
     y -= size * 2.0;
     let style = TextStyle::new(size * 1.4, WHITE).bold().centered();
-    let node =
-        scene.push("hear/title", Rect::new(left, y, widest, size * 1.9), None, Paint::Text {
-            text: now.title.to_owned(),
-            style,
-        });
+    let node = scene.push(
+        "hear/title",
+        Rect::new(left, y, widest, size * 1.9),
+        None,
+        Paint::Text { text: now.title.to_owned(), style },
+    );
     let mut access = Access::new(Role::Heading, now.title);
     access.level = 1;
     node.access = Some(access);
@@ -1284,18 +1296,22 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
     let words = |scene: &mut Scene, part: &str, rect: Rect, text: &str, style: TextStyle| {
         scene.push(&format!("{name}/{part}"), rect, scroller, Paint::Text { text: text.to_owned(), style });
     };
-    let small = |scene: &mut Scene, key: &'static str, shown: &str, spoken: String, rect: Rect, off: bool, place: u32| {
-        let color = if off { theme.text.with_opacity(0.4) } else { theme.text };
-        let paint =
-            Paint::Box { fill: Fill::Solid(theme.background), radius: rect.h / 2.0, border: Some((1.0, theme.border)) };
-        let node = scene.push(key, rect, scroller, paint);
-        node.focus = Some(Focus { order: order + place, group: Some(name.to_owned()) });
-        node.action = (!off).then_some(Action::App(key));
-        node.access = Some(Access::new(Role::Button, spoken).disabled(off));
-        let style = TextStyle::new(size, color).bold().centered();
-        let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
-        scene.push(&format!("{key}/words"), inside, scroller, Paint::Text { text: shown.to_owned(), style });
-    };
+    let small =
+        |scene: &mut Scene, key: &'static str, shown: &str, spoken: String, rect: Rect, off: bool, place: u32| {
+            let color = if off { theme.text.with_opacity(0.4) } else { theme.text };
+            let paint = Paint::Box {
+                fill: Fill::Solid(theme.background),
+                radius: rect.h / 2.0,
+                border: Some((1.0, theme.border)),
+            };
+            let node = scene.push(key, rect, scroller, paint);
+            node.focus = Some(Focus { order: order + place, group: Some(name.to_owned()) });
+            node.action = (!off).then_some(Action::App(key));
+            node.access = Some(Access::new(Role::Button, spoken).disabled(off));
+            let style = TextStyle::new(size, color).bold().centered();
+            let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
+            scene.push(&format!("{key}/words"), inside, scroller, Paint::Text { text: shown.to_owned(), style });
+        };
     match item.kind {
         Kind::Heading => {
             let style = TextStyle::new(size, theme.text_secondary).bold();
@@ -1334,9 +1350,13 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
         }
         Kind::Level(part) => {
             let value = item.detail.clone().unwrap_or_default();
-            words(scene, "words", Rect::new(0.0, rect.y, rect.w * 0.6, size * 1.4), &item.label, TextStyle::new(
-                size, theme.text,
-            ));
+            words(
+                scene,
+                "words",
+                Rect::new(0.0, rect.y, rect.w * 0.6, size * 1.4),
+                &item.label,
+                TextStyle::new(size, theme.text),
+            );
             let style = TextStyle { align: Align::Right, ..TextStyle::new(size * 0.9, theme.text_secondary) };
             words(scene, "value", Rect::new(rect.w * 0.6, rect.y, rect.w * 0.4, size * 1.3), &value, style);
             let button = size * 2.6;
@@ -1344,11 +1364,12 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
             let track = Rect::new(button + size, y + button / 2.0 - 3.0, rect.w - (button + size) * 2.0, 6.0);
             let bar = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
             let node = scene.push(name, track, scroller, bar(theme.border));
-            node.access = Some(
-                Access::new(Role::Progress, item.label.as_str())
-                    .value(value.clone())
-                    .range(Range { now: f64::from(part), min: 0.0, max: 1.0, step: None }),
-            );
+            node.access = Some(Access::new(Role::Progress, item.label.as_str()).value(value.clone()).range(Range {
+                now: f64::from(part),
+                min: 0.0,
+                max: 1.0,
+                step: None,
+            }));
             let done = Rect { w: track.w * part.clamp(0.0, 1.0), ..track };
             if done.w > 1.0 {
                 scene.push(&format!("{name}/done"), done, scroller, bar(theme.accent));

@@ -30,7 +30,13 @@ pub const PAGE: &str = "page";
 use witty_webview::Library as SystemHost;
 #[cfg(any(target_os = "android", target_os = "tvos", target_os = "visionos"))]
 use witty_webview::WebHost as SystemHost;
-#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android", target_os = "tvos", target_os = "visionos")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "android",
+    target_os = "tvos",
+    target_os = "visionos"
+)))]
 use witty_webview_system::WebHost as SystemHost;
 
 /// How tall the bar over a view is, in points: Back, and what the view is called.
@@ -59,12 +65,7 @@ impl Want {
     fn named(module: &str, view: &str, params: Params) -> Option<Self> {
         let ok =
             |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
-        (ok(module) && ok(view)).then(|| Self {
-            module: module.into(),
-            view: view.into(),
-            params,
-            game: false,
-        })
+        (ok(module) && ok(view)).then(|| Self { module: module.into(), view: view.into(), params, game: false })
     }
 
     /// `params` has the game (`item`), and how to start it: `resume`, `slot`, `safe`, `emulator`, `join` or `invite`.
@@ -218,7 +219,11 @@ pub struct Asks {
 
 pub enum Asking {
     /// The person is to type it. What is sent back goes with the one request; dropping `reply` says that they won't.
-    Password { key: String, title: String, reply: Sender<Given> },
+    Password {
+        key: String,
+        title: String,
+        reply: Sender<Given>,
+    },
     Wrong(Wrong),
     /// The route has answered.
     Over,
@@ -305,8 +310,7 @@ impl Server {
         method: &str,
         params: &Map<String, Value>,
     ) -> Result<Reply, Problem> {
-        let made =
-            |given: Option<&Given>| self.api.view_ask(module, view, &self.operations, method, params, given);
+        let made = |given: Option<&Given>| self.api.view_ask(module, view, &self.operations, method, params, given);
         let first = made(None);
         if method != "call" || !first.as_ref().is_err_and(|refused| refused.code == NEEDED) {
             return first;
@@ -988,7 +992,10 @@ pub fn handoff(
 
 /// The server's name as a view takes it: accent parts stay the view's own accent, the rest come with their colours
 /// worked out in `theme` (a gradient letter by letter).
-pub fn server_name(server: &witty_screens::ServerName, theme: &witty_screens::scene::Theme) -> witty_webview::ServerName {
+pub fn server_name(
+    server: &witty_screens::ServerName,
+    theme: &witty_screens::scene::Theme,
+) -> witty_webview::ServerName {
     let mut parts = Vec::new();
     for part in &server.parts {
         let kind = part.color.as_ref().map_or("", |colour| colour.kind.as_str());

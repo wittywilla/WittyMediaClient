@@ -269,10 +269,46 @@ fn usual(name: &str) -> Say {
 fn stands_alone(name: &str) -> bool {
     matches!(
         name,
-        "address" | "article" | "aside" | "blockquote" | "body" | "caption" | "center" | "dd" | "details" | "div" | "dl"
-            | "dt" | "figcaption" | "figure" | "footer" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" | "hgroup"
-            | "html" | "li" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "summary" | "table" | "tbody" | "td"
-            | "tfoot" | "th" | "thead" | "tr" | "ul"
+        "address"
+            | "article"
+            | "aside"
+            | "blockquote"
+            | "body"
+            | "caption"
+            | "center"
+            | "dd"
+            | "details"
+            | "div"
+            | "dl"
+            | "dt"
+            | "figcaption"
+            | "figure"
+            | "footer"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "header"
+            | "hgroup"
+            | "html"
+            | "li"
+            | "main"
+            | "nav"
+            | "ol"
+            | "p"
+            | "pre"
+            | "section"
+            | "summary"
+            | "table"
+            | "tbody"
+            | "td"
+            | "tfoot"
+            | "th"
+            | "thead"
+            | "tr"
+            | "ul"
     )
 }
 
@@ -453,7 +489,9 @@ impl Reader<'_> {
             link: state.link.clone(),
         };
         match self.marks.last_mut() {
-            Some(last) if (Mark { range: mark.range.clone(), ..last.clone() }) == mark => last.range.end = mark.range.end,
+            Some(last) if (Mark { range: mark.range.clone(), ..last.clone() }) == mark => {
+                last.range.end = mark.range.end
+            }
             _ => self.marks.push(mark),
         }
     }
@@ -539,7 +577,9 @@ mod tests {
         let Kind::Words { marker, .. } = &words.blocks[2].kind else { panic!("a list is words") };
         assert_eq!(marker.as_deref(), Some("•"));
         assert_eq!(words.anchors["top"], 0);
-        assert!(matches!(&words.blocks[5].kind, Kind::Picture { src, alt, .. } if src == "wkres:a.png" && alt == "Sea"));
+        assert!(
+            matches!(&words.blocks[5].kind, Kind::Picture { src, alt, .. } if src == "wkres:a.png" && alt == "Sea")
+        );
     }
 
     #[test]

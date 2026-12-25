@@ -8,10 +8,10 @@ use witty_scene::{Access, Action, Fill, Focus, Paint, Rect, Role, Scene, TextSty
 use witty_shell::{Ask, Viewport};
 
 use super::{Client, Done, Screen};
+use crate::ops::Op;
+use crate::people::over::Heard;
 use crate::people::when;
 use crate::screens;
-use crate::people::over::Heard;
-use crate::ops::Op;
 use crate::settings::{Effect, View};
 
 /// The press on the words at the top of a page that say why nothing can be played now.

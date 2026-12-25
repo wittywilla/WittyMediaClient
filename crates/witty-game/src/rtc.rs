@@ -91,7 +91,17 @@ impl Peer {
         let answer = SdpAnswer::from_sdp_string(&answer).map_err(failed)?;
         rtc.sdp_api().accept_answer(pending, answer).map_err(failed)?;
         let channels = [(input, false), (events, false), (timing, false)];
-        let peer = Self { rtc, socket, at, video, channels, gone: None, due: Instant::now(), early: Vec::new(), kept: Vec::new() };
+        let peer = Self {
+            rtc,
+            socket,
+            at,
+            video,
+            channels,
+            gone: None,
+            due: Instant::now(),
+            early: Vec::new(),
+            kept: Vec::new(),
+        };
         Ok((peer, stream))
     }
 
@@ -188,8 +198,7 @@ impl Line for Peer {
                 Err(error) => return Err(Loss::Broken(error.to_string())),
             };
             let Ok(contents) = buffer[..length].try_into() else { continue };
-            let input =
-                Input::Receive(now, Receive { proto: Protocol::Udp, source, destination: self.at, contents });
+            let input = Input::Receive(now, Receive { proto: Protocol::Udp, source, destination: self.at, contents });
             if self.rtc.accepts(&input) {
                 self.rtc.handle_input(input).map_err(|error| Loss::Broken(error.to_string()))?;
             }

@@ -13,8 +13,8 @@ use witty_shell::{Held, Input, MOUSE, Phase, Rumble, Sense, Waker};
 
 use super::keys::{self, Hot, Hotkeys};
 use super::link::{Begun, Emulated, Friend, Line, Link, Showing, Step};
-use super::pc::{self, Pc, Plan};
 use super::moonlight;
+use super::pc::{self, Pc, Plan};
 use super::touch::{self, Grip};
 use super::wire::{self, Controls, Item, Layout, Save, Session, Table, Values, Want};
 use super::words::Problem;
@@ -27,6 +27,8 @@ const TRIES: u32 = 8;
 const LONGER: Duration = Duration::from_secs(2);
 /// A break shorter than this isn't said.
 const QUIET: Duration = Duration::from_millis(1500);
+/// A game that is running brings pictures all the time: this long without one, and the connection is made again.
+const STALL: Duration = Duration::from_secs(4);
 /// A game that ends by itself is started again once in this long.
 const RESTART: Duration = Duration::from_secs(120);
 /// A remote's button says only that it was pressed: the game sees it held this long.
@@ -84,12 +86,18 @@ pub enum Page {
     /// One save of a person's own.
     One(i64),
     /// Naming a save: a new one in this slot, or one that is there.
-    Name { slot: i64, new: bool, words: String },
+    Name {
+        slot: i64,
+        new: bool,
+        words: String,
+    },
     Discs,
     /// The game's own save: its memory card or cartridge.
     Card,
     /// Typing the code of another person's game.
-    Code { words: String },
+    Code {
+        words: String,
+    },
     Connection,
     Picture,
     Players,
@@ -209,6 +217,8 @@ pub struct Game {
     tries: u32,
     /// When a connection has to have brought a picture, or is to be made again.
     due: Option<Instant>,
+    /// When the last picture of this connection came, or when the game was last let go on.
+    seen: Option<Instant>,
     lost_at: Option<Instant>,
     waiting: bool,
     restarted: Option<Instant>,
@@ -290,7 +300,15 @@ impl Game {
 
     /// A game on someone's own PC: first what can be done about it here. `web` says that "Play here" may open the
     /// module's view.
-    pub fn open_pc(api: Api, item: String, name: String, device: &'static str, waker: &Waker, quiet: bool, web: bool) -> Self {
+    pub fn open_pc(
+        api: Api,
+        item: String,
+        name: String,
+        device: &'static str,
+        waker: &Waker,
+        quiet: bool,
+        web: bool,
+    ) -> Self {
         let want = Want { item: item.clone(), ..Want::default() };
         let mut game = Self::new(api.clone(), want, device, waker, quiet);
         game.apart = Some(Apart::Pc(Pc::new(api, item)));
@@ -331,6 +349,7 @@ impl Game {
             round: 0,
             tries: 0,
             due: None,
+            seen: None,
             lost_at: None,
             waiting: false,
             restarted: None,
@@ -507,7 +526,7 @@ impl Game {
         if self.link.is_none() && self.apart.is_none() {
             return;
         }
-        self.stream = None;
+        (self.stream, self.seen) = (None, None);
         self.sent = Default::default();
         self.line = line;
         self.round += 1;
@@ -632,11 +651,13 @@ impl Game {
                 (picture, self.fresh) = (true, true);
                 let hints = self.values.on("controller.hints", true);
                 if hints && self.only_remote() && self.device == "tv" && self.started_once() {
-                    let words = "A remote has only arrows and OK. Connect a controller for every button. Back opens the menu.";
+                    let words =
+                        "A remote has only arrows and OK. Connect a controller for every button. Back opens the menu.";
                     self.say(words.into(), false);
                 }
                 // Also after a break that was too short to be said.
                 (self.due, self.lost_at, self.tries) = (None, None, 0);
+                self.seen = Some(Instant::now());
                 if matches!(self.stage, Stage::Coming(_) | Stage::Again) {
                     // As a game starts, whose profile plays it is said once.
                     if matches!(self.stage, Stage::Coming(_)) {
@@ -685,6 +706,10 @@ impl Game {
                 self.broken(Loss::Unreachable("No picture came.".into()));
             }
         }
+        if self.stalls().is_some_and(|at| at <= now) {
+            changed = true;
+            self.broken(Loss::Unreachable("The picture stopped.".into()));
+        }
         // A break long enough to be worth a word.
         if self.lost_at.is_some_and(|at| now >= at + QUIET) && self.stage == Stage::Playing {
             self.stage = Stage::Again;
@@ -719,7 +744,23 @@ impl Game {
         let quiet = self.lost_at.filter(|_| self.stage == Stage::Playing).map(|at| at + QUIET);
         let note = self.note.as_ref().map(|(.., until)| *until);
         let taps = self.taps.iter().map(|(_, until)| *until).min();
-        [self.due, turbo, quiet, note, taps, self.rewinding, self.start_hold.due()].into_iter().flatten().min()
+        [self.due, self.stalls(), turbo, quiet, note, taps, self.rewinding, self.start_hold.due()]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+
+    /// When the picture counts as stopped. Only for this person's own console game while it runs: a paused one, one
+    /// others can pause, and a PC's still screen may rightly bring nothing.
+    fn stalls(&self) -> Option<Instant> {
+        let running = self.stream.is_some()
+            && self.stage == Stage::Playing
+            && self.menu.is_none()
+            && !self.paused
+            && !self.hidden
+            && self.apart.is_none()
+            && self.alone();
+        self.seen.filter(|_| running).map(|at| at + STALL)
     }
 
     fn turbo(&self) -> bool {
@@ -800,7 +841,9 @@ impl Game {
                 }
                 After::Players => self.load_players(),
                 After::Screens => {
-                    if let Some(screens) = answer.get("screens").and_then(|now| serde_json::from_value(now.clone()).ok()) {
+                    if let Some(screens) =
+                        answer.get("screens").and_then(|now| serde_json::from_value(now.clone()).ok())
+                    {
                         self.session.screens = Some(screens);
                     }
                 }
@@ -825,7 +868,8 @@ impl Game {
             Done::Players(Err(refused)) => self.say(refused.words, true),
             Done::CardOut(Ok(file)) if !file.is_empty() => {
                 let title = if self.item.title.is_empty() { &self.session.title } else { &self.item.title };
-                let kept: String = title.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
+                let kept: String =
+                    title.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
                 let kept = if kept.trim().is_empty() { "game" } else { kept.trim() };
                 self.next.push(Next::Keep(format!("{kept}.srm"), file));
             }
@@ -929,9 +973,7 @@ impl Game {
             // The PC's own words: both motors at once, by the controller's number.
             "rumble" if event.get("controller").is_some() => {
                 let part = |key: &str| number(key).clamp(0, 65535);
-                let each = |effect: u8, strength: i64| {
-                    json!({"port": number("controller"), "effect": effect, "strength": strength, "ms": 5000})
-                };
+                let each = |effect: u8, strength: i64| json!({"port": number("controller"), "effect": effect, "strength": strength, "ms": 5000});
                 let (low, high) = (each(0, part("low")), each(1, part("high")));
                 self.rumble(&low);
                 self.rumble(&high);
@@ -989,6 +1031,7 @@ impl Game {
     /// A connection isn't there, or is no more.
     fn broken(&mut self, loss: Loss) {
         self.stream = None;
+        self.seen = None;
         self.due = None;
         if matches!(self.stage, Stage::Leaving(_) | Stage::Over(_) | Stage::Trouble(_)) {
             return;
@@ -1247,6 +1290,12 @@ impl Game {
         self.touch.unwrap_or((self.finger_seen || cfg!(target_os = "ios")) && self.pads.is_empty())
     }
 
+    /// Puts the touch controls away at one press; the menu shows them again.
+    pub fn hide_touch(&mut self) {
+        self.touch = Some(false);
+        self.let_go();
+    }
+
     /// The controls that are drawn and pressed now, for lighting them up.
     pub fn pressed(&self) -> u16 {
         self.touch_pad().buttons
@@ -1419,7 +1468,12 @@ impl Game {
         if playing {
             let first = usize::from(self.first_port());
             let typed = matches!(self.apart, Some(Apart::Pc(_)));
-            let keys = self.keys_down.iter().filter(|_| !typed).map(String::as_str).chain(self.taps.iter().map(|(code, _)| *code));
+            let keys = self
+                .keys_down
+                .iter()
+                .filter(|_| !typed)
+                .map(String::as_str)
+                .chain(self.taps.iter().map(|(code, _)| *code));
             now[first] = self.keyboard.read_keys(keys, ms);
             now[first] = keys::both(now[first], self.touch_pad());
             for pad in &mut self.pads {
@@ -1491,7 +1545,9 @@ impl Game {
     }
 
     fn note_motion(&mut self, want: &Value) {
-        let Some(port) = want.get("port").and_then(Value::as_u64).and_then(|port| u8::try_from(port).ok()) else { return };
+        let Some(port) = want.get("port").and_then(Value::as_u64).and_then(|port| u8::try_from(port).ok()) else {
+            return;
+        };
         let on = |key: &str| want.get(key).and_then(Value::as_bool) == Some(true);
         if on("accel") || on("gyro") {
             self.moved.insert(port);
@@ -1556,6 +1612,7 @@ impl Game {
             Hot::QuickLoad if on => self.quick_load(),
             Hot::Pause if on => {
                 self.paused = !self.paused;
+                self.seen = self.seen.map(|_| Instant::now());
                 self.act(json!({"type": "pause", "on": self.paused}), After::Nothing);
                 self.say(if self.paused { "Paused." } else { "Going on." }.into(), false);
             }
@@ -1689,6 +1746,8 @@ impl Game {
     }
 
     fn hold(&mut self, on: bool) {
+        // The wait for a picture starts over when the game goes on.
+        self.seen = self.seen.map(|_| Instant::now());
         if let Some(Apart::Emulator(emulated)) = &self.apart {
             let (emulated, on) = (emulated.clone(), on || self.hidden);
             self.work.start(move || Done::Acted(emulated.pause(on).map(|()| Value::Null), After::Nothing));
@@ -1791,7 +1850,8 @@ impl Game {
     pub fn free_seat(&mut self, at: usize) {
         let (Some(link), Some(holder)) = (self.link.clone(), self.table.seats.get(at).cloned()) else { return };
         let sid = self.session.id.clone();
-        self.work.start(move || Done::Acted(link.free_seat(&sid, holder.user_id).map(|()| Value::Null), After::Players));
+        self.work
+            .start(move || Done::Acted(link.free_seat(&sid, holder.user_id).map(|()| Value::Null), After::Players));
     }
 
     pub fn save(&self, slot: i64) -> Option<&Save> {
@@ -2082,7 +2142,9 @@ impl Game {
                 editing.finger = Some((id, x, y));
             }
             Phase::Moved => {
-                let Some((_, from_x, from_y)) = editing.finger.filter(|(finger, ..)| *finger == id) else { return false };
+                let Some((_, from_x, from_y)) = editing.finger.filter(|(finger, ..)| *finger == id) else {
+                    return false;
+                };
                 for key in together(&self.controls, editing) {
                     if let Some(at) = editing.layout.get_mut(&key) {
                         touch::moved(at, x - from_x, y - from_y, area);

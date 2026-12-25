@@ -14,7 +14,11 @@ use super::pictures;
 pub enum Offered {
     File(Box<Offer>),
     /// A server at home, for one that isn't reached from away: its name, its address, and a code that works there once.
-    Home { server: String, address: String, code: String },
+    Home {
+        server: String,
+        address: String,
+        code: String,
+    },
 }
 
 /// What is on the screen.
@@ -116,9 +120,9 @@ fn read(gift: Gift, used: &[Used]) -> Result<Read, String> {
     if !gift.password.is_empty() {
         return Err(UNREADABLE.into());
     }
-    let address = crate::address::normalise(&gift.address).ok().filter(|address| {
-        crate::address::at_home(address) && !super::only_away(address) && !gift.code.is_empty()
-    });
+    let address = crate::address::normalise(&gift.address)
+        .ok()
+        .filter(|address| crate::address::at_home(address) && !super::only_away(address) && !gift.code.is_empty());
     let address = address.ok_or("What the phone sent isn't the address of a server at home.")?;
     let name = shown(&gift.server);
     let server = if name.is_empty() { crate::address::host_of(&address) } else { name };
@@ -214,7 +218,9 @@ impl Showing {
                 self.now = Now::Over;
                 Next::Joined(answer)
             }
-            Heard::Error { message, .. } if message == "expired" => self.over("The code ran out. Show a new one.".into()),
+            Heard::Error { message, .. } if message == "expired" => {
+                self.over("The code ran out. Show a new one.".into())
+            }
             Heard::Error { .. } => {
                 self.over("No code could be made. Check this device's network, then try again.".into())
             }

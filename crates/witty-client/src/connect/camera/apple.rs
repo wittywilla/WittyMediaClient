@@ -163,9 +163,11 @@ impl Camera for Lens {
                 AVAuthorizationStatus::Authorized => on(),
                 AVAuthorizationStatus::NotDetermined => {
                     let sink = self.sink.clone();
-                    let answered = RcBlock::new(move |given: Bool| {
-                        if given.as_bool() { on() } else { sink.send(CameraEvent::Denied) }
-                    });
+                    let answered = RcBlock::new(
+                        move |given: Bool| {
+                            if given.as_bool() { on() } else { sink.send(CameraEvent::Denied) }
+                        },
+                    );
                     AVCaptureDevice::requestAccessForMediaType_completionHandler(video, &answered);
                 }
                 _ => self.sink.send(CameraEvent::Denied),

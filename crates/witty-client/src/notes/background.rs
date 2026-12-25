@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use witty_client_api::Secret;
 
 use super::system::{self, Notice};
-use super::{Note, Shows, over, outbox};
+use super::{Note, Shows, outbox, over};
 use crate::api::Api;
 use crate::app::{Outcome, verify};
 use crate::connect::trust::Trusted;

@@ -990,7 +990,9 @@ impl Tv {
         let back = room.origin.inverse();
         let shown = self.glass.shown();
         // A thump: a small shake that dies away at once.
-        let shake = if self.still { 0.0 } else { 0.012 } * (self.shaken / SHAKES).powi(2) * ((SHAKES - self.shaken) * 55.0).sin();
+        let shake = if self.still { 0.0 } else { 0.012 }
+            * (self.shaken / SHAKES).powi(2)
+            * ((SHAKES - self.shaken) * 55.0).sin();
         let place = spot.matrix(floor, choice.scale()) * Mat4::from_rotation_z(shake);
         let moved = self.moves(*era, touch);
         let grey = if era.tube_is_grey() { 1.0 } else { 1.0 - choice.colour };
@@ -1035,7 +1037,10 @@ impl Tv {
         }
         let light = Light { time: self.time, ..place::light(room.behind, at, choice.scale(), lamps) };
         painter.stand(Some((light, standing)));
-        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size, self.large));
+        let tag = self
+            .tagged
+            .zip(self.tag.sheet())
+            .map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size, self.large));
         painter.tag(tag);
     }
 }

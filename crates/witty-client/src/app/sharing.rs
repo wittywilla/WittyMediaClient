@@ -178,10 +178,7 @@ impl Client {
             }
             ("take", id) => {
                 let links = sharing.links.iter().flatten().flatten();
-                sharing.taking = links
-                    .into_iter()
-                    .find(|link| link.id == id)
-                    .map(|link| (link.id.clone(), name(link)));
+                sharing.taking = links.into_iter().find(|link| link.id == id).map(|link| (link.id.clone(), name(link)));
             }
             ("keep", _) => sharing.taking = None,
             ("gone", _) => {

@@ -8,9 +8,8 @@ use crate::settings_icons;
 pub const STATES: usize = 4;
 
 /// The shapes that aren't in the menu's own rows, beside those that are.
-const SHAPES: [&str; 12] = [
-    "Key", "Shield", "Link", "Tune", "Activity", "Bell", "Remote", "Palette", "Server", "Wand", "Wrench", "Help",
-];
+const SHAPES: [&str; 12] =
+    ["Key", "Shield", "Link", "Tune", "Activity", "Bell", "Remote", "Palette", "Server", "Wand", "Wrench", "Help"];
 
 pub fn items(state: usize) -> Vec<Item> {
     let on = state % 2 == 1;
@@ -26,7 +25,10 @@ pub fn items(state: usize) -> Vec<Item> {
     let mut items = vec![
         Item::Text("Everything a page of the app can hold. Press for the next choice.".into(), Tone::Quiet),
         Item::Heading("Words".into()),
-        Item::Text("What is read. It breaks where the line ends and goes on under itself, however long it is.".into(), Tone::Plain),
+        Item::Text(
+            "What is read. It breaks where the line ends and goes on under itself, however long it is.".into(),
+            Tone::Plain,
+        ),
         Item::Text("What is said quietly.".into(), Tone::Quiet),
         Item::Text("What went well.".into(), Tone::Good),
         Item::Text("What went wrong.".into(), Tone::Bad),
@@ -38,7 +40,11 @@ pub fn items(state: usize) -> Vec<Item> {
             button("Can't be pressed").works(false),
         ]),
         Item::Heading("Choices".into()),
-        Item::Chips((0..STATES).map(|at| Chip::new(format!("Choice {}", at + 1), Press::Gallery(at)).chosen(at == state)).collect()),
+        Item::Chips(
+            (0..STATES)
+                .map(|at| Chip::new(format!("Choice {}", at + 1), Press::Gallery(at)).chosen(at == state))
+                .collect(),
+        ),
         Item::Heading("On and off".into()),
         Item::Switch { label: "A switch".into(), on, press: next(), works: true },
         Item::Heading("A row by itself".into()),

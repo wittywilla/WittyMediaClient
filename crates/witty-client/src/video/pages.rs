@@ -2,15 +2,17 @@
 //! and what pressing it does. The sheet draws the lines and sends back the number of the one that was pressed; this
 //! module turns the number into what to do, so that what is drawn and what happens can't differ.
 
+use super::Session;
+use super::filters::{self, Act, Rule, Rules};
 use super::info::{self, Facts};
 use super::quality::Quality;
 use super::segments::{Kind, Skip};
 use super::shortcuts;
 use super::sleep::{self, Sleep};
 use super::viewing::{Change, HIDES, Kept, MOST_DELAY, PAD_SIZES, Scope, Streaming, ZOOMS};
-use super::filters::{self, Act, Rule, Rules};
-use super::Session;
-use crate::engine::{Aspect, Features, Fit, Snapshot, State, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
+use crate::engine::{
+    Aspect, Features, Fit, Snapshot, State, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD,
+};
 use crate::screens::clock;
 
 /// Which page of More.
@@ -218,7 +220,8 @@ const fn color_words(color: SubtitleColor) -> &'static str {
     }
 }
 
-pub(crate) const SIZES: [SubtitleSize; 4] = [SubtitleSize::Small, SubtitleSize::Normal, SubtitleSize::Large, SubtitleSize::Huge];
+pub(crate) const SIZES: [SubtitleSize; 4] =
+    [SubtitleSize::Small, SubtitleSize::Normal, SubtitleSize::Large, SubtitleSize::Huge];
 const STYLES: [SubtitleStyle; 4] =
     [SubtitleStyle::Plain, SubtitleStyle::Outline, SubtitleStyle::Shadow, SubtitleStyle::Box];
 const COLORS: [SubtitleColor; 4] =
@@ -349,7 +352,10 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             ));
             let rules = ctx.session.filterer.rules();
             if *rules == Rules::Unread {
-                out.push(Line::text("Your filters couldn't be read. Until they are, every marked part is skipped.", None));
+                out.push(Line::text(
+                    "Your filters couldn't be read. Until they are, every marked part is skipped.",
+                    None,
+                ));
             } else {
                 out.push(Line::text("These are your profile's, on every device.", None));
                 for (kind, (_, words)) in filters::KINDS.iter().enumerate() {

@@ -37,7 +37,10 @@ fn is_the_same(was: &Saved, to: &str, trusted: &Trusted) -> Result<String, Strin
     let (api, seen) = Api::reach(to.to_owned());
     let seen = seen.map_err(|trouble| trouble.words(api.server()).1)?;
     if was.id.is_empty() || seen.id != was.id {
-        return Err("That address is another server's. To use that one, go back and add it at the top of the list of servers.".into());
+        return Err(
+            "That address is another server's. To use that one, go back and add it at the top of the list of servers."
+                .into(),
+        );
     }
     let offered = api.challenge(&seen.id)?;
     match trusted.check(&seen.id, &offered) {

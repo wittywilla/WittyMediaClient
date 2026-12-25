@@ -279,7 +279,9 @@ fn the_settings_have_the_filters_for_a_grown_up_only() {
 fn a_disc_with_a_part_a_childs_filters_leave_out_is_not_played() {
     mock_only!();
     let disc = "/play/disc/wittydvd/101";
-    let opened = |kit: &Person| kit.server().seen().iter().any(|seen| seen.starts_with("POST") && seen.ends_with("/discs/101/sessions"));
+    let opened = |kit: &Person| {
+        kit.server().seen().iter().any(|seen| seen.starts_with("POST") && seen.ends_with("/discs/101/sessions"))
+    };
     // Its marks, or the filters, can't be got past by a disc: its player has no filters.
     for some in [Some(&[("other", "skip", 1)][..]), None] {
         let (mut kit, _front) = at_home(KIDS, some);

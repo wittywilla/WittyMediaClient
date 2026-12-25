@@ -24,22 +24,28 @@ pub enum Line {
         /// Buttons at its end, with their parts.
         more: Vec<(&'static str, String)>,
     },
-    Chips { label: String, options: Vec<(String, String, bool)> },
-    Step { label: String, value: String, less: String, more: String },
+    Chips {
+        label: String,
+        options: Vec<(String, String, bool)>,
+    },
+    Step {
+        label: String,
+        value: String,
+        less: String,
+        more: String,
+    },
     /// A field: its Return key does what `part` says.
-    Field { id: &'static str, label: &'static str, value: String, part: &'static str },
+    Field {
+        id: &'static str,
+        label: &'static str,
+        value: String,
+        part: &'static str,
+    },
 }
 
 impl Line {
     pub fn row(label: impl Into<String>, part: impl Into<String>) -> Self {
-        Self::Row {
-            label: label.into(),
-            note: String::new(),
-            part: part.into(),
-            on: false,
-            inset: 0,
-            more: Vec::new(),
-        }
+        Self::Row { label: label.into(), note: String::new(), part: part.into(), on: false, inset: 0, more: Vec::new() }
     }
 }
 
@@ -169,7 +175,8 @@ pub fn draw(
             Line::Words(words) => {
                 let style = TextStyle::new(size, theme.text).lines(60);
                 let high = text.measure(words, &style, room).height;
-                scene.push(&key, Rect::new(left, y, room, high), list, Paint::Text { text: words.clone(), style })
+                scene
+                    .push(&key, Rect::new(left, y, room, high), list, Paint::Text { text: words.clone(), style })
                     .access = Some(Access::new(Role::Text, words.clone()));
                 y += high + size * 0.6;
             }

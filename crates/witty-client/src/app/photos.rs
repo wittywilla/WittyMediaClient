@@ -270,7 +270,12 @@ impl Client {
         if shared || photo.options {
             return matches!(
                 event,
-                Event::Left | Event::Right | Event::Up | Event::Down | Event::PlayPause | Event::Key { key: Key::Char(_), .. }
+                Event::Left
+                    | Event::Right
+                    | Event::Up
+                    | Event::Down
+                    | Event::PlayPause
+                    | Event::Key { key: Key::Char(_), .. }
             );
         }
         let step = size.0.min(size.1) * photo::PAN_STEP;
@@ -327,7 +332,8 @@ impl Client {
 
     /// The wheel makes the photo larger or smaller.
     pub(super) fn photo_wheeled(&mut self, dy: f32) -> bool {
-        let middle = self.viewport.as_ref().map_or((0.0, 0.0), |viewport| (viewport.size.0 / 2.0, viewport.size.1 / 2.0));
+        let middle =
+            self.viewport.as_ref().map_or((0.0, 0.0), |viewport| (viewport.size.0 / 2.0, viewport.size.1 / 2.0));
         self.photo_pinched((-dy / 400.0).exp(), middle)
     }
 
@@ -404,7 +410,8 @@ impl Client {
                 node.focus = None;
             }
             scene.id = NodeId::of("Photo/options");
-            let order = |words: &str, part: &str, order| (words.to_owned(), format!("order/{part}"), photo.order == order);
+            let order =
+                |words: &str, part: &str, order| (words.to_owned(), format!("order/{part}"), photo.order == order);
             let mut lines = vec![
                 Line::Chips {
                     label: "Each photo stays".into(),
@@ -420,7 +427,10 @@ impl Client {
                         order("Shuffle", "shuffle", Order::Shuffle),
                     ],
                 },
-                Line::row(if photo.slideshow.is_some() { "Stop the slideshow" } else { "Start the slideshow" }, "start"),
+                Line::row(
+                    if photo.slideshow.is_some() { "Stop the slideshow" } else { "Start the slideshow" },
+                    "start",
+                ),
                 Line::row("Share a link", "share/photo"),
             ];
             // Changing the file is an administrator's.

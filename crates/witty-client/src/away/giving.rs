@@ -10,7 +10,10 @@ use super::pictures;
 pub enum Code {
     Typed(String),
     /// What the app's own camera read, and the code in it.
-    Scanned { link: String, code: String },
+    Scanned {
+        link: String,
+        code: String,
+    },
 }
 
 impl Code {
@@ -32,7 +35,10 @@ impl Code {
 pub enum Step {
     /// The television is looked for on this network.
     Looking,
-    Compare { picture: String, digits: String },
+    Compare {
+        picture: String,
+        digits: String,
+    },
     /// They are the same, and the invitation is being made.
     Making,
     /// The television has it, and its person presses OK there.

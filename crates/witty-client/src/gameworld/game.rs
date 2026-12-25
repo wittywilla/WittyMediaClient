@@ -48,7 +48,14 @@ impl Page {
 }
 
 /// Reads what `/games/{id}` and the calls beside it answered. Anything but the game itself may be `null`.
-pub fn read(game: &Value, check: &Value, saves: &Value, metadata: &Value, meta: &Value, console_name: Option<&str>) -> Option<Detail> {
+pub fn read(
+    game: &Value,
+    check: &Value,
+    saves: &Value,
+    metadata: &Value,
+    meta: &Value,
+    console_name: Option<&str>,
+) -> Option<Detail> {
     let item = super::game(game)?;
     let mut list: Vec<(i64, Save)> = saves
         .as_array()
@@ -56,8 +63,9 @@ pub fn read(game: &Value, check: &Value, saves: &Value, metadata: &Value, meta: 
             list.iter()
                 .filter_map(|one| {
                     let slot = one["slot"].as_i64()?;
-                    let name = text_of(&one["name"])
-                        .unwrap_or_else(|| if slot == 0 { "Where you left".to_owned() } else { format!("Save {slot}") });
+                    let name = text_of(&one["name"]).unwrap_or_else(|| {
+                        if slot == 0 { "Where you left".to_owned() } else { format!("Save {slot}") }
+                    });
                     let thumb = one["hasThumb"].as_bool() == Some(true);
                     Some((one["updatedAt"].as_i64().unwrap_or(0), Save { slot, name, thumb }))
                 })
@@ -133,7 +141,13 @@ pub(super) fn draw(
     draw.cartridge("gameworld/detail", cover, list, &detail.game);
     let title = TextStyle::new(size * 2.0, TEXT).bold();
     draw.words("gameworld/title", Rect::new(x, cover.y, across, size * 2.8), list, &detail.game.title, title);
-    draw.words("gameworld/line", Rect::new(x, cover.y + size * 3.0, across, size * 1.4), list, &line.join(" · "), TextStyle::new(super::SMALL, MUTED));
+    draw.words(
+        "gameworld/line",
+        Rect::new(x, cover.y + size * 3.0, across, size * 1.4),
+        list,
+        &line.join(" · "),
+        TextStyle::new(super::SMALL, MUTED),
+    );
     // What is missing is said before Play.
     let lacks = consoles.iter().find(|c| c.id == detail.game.console).map_or("", |c| c.lacks);
     let advice = detail.missing.as_ref().and_then(|_| super::consoles::advice(lacks, admin));
@@ -141,10 +155,14 @@ pub(super) fn draw(
         (Some(_), _) if advice.is_some() => (format!("{lacks}. {}", advice.unwrap_or_default()), WARN),
         (Some(missing), _) => (format!("It can’t be played yet. {missing}"), WARN),
         (None, Some(notice)) => (notice.clone(), MUTED),
-        (None, None) if detail.pc => ("Runs on your PC and is sent to this TV. Use a game controller.".to_owned(), MUTED),
-        (None, None) => {
-            ("Runs on your server and is sent to this TV. Use a game controller: a remote has only arrows and OK.".to_owned(), MUTED)
+        (None, None) if detail.pc => {
+            ("Runs on your PC and is sent to this TV. Use a game controller.".to_owned(), MUTED)
         }
+        (None, None) => (
+            "Runs on your server and is sent to this TV. Use a game controller: a remote has only arrows and OK."
+                .to_owned(),
+            MUTED,
+        ),
     };
     let style = TextStyle::new(super::SMALL, ink).lines(2);
     draw.words("gameworld/state", Rect::new(x, cover.y + size * 4.8, across, size * 2.8), list, &said, style);
@@ -175,11 +193,23 @@ pub(super) fn draw(
     draw.words("gameworld/about", Rect::new(x, row + high + size, across, size * 4.2), list, &detail.about, style);
 
     let mut y = card.bottom() + size * 1.4;
-    draw.words("gameworld/saves", Rect::new(left, y, room, size * 1.8), list, "Your saves", TextStyle::new(size * 1.25, TEXT).bold());
+    draw.words(
+        "gameworld/saves",
+        Rect::new(left, y, room, size * 1.8),
+        list,
+        "Your saves",
+        TextStyle::new(size * 1.25, TEXT).bold(),
+    );
     y += size * 2.3;
     if detail.saves.is_empty() {
         let words = "Your place is kept when you leave the game. It shows here, and you can go on from it.";
-        draw.words("gameworld/no-saves", Rect::new(left, y, room, size * 2.8), list, words, TextStyle::new(super::SMALL, MUTED).lines(2));
+        draw.words(
+            "gameworld/no-saves",
+            Rect::new(left, y, room, size * 2.8),
+            list,
+            words,
+            TextStyle::new(super::SMALL, MUTED).lines(2),
+        );
         y += size * 3.0;
     } else {
         let (wide, tall, gap) = (460.0, 320.0, 36.0);

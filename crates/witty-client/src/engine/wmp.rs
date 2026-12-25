@@ -4,10 +4,11 @@
 use witty_paint::{Eyes, Fit as Drawn, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
 use witty_player::{Film, Player};
 
-use crate::system::Range;
 use super::{
-    Aspect, Chapter, Cue, Engine, Features, Fit, Kind, LiveStart, LiveWindow, Picture, Snapshot, Stats, Status, SubtitleLook, ThreeD, Track,
+    Aspect, Chapter, Cue, Engine, Features, Fit, Kind, LiveStart, LiveWindow, Picture, Snapshot, Stats, Status,
+    SubtitleLook, ThreeD, Track,
 };
+use crate::system::Range;
 
 pub struct Wmp {
     player: Player,

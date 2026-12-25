@@ -82,19 +82,32 @@ pub fn items(kept: &Kept, adult: bool) -> Vec<Item> {
         Item::Text("What happens when one of these parts begins.".into(), Tone::Quiet),
     ];
     if adult {
-        items.splice(0..0, [
-        heading("Picture quality"),
-        Item::Chips(
-            Quality::ALL.iter().map(|one| chip(one.words(), look(Change::Quality(*one)), now.quality == *one)).collect(),
-        ),
-        switch("Go down a size when the picture keeps stopping", kept.auto_drop, Set::AutoDrop(!kept.auto_drop)),
-        ]);
+        items.splice(
+            0..0,
+            [
+                heading("Picture quality"),
+                Item::Chips(
+                    Quality::ALL
+                        .iter()
+                        .map(|one| chip(one.words(), look(Change::Quality(*one)), now.quality == *one))
+                        .collect(),
+                ),
+                switch(
+                    "Go down a size when the picture keeps stopping",
+                    kept.auto_drop,
+                    Set::AutoDrop(!kept.auto_drop),
+                ),
+            ],
+        );
     }
     for kind in Kind::ALL {
         items.push(Item::Heading(kind.name().to_owned()));
         let chips = Skip::ALL.iter().map(|one| {
-            chip(one.words(), Set::Skip(kind, *one), kept.skips.get(kind) == *one)
-                .spoken(format!("{}: {}", kind.name(), one.words()))
+            chip(one.words(), Set::Skip(kind, *one), kept.skips.get(kind) == *one).spoken(format!(
+                "{}: {}",
+                kind.name(),
+                one.words()
+            ))
         });
         items.push(Item::Chips(chips.collect()));
     }

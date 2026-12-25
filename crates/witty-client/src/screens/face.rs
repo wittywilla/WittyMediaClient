@@ -35,7 +35,9 @@ impl Face {
         };
         let runs = look
             .filter(|look| look.name.trim() == name)
-            .map(|look| look.runs(theme).into_iter().map(|run| (run.text.to_owned(), own(run.colour), run.bold)).collect())
+            .map(|look| {
+                look.runs(theme).into_iter().map(|run| (run.text.to_owned(), own(run.colour), run.bold)).collect()
+            })
             .unwrap_or_else(|| vec![(name.clone(), None, true)]);
         let mark = look
             .map(|look| look.mark.trim())

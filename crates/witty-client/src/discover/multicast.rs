@@ -9,7 +9,11 @@ use std::time::{Duration, Instant};
 
 use witty_shell::Waker;
 
-use super::{Found, GROUP, List, Rules, make, question::{self, EVERYONE, QUESTION}, text};
+use super::{
+    Found, GROUP, List, Rules, make,
+    question::{self, EVERYONE, QUESTION},
+    text,
+};
 
 const SERVICE: &str = "_wittymedia._tcp.local";
 /// How often the question is asked again while the screen is open.

@@ -30,19 +30,20 @@ fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
     let has = |start: &str| cx.destinations.iter().any(|(route, _)| route.starts_with(start));
     // Two rows whose conditions don't say that they can be turned off.
     let off = matches!(row.id.as_str(), "away" | "editLayout") && !home.mine.may(&row.id);
-    !off && home.features.has_row(&row.id) && row.when.iter().all(|when| match when.as_str() {
-        "admin" => home.admin,
-        "adult" | "twoStep" => adult,
-        "tv" => cx.form == FormFactor::Tv,
-        "notTv" => cx.form != FormFactor::Tv,
-        "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" | "fromAway" => true,
-        "moduleSettings" => adult,
-        "games" => home.admin || has("/games"),
-        // Not among what the server tells: its own page says so when it is opened.
-        "notOff:activity" => true,
-        "notOff:syncplay" => home.mine.may("watchParties"),
-        other => other.strip_prefix("notOff:").is_some_and(|feature| home.mine.may(feature)),
-    })
+    !off && home.features.has_row(&row.id)
+        && row.when.iter().all(|when| match when.as_str() {
+            "admin" => home.admin,
+            "adult" | "twoStep" => adult,
+            "tv" => cx.form == FormFactor::Tv,
+            "notTv" => cx.form != FormFactor::Tv,
+            "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" | "fromAway" => true,
+            "moduleSettings" => adult,
+            "games" => home.admin || has("/games"),
+            // Not among what the server tells: its own page says so when it is opened.
+            "notOff:activity" => true,
+            "notOff:syncplay" => home.mine.may("watchParties"),
+            other => other.strip_prefix("notOff:").is_some_and(|feature| home.mine.may(feature)),
+        })
 }
 
 /// Whether a television can't change a row: a page the server keeps for a computer, or a part of one that is. The
@@ -83,9 +84,7 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "devices" => ("Your devices", String::new(), people(people::Page::Devices)),
         "signInTv" => ("Connect a device", String::new(), Press::ApproveDevice),
         "profiles" if home.looks_after => ("People and parental limits", String::new(), people(people::Page::List)),
-        "remoteControl" => {
-            ("Remote control", String::new(), Press::Remote(crate::remote::pages::Do::Show))
-        }
+        "remoteControl" => ("Remote control", String::new(), Press::Remote(crate::remote::pages::Do::Show)),
         "watchParty" => ("Watch party", String::new(), Press::Party(crate::party::pages::Do::Show)),
         "away" => ("Away from home", String::new(), Press::Away(crate::away::pages::Do::Show)),
         "names" => {
@@ -184,7 +183,12 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             rows.push(row(("Sparkles", "#c9302f"), "New for you", unread, Press::Open(Page::Notes)));
         }
         "device" => {
-            rows.push(row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device)));
+            rows.push(row(
+                ("Devices", "#0a6fb8"),
+                "This device",
+                crate::settings::device_summary(cx),
+                Press::Open(Page::Device),
+            ));
             if crate::keys_page::offered() {
                 rows.push(row(("Keyboard", "#5d6474"), "Keyboard shortcuts", String::new(), Press::Open(Page::Keys)));
             }
@@ -319,11 +323,20 @@ mod tests {
             form,
             arranged: None,
             shows: Default::default(),
+            canvas: true,
             fingerprint: None,
             reach: crate::servers::Reach::Unknown,
             unread: 0,
         };
-        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default(), find: "", leaving: false };
+        let home = Home {
+            account: Some(&account),
+            admin,
+            looks_after: role != "kids",
+            features: &Default::default(),
+            mine: &Default::default(),
+            find: "",
+            leaving: false,
+        };
         items(&home, &cx)
             .into_iter()
             .filter_map(|item| match item {
@@ -348,7 +361,16 @@ mod tests {
     #[test]
     fn a_child_sees_nothing_that_is_an_adults_or_an_administrators() {
         let rows = labels(false, "kids");
-        for hidden in ["Password", "Your devices", "Two-step sign-in", "People and parental limits", "Network", "Module store", "Reset", "Backup"] {
+        for hidden in [
+            "Password",
+            "Your devices",
+            "Two-step sign-in",
+            "People and parental limits",
+            "Network",
+            "Module store",
+            "Reset",
+            "Backup",
+        ] {
             assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
         for shown in ["Layout", "This device", "About and licenses"] {
@@ -367,7 +389,9 @@ mod tests {
     #[test]
     fn an_administrator_has_every_group_and_no_row_twice() {
         let mut rows = labels(true, "admin");
-        for shown in ["Password", "People and parental limits", "Network", "Module store", "Libraries", "Backup", "Help"] {
+        for shown in
+            ["Password", "People and parental limits", "Network", "Module store", "Libraries", "Backup", "Help"]
+        {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
         }
         let count = rows.len();

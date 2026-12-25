@@ -54,9 +54,8 @@ impl Api {
 
     /// Whether starting an episode uses up one of the day's. Not knowing counts as yes.
     pub fn counts_episodes(&self) -> bool {
-        self.limits().map_or(true, |limits| {
-            limits.time.is_some_and(|time| time.episodes_a_day.is_some_and(|most| most > 0))
-        })
+        self.limits()
+            .map_or(true, |limits| limits.time.is_some_and(|time| time.episodes_a_day.is_some_and(|most| most > 0)))
     }
 
     /// Whether a title has parts this profile's filters hide or silence.

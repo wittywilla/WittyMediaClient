@@ -103,17 +103,16 @@ impl Client {
             Want { game: true, .. } => "Game".to_owned(),
             Want { view, .. } => view.clone(),
         };
-        self.screen =
-            Screen::Module(Box::new(Opened {
-                title,
-                opening: true,
-                web: None,
-                handoff: false,
-                dialog: false,
-                video: false,
-                said: None,
-                claim: true,
-            }));
+        self.screen = Screen::Module(Box::new(Opened {
+            title,
+            opening: true,
+            web: None,
+            handoff: false,
+            dialog: false,
+            video: false,
+            said: None,
+            claim: true,
+        }));
         self.module_open = Some(want.clone());
         self.modules.open(modview::PAGE, want, context);
     }
@@ -143,17 +142,16 @@ impl Client {
         let saved = modview::save_folder(self.folder.as_deref());
         match self.modules.open_page(modview::PAGE, api.server(), path, &token, (r, g, b, 255), saved) {
             Ok(()) => {
-                let opened =
-                    Opened {
-                        title: String::new(),
-                        opening: false,
-                        web: Some(url),
-                        handoff: false,
-                        dialog: false,
-                        video: false,
-                        said: None,
-                        claim: true,
-                    };
+                let opened = Opened {
+                    title: String::new(),
+                    opening: false,
+                    web: Some(url),
+                    handoff: false,
+                    dialog: false,
+                    video: false,
+                    said: None,
+                    claim: true,
+                };
                 self.screen = Screen::Module(Box::new(opened));
             }
             Err(words) => self.screen = Screen::Message(words),

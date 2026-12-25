@@ -113,9 +113,9 @@ pub enum Beside {
 
 impl Roll {
     fn find(&self, id: &str) -> Option<(usize, usize)> {
-        self.loaded.iter().find_map(|(month, shots)| {
-            shots.iter().position(|shot| shot.id.to_string() == id).map(|at| (*month, at))
-        })
+        self.loaded
+            .iter()
+            .find_map(|(month, shots)| shots.iter().position(|shot| shot.id.to_string() == id).map(|at| (*month, at)))
     }
 
     pub fn shot(&self, id: &str) -> Option<&Shot> {
@@ -131,7 +131,9 @@ impl Roll {
             return Some(Beside::Shot(shot.clone()));
         }
         loop {
-            let Some(next) = (if on { Some(month + 1) } else { month.checked_sub(1) }) else { return Some(Beside::End) };
+            let Some(next) = (if on { Some(month + 1) } else { month.checked_sub(1) }) else {
+                return Some(Beside::End);
+            };
             if next >= self.months.len() {
                 return Some(Beside::End);
             }
@@ -181,7 +183,17 @@ pub fn date_of(millis: i64) -> (i64, i64, i64) {
 }
 
 const MONTHS: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
     "December",
 ];
 

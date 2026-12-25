@@ -146,7 +146,11 @@ impl Kept {
             }
             return items;
         };
-        if self.history { self.past(tasks, &mut items) } else { self.present(&open, &mut items) }
+        if self.history {
+            self.past(tasks, &mut items)
+        } else {
+            self.present(&open, &mut items)
+        }
         items
     }
 
@@ -258,7 +262,8 @@ mod tests {
 
     #[test]
     fn only_an_administrator_is_offered_what_changes_a_task_and_only_what_it_can_do() {
-        let task = Task { id: "1".into(), title: "Scan".into(), state: "running".into(), can_pause: true, ..Task::default() };
+        let task =
+            Task { id: "1".into(), title: "Scan".into(), state: "running".into(), can_pause: true, ..Task::default() };
         let mut kept = Kept { tasks: Some(vec![task]), admin: true, ..Kept::default() };
         let offered = pressed(&kept);
         assert!(offered.iter().any(|words| words == "Pause") && offered.iter().any(|words| words == "Cancel"));

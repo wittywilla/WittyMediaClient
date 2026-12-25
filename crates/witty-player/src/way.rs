@@ -94,7 +94,10 @@ pub struct Carries {
 enum Way {
     /// It is being made: what is asked meanwhile waits for it.
     Opening,
-    Open { port: u16, secret: String },
+    Open {
+        port: u16,
+        secret: String,
+    },
 }
 
 static CARRIES: Mutex<BTreeMap<String, Carries>> = Mutex::new(BTreeMap::new());

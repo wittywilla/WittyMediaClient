@@ -27,7 +27,11 @@ const KEPT_PART: f64 = 4.0;
 const LATER: f64 = 1.5;
 
 pub(crate) enum Order {
-    Open { source: Source, start: f64, turn: u64 },
+    Open {
+        source: Source,
+        start: f64,
+        turn: u64,
+    },
     Next(Option<(Source, f64, u64)>),
     Seek(f64),
     Parts(Option<Vec<Part>>),
@@ -399,9 +403,8 @@ impl Bench {
                 self.mono = MonoCheck::default();
             }
             Order::Next(next) => {
-                self.next = next.map(|(source, fade, turn)| {
-                    Deck::new(source, 0.0, fade, turn, self.rate, self.measures.clone())
-                });
+                self.next = next
+                    .map(|(source, fade, turn)| Deck::new(source, 0.0, fade, turn, self.rate, self.measures.clone()));
             }
             Order::Seek(to) => {
                 (self.leaving, self.tempo) = (None, None);
@@ -827,4 +830,3 @@ impl Bench {
         Did::Idle
     }
 }
-

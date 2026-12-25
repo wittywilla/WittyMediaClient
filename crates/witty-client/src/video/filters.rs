@@ -110,20 +110,9 @@ pub enum Rules {
 
 impl Rules {
     pub fn of(served: &ContentFilters) -> Self {
-        let ContentFilters {
-            violence,
-            language,
-            nudity,
-            sex,
-            drugs,
-            frightening,
-            flashing,
-            discrimination,
-            other,
-        } = served;
-        Self::Read(
-            [violence, language, nudity, sex, drugs, frightening, flashing, discrimination, other].map(Rule::of),
-        )
+        let ContentFilters { violence, language, nudity, sex, drugs, frightening, flashing, discrimination, other } =
+            served;
+        Self::Read([violence, language, nudity, sex, drugs, frightening, flashing, discrimination, other].map(Rule::of))
     }
 
     pub fn rule(&self, kind: usize) -> Rule {
@@ -466,7 +455,10 @@ pub mod tests {
         assert_eq!(first.allowed(0.0, true, None), 4.0);
         assert_eq!(first.allowed(2.0, true, None), 4.0);
         // Two, one soon after the other: going back goes before both.
-        let two = Filterer::new(convert(Some(&[served("sex", 1, 10_000, 12_000), served("sex", 1, 14_000, 20_000)])), Rules::Unread);
+        let two = Filterer::new(
+            convert(Some(&[served("sex", 1, 10_000, 12_000), served("sex", 1, 14_000, 20_000)])),
+            Rules::Unread,
+        );
         assert_eq!(two.allowed(15.0, true, None), 7.0);
         assert_eq!(two.allowed(15.0, false, None), 20.0);
     }

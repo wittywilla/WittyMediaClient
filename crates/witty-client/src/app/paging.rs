@@ -48,11 +48,24 @@ pub(super) struct State {
 /// Something a page asked for came back.
 pub(super) enum Arrived {
     /// The items of a section a person asked for by hand: the address, and how it went.
-    Items { id: u64, epoch: u32, url: String, result: Result<Box<SectionItems>, String> },
+    Items {
+        id: u64,
+        epoch: u32,
+        url: String,
+        result: Result<Box<SectionItems>, String>,
+    },
     /// A live section as it is now, which nobody asked for by hand.
-    Live { id: u64, epoch: u32, result: Result<Box<SectionItems>, String> },
+    Live {
+        id: u64,
+        epoch: u32,
+        result: Result<Box<SectionItems>, String>,
+    },
     /// The page again, of which only these sections are taken.
-    Sections { id: u64, sections: Vec<String>, result: Result<Box<Document>, String> },
+    Sections {
+        id: u64,
+        sections: Vec<String>,
+        result: Result<Box<Document>, String>,
+    },
     /// How a section is shown was kept, or not.
     Shown(Result<(), String>),
     /// A file was sent for this command.
@@ -74,9 +87,10 @@ pub(super) fn stations(page: &Page, scene: &mut Scene) {
     for node in &mut scene.nodes {
         let Some(Action::Play { item, queue, .. }) = &node.action else { continue };
         let radio = queue.is_empty()
-            && page.node_at(node.id).and_then(|from| from.action.as_ref()).is_some_and(|action| {
-                action.item == *item && action.params.flag("radio", false)
-            });
+            && page
+                .node_at(node.id)
+                .and_then(|from| from.action.as_ref())
+                .is_some_and(|action| action.item == *item && action.params.flag("radio", false));
         if radio {
             node.action = Some(Action::Command {
                 op: witty_page::STATION.to_owned(),
@@ -142,9 +156,8 @@ impl Client {
                 Outcome::View { section, view } => {
                     let page = self.top_page().map(|page| page.document().page.id.clone());
                     if let (Some(api), Some(page)) = (self.api.clone(), page) {
-                        self.work.start(move || {
-                            Done::Paged(Box::new(Arrived::Shown(api.show_as(&page, &section, &view))))
-                        });
+                        self.work
+                            .start(move || Done::Paged(Box::new(Arrived::Shown(api.show_as(&page, &section, &view)))));
                     }
                 }
                 Outcome::Focus(id) => ask.focus(id),
@@ -293,7 +306,8 @@ impl Client {
             let name = name.replace(['/', '\\', ':'], "-").trim_start_matches('.').to_owned();
             let name = if name.is_empty() { "download".to_owned() } else { name };
             let kept = api.fetch(&url).and_then(|data| {
-                crate::modview::save_file(&folder, &name, &data).map_err(|error| format!("It couldn't be kept: {error}"))
+                crate::modview::save_file(&folder, &name, &data)
+                    .map_err(|error| format!("It couldn't be kept: {error}"))
             });
             Done::Paged(Box::new(Arrived::Kept(kept)))
         });
@@ -304,7 +318,12 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         let params = &deed.action.params;
         let accept = params.texts("accept").unwrap_or_else(|| {
-            params.text("accept").split(',').map(|each| each.trim().to_owned()).filter(|each| !each.is_empty()).collect()
+            params
+                .text("accept")
+                .split(',')
+                .map(|each| each.trim().to_owned())
+                .filter(|each| !each.is_empty())
+                .collect()
         });
         let most = params.num("maxMb").filter(|most| *most > 0.0).map(|most| (most * 1024.0 * 1024.0) as u64);
         if !crate::picker::takes(&accept) {
@@ -498,9 +517,9 @@ impl Client {
         // Past a hero's last button, left and right turn its slides, unless the menu lies that way.
         let menu = self.chrome.as_ref().and_then(|chrome| chrome.edge()) == Some(direction);
         self.covers_keep(from, direction)
-            || self.page().is_some_and(|page| {
-                page.keeps(from, direction) || !menu && page.hero_edge(from, direction).is_some()
-            })
+            || self
+                .page()
+                .is_some_and(|page| page.keeps(from, direction) || !menu && page.hero_edge(from, direction).is_some())
     }
 
     /// Back closes what is open over the page first.
@@ -572,7 +591,8 @@ impl Client {
             entries.push(update);
         }
         let mut how = entry("How to update", "", "");
-        how.1.action = witty_screens::Action { kind: "external".into(), url: status.page.clone(), ..Default::default() };
+        how.1.action =
+            witty_screens::Action { kind: "external".into(), url: status.page.clone(), ..Default::default() };
         if status.page.starts_with("https://") {
             entries.push(how);
         }
@@ -807,11 +827,14 @@ impl Client {
             }
             "app.episodes.cards" | "app.episodes.list" | "app.episodes.usual" => {
                 let Some(api) = self.api.clone() else { return };
-                let (show, layout) = (item.to_owned(), match op {
-                    "app.episodes.cards" => Some(EpisodeLayout::Cards),
-                    "app.episodes.list" => Some(EpisodeLayout::List),
-                    _ => None,
-                });
+                let (show, layout) = (
+                    item.to_owned(),
+                    match op {
+                        "app.episodes.cards" => Some(EpisodeLayout::Cards),
+                        "app.episodes.list" => Some(EpisodeLayout::List),
+                        _ => None,
+                    },
+                );
                 self.work.start(move || Done::Paged(Box::new(Arrived::Shown(api.list_episodes(&show, layout)))));
             }
             "app.views" => {
@@ -895,7 +918,10 @@ impl Client {
 
     /// What the page on the screen is filtered and sorted by.
     fn query_now(&self) -> Vec<(String, String)> {
-        self.route_now().and_then(|route| router::resolve(&self.routes, route)).map(|target| target.query).unwrap_or_default()
+        self.route_now()
+            .and_then(|route| router::resolve(&self.routes, route))
+            .map(|target| target.query)
+            .unwrap_or_default()
     }
 
     /// The library the page on the screen is of.
@@ -921,8 +947,7 @@ impl Client {
             return self.say("There are no saved views yet. Filter a library, then save its view.", false, ask);
         }
         let mut entries: Vec<_> = views.iter().map(|view| entry(&view.name, "app.view.open", &view.id)).collect();
-        entries
-            .extend(views.iter().map(|view| entry(&format!("Change “{}”", view.name), "app.view.change", &view.id)));
+        entries.extend(views.iter().map(|view| entry(&format!("Change “{}”", view.name), "app.view.change", &view.id)));
         self.open_menu("My saved views".into(), entries, ask);
     }
 
@@ -934,7 +959,14 @@ impl Client {
             return self.change_view(id.to_owned(), change, "Renamed");
         }
         let (Some(api), Some(library_id)) = (self.api.clone(), self.library_now()) else { return };
-        let input = SavedViewInput { name, library_id, filter: filter_of(&self.query_now()), pinned: None, season_from: None, season_to: None };
+        let input = SavedViewInput {
+            name,
+            library_id,
+            filter: filter_of(&self.query_now()),
+            pinned: None,
+            season_from: None,
+            season_to: None,
+        };
         self.work.start(move || {
             let done = api.save_view(&input).map(|view| format!("“{}” is saved", view.name));
             Done::Paged(Box::new(Arrived::Changed(done)))

@@ -7,9 +7,9 @@ use witty_shell::{Ask, Event, Key, Viewport};
 
 use super::{Client, Screen};
 use crate::screens;
-use crate::settings_screens::{self, Show};
 use crate::screens::search as drawn;
 use crate::search::{Group, Hit, Search, View};
+use crate::settings_screens::{self, Show};
 
 /// The title of the list of keys, which is also its scene's name.
 pub(super) const KEYS_TITLE: &str = "Keyboard shortcuts";
@@ -20,7 +20,8 @@ impl Client {
     pub(super) fn keys_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
         let asked = matches!(event, Event::Key { key: Key::Char('?'), ctrl: false, alt: false, .. });
         if !self.keys_sheet {
-            let here = matches!(self.screen, Screen::Page | Screen::Search | Screen::Servers(_) | Screen::Preferences(_));
+            let here =
+                matches!(self.screen, Screen::Page | Screen::Search | Screen::Servers(_) | Screen::Preferences(_));
             if !asked || !here || self.in_field || self.page_asks() || self.tv_over() {
                 return false;
             }

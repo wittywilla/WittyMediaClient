@@ -94,12 +94,17 @@ impl Client {
                 reaching::one_server(viewport, theme, text, (&server.0, &server.1), more)
             }
             Over::Remove(saved) => reaching::remove_all(viewport, theme, text, &[saved.shown()], None),
-            Over::Edit(editing) => reaching::edit(viewport, theme, text, &reaching::Edit {
-                name: &editing.name,
-                address: &editing.address,
-                problem: editing.problem.as_deref(),
-                busy: editing.busy,
-            }),
+            Over::Edit(editing) => reaching::edit(
+                viewport,
+                theme,
+                text,
+                &reaching::Edit {
+                    name: &editing.name,
+                    address: &editing.address,
+                    problem: editing.problem.as_deref(),
+                    busy: editing.busy,
+                },
+            ),
             Over::All => reaching::remove_all(viewport, theme, text, &names, None),
             Over::Old(days) => reaching::remove_all(viewport, theme, text, &names, Some(*days)),
             Over::Forgotten => reaching::forgotten(viewport, theme, text),

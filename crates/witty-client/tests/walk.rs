@@ -148,7 +148,10 @@ fn words(scene: &Scene) -> String {
             (node.action.is_none() && access.role == Role::Button, "!"),
         ];
         let marks: String = marks.iter().filter(|(on, _)| *on).map(|(_, mark)| *mark).collect();
-        out += &format!("\n  {:?}{marks} {label}{value} @{:.0},{:.0} {:.0}x{:.0}", access.role, node.rect.x, node.rect.y, node.rect.w, node.rect.h);
+        out += &format!(
+            "\n  {:?}{marks} {label}{value} @{:.0},{:.0} {:.0}x{:.0}",
+            access.role, node.rect.x, node.rect.y, node.rect.w, node.rect.h
+        );
     }
     out
 }
@@ -169,8 +172,12 @@ fn a_walk_led_by_hand() {
     let mut done = 0;
     let mut quiet = Instant::now();
     loop {
-        let lines: Vec<String> =
-            std::fs::read_to_string(root.join("do.txt")).unwrap_or_default().split_inclusive('\n').filter(|line| line.ends_with('\n')).map(|line| line.trim().to_owned()).collect();
+        let lines: Vec<String> = std::fs::read_to_string(root.join("do.txt"))
+            .unwrap_or_default()
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'))
+            .map(|line| line.trim().to_owned())
+            .collect();
         let Some(line) = lines.get(done).cloned() else {
             assert!(quiet.elapsed() < Duration::from_secs(45 * 60), "nothing was asked for 45 minutes");
             // The devices live on between commands: events come, films play.
@@ -248,8 +255,12 @@ fn a_walk_led_by_hand() {
                 "keep" => {
                     let codes = it.scene.nodes.iter().filter_map(|node| node.access.as_ref()).filter_map(|access| {
                         let tight: String = access.label.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-                        let plain = access.label.chars().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase() || c == ' ' || c == '-');
-                        (plain && (6..=16).contains(&tight.len()) && tight.chars().any(|c| c.is_ascii_digit())).then_some(tight)
+                        let plain = access
+                            .label
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase() || c == ' ' || c == '-');
+                        (plain && (6..=16).contains(&tight.len()) && tight.chars().any(|c| c.is_ascii_digit()))
+                            .then_some(tight)
                     });
                     let codes: Vec<String> = codes.collect();
                     kept = codes.get(rest.parse().unwrap_or(0)).cloned().unwrap_or_default();
@@ -258,7 +269,10 @@ fn a_walk_led_by_hand() {
                 "pad" => {
                     // Types what was kept on a number pad, or on boxes that take it a key at a time.
                     for digit in kept.clone().chars() {
-                        it.app.event(Event::Key { key: Key::Char(digit), ctrl: false, shift: false, alt: false }, &mut ask);
+                        it.app.event(
+                            Event::Key { key: Key::Char(digit), ctrl: false, shift: false, alt: false },
+                            &mut ask,
+                        );
                     }
                     it.lives(Duration::from_millis(300), |_| false);
                     "ok".into()

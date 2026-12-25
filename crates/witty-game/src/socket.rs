@@ -111,12 +111,12 @@ impl Socket {
         _ = stream.set_nodelay(true);
         stream.set_nonblocking(true).map_err(unreachable)?;
         let mut stream = mio::net::TcpStream::from_std(stream);
-        poll.registry()
-            .register(&mut stream, SOCKET, Interest::READABLE | Interest::WRITABLE)
-            .map_err(unreachable)?;
+        poll.registry().register(&mut stream, SOCKET, Interest::READABLE | Interest::WRITABLE).map_err(unreachable)?;
         let pipe = if address.url.starts_with("wss://") { secure(&address.host, stream)? } else { Pipe::Plain(stream) };
-        let config =
-            WebSocketConfig::default().max_message_size(Some(LARGEST)).max_frame_size(Some(LARGEST)).write_buffer_size(0);
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(LARGEST))
+            .max_frame_size(Some(LARGEST))
+            .write_buffer_size(0);
         let mut request = address.url.as_str().into_client_request().map_err(unreachable)?;
         if let Some((name, value)) = &address.header {
             let value = HeaderValue::from_str(value).map_err(unreachable)?;
@@ -200,12 +200,9 @@ impl Line for Socket {
 fn binary(data: &[u8]) -> Came {
     let word = |at: usize| data.get(at..at + 4).map(|four| u32::from_le_bytes([four[0], four[1], four[2], four[3]]));
     match data.first() {
-        Some(0x11) if data.len() > 10 => Came::Video {
-            data: data[10..].to_vec(),
-            key: data[1] & 1 == 1,
-            time: word(6),
-            whole: false,
-        },
+        Some(0x11) if data.len() > 10 => {
+            Came::Video { data: data[10..].to_vec(), key: data[1] & 1 == 1, time: word(6), whole: false }
+        }
         Some(2) if data.len() > 1 => Came::Video { data: data[1..].to_vec(), key: true, time: None, whole: true },
         Some(0x12) if data.len() > 5 => Came::Opus(data[5..].to_vec()),
         Some(3) if data.len() > 5 => Came::Pcm(word(1).unwrap_or_default(), data[5..].to_vec()),

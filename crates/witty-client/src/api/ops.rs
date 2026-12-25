@@ -60,9 +60,7 @@ impl Api {
                 })
                 .map(|there| Answer::Looks(Box::new(there))),
             // A server without them, or one that can't say just now, offers no choice rather than a made-up one.
-            Op::Preferences => Ok(Answer::Preferences(
-                self.preferences().ok().map(Box::new),
-            )),
+            Op::Preferences => Ok(Answer::Preferences(self.preferences().ok().map(Box::new))),
             Op::ChangePreferences(change) => self
                 .attempt(async |client| client.change_my_preferences(change).await)
                 .inspect(|kept| self.filters_are(Rules::of(&kept.content_filters)))

@@ -10,6 +10,8 @@ use crate::games::wire::{Control, Layout, Values};
 use crate::games::{keys, touch};
 
 pub const MENU: &str = "game/menu";
+/// Puts the touch controls away; the menu brings them back.
+pub const HIDE_TOUCH: &str = "game/hide-touch";
 /// OK on a TV's remote while a game plays.
 pub const OK: &str = "game/ok";
 pub const AGAIN: &str = "game/again";
@@ -26,7 +28,19 @@ pub const PRESS: &str = "game/press/";
 /// The buttons for moving the drawn pad, by their place in [`EDITS`].
 pub const EDIT: &str = "game/edit/";
 pub const EDITS: [&str; 14] = [
-    "Next button", "Left", "Up", "Down", "Right", "Smaller", "Larger", "Fainter", "Clearer", "Hide", "Reset", "Cancel", "Done",
+    "Next button",
+    "Left",
+    "Up",
+    "Down",
+    "Right",
+    "Smaller",
+    "Larger",
+    "Fainter",
+    "Clearer",
+    "Hide",
+    "Reset",
+    "Cancel",
+    "Done",
     "Face together",
 ];
 /// The choices of a PC's plan, by their place.
@@ -242,7 +256,16 @@ pub fn game(
             let buttons = if game.seat.is_some() || game.apart.is_some() { &buttons[1..] } else { &buttons[..] };
             told(&mut scene, viewport, theme, text, &words, "", None, buttons);
         }
-        Stage::Again => told(&mut scene, viewport, theme, text, "Reconnecting…", "The game waits for you.", None, &[(LEAVE, "Leave the game")]),
+        Stage::Again => told(
+            &mut scene,
+            viewport,
+            theme,
+            text,
+            "Reconnecting…",
+            "The game waits for you.",
+            None,
+            &[(LEAVE, "Leave the game")],
+        ),
         Stage::Playing => {
             if let Some(editing) = game.editing.clone() {
                 pad(&mut scene, theme, size, game, &editing.layout, Some(&editing));
@@ -264,7 +287,8 @@ pub fn game(
                     node.access = Some(Access::new(Role::Button, "OK, to the game"));
                     scene.default_focus = Some(NodeId::of(OK));
                 } else {
-                    let rect = Rect::new(whole.x + whole.w / 2.0 - size * 2.5, whole.y + size * 0.4, size * 5.0, size * 2.4);
+                    let rect =
+                        Rect::new(whole.x + whole.w / 2.0 - size * 2.5, whole.y + size * 0.4, size * 5.0, size * 2.4);
                     let button = Pill {
                         off: false,
                         key: MENU,
@@ -277,6 +301,20 @@ pub fn game(
                         focus: None,
                     };
                     pill(&mut scene, size * 0.85, button);
+                    if drawn_pad {
+                        let button = Pill {
+                            off: false,
+                            key: HIDE_TOUCH,
+                            words: "Hide",
+                            spoken: "Hide touch controls",
+                            rect: Rect::new(rect.x + rect.w + size * 0.5, rect.y, size * 4.0, rect.h),
+                            action: Action::App(HIDE_TOUCH),
+                            fill: black(110),
+                            color: WHITE.with_opacity(0.8),
+                            focus: None,
+                        };
+                        pill(&mut scene, size * 0.85, button);
+                    }
                 }
             }
         }
@@ -334,7 +372,8 @@ fn told(
         let track = Rect::new(x + width * 0.15, top + tall - size * 1.4, width * 0.7, size * 0.5);
         let line = |color| Paint::Box { fill: Fill::Solid(color), radius: size * 0.25, border: None };
         scene.push("game/track", track, None, line(WHITE.with_opacity(0.25))).access = Some(
-            Access::new(Role::Progress, "How far it is").range(Range::percent(f64::from(share.clamp(0.0, 1.0)) * 100.0)),
+            Access::new(Role::Progress, "How far it is")
+                .range(Range::percent(f64::from(share.clamp(0.0, 1.0)) * 100.0)),
         );
         let done = Rect::new(track.x, track.y, track.w * share.clamp(0.0, 1.0), track.h);
         scene.push("game/done", done, None, line(theme.accent));
@@ -377,13 +416,15 @@ fn menu(
     let mut y = viewport.insets.top + size * 1.5;
     let style = TextStyle::new(size * 1.5, WHITE).bold().lines(2);
     let height = text.measure(&sheet.title, &style, width).height;
-    scene.push("game/heading", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.title.clone(), style })
+    scene
+        .push("game/heading", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.title.clone(), style })
         .access = Some(Access::new(Role::Heading, sheet.title.clone()));
     y += height + size * 0.3;
     if !sheet.note.is_empty() {
         let style = TextStyle::new(size, WHITE.with_opacity(0.8)).lines(3);
         let height = text.measure(&sheet.note, &style, width).height;
-        scene.push("game/note", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.note.clone(), style })
+        scene
+            .push("game/note", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.note.clone(), style })
             .access = Some(Access::new(Role::Text, sheet.note.clone()));
         y += height;
     }
@@ -452,7 +493,8 @@ fn menu(
         node.access = Some(access.disabled(!tile.works).at(at + 1, sheet.tiles.len()));
         if let Some(url) = &tile.picture {
             let inside = Rect::new(rect.x + size * 0.5, rect.y + size * 0.5, rect.w - size, picture_h - size * 0.5);
-            let paint = Paint::Image { url: url.clone(), fill: false, radius: size * 0.4, placeholder: theme.background };
+            let paint =
+                Paint::Image { url: url.clone(), fill: false, radius: size * 0.4, placeholder: theme.background };
             scene.push(&format!("{key}/picture"), inside, scroller, paint);
         }
         let (label_h, detail_h) = (size * 1.35, size * 1.15);
@@ -487,7 +529,12 @@ fn pad(scene: &mut Scene, theme: &Theme, size: f32, game: &Game, layout: &Layout
             continue;
         }
         let on = !control.is_stick() && control.id < 16 && pressed >> control.id & 1 == 1;
-        let fill = if on { theme.accent.with_opacity(0.8) } else { black(150).with_opacity(opacity * 0.6) };
+        let look = (control.kind == "face").then(|| face_look(&game.item.console, &control.label)).flatten();
+        let fill = match look {
+            _ if on => theme.accent.with_opacity(0.8),
+            Some(Face { fill: Some(fill), .. }) => fill.with_opacity(opacity * 0.7),
+            _ => black(150).with_opacity(opacity * 0.6),
+        };
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: Some(edge) };
         let node = scene.push(&key, rect, None, paint);
         let label = spoken(control);
@@ -503,11 +550,52 @@ fn pad(scene: &mut Scene, theme: &Theme, size: f32, game: &Game, layout: &Layout
         if editing.is_none() {
             node.action = press_names().get(usize::from(control.id)).map(|name| Action::App(name));
         }
-        let letters = control.label.chars().count().max(1) as f32;
+        let words = look.and_then(|look| look.mark).unwrap_or(control.label.as_str());
+        let ink = look.and_then(|look| look.ink).unwrap_or(WHITE);
+        let letters = words.chars().count().max(1) as f32;
         let high = (rect.h * 0.5).min(rect.w * 1.3 / letters).clamp(size * 0.5, size * 2.0);
-        let style = TextStyle::new(high, WHITE.with_opacity(opacity)).bold().centered();
+        let style = TextStyle::new(high, ink.with_opacity(opacity)).bold().centered();
         let inside = Rect::new(rect.x, rect.y + (rect.h - high * 1.25) / 2.0, rect.w, high * 1.25);
-        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: control.label.clone(), style });
+        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.to_owned(), style });
+    }
+}
+
+/// How a face button differs from the plain one.
+#[derive(Clone, Copy, Default)]
+struct Face {
+    fill: Option<Rgba>,
+    ink: Option<Rgba>,
+    /// Drawn in the label's place; a screen reader still says the label.
+    mark: Option<&'static str>,
+}
+
+/// The colours that help tell a console's buttons apart. Shapes are coloured marks on the usual button, the camera
+/// buttons are yellow arrows, and lettered buttons are tinted by console and letter.
+fn face_look(console: &str, label: &str) -> Option<Face> {
+    const RED: Rgba = Rgba([190, 60, 70, 255]);
+    const GREEN: Rgba = Rgba([40, 140, 90, 255]);
+    const BLUE: Rgba = Rgba([60, 100, 190, 255]);
+    const YELLOW: Rgba = Rgba([200, 160, 30, 255]);
+    const PURPLE: Rgba = Rgba([120, 90, 180, 255]);
+    let fill = |fill| Some(Face { fill: Some(fill), ..Face::default() });
+    let ink = |ink| Some(Face { ink: Some(ink), ..Face::default() });
+    let camera = |mark| Some(Face { fill: Some(YELLOW), mark: Some(mark), ..Face::default() });
+    match (console, label) {
+        (_, "\u{25a1}") => ink(Rgba([230, 150, 200, 255])),
+        (_, "\u{25b3}") => ink(Rgba([120, 220, 180, 255])),
+        (_, "\u{2715}") => ink(Rgba([140, 180, 250, 255])),
+        (_, "\u{25cb}") => ink(Rgba([250, 140, 130, 255])),
+        (_, "C up") => camera("\u{25b2}"),
+        (_, "C down") => camera("\u{25bc}"),
+        (_, "C left") => camera("\u{25c0}"),
+        (_, "C right") => camera("\u{25b6}"),
+        ("n64", "A") => fill(BLUE),
+        ("n64", "B") | ("gc", "A") => fill(GREEN),
+        ("gc", "B") | ("nes", "A" | "B") => fill(RED),
+        ("gb" | "gba", "A" | "B") => fill(PURPLE),
+        ("snes", "A" | "B") => fill(PURPLE),
+        ("snes", "X" | "Y") => fill(Rgba([150, 130, 200, 255])),
+        _ => None,
     }
 }
 
@@ -592,7 +680,12 @@ fn numbers(scene: &mut Scene, size: f32, whole: Rect, lines: &[String]) {
     let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: small * 0.6, border: None };
     scene.push("game/numbers", card, None, paint).access = Some(Access::new(Role::Group, "Connection numbers"));
     for (at, line) in lines.iter().enumerate() {
-        let rect = Rect::new(card.x + small, card.y + small * 0.5 + at as f32 * small * 1.4, card.w - small * 2.0, small * 1.4);
+        let rect = Rect::new(
+            card.x + small,
+            card.y + small * 0.5 + at as f32 * small * 1.4,
+            card.w - small * 2.0,
+            small * 1.4,
+        );
         let style = TextStyle::new(small, WHITE);
         scene.push(&format!("game/numbers/{at}"), rect, None, Paint::Text { text: line.clone(), style }).access =
             Some(Access::new(Role::Text, line.clone()));
@@ -605,6 +698,12 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn camera_buttons_are_arrows_and_an_unknown_button_stays_plain() {
+        assert_eq!(face_look("n64", "C left").and_then(|look| look.mark), Some("\u{25c0}"));
+        assert!(face_look("md", "A").is_none());
+    }
+
     fn values(all: serde_json::Value) -> Values {
         Values(all.as_object().cloned().unwrap_or_default())
     }
@@ -615,7 +714,8 @@ mod tests {
     fn a_surround_is_only_what_the_settings_ask_for() {
         assert_eq!(surround(&values(json!({}))), None);
         assert_eq!(surround(&values(json!({"display.bezel": "none", "display.bezelInset": 10}))), None);
-        let asked = values(json!({"display.bezel": "color", "display.bezelColor": "#102030", "display.bezelInset": 20}));
+        let asked =
+            values(json!({"display.bezel": "color", "display.bezelColor": "#102030", "display.bezelInset": 20}));
         assert_eq!(surround(&asked), Some((Rgba([16, 32, 48, 255]), 0.2)));
         let most = values(json!({"display.bezel": "image", "display.bezelInset": 90}));
         assert_eq!(surround(&most), Some((Rgba([0, 0, 0, 255]), 0.45)));

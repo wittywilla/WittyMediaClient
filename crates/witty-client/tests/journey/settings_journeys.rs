@@ -330,9 +330,12 @@ fn choices_are_radio_groups_switches_have_a_state_and_letters_are_tick_boxes() {
     sam.press("Larger");
     assert_eq!(access(&sam, Role::Radio, "Larger").checked, Some(Checked::Yes));
     // Of the sizes: the page has another "Automatic" in another group.
-    let still = sam.scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|a| {
-        a.role == Role::Radio && a.parent == Some(group_id) && a.label.starts_with("Automatic")
-    });
+    let still = sam
+        .scene
+        .nodes
+        .iter()
+        .filter_map(|node| node.access.as_ref())
+        .find(|a| a.role == Role::Radio && a.parent == Some(group_id) && a.label.starts_with("Automatic"));
     assert_eq!(still.and_then(|a| a.checked), Some(Checked::No));
     sam.back();
     // A switch says whether it is on, and pressing it turns it the other way.

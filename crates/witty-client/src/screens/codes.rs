@@ -55,8 +55,9 @@ pub(super) fn boxes(form: &mut Form<'_>, theme: &Theme, view: &Boxes<'_>) {
     node.focus = focus;
     node.action = Some(Action::App(view.key));
     let keyboard = if view.key == CODE { witty_scene::Keyboard::Number } else { witty_scene::Keyboard::Plain };
-    node.access =
-        Some(Access::new(Role::TextField, view.label).value(view.spoken).typing(keyboard, witty_scene::Enter::default()));
+    node.access = Some(
+        Access::new(Role::TextField, view.label).value(view.spoken).typing(keyboard, witty_scene::Enter::default()),
+    );
     for (at, letter) in view.filled.iter().enumerate() {
         let before = at / view.group.max(1);
         let x = left + (at as f32 + before as f32 * 0.5) * across;
@@ -74,7 +75,8 @@ pub(super) fn boxes(form: &mut Form<'_>, theme: &Theme, view: &Boxes<'_>) {
             let style = TextStyle::new((size * 1.9).min(box_w * 0.7), theme.text).bold().centered();
             form.scene.push(&format!("box/{at}/digit"), inside, None, Paint::Text { text: letter.to_string(), style });
         } else if view.caret && view.filled.iter().position(Option::is_none) == Some(at) {
-            let caret = Rect::new(rect.x + (rect.w - size * 0.12) / 2.0, rect.y + box_w * 0.35, size * 0.12, box_w * 0.6);
+            let caret =
+                Rect::new(rect.x + (rect.w - size * 0.12) / 2.0, rect.y + box_w * 0.35, size * 0.12, box_w * 0.6);
             let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: size * 0.06, border: None };
             form.scene.push("box/caret", caret, None, paint);
         }
@@ -112,7 +114,15 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     } else {
         format!("{}, {typed} of {DIGITS}", view.value.chars().map(String::from).collect::<Vec<_>>().join(" "))
     };
-    let row = Boxes { key: CODE, label: "Code", filled: &filled, spoken: &spoken, group: 3, aside: view.aside, caret: !view.busy };
+    let row = Boxes {
+        key: CODE,
+        label: "Code",
+        filled: &filled,
+        spoken: &spoken,
+        group: 3,
+        aside: view.aside,
+        caret: !view.busy,
+    };
     let keys_top = form.y;
     boxes(&mut form, theme, &row);
     if view.busy {
@@ -142,7 +152,8 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         node.action = (!view.busy).then_some(Action::App(name));
         node.access = Some(Access::new(Role::Button, label.as_str()));
         let inside = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
-        let style = TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
+        let style =
+            TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
         form.scene.push(&format!("{name}/label"), inside, None, Paint::Text { text: label, style });
     }
     form.y += 4.0 * (key_h + gap) + size * 0.6;

@@ -151,9 +151,14 @@ impl Client {
         self.work.start(move || {
             let answer = api.claim(&pairing);
             let id = pairing.id;
-            Done::Claimed(id, answer.map(|(signed_in, pin)| {
-                if signed_in { Claimed::SignedIn(Box::new(api)) } else { Claimed::Waiting(pin) }
-            }))
+            Done::Claimed(
+                id,
+                answer.map(
+                    |(signed_in, pin)| {
+                        if signed_in { Claimed::SignedIn(Box::new(api)) } else { Claimed::Waiting(pin) }
+                    },
+                ),
+            )
         });
     }
 

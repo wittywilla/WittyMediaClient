@@ -143,8 +143,7 @@ static AWAY: AtomicBool = AtomicBool::new(false);
 /// Stops what plays while nobody sees the app, and lets it go on after.
 pub fn away(away: bool) {
     AWAY.store(away, Ordering::Release);
-    let films: Vec<_> =
-        FILMS.lock().unwrap_or_else(PoisonError::into_inner).iter().filter_map(Weak::upgrade).collect();
+    let films: Vec<_> = FILMS.lock().unwrap_or_else(PoisonError::into_inner).iter().filter_map(Weak::upgrade).collect();
     for film in films {
         film.move_or_not(&film.wants());
     }

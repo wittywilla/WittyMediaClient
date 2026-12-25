@@ -432,9 +432,7 @@ mod tests {
 
     #[test]
     fn the_nearest_profile_counts() {
-        let of = |id: i64, controller: &str, game: i64, to: serde_json::Value| {
-            json!({"id": id, "kind": "gamepad", "active": true, "controller": controller, "game": game, "map": to})
-        };
+        let of = |id: i64, controller: &str, game: i64, to: serde_json::Value| json!({"id": id, "kind": "gamepad", "active": true, "controller": controller, "game": game, "map": to});
         let all = json!([
             of(1, "", 0, json!({"0": {"b": 3}})),
             of(2, "0001:0002", 7, json!({"0": {"b": 2}, "8": null})),
@@ -465,9 +463,8 @@ mod tests {
 
     #[test]
     fn a_shortcut_is_kept_from_the_game_until_it_is_let_go() {
-        let values = Values(
-            json!({"hotkeys.padModifier": "select", "hotkeys.pad.rewind": "l"}).as_object().unwrap().clone(),
-        );
+        let values =
+            Values(json!({"hotkeys.padModifier": "select", "hotkeys.pad.rewind": "l"}).as_object().unwrap().clone());
         let mut hot = Hotkeys::new(&values);
         let (select, left) = (1 << SELECT, 1 << 10);
         let mut fired = Vec::new();

@@ -371,7 +371,8 @@ mod tests {
     #[test]
     fn a_server_stays_while_a_childs_sign_in_is_kept_for_it() {
         let folder = std::env::temp_dir().join(format!("witty-keep-child-test-{}", std::process::id()));
-        let kept = |grown_up| Kept { server: "http://made-up".into(), name: "Leo".into(), token: "made-up".into(), grown_up };
+        let kept =
+            |grown_up| Kept { server: "http://made-up".into(), name: "Leo".into(), token: "made-up".into(), grown_up };
         assert!(may_go(&folder, "http://made-up"), "nobody is signed in");
         save(&folder, &kept(false));
         assert!(!may_go(&folder, "http://made-up"));
@@ -445,7 +446,8 @@ mod tests {
     #[test]
     fn keeps_and_forgets() {
         let folder = std::env::temp_dir().join(format!("witty-keep-test-{}", std::process::id()));
-        let kept = Kept { server: "http://made-up".into(), name: "Sam".into(), token: "made-up-token".into(), grown_up: true };
+        let kept =
+            Kept { server: "http://made-up".into(), name: "Sam".into(), token: "made-up-token".into(), grown_up: true };
         save(&folder, &kept);
         assert_eq!(load(&folder, "http://made-up"), Some(kept));
         // Another server's is its own.

@@ -29,9 +29,7 @@ fn free(api: Option<&Api>) -> bool {
 fn stays(answer: &Result<Left, String>) -> Option<String> {
     match answer {
         Ok(Left::Done) => None,
-        Ok(Left::PinNeeded) => {
-            Some("Leaving this profile takes the parents' PIN.".into())
-        }
+        Ok(Left::PinNeeded) => Some("Leaving this profile takes the parents' PIN.".into()),
         Err(problem) => Some(format!("The server has to say that this profile may leave. {problem}")),
     }
 }

@@ -90,7 +90,8 @@ impl Drawing<'_> {
                 self.shape(&format!("{key}/body"), rect, list, path, across);
                 for ridge in 0..3 {
                     let path = round(0.0, 0.0, whole.w * 0.6, h * 0.008, 2.0);
-                    let at = Rect::new(rect.x + w * 0.2, rect.y + h * (0.022 + ridge as f32 * 0.018), w * 0.6, h * 0.008);
+                    let at =
+                        Rect::new(rect.x + w * 0.2, rect.y + h * (0.022 + ridge as f32 * 0.018), w * 0.6, h * 0.008);
                     self.shape(&format!("{key}/ridge{ridge}"), at, list, path, Fill::Solid(Rgba([0, 0, 0, 70])));
                 }
                 Rect::new(rect.x + w * 0.07, rect.y + h * 0.09, w * 0.86, h * 0.82)
@@ -98,7 +99,12 @@ impl Drawing<'_> {
         };
         let url = game.picture.as_deref().and_then(|id| (self.picture)(id, (label.w * self.scale).ceil() as i32));
         let back = Fill::Vertical(color, mix(color, SHELL_DARK, 0.3));
-        self.scene.push(&format!("{key}/label"), label, list, Paint::Box { fill: back, radius: w * 0.05, border: None });
+        self.scene.push(
+            &format!("{key}/label"),
+            label,
+            list,
+            Paint::Box { fill: back, radius: w * 0.05, border: None },
+        );
         if let Some(url) = url {
             let paint = Paint::Image { url, fill: true, radius: w * 0.05, placeholder: Rgba::TRANSPARENT };
             self.scene.push(&format!("{key}/picture"), label, list, paint);

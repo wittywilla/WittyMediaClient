@@ -25,7 +25,9 @@ fn faces(node: &mut Node) {
     if node.props.text("cardStyle") == "person"
         && let Some(card) = node.props.get_mut("card").and_then(|card| card.as_object_mut())
     {
-        let number = |card: &serde_json::Map<String, serde_json::Value>, key: &str| card.get(key).and_then(serde_json::Value::as_i64);
+        let number = |card: &serde_json::Map<String, serde_json::Value>, key: &str| {
+            card.get(key).and_then(serde_json::Value::as_i64)
+        };
         if let Some(wide) = number(card, "width").filter(|wide| *wide > FACE) {
             if let Some(high) = number(card, "height") {
                 card.insert("height".into(), (high * FACE / wide).into());

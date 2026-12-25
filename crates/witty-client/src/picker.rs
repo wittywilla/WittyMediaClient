@@ -58,7 +58,10 @@ pub fn file(accept: &[String], most: Option<u64>, done: File) {
     let Some(path) = dialog.pick_file() else { return done(Ok(None)) };
     let big = std::fs::metadata(&path).is_ok_and(|about| most.is_some_and(|most| about.len() > most));
     if big {
-        return done(Err(format!("That file is too big. It can be at most {} MB.", most.unwrap_or_default() / 1024 / 1024)));
+        return done(Err(format!(
+            "That file is too big. It can be at most {} MB.",
+            most.unwrap_or_default() / 1024 / 1024
+        )));
     }
     std::thread::spawn(move || {
         done(std::fs::read(&path).map(Some).map_err(|error| format!("That file can't be read: {error}")));

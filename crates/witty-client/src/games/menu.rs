@@ -71,15 +71,7 @@ pub struct Sheet {
 }
 
 fn tile(words: impl Into<String>, does: Do) -> Tile {
-    Tile {
-        words: words.into(),
-        detail: String::new(),
-        on: None,
-        works: true,
-        picture: None,
-        danger: false,
-        does,
-    }
+    Tile { words: words.into(), detail: String::new(), on: None, works: true, picture: None, danger: false, does }
 }
 
 impl Tile {
@@ -164,7 +156,10 @@ impl Game {
                     .iter()
                     .map(|save| {
                         let does = if save.own() { Do::Open(Page::One(save.slot)) } else { self.load(save.slot) };
-                        Tile { picture: self.thumb(save), ..tile(save.title(), does).detail(ago(save.updated_at, now())) }
+                        Tile {
+                            picture: self.thumb(save),
+                            ..tile(save.title(), does).detail(ago(save.updated_at, now()))
+                        }
                     })
                     .collect();
                 let note = if tiles.is_empty() { "Nothing is saved yet." } else { "Choose a save." };
@@ -237,11 +232,7 @@ impl Game {
     }
 
     fn load(&self, slot: i64) -> Do {
-        if self.values.on("states.confirm", false) {
-            Do::Open(Page::Sure(Sure::Load(slot)))
-        } else {
-            Do::LoadNow(slot)
-        }
+        if self.values.on("states.confirm", false) { Do::Open(Page::Sure(Sure::Load(slot))) } else { Do::LoadNow(slot) }
     }
 
     /// The menu of a PC's game or an emulator's: no console's saves or states.
@@ -355,14 +346,22 @@ impl Game {
             let on = now == to || now.is_empty() && to == usual;
             tile(words, Do::Keep(key, json!(to))).detail(detail).on(on)
         };
-        for (words, to) in
-            [("As the game says", "original"), ("4:3", "4:3"), ("16:9", "16:9"), ("Pixels", "square"), ("Fill the screen", "stretch")]
-        {
+        for (words, to) in [
+            ("As the game says", "original"),
+            ("4:3", "4:3"),
+            ("16:9", "16:9"),
+            ("Pixels", "square"),
+            ("Fill the screen", "stretch"),
+        ] {
             tiles.push(choice("display.aspect", words, to, "Shape", "original"));
         }
         let whole = self.values.on("display.integer", false);
-        tiles.push(tile("Whole steps", Do::Keep("display.integer", json!(!whole))).detail("Sharp, even pixels").on(whole));
-        for (words, to) in [("Not turned", "0"), ("A quarter turn", "90"), ("Half a turn", "180"), ("Three quarters", "270")] {
+        tiles.push(
+            tile("Whole steps", Do::Keep("display.integer", json!(!whole))).detail("Sharp, even pixels").on(whole),
+        );
+        for (words, to) in
+            [("Not turned", "0"), ("A quarter turn", "90"), ("Half a turn", "180"), ("Three quarters", "270")]
+        {
             tiles.push(choice("display.rotate", words, to, "Turned", "0"));
         }
         let volume = format!("{:.0}%", self.values.number("audio.volume", 1.0) * 100.0);
@@ -380,7 +379,8 @@ impl Game {
         for (at, (name, port, full)) in self.hooked().into_iter().enumerate() {
             let name = if name.is_empty() { "A controller".to_owned() } else { name };
             let more = battery(full);
-            let detail = if more.is_empty() { format!("Player {}", port + 1) } else { format!("Player {} · {more}", port + 1) };
+            let detail =
+                if more.is_empty() { format!("Player {}", port + 1) } else { format!("Player {} · {more}", port + 1) };
             tiles.push(tile(name, Do::NextPlayer(at)).detail(detail).works(self.seat.is_none()));
         }
         let own = self.seat.is_none();
@@ -428,21 +428,15 @@ impl Game {
                 "Start over",
             ),
             Sure::Replace(slot) => (format!("Replace “{}”?", named(slot)), "What was saved there is lost.", "Replace"),
-            Sure::Load(slot) => (
-                format!("Load “{}”?", named(slot)),
-                "Where you are now is kept as “Before the last load”.",
-                "Load",
-            ),
+            Sure::Load(slot) => {
+                (format!("Load “{}”?", named(slot)), "Where you are now is kept as “Before the last load”.", "Load")
+            }
             Sure::Card => (
                 "Replace the game’s own save?".to_owned(),
                 "What the game had saved is lost. The game closes, and starts from its title screen.",
                 "Replace",
             ),
-            Sure::End => (
-                "Close the game?".to_owned(),
-                "Whatever it hasn’t saved itself is lost.",
-                "Close the game",
-            ),
+            Sure::End => ("Close the game?".to_owned(), "Whatever it hasn’t saved itself is lost.", "Close the game"),
             Sure::Delete(slot) => (format!("Delete “{}”?", named(slot)), "It can’t be brought back.", "Delete"),
         };
         let no = if sure == Sure::SaveFailed { "Keep playing" } else { "Cancel" };

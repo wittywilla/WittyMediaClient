@@ -206,7 +206,8 @@ impl Ranged {
     fn connect(&mut self) -> io::Result<()> {
         self.body = None;
         self.past_end = false;
-        let answer = self.agent.get(&self.url).header("Range", format!("bytes={}-", self.at)).call().map_err(unanswered)?;
+        let answer =
+            self.agent.get(&self.url).header("Range", format!("bytes={}-", self.at)).call().map_err(unanswered)?;
         let header = |name: &str| answer.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
         if self.kind.is_none() {
             self.kind = header("content-type");

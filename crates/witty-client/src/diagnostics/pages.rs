@@ -92,12 +92,7 @@ pub fn items(
 fn home(cx: &Cx<'_>) -> Vec<Item> {
     let waiting = cx.crashes.iter().filter(|crash| !crash.sent).count();
     let mut items = vec![Item::Text(
-        format!(
-            "WittyMediaClient {} on {} {}.",
-            crate::built::SHOWN,
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        ),
+        format!("WittyMediaClient {} on {} {}.", crate::built::SHOWN, std::env::consts::OS, std::env::consts::ARCH),
         Tone::Quiet,
     )];
     if waiting > 0 {
@@ -224,10 +219,7 @@ fn check_page(cx: &Cx<'_>, check: Option<&Report>) -> Vec<Item> {
     if report.done && !cx.signed_in {
         chips.push(chip("Choose a server", Do::ChooseServer));
     }
-    chips.push(chip(
-        if cx.details { "Hide technical details" } else { "Technical details" },
-        Do::Details(!cx.details),
-    ));
+    chips.push(chip(if cx.details { "Hide technical details" } else { "Technical details" }, Do::Details(!cx.details)));
     items.push(Item::Chips(chips));
     if cx.details {
         items.push(Item::Heading("Technical details".into()));

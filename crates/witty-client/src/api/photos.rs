@@ -45,7 +45,8 @@ impl Api {
         let detail = self.photo_detail(id).ok();
         let around = if beside { self.neighbours(id, scope) } else { Ok(Neighbours::default()) };
         // No such route (or nothing for this photo): the timeline is stepped through instead.
-        let roll = matches!(around, Err(404)).then(|| self.roll_around(&item.library_id, id, detail.as_ref()?)).flatten();
+        let roll =
+            matches!(around, Err(404)).then(|| self.roll_around(&item.library_id, id, detail.as_ref()?)).flatten();
         let Neighbours { previous, next } = around.unwrap_or_default();
         Ok(Shown { item, previous, next, detail, roll: roll.map(Box::new) })
     }
@@ -91,7 +92,13 @@ impl Api {
             let shots = self.photo_month(library, &Filter::All, months[at].ym).ok()?;
             if shots.iter().any(|shot| shot.id.to_string() == id) {
                 let loaded = BTreeMap::from([(at, shots)]);
-                return Some(Roll { library: library.to_owned(), filter: Filter::All, months, loaded, ..Roll::default() });
+                return Some(Roll {
+                    library: library.to_owned(),
+                    filter: Filter::All,
+                    months,
+                    loaded,
+                    ..Roll::default()
+                });
             }
         }
         None
@@ -101,13 +108,19 @@ impl Api {
     pub fn photo_url(&self, item: &Item, width: i32, height: i32) -> Option<String> {
         let pictures = item.pictures.as_ref()?;
         let id = pictures.poster.as_deref().or(pictures.backdrop.as_deref()).or(pictures.thumbnail.as_deref())?;
-        self.call(async |client| client.get_picture_path(id, &GetPictureQuery { w: Some(width), h: Some(height), strict: None })).ok()
+        self.call(async |client| {
+            client.get_picture_path(id, &GetPictureQuery { w: Some(width), h: Some(height), strict: None })
+        })
+        .ok()
     }
 
     /// The small picture of a photo in a grid.
     pub fn tile_url(&self, id: i64, side: i32) -> Option<String> {
         let id = format!("{id}-poster");
-        self.call(async |client| client.get_picture_path(&id, &GetPictureQuery { w: Some(side), h: None, strict: None })).ok()
+        self.call(async |client| {
+            client.get_picture_path(&id, &GetPictureQuery { w: Some(side), h: None, strict: None })
+        })
+        .ok()
     }
 
     /// What a library is called: empty when the server doesn't say.

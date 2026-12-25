@@ -10,16 +10,16 @@ use witty_scene::{NodeId, Scene};
 use witty_screens::{Menu, PersonalInfo};
 use witty_shell::{Ask, Key, Viewport};
 
-use crate::servers::Reach;
 use super::leaving::Then;
 use super::{Client, Done, Screen};
-use crate::modroutes::Routes;
 use crate::api::Api;
 use crate::first::{self, First};
 use crate::here::Here;
 use crate::keep::{self, Kept};
+use crate::modroutes::Routes;
 use crate::ops::{Answer, Op, Refused};
 use crate::router;
+use crate::servers::Reach;
 use crate::settings::{Act, Context, Effect, Press, Settled, View};
 use crate::settings_screens::{self, Show};
 use crate::style::{Chosen, File};
@@ -133,6 +133,7 @@ impl Client {
     /// Something on the settings was pressed. `false` when it isn't from there.
     pub(super) fn preferring(&mut self, name: &str, ask: &mut Ask) -> bool {
         let reach = self.api.as_ref().map_or(Reach::Unknown, |api| self.reach_now(api.server()));
+        let canvas = self.hear_canvas_wanted();
         let Screen::Preferences(view) = &mut self.screen else { return false };
         if name == settings_screens::BACK {
             self.back();
@@ -147,13 +148,21 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
+            (
+                self.shows,
+                self.notes.unread,
+                self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)),
+                reach,
+                canvas,
+            ),
         );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
-                let speaks =
-                    !matches!(press, Press::SignOut | Press::StaySignedIn | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
+                let speaks = !matches!(
+                    press,
+                    Press::SignOut | Press::StaySignedIn | Press::ChooseServer | Press::ApproveDevice | Press::Open(_)
+                );
                 let effect = view.press(press.clone(), &cx);
                 if speaks && let Some(note) = &view.note {
                     ask.announce(note.words.clone());
@@ -183,13 +192,14 @@ impl Client {
         api: Option<&'a Api>,
         server: &'a witty_screens::ServerName,
         (look, form, arranged): (&'a str, FormFactor, Option<&'a PersonalInfo>),
-        (shows, unread, fingerprint, reach): (crate::notes::Shows, i64, Option<&'a str>, Reach),
+        (shows, unread, fingerprint, reach, canvas): (crate::notes::Shows, i64, Option<&'a str>, Reach, bool),
     ) -> Context<'a> {
         Context {
             look,
             form,
             arranged,
             shows,
+            canvas,
             unread,
             fingerprint,
             reach,
@@ -207,6 +217,7 @@ impl Client {
     /// Typed into a line of the settings, or the last letter of it taken away. `false` when it isn't a line.
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let reach = self.api.as_ref().map_or(Reach::Unknown, |api| self.reach_now(api.server()));
+        let canvas = self.hear_canvas_wanted();
         let Screen::Preferences(view) = &mut self.screen else { return false };
         let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
@@ -216,7 +227,13 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
+            (
+                self.shows,
+                self.notes.unread,
+                self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)),
+                reach,
+                canvas,
+            ),
         );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
@@ -255,6 +272,10 @@ impl Client {
                 });
             }
             Effect::Restart { port } => self.restart(port),
+            Effect::Canvas(on) => {
+                self.hear_canvas_set(on);
+                ask.announce("Saved on this device.");
+            }
             Effect::Prefs(prefs) => {
                 self.keep_prefs(prefs, ask);
                 ask.announce("Saved on this device.");
@@ -292,9 +313,7 @@ impl Client {
                 }
             }
             Effect::Authenticator(link) => {
-                if let (Err(words), Screen::Preferences(view)) =
-                    (crate::authenticator::open(&link), &mut self.screen)
-                {
+                if let (Err(words), Screen::Preferences(view)) = (crate::authenticator::open(&link), &mut self.screen) {
                     view.told(&words, true);
                     ask.announce(words);
                 }
@@ -544,6 +563,7 @@ impl Client {
         text: &mut witty_paint::Text,
     ) -> Scene {
         let reach = self.api.as_ref().map_or(Reach::Unknown, |api| self.reach_now(api.server()));
+        let canvas = self.hear_canvas_wanted();
         let Screen::Preferences(view) = &mut self.screen else {
             unreachable!("only asked for while the settings are open")
         };
@@ -574,7 +594,13 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach),
+            (
+                self.shows,
+                self.notes.unread,
+                self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)),
+                reach,
+                canvas,
+            ),
         );
         let items = view.items(&cx);
         // On a computer the top menu stays, as the web keeps it: the page stands under it, with nothing at its foot to

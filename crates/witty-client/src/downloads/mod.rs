@@ -216,7 +216,11 @@ impl Downloads {
     }
 
     /// The same, with its own way of knowing whether the connection is a counted one.
-    fn with_connection(data: Option<PathBuf>, waker: &Waker, counted: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+    fn with_connection(
+        data: Option<PathBuf>,
+        waker: &Waker,
+        counted: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
         let index = data.as_deref().map(store::load).unwrap_or_default();
         let inner = Inner {
             index,
@@ -423,7 +427,10 @@ impl Downloads {
     pub fn keep_series(&self, show: &str, title: &str, quality: &str, label: &str) {
         let mut inner = lock(&self.shared.inner);
         let Some(who) = inner.who.clone() else { return };
-        inner.index.series.retain(|series| !(series.show == show && series.server == who.server && series.account == who.name));
+        inner
+            .index
+            .series
+            .retain(|series| !(series.show == show && series.server == who.server && series.account == who.name));
         inner.index.series.push(Series {
             server: who.server,
             account: who.name,
@@ -602,7 +609,10 @@ impl Downloads {
             // What the person deletes of a show isn't fetched again.
             if let Some(item) = inner.index.items.iter().find(|item| item.id == id).cloned() {
                 for series in &mut inner.index.series {
-                    if Some(&series.show) == item.show.as_ref() && series.server == item.server && series.account == item.account {
+                    if Some(&series.show) == item.show.as_ref()
+                        && series.server == item.server
+                        && series.account == item.account
+                    {
                         series.skipped.push(item.item.clone());
                     }
                 }
@@ -646,9 +656,10 @@ impl Downloads {
         let names = store::move_server(&mut inner.index, from, to, running.as_deref());
         if let Some(data) = &self.shared.data {
             let folder = store::folder(data);
-            for (old, new) in names.iter().flat_map(|(old, new)| {
-                [(old.clone(), new.clone()), (format!("{old}.part"), format!("{new}.part"))]
-            }) {
+            for (old, new) in names
+                .iter()
+                .flat_map(|(old, new)| [(old.clone(), new.clone()), (format!("{old}.part"), format!("{new}.part"))])
+            {
                 if let Err(error) = std::fs::rename(folder.join(&old), folder.join(&new))
                     && error.kind() != std::io::ErrorKind::NotFound
                 {
@@ -999,9 +1010,8 @@ impl Downloads {
             let by_system = background::fetch(&source.url, &part, known, control, auth, &mut progress);
             #[cfg(not(any(target_os = "ios", target_os = "visionos")))]
             let by_system = None;
-            let outcome = by_system.unwrap_or_else(|| {
-                transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut progress)
-            });
+            let outcome = by_system
+                .unwrap_or_else(|| transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut progress));
             match outcome {
                 transfer::Outcome::Done(kind) => {
                     // The kind of file is what the server said it is, and a player needs a name that says so too.
@@ -1140,7 +1150,16 @@ fn allowed_of(inner: &Inner) -> bool {
 
 /// Whether a kept file can be given to other apps here.
 fn can_save() -> bool {
-    cfg!(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd", any(target_os = "ios", target_os = "visionos")), not(vega)))
+    cfg!(all(
+        any(
+            windows,
+            target_os = "macos",
+            target_os = "linux",
+            target_os = "freebsd",
+            any(target_os = "ios", target_os = "visionos")
+        ),
+        not(vega)
+    ))
 }
 
 /// The file's name for someone else: the title, without what no system takes in a name, and the kind of file it is.

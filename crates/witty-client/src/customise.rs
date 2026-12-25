@@ -221,23 +221,16 @@ impl Customise {
         let density = Density::from_word(&info.density);
         let shown = Arrangement { rows, density, grouped: false, scrolls: false };
         let presets = catalogue()
-                .presets
-                .iter()
-                .chain(more)
-                .filter(|preset| suits(preset, &document.page.kind))
-                .cloned()
-                .collect();
+            .presets
+            .iter()
+            .chain(more)
+            .filter(|preset| suits(preset, &document.page.kind))
+            .cloned()
+            .collect();
         Some(Self::with(document.page.id.clone(), document.page.title.clone(), allow, admin, presets, shown))
     }
 
-    fn with(
-        page: String,
-        title: String,
-        allow: Allow,
-        admin: bool,
-        presets: Vec<Preset>,
-        shown: Arrangement,
-    ) -> Self {
+    fn with(page: String, title: String, allow: Allow, admin: bool, presets: Vec<Preset>, shown: Arrangement) -> Self {
         Self {
             page,
             title,
@@ -291,8 +284,7 @@ impl Customise {
             })
             .collect();
         let grouped = menu.items.iter().any(|entry| !entry.group.is_empty());
-        let shown =
-            Arrangement { rows, density: Density::Comfortable, grouped, scrolls: menu.overflow == "scroll" };
+        let shown = Arrangement { rows, density: Density::Comfortable, grouped, scrolls: menu.overflow == "scroll" };
         Some(Self::with(String::new(), "the menu".into(), allow, admin, Vec::new(), shown))
     }
 
@@ -662,7 +654,13 @@ impl Customise {
             out.overflow = if now.scrolls { "scroll" } else { "more" }.into();
         }
         if now.rows.iter().any(|row| row.top.is_some()) {
-            out.top = now.rows.iter().filter_map(|row| row.top.as_ref()).filter(|top| top.1).map(|top| top.0.clone()).collect();
+            out.top = now
+                .rows
+                .iter()
+                .filter_map(|row| row.top.as_ref())
+                .filter(|top| top.1)
+                .map(|top| top.0.clone())
+                .collect();
         }
         out
     }
