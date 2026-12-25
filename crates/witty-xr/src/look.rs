@@ -334,6 +334,9 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         look.stage.hide_panel(true);
         for era in crate::sets::Era::ALL {
             look.prefs(|prefs| (prefs.tv.stands, prefs.tv.era) = (true, era));
+            // The set is made away from the frame and handed over as one is drawn; then it warms up.
+            look.wait(1.0)?;
+            look.take_nothing();
             look.wait(3.0)?;
             look.settle()?;
             look.take(&format!("11-tv-{}", era.file()), false)?;

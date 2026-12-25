@@ -898,8 +898,10 @@ fn picture(size: (f32, f32), video: bool, captions: &[String], said: Option<&str
     }
     if let Some(said) = said {
         let green = Rgba([120, 255, 140, 255]);
-        let place = Rect::new(size.0 * 0.07, size.1 * 0.07, size.0 * 0.7, high * 1.6);
-        ui.words("said", place, said, TextStyle::new(high * 1.2, green).bold(), Role::Text);
+        let style = TextStyle::new(high * 1.2, green).bold().lines(3);
+        let room = size.0 * 0.80;
+        let tall = text.measure(said, &style, room).height;
+        ui.words("said", Rect::new(size.0 * 0.07, size.1 * 0.09, room, tall), said, style, Role::Text);
     }
     ui.scene
 }
