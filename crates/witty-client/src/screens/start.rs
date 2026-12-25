@@ -785,7 +785,12 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     if nothing && at.two {
         left = new_here(&page, &mut scene, text, left_edge, left);
     }
-    right = then(&mut page, &mut scene, text, list, (second, right, at.column));
+    // With no server found there is nothing to press in that group, so the other ways come first in the second column,
+    // where the arrows from a server reach them.
+    let ways_first = at.two && !found_first && list.found.is_empty() && !list.saved.is_empty();
+    if !ways_first {
+        right = then(&mut page, &mut scene, text, list, (second, right, at.column));
+    }
 
     let mut ways = vec![Press::new(reaching::ENTER_CODE, "Enter a code", Some("Type a signed-in device's code."))];
     if witty_shell::system::can_copy() {
@@ -798,6 +803,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     }
     right = page.section(&mut scene, text, "Other ways", (second, right, at.column));
     right = page.stack(&mut scene, text, (&ways, false), (second, right, at.column)) + size * 0.75;
+    if ways_first {
+        right = then(&mut page, &mut scene, text, list, (second, right, at.column));
+    }
     if nothing && !at.two {
         right = new_here(&page, &mut scene, text, second, right);
     }
