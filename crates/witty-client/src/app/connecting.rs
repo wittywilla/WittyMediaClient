@@ -839,6 +839,20 @@ impl Client {
         self.enter_if_full();
     }
 
+    /// A keyboard's letter goes into the boxes wherever the highlight is. `false` when no code is being typed, or no
+    /// code has that letter.
+    pub(super) fn code_letter(&mut self, letter: char, ask: &mut Ask) -> bool {
+        let Screen::Enter(entering) = &mut self.screen else { return false };
+        if entering.busy || !entering.pad.push(letter) {
+            return false;
+        }
+        entering.problem = None;
+        self.connect.typed_at = Some(Instant::now());
+        ask.announce(entering.pad.spoken());
+        self.enter_if_full();
+        true
+    }
+
     /// The last letter makes the code ready, and it is sent at once.
     fn enter_if_full(&mut self) {
         let Screen::Enter(entering) = &mut self.screen else { return };

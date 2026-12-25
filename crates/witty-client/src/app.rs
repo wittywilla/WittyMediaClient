@@ -3059,9 +3059,17 @@ impl Client {
                 let shown = Self::shown_tracks(film, &sheet.subtitles);
                 // How large the words are, at the foot of the sheet where they are chosen.
                 let now = kept.of(&film.item).look.size;
-                let sizes = video::pages::SIZES.iter().take(if sheet.subtitles.is_empty() { 0 } else { 4 });
+                // Picture subtitles are drawn as the disc made them, so for those it says why there is no size.
+                let pictures = sheet.subtitles.iter().any(|choice| choice.chosen && choice.pictures());
+                let note = pictures.then(|| Row {
+                    label: "These subtitles are pictures, so their size can't be changed.".into(),
+                    look: screens::Look::Text,
+                    ..Row::default()
+                });
+                let none = pictures || sheet.subtitles.is_empty();
+                let sizes = video::pages::SIZES.iter().take(if none { 0 } else { 4 });
                 let sizes = sizes.map(|size| Row {
-                    label: format!("{} text · Subtitle size", video::pages::size_words(*size)),
+                    label: format!("{} text · {}", video::pages::size_words(*size), screens::player_menus::SIZE_WORDS),
                     chosen: *size == now,
                     works: true,
                     ..Row::default()
@@ -3070,6 +3078,7 @@ impl Client {
                     .chain(Self::find_row(film, &sheet.subtitles))
                     .chain(shown.iter().map(|at| row(&sheet.subtitles[*at])))
                     .chain(sizes)
+                    .chain(note)
                     .collect()
             }
             Tab::Speed => speeds(film.fastest)
@@ -4760,6 +4769,8 @@ impl App for Client {
             Event::FilesOver(_) => {}
             Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),
             Event::Button(button) if button.page_key().is_some_and(|key| self.page_key(key, ask)) => {}
+            Event::Key { key: witty_shell::Key::Char(letter), ctrl: false, alt: false, .. }
+                if !self.in_field && self.code_letter(letter, ask) => {}
             Event::Key { key: witty_shell::Key::Char(letter), ctrl: false, alt: false, .. }
                 if !self.in_field && self.letter_key(letter, ask) => {}
             Event::Button(button) if self.button(button, ask) => {}
