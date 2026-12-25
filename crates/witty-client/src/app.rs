@@ -635,6 +635,14 @@ pub(crate) fn readable(scene: &mut Scene, height: f32) {
             style.size = least;
             node.rect.y -= more * 0.6;
             node.rect.h += more * 1.3;
+            // Words that filled their place need that much more of it across as well.
+            let wider = node.rect.w * more / (least - more);
+            match style.align {
+                witty_scene::Align::Start => {}
+                witty_scene::Align::Center => node.rect.x -= wider / 2.0,
+                _ => node.rect.x -= wider,
+            }
+            node.rect.w += wider;
         }
     }
 }
