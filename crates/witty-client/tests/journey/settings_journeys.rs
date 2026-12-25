@@ -223,6 +223,7 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
         sam.look();
     }
     // The frame cuts a long name short, so only the letters it drew are compared.
+    for n in &sam.scene.nodes { if let Paint::Text { text, style, .. } = &n.paint { eprintln!("DBG {:?} {text:?} {:?} {:?}", n.id, style.color, n.rect); } }
     assert_eq!(found(&sam.scene).unwrap(), preview[..3], "the frame draws what the preview showed");
 }
 
@@ -336,7 +337,7 @@ fn choices_are_radio_groups_switches_have_a_state_and_letters_are_tick_boxes() {
     assert_eq!(still.and_then(|a| a.checked), Some(Checked::No));
     sam.back();
     // A switch says whether it is on, and pressing it turns it the other way.
-    open_page(&mut sam, "Signing in and kids", "Parents' PIN");
+    open_page(&mut sam, "Sign-in and security", "Parents' PIN");
     sam.until("the settings", |scene| {
         scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.role == Role::Switch)
     });

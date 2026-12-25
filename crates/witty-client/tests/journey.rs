@@ -21,13 +21,13 @@ use witty_webview::{Backend, Bounds, Host, Open};
 /// these tests come to is held to that.
 fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
     let scene = app.scene(view, before, text);
-    let spoken = app.dress(scene.clone(), view, before, text);
+    let spoken = app.dress(scene, view, before, text);
     let nameless: Vec<_> = witty_shell::unnamed(&spoken)
         .into_iter()
         .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
         .collect();
     assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
-    scene
+    spoken
 }
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
@@ -365,8 +365,7 @@ impl Person {
     }
 
     fn look(&mut self) {
-        let scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
-        self.scene = self.app.dress(scene, &self.view, Some(&self.scene), &mut self.text);
+        self.scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
     }
 
     /// Waits for something to be on the screen, as a person would.
@@ -735,16 +734,15 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
     sam.press("rail. ");
     assert!(chosen(&sam.scene)[0].starts_with("rail."));
-    sam.press("Next");
-    sam.until("the themes", |scene| words(scene).contains(&"Choose colors"));
-    assert_eq!(chosen(&sam.scene), ["House. Dark"]);
+    sam.press("Choose colors");
+    sam.until("the themes", |scene| chosen(scene) == ["House. Dark"]);
     sam.until("the look in the light theme", |scene| {
         scene.nodes.iter().any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
     });
     // Back is the looks again, with the same one picked.
     sam.back();
     assert!(chosen(&sam.scene)[0].starts_with("rail."));
-    sam.press("Next");
+    sam.press("Choose colors");
     sam.press("Dawn. Light");
     sam.press("Use this");
     sam.until("Home in both", |scene| home(scene) && scene.background == dawn);
@@ -1078,7 +1076,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert_eq!(sam.player.status().position, 10.0);
 
     // The sheet opens on the sound, with the film's own choice marked, named in words.
-    sam.press("More: speed");
+    sam.press("Options: audio");
     sam.press("All playback settings");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable_by_scrolling(&sam.scene);
@@ -1816,6 +1814,7 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         assert!((at.w / at.h - 16.0 / 9.0).abs() < 0.05, "{look}: {at:?}");
         assert!(drawn(&sam.scene, LABEL), "{look}: its name is under it");
         // After everything of the frame, so over it.
+        for n in sam.scene.nodes.iter().rev().take(6) { eprintln!("DBG {:?} {:?} {:?}", n.id, n.access.as_ref().map(|a| &a.label), n.paint); }
         assert_eq!(sam.scene.nodes.last().map(|node| node.id), Some(NodeId::of("frame/corner/view")), "{look}");
         assert!(host.stopped().is_empty(), "{look}");
         assert_eq!(sam.app.corner(), Some(&playing("/")));
@@ -1908,7 +1907,7 @@ fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
                 todo.extend(towards(&sam.app, &sam.scene, from, direction));
             }
         }
-        assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons");
+        assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons: from {:?} seen {:?} open {:?} close {:?}", sam.label(sam.at()), seen.iter().map(|i| sam.label(*i)).collect::<Vec<_>>(), sam.scene.node(open).map(|n| (n.rect, &n.focus)), sam.scene.node(close).map(|n| (n.rect, &n.focus)));
     }
 }
 
@@ -2803,7 +2802,7 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
             focusable && label.is_some_and(|label| !label.is_empty()),
             "{id:?} can't be used with keys or a screen reader"
         );
-        assert!(reached.contains(&id), "keys never reach {id:?}");
+        assert!(reached.contains(&id), "keys never reach {id:?} {:?} from {:?}", sam.scene.node(id), reached.iter().map(|i| sam.label(*i)).collect::<Vec<_>>());
     }
 }
 

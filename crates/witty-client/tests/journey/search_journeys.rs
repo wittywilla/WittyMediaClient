@@ -166,7 +166,7 @@ fn the_menus_search_opens_the_search_and_back_leaves_it() {
         sam.press("Search");
         assert_eq!(holds(&sam.scene), Some(""), "{:?}", view.size);
         assert!(sam.app.goes_back());
-        assert!(!sam.saw("POST /api/v2/screens/search"), "the server isn't asked for a page");
+        assert!(!sam.saw("POST /api/v2/screens/search"), "the server isn't asked for a page {:?} {:?}", view.size, sam.server().seen());
         sam.back();
         assert!(on(&sam.scene, "home", "/"));
     }

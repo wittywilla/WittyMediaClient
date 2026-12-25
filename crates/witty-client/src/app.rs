@@ -1689,7 +1689,7 @@ impl Client {
             let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
                 from_here = kept;
                 witty_page::parse(&page).map_err(|error| {
-                    log::warn!("A page that can't be read: {error}");
+                    eprintln!("DBG page: {error}"); log::warn!("A page that can't be read: {error}");
                     "The server's page can't be read. The server or this app may need an update.".to_owned()
                 })
             });
