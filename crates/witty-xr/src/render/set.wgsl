@@ -38,6 +38,8 @@ struct Item {
     /// The channel, how much of it is seen, how it is drawn (0 as white light, 1 as green), and one more than what comes after
     /// its point (0: nothing does).
     channel: vec4f,
+    /// How strong the band of interference is; the rest is free.
+    more: vec4f,
     /// The floor's shade: how far it reaches, and how dark it is.
     shade: vec4f,
     parts: array<mat4x4f, 32>,
@@ -417,7 +419,13 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         light += vec3f(0.80, 0.92, 1.0) * (1.1 * exp(-dot(p, p) * 1500.0) + 0.05 * exp(-dot(p, p) * 60.0)) * -item.screen_at.w * inside;
     } else if on > 0.0 {
         let whole = vec2f(uv.x, (uv.y - 0.5) / open_ + 0.5);
-        var film = textureSampleLevel(picture, once, clamp(whole, vec2f(0.0), vec2f(1.0)), 0.0).rgb * item.screen_half.z;
+        // Interference: a soft, faint band that rolls slowly up the picture, which leans a little inside it. It takes
+        // eight seconds to pass, so that nothing of it can flicker.
+        let rolled = fract(uv.y + frame.least.w * 0.125) - 0.5;
+        let band = item.more.x * exp(-rolled * rolled * 60.0);
+        let leans = vec2f(band * 0.006 * sin(uv.y * 90.0), 0.0);
+        var film = textureSampleLevel(picture, once, clamp(whole + leans, vec2f(0.0), vec2f(1.0)), 0.0).rgb * item.screen_half.z;
+        film *= 1.0 - 0.16 * band;
         let grey = dot(film, vec3f(0.25, 0.65, 0.10));
         film = mix(film, grey * vec3f(0.90, 1.0, 1.10), item.screen.y);
         // The lines it is drawn with, as far as they can be told apart.

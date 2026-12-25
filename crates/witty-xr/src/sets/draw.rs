@@ -36,6 +36,7 @@ struct Item {
     screen_half: Vec4,
     screen: Vec4,
     channel: Vec4,
+    more: Vec4,
     shade: Vec4,
     parts: [Mat4; PARTS],
     skins: [Skin; SKINS],
@@ -81,6 +82,8 @@ pub struct Standing {
     /// How much of its light is the picture, and how much is static.
     pub film: f32,
     pub snow: f32,
+    /// How strong the soft band of interference is that rolls up the picture.
+    pub bars: f32,
     /// How high the picture is, from 0 to 1 (all of it), and how much of the dot in its middle is left, as when a tube is
     /// switched off.
     pub open: f32,
@@ -569,6 +572,7 @@ impl Sets {
                 channel: one.channel.map_or(Vec4::ZERO, |((whole, part), seen)| {
                     Vec4::new(whole as f32, seen, tube.green, part.map_or(0.0, |part| part as f32 + 1.0))
                 }),
+                more: Vec4::new(one.bars, 0.0, 0.0, 0.0),
                 shade: here.reach.extend(one.shade).extend(one.shade * light.dark),
                 parts,
                 skins: here.skins,

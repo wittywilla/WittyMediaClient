@@ -10,6 +10,8 @@ use witty_scene::{Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, 
 use crate::plate::{APART, BODY, Button, Look, SECONDARY, TARGET, Ui};
 use crate::prefs::{Place, Prefs};
 use crate::rooms::Kind;
+use crate::sets::Era;
+use crate::tv::{Reception, years};
 
 /// The picture's size in points.
 pub const SIZE: (f32, f32) = (1000.0, 900.0);
@@ -82,10 +84,12 @@ pub enum Tab {
     Music,
     Together,
     Comfort,
+    Tv,
 }
 
 impl Tab {
-    pub const ALL: [Self; 6] = [Self::Place, Self::Screen, Self::Picture, Self::Music, Self::Together, Self::Comfort];
+    pub const ALL: [Self; 7] =
+        [Self::Place, Self::Screen, Self::Picture, Self::Music, Self::Tv, Self::Together, Self::Comfort];
 
     pub const fn words(self) -> &'static str {
         match self {
@@ -95,6 +99,7 @@ impl Tab {
             Self::Music => "Music",
             Self::Together => "Together",
             Self::Comfort => "Comfort",
+            Self::Tv => "TV",
         }
     }
 }
@@ -247,6 +252,8 @@ pub enum Did {
     /// Turn everything towards where the person looks, for lying down.
     Lie,
     ResetPlace,
+    /// Puts the television's aerial straight again.
+    ResetAerial,
     Close,
     HidePanel,
     Leave,
@@ -407,6 +414,22 @@ impl Menu {
                 let rate = which.parse().ok().filter(|rate| self.rates.contains(rate));
                 self.changed(|p| p.rate = rate)
             }
+            "tv" => self.changed(|p| p.tv.stands = !p.tv.stands),
+            "set" => {
+                let era = Era::ALL.into_iter().find(|era| era.file() == which)?;
+                self.changed(|p| (p.tv.era, p.tv.stands) = (era, true))
+            }
+            "remote" => {
+                let style = Era::ALL.into_iter().find(|era| era.file() == which);
+                self.changed(|p| p.tv.remote_style = style)
+            }
+            "held" => self.changed(|p| p.tv.remote = !p.tv.remote),
+            "reception" => {
+                let reception = Reception::ALL.into_iter().find(|one| one.words() == which)?;
+                self.changed(|p| p.tv.reception = reception)
+            }
+            "aerial" => Some(Did::ResetAerial),
+            "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], 1.0)),
             "close" => Some(Did::Close),
             "hide" => Some(Did::HidePanel),
             "leave" => Some(Did::Leave),
@@ -425,6 +448,7 @@ impl Menu {
             Tab::Music => self.music(&mut ui, text),
             Tab::Together => self.together(&mut ui, text),
             Tab::Comfort => self.comfort(&mut ui, text),
+            Tab::Tv => self.television(&mut ui, text),
         }
         self.leaving(&mut ui, text);
         let tab = format!("tab/{}", self.tab.words());
@@ -528,7 +552,67 @@ impl Menu {
         self.slider(ui, text, Slider::Lamps);
         let y = TOP + 44.0 + SLIDER + 12.0;
         let about = "The film lights the walls, as in a real cinema.";
-        switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
+        let high = switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
+        let about = "A television set of its own, to walk around.";
+        switch(ui, text, "tv", (RIGHT, y + high + 24.0), "Physical TV", about, self.prefs.tv.stands, true);
+    }
+
+    fn television(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        let tv = &self.prefs.tv;
+        let quiet = TextStyle::new(SECONDARY, theme.text_secondary);
+        heading(ui, "tv/which", LEFT, TOP, "The set");
+        for (at, era) in Era::ALL.into_iter().enumerate() {
+            let on = tv.stands && tv.era == era;
+            let words = format!("{}: {}", years(era), era.name());
+            let button = Button {
+                look: if on { Look::Main } else { Look::Plain },
+                radius: 30.0,
+                role: Role::Radio,
+                on: Some(on),
+                ..Button::new(&words, press_of(format!("set:{}", era.file())))
+            };
+            let rect = Rect::new(LEFT, TOP + 44.0 + at as f32 * (TARGET + 12.0), COLUMN, TARGET);
+            ui.button(text, &format!("tv/set/{at}"), rect, Some("tv/sets"), button);
+        }
+        let y = TOP + 44.0 + Era::ALL.len() as f32 * (TARGET + 12.0);
+        let wide = (COLUMN - APART) / 2.0;
+        let words = if tv.stands { "Put it away" } else { "Put it there" };
+        let button = Button { radius: 32.0, ..Button::new(words, press_of("tv")) };
+        ui.button(text, "tv/stands", Rect::new(LEFT, y, wide, TARGET), None, button);
+        let button = Button { radius: 32.0, works: tv.stands, ..Button::new("Move it back", press_of("tv-back")) };
+        ui.button(text, "tv/back", Rect::new(LEFT + wide + APART, y, wide, TARGET), None, button);
+
+        heading(ui, "tv/remote", RIGHT, TOP, "Remote");
+        let styles: Vec<(String, &str, bool)> = std::iter::once((None, "The set's"))
+            .chain(Era::ALL.into_iter().map(|era| (Some(era), years(era))))
+            .map(|(era, words)| (format!("remote:{}", era.map_or("own", Era::file)), words, tv.remote_style == era))
+            .collect();
+        let mut y = TOP + 44.0;
+        for (row, some) in styles.chunks(3).enumerate() {
+            chips(ui, text, &format!("tv/remotes/{row}"), (RIGHT, y), some, true);
+            y += TARGET + APART;
+        }
+        let about = "In your other hand.";
+        y += switch(ui, text, "held", (RIGHT, y), "Hold the remote", about, tv.remote, true) + 20.0;
+        label(ui, "tv/picture", (RIGHT, y, COLUMN), "Picture", quiet);
+        y += 36.0;
+        let calm = self.prefs.calm;
+        let kinds: Vec<(String, &str, bool)> = Reception::ALL
+            .into_iter()
+            .map(|one| (format!("reception:{}", one.words()), one.words(), !calm && tv.reception == one))
+            .collect();
+        chips(ui, text, "tv/reception", (RIGHT, y), &kinds, !calm);
+        y += TARGET + 8.0;
+        let about = if calm {
+            "Calm mode (under Music) keeps static and interference off."
+        } else {
+            "Move the aerial's rods by hand to spoil the signal."
+        };
+        let style = TextStyle::new(SECONDARY, theme.text_secondary).lines(2);
+        y += ui.flow(text, "tv/picture/about", (RIGHT, y, COLUMN), about, style) + 12.0;
+        let button = Button { radius: 32.0, ..Button::new("Reset the aerial", press_of("aerial")) };
+        ui.button(text, "tv/aerial", Rect::new(RIGHT, y, COLUMN, TARGET), None, button);
     }
 
     fn screen(&self, ui: &mut Ui<'_>, text: &mut Text) {

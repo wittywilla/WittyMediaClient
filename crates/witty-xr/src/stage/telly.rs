@@ -1,0 +1,281 @@
+//! The television in the room (`tv/`) as the hands and the app have it. What its controls and its remote do goes to the
+//! app's own live TV, the same as the cable box's keys: nothing of changing channels is done here.
+
+use glam::{Vec2, Vec3};
+use witty_shell::hosted::Held as Keys;
+use witty_shell::{Key, NamedKey};
+
+use super::{Hold, Stage};
+use crate::around::Walls;
+use crate::board::Kit;
+use crate::cinema;
+use crate::render::{Behind, Glow, Painter};
+use crate::sets;
+use crate::space::{Pose, WHOLE};
+use crate::tv::{self, Aim, Came, Deed, Tv};
+
+#[derive(Default)]
+pub(super) struct Telly {
+    pub(super) set: Tv,
+    /// The light of its picture, as the flash guard lets it through.
+    walls: Option<Walls>,
+    /// What each hand points at on it.
+    pub(super) aim: [Option<Aim>; 2],
+    /// The channel whose number was shown last.
+    channel: Option<String>,
+    /// It stood there in the last frame.
+    pub(super) stood: bool,
+    /// The real floor's height in the headset's own space.
+    floor: Option<f32>,
+    /// Two hands that pull it: how far apart they were, and how large it was.
+    spread: Option<(f32, f32)>,
+}
+
+impl Stage {
+    /// How high the floor of the real room is, in the headset's own space.
+    pub fn set_floor(&mut self, height: f32) {
+        self.telly.floor = height.is_finite().then_some(height);
+    }
+
+    /// Where the drawn room's origin is, as the person sits. The real room is measured from the seat itself.
+    pub(super) fn room_pose(&self) -> Pose {
+        if self.behind == Behind::Real { Pose::IDENTITY } else { cinema::room(&self.prefs) }
+    }
+
+    fn tv_room(&self) -> tv::Room {
+        let head = self.base().point(self.head.at);
+        let floor = self.telly.floor.map_or(0.0, |y| self.base().inverse().point(Vec3::new(head.x, y, head.z)).y);
+        // The remote is in the hand that isn't the main one.
+        let other = usize::from(self.prefs.left_handed);
+        let hand = self.hands[other].ray.filter(|_| self.hands[other].held.is_some());
+        tv::Room { behind: self.behind, origin: self.room_pose(), floor, hand }
+    }
+
+    /// The set is on, and nothing of the headset's own is in front: the controller's buttons are its cable box's.
+    pub(super) fn tv_controls(&self) -> bool {
+        let set = &self.telly.set;
+        set.is_on() && set.is_here() && !self.menu_open && !self.hint && self.typing.is_none()
+    }
+
+    /// The channel is on the set and nothing of the app stands over it, so the app's panel goes away.
+    pub(super) fn tv_covers(&self) -> bool {
+        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
+        self.tv_controls() && channel.is_some_and(|channel| channel.full && !channel.open)
+    }
+
+    pub(super) fn tv_step(&mut self, dt: f32) {
+        let stands = self.prefs.tv.stands;
+        if stands != self.telly.stood {
+            self.telly.stood = stands;
+            self.hosted.app_mut().set_television(stands);
+            if stands {
+                self.tv_power(true);
+            } else {
+                self.telly.channel = None;
+                self.hosted.app_mut().stop_live();
+            }
+        }
+        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
+        let mut started = false;
+        if stands && self.telly.set.is_on() {
+            match channel {
+                Some(channel) => {
+                    started = channel.started;
+                    if !channel.number.is_empty() && self.telly.channel.as_ref() != Some(&channel.key) {
+                        self.telly.set.show_number(&channel.number);
+                        self.telly.channel = Some(channel.key.clone());
+                    }
+                    if let Some(trouble) = channel.trouble {
+                        self.telly.set.say(trouble.into());
+                    } else if !channel.typed.is_empty() {
+                        self.telly.set.say(channel.typed.clone());
+                    }
+                }
+                None => {
+                    if let Some(why) = self.hosted.app().live_missing() {
+                        self.telly.set.say(why.into());
+                    }
+                }
+            }
+        }
+        let picture = started || self.telly.set.says();
+        self.telly.set.step(&self.prefs.tv, picture, self.prefs.calm, dt);
+    }
+
+    fn tv_power(&mut self, on: bool) {
+        self.telly.set.switch(on);
+        let era = self.prefs.tv.era;
+        let app = self.hosted.app_mut();
+        // As loud as what plays, and not at all while that is muted.
+        if on {
+            app.play_short(sets::sound::RATE, move || sets::sound::on(era));
+            app.watch_live();
+        } else {
+            app.play_short(sets::sound::RATE, move || sets::sound::off(era));
+            app.stop_live();
+            self.telly.channel = None;
+        }
+    }
+
+    /// What a hand means on the set or its remote, if nothing of the app is nearer.
+    pub(super) fn tv_aim(&self, at: usize) -> Option<Aim> {
+        if self.menu_open || self.hint {
+            return None;
+        }
+        let hand = &self.hands[at];
+        let ray = hand.ray?;
+        let room = self.tv_room();
+        self.telly.set.aim(&ray, &self.prefs.tv, &room, hand.on.map(|(_, met)| met.far))
+    }
+
+    pub(super) fn tv_press(&mut self, at: usize, squeezed: bool, out: &mut super::Out) {
+        let (Some(ray), Some(aim)) = (self.hands[at].ray, self.telly.aim[at]) else { return };
+        let room = self.tv_room();
+        let came = self.telly.set.press(at, &ray, &aim, squeezed, (&self.prefs.tv, &room));
+        if self.telly.set.holds(at) {
+            self.hands[at].hold = Some(Hold::Tv);
+        }
+        self.tv_came(at, came, out);
+    }
+
+    pub(super) fn tv_held(&mut self, at: usize, stick: Vec2, bare: bool, dt: f32, out: &mut super::Out) {
+        let Some(ray) = self.hands[at].ray else { return };
+        let room = self.tv_room();
+        let came = self.telly.set.held(at, &ray, stick, bare, (&mut self.prefs.tv, &room), dt);
+        self.tv_came(at, came, out);
+    }
+
+    pub(super) fn tv_release(&mut self, at: usize, out: &mut super::Out) {
+        self.hands[at].hold = None;
+        let came = self.telly.set.release(at);
+        self.tv_came(at, came, out);
+    }
+
+    /// Two hands that both carry the set pull it larger or smaller.
+    pub(super) fn tv_pull(&mut self) {
+        let ends = [self.hands[0].own, self.hands[1].own];
+        let (true, [Some(left), Some(right)]) = (self.telly.set.is_pulled(), ends) else {
+            self.telly.spread = None;
+            return;
+        };
+        let apart = left.at.distance(right.at).max(0.05);
+        let (from, size) = *self.telly.spread.get_or_insert((apart, self.prefs.tv.size));
+        self.prefs.tv.size = (size * apart / from).clamp(tv::SIZES.0, tv::SIZES.1);
+    }
+
+    fn tv_came(&mut self, at: usize, came: Came, out: &mut super::Out) {
+        out.buzz[at] = out.buzz[at].max(came.buzz);
+        if came.moved {
+            self.prefs.save(self.folder.as_deref());
+            self.menu.prefs = self.prefs.clone();
+        }
+        if let Some(deed) = came.deed {
+            self.tv_deed(deed);
+        }
+    }
+
+    pub(super) fn tv_deed(&mut self, deed: Deed) {
+        let on = self.telly.set.is_on();
+        match deed {
+            Deed::Power => self.tv_power(!on),
+            Deed::Body => self.hosted.app().play_short(sets::sound::RATE, tv::thump),
+            // Worked inside the set itself.
+            Deed::Colour | Deed::Flap | Deed::Rod(_) => {}
+            Deed::Ok if !on => self.tv_power(true),
+            _ if !on => {}
+            Deed::Channel(by) => self.hosted.app_mut().zap_live(i64::from(by)),
+            Deed::Volume(by) => {
+                let now = self.hosted.app_mut().turn_volume(f64::from(by) * 0.05);
+                self.telly.set.say(format!("Volume {}%", (now * 100.0).round()));
+            }
+            Deed::Mute => {
+                let off = self.hosted.app_mut().hush_live();
+                self.telly.set.say(if off { "Mute" } else { "Sound on" }.into());
+            }
+            Deed::Last => self.hosted.app_mut().last_live(),
+            Deed::Digit(digit) => self.tv_box(Key::Char(digit)),
+            Deed::Info => self.tv_box(Key::Char('i')),
+            Deed::Guide => self.tv_box(Key::Char('g')),
+            Deed::Recent => self.tv_box(Key::Char('h')),
+            Deed::Options => self.tv_box(Key::Char('o')),
+            Deed::Ok => self.tv_box(Key::Named(NamedKey::Enter)),
+            Deed::Move(way) => self.tv_box(Key::Named(match way {
+                witty_scene::Direction::Up => NamedKey::ArrowUp,
+                witty_scene::Direction::Down => NamedKey::ArrowDown,
+                witty_scene::Direction::Left => NamedKey::ArrowLeft,
+                witty_scene::Direction::Right => NamedKey::ArrowRight,
+            })),
+            Deed::Back => self.back(),
+        }
+    }
+
+    /// A key of the cable box, with the channel on the app's screen to take it.
+    pub(super) fn tv_box(&mut self, key: Key) {
+        self.hosted.app_mut().show_live();
+        let typed = match key {
+            Key::Char(letter) => Some(letter.to_string()),
+            _ => None,
+        };
+        self.hosted.key(key, typed.as_deref(), false, Keys::default());
+        self.hosted.let_go();
+    }
+
+    /// Draws the picture for the glass, the light it throws, and the name of what a hand points at.
+    pub(super) fn draw_tv(&mut self, kit: &mut Kit<'_>, dt: f32) -> Result<(), String> {
+        if !self.prefs.tv.stands && self.telly.walls.is_none() {
+            return Ok(());
+        }
+        let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
+        let mut fresh = None;
+        if self.telly.set.wants_picture() {
+            // Only a channel's picture is the set's: a film or a cover is not.
+            let captions = channel.map(|channel| channel.captions.clone()).unwrap_or_default();
+            let started = channel.is_some_and(|channel| channel.started);
+            let video = self.hosted.app_mut().sources().1.filter(|_| started);
+            fresh = self.telly.set.draw(kit, &mut self.text, video, &captions)?;
+        }
+        let lit = self.telly.set.is_lit();
+        let walls = self.telly.walls.get_or_insert_with(|| Walls::new(kit.device));
+        let picture = fresh.as_ref().map(|view| (view, WHOLE));
+        walls.step(kit.device, kit.queue, kit.encoder, lit.then_some(picture), dt);
+        if self.prefs.tv.stands {
+            let room = self.tv_room();
+            let main = self.leads;
+            let aim = self.telly.aim[main].or(self.telly.aim[1 - main]);
+            let aim = aim.as_ref().map(|aim| (aim, Vec3::ZERO));
+            self.telly.set.draw_tag(kit, &mut self.text, aim, &self.prefs.tv, &room)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn tv_sent(&mut self) {
+        self.telly.set.sent();
+        if let Some(walls) = &mut self.telly.walls {
+            walls.sent();
+        }
+    }
+
+    /// The light the set's picture throws on the room, while no film does.
+    pub(super) fn tv_glow(&self) -> Option<Glow> {
+        let lit = self.telly.set.is_lit() && !self.cinema && self.prefs.glow;
+        let walls = self.telly.walls.as_ref().filter(|_| lit)?;
+        Some(walls.glow(self.telly.set.shown().on))
+    }
+
+    /// Hands the set to the painter: once a frame, before the room is drawn.
+    pub fn hand_over(&mut self, painter: &mut Painter, device: &wgpu::Device, queue: &wgpu::Queue) {
+        let room = self.tv_room();
+        let average = self.telly.walls.as_ref().map_or(Vec3::ZERO, |walls| {
+            walls.glow(1.0).parts.iter().flatten().copied().sum::<Vec3>() / 6.0
+        });
+        let head = (self.head.at, self.lamps, average);
+        self.telly.set.hand_over(painter, (device, queue), (&self.prefs.tv, &room), head);
+        let lamp = self.telly.set.screen(&self.prefs.tv, &room).filter(|_| self.telly.set.is_lit() && self.prefs.glow);
+        painter.throw(lamp);
+    }
+
+    /// How far along a hand's ray the set is, where it points at it.
+    pub(super) fn tv_far(&self, at: usize) -> Option<f32> {
+        self.telly.aim[at].map(|aim| aim.far)
+    }
+}

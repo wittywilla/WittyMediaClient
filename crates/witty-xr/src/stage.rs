@@ -28,6 +28,9 @@ use crate::prefs::{Place, Prefs};
 use crate::render::{Behind, Glow, Guest, Hand, Held, World};
 use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
+use crate::tv::Deed;
+
+mod telly;
 
 /// How wide and high the app's panel is at first, in millimetres seen at a metre (across
 /// [`crate::prefs::PANEL_WIDE`]).
@@ -103,6 +106,8 @@ enum Hold {
         along: f32,
         from: Vec3,
     },
+    /// The television or its remote.
+    Tv,
     /// Something that was done as it was pressed.
     Done,
 }
@@ -268,6 +273,7 @@ pub struct Stage {
     /// Two hands that pull the panel while looking: how far apart they were, and how wide it was.
     spread: Option<(f32, f32)>,
     now: Option<(u64, Now)>,
+    telly: telly::Telly,
     behind: Behind,
     seen: f32,
     lamps: f32,
@@ -450,6 +456,7 @@ impl Stage {
             looked: None,
             spread: None,
             now: None,
+            telly: telly::Telly::default(),
             behind: Behind::Dark,
             seen: 0.0,
             dim: 1.0,
@@ -462,6 +469,11 @@ impl Stage {
             can,
         };
         stage.fit_app();
+        // A set that was left standing is there again, switched off.
+        if stage.prefs.tv.stands {
+            stage.telly.stood = true;
+            stage.hosted.app_mut().set_television(true);
+        }
         stage
     }
 
@@ -514,8 +526,9 @@ impl Stage {
             self.hosted.app_mut().resume_for_host();
         } else {
             self.hosted.app_mut().pause_for_host();
-            for hand in &mut self.hands {
+            for (at, hand) in self.hands.iter_mut().enumerate() {
                 hand.hold = None;
+                self.telly.set.let_go(at);
             }
         }
     }
@@ -572,8 +585,10 @@ impl Stage {
     fn places(&self) -> Vec<(Which, Pose, Shape)> {
         let mut all = Vec::new();
         if !self.hidden && !self.covered() {
-            let (pose, shape) = self.app_place();
-            all.push((Which::App, pose, shape));
+            if !self.tv_covers() {
+                let (pose, shape) = self.app_place();
+                all.push((Which::App, pose, shape));
+            }
             if self.bar.is_shown() {
                 let Spot { turn, rise, far } = self.spot;
                 // Half the panel's height as the eye sees it: it is bent round, and not up and down.
@@ -615,6 +630,7 @@ impl Stage {
         self.hosted.tick();
         self.look_around();
         self.hear(input, dt, &mut out);
+        self.tv_step(dt);
         self.keep_keyboard();
         for wish in self.hosted.take_wishes() {
             match wish {
@@ -752,6 +768,9 @@ impl Stage {
             self.leads = 1 - self.leads;
         }
         let (leads, on_screen) = (self.leads, self.on_screen());
+        let cable = self.tv_controls();
+        // A or X that is the cable box's, and not a press.
+        let mut boxed = [false; 2];
         let mut edges = [(None, None); 2];
         let mut taps = [[false; 4]; 2];
         for at in 0..2 {
@@ -762,6 +781,8 @@ impl Stage {
                     self.hosted.cancel();
                 }
                 *state = HandState { moved: state.moved, ..HandState::default() };
+                self.telly.set.let_go(at);
+                self.telly.aim[at] = None;
                 // With the hands down there is still something to see where one looks.
                 if let Some((look, _)) = self.looked
                     && at == leads
@@ -785,7 +806,8 @@ impl Stage {
                 (None, Some(grip)) => Some(Held::Controller { grip: back.then(&grip), left: at == 0 }),
                 (None, None) => hand.mouse.then_some(Held::Nothing),
             };
-            state.pressed = hand.select.max(if hand.first { 1.0 } else { 0.0 });
+            boxed[at] = cable && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
+            state.pressed = hand.select.max(if hand.first && !boxed[at] { 1.0 } else { 0.0 });
             edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
             for (tap, (is, was)) in taps[at].iter_mut().zip([
                 (hand.second, &mut state.second),
@@ -824,12 +846,35 @@ impl Stage {
                 }
                 continue;
             };
-            let [second, menu, stick_in, _] = taps[at];
+            let [second, menu, stick_in, first] = taps[at];
+            if self.hands[at].hold.is_none() {
+                let aim = self.tv_aim(at);
+                if let Some(aim) = aim {
+                    // It is nearer than whatever of the app is behind it.
+                    self.hands[at].on = None;
+                    if self.looked.is_none() && self.telly.aim[at].is_none_or(|was| was.target.words != aim.target.words) {
+                        out.buzz[at] = out.buzz[at].max(0.12);
+                    }
+                }
+                self.telly.aim[at] = aim;
+            }
+            // The controller as the cable box has it: A OK, X info, Y the small guide, B back.
             if menu {
-                self.toggle_menu();
+                if cable && self.telly.aim[at].is_some() {
+                    self.tv_deed(Deed::Options);
+                } else {
+                    self.toggle_menu();
+                }
             }
             if second {
-                self.back();
+                if boxed[at] && at == 0 {
+                    self.tv_deed(Deed::Guide);
+                } else {
+                    self.back();
+                }
+            }
+            if first && boxed[at] {
+                self.tv_deed(if at == 0 { Deed::Info } else { Deed::Ok });
             }
             if stick_in {
                 self.recentre(self.base().then(&self.head), false);
@@ -839,18 +884,36 @@ impl Stage {
                 self.leads = at;
             }
             self.point(at, out);
+            let on_tv = matches!(self.hands[at].hold, Some(Hold::Tv));
             match select {
+                Some(Edge::Down) if self.hands[at].hold.is_none() && self.telly.aim[at].is_some() => {
+                    self.tv_press(at, false, out);
+                }
+                // A trigger pulled at nothing goes back or on in time.
+                Some(Edge::Down) if boxed[at] && self.hands[at].hold.is_none() && self.hands[at].on.is_none() => {
+                    self.tv_box(Key::Char(if at == 0 { '[' } else { ']' }));
+                    self.hands[at].hold = Some(Hold::Done);
+                }
                 Some(Edge::Down) => self.press(at, now, out),
+                Some(Edge::Up) if on_tv => self.tv_release(at, out),
                 Some(Edge::Up) => self.release(at, out),
+                None if on_tv => self.tv_held(at, hand.stick, hand.is_bare(), dt, out),
                 None => self.held(at, now, out),
             }
             match squeeze {
+                Some(Edge::Down) if self.hands[at].hold.is_none() && self.telly.aim[at].is_some() => {
+                    self.tv_press(at, true, out);
+                }
                 Some(Edge::Down) if self.hands[at].hold.is_none() => self.grab(at),
                 Some(Edge::Up) if matches!(self.hands[at].hold, Some(Hold::Carry { .. })) => self.hands[at].hold = None,
+                Some(Edge::Up) if self.telly.set.is_squeezed(at) => self.tv_release(at, out),
                 _ => {}
             }
-            self.stick(at, hand.stick, dt);
+            if !matches!(self.hands[at].hold, Some(Hold::Tv)) {
+                self.stick(at, hand.stick, dt);
+            }
         }
+        self.tv_pull();
         self.carry(dt, input);
     }
 
@@ -1179,6 +1242,10 @@ impl Stage {
             Direction::Up => NamedKey::ArrowUp,
             _ => NamedKey::ArrowDown,
         };
+        // With the set on, up and down change the channel, left is the small guide and right the recent ones.
+        if on != Some(Which::App) && self.tv_controls() {
+            return self.tv_box(Key::Named(key));
+        }
         self.hosted.key(Key::Named(key), None, false, Keys::default());
         self.hosted.let_go();
     }
@@ -1325,6 +1392,7 @@ impl Stage {
                 self.close_cards();
             }
             menu::Did::Leave => out.quit = true,
+            menu::Did::ResetAerial => self.telly.set.reset_aerial(),
             menu::Did::Look => {}
         }
     }
@@ -1396,6 +1464,7 @@ impl Stage {
         self.draw_cards(kit)?;
         self.draw_app(kit)?;
         self.draw_film(kit, dt)?;
+        self.draw_tv(kit, dt)?;
         self.draw_music(kit, dt)
     }
 
@@ -1618,6 +1687,7 @@ impl Stage {
         self.app.sent();
         self.film.canvas.sent();
         self.music.sent();
+        self.tv_sent();
         if let Some(around) = &mut self.around {
             around.sent();
         }
@@ -1658,7 +1728,7 @@ impl Stage {
             let clear = which == Which::Bar || which == Which::App && (self.cinema || self.playing_music);
             add(which, sheet, (pose, shape), [WHOLE; 2], !clear, if clear { 0.0 } else { 0.03 });
         }
-        let room = cinema::room(&self.prefs);
+        let room = self.room_pose();
         let still = |hand: &HandState| hand.moved.is_none_or(|at| at.elapsed() > STILL);
         let quiet = self.film_runs() && self.controls_hidden() && self.hands.iter().all(still);
         let looks = self.looked.is_some();
@@ -1666,7 +1736,7 @@ impl Stage {
             Some(Hand {
                 held: hand.held.clone()?,
                 ray: hand.ray.filter(|_| !looks),
-                far: hand.on.map(|(_, met)| met.far),
+                far: hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at)),
                 pressed: hand.pressed,
                 leads: at == self.leads,
             })
@@ -1694,10 +1764,10 @@ impl Stage {
             behind: self.behind,
             room: room.matrix(),
             lamps: self.lamps,
-            glow: match &self.walls {
+            glow: self.tv_glow().unwrap_or_else(|| match &self.walls {
                 Some(walls) if self.prefs.glow => walls.glow(1.0),
                 _ => Glow::default(),
-            },
+            }),
             around: self.around.as_ref().and_then(|around| around.view().cloned()),
             vignette: self.vignette,
             seen: self.seen * self.dim,

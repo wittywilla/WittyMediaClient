@@ -64,6 +64,45 @@ mod era_words {
     }
 }
 
+/// How its picture comes in. Static and interference are for sets with a tube, and calm mode shows neither.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Reception {
+    Clean,
+    /// A little static over the picture, as an old set has.
+    #[default]
+    Static,
+    /// Faint static, and a soft band that rolls slowly up the picture.
+    Interference,
+}
+
+impl Reception {
+    pub const ALL: [Self; 3] = [Self::Clean, Self::Static, Self::Interference];
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Clean => "Clean",
+            Self::Static => "Static",
+            Self::Interference => "Interference",
+        }
+    }
+}
+
+mod remote_words {
+    use super::Era;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[expect(clippy::ref_option, reason = "serde gives a reference")]
+    pub fn serialize<S: Serializer>(era: &Option<Era>, to: S) -> Result<S::Ok, S::Error> {
+        era.map(Era::file).serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Era>, D::Error> {
+        let name = Option::<String>::deserialize(from)?;
+        Ok(name.and_then(|name| Era::ALL.into_iter().find(|era| era.file() == name)))
+    }
+}
+
 /// What the person chose of it, kept with the headset's other settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -73,10 +112,12 @@ pub struct Choice {
     #[serde(with = "era_words")]
     pub era: Era,
     pub size: f32,
-    /// A little static over the picture, as an old set has.
-    pub fuzz: bool,
+    pub reception: Reception,
     /// The remote is in the hand that doesn't point.
     pub remote: bool,
+    /// Which set's remote it is. `None`: the one that belongs to the set.
+    #[serde(with = "remote_words")]
+    pub remote_style: Option<Era>,
     /// How much colour there is.
     pub colour: f32,
     /// Where it was put in each room, and in the real one.
@@ -89,8 +130,9 @@ impl Default for Choice {
             stands: false,
             era: Era::Seventies,
             size: 1.0,
-            fuzz: true,
+            reception: Reception::Static,
             remote: true,
+            remote_style: None,
             colour: 1.0,
             spots: [None; 4],
         }
@@ -109,6 +151,10 @@ impl Choice {
             *spot = spot.filter(Spot::is_sound);
         }
         self
+    }
+
+    pub fn remote_era(&self) -> Era {
+        self.remote_style.unwrap_or(self.era)
     }
 
     pub fn spot(&self, behind: Behind) -> Spot {
@@ -165,7 +211,20 @@ pub struct Came {
 struct Loaded {
     era: Era,
     set: Set,
+    /// Whose remote it is, and that set when it isn't this one.
+    remote: (Era, Option<Set>),
     touch: Touch,
+}
+
+fn load(era: Era, remote: Era) -> Option<Box<Loaded>> {
+    let set = Set::load(era)?;
+    let mut touch = Touch::of(era, &set);
+    let other = if remote == era { None } else { Some(Set::load(remote)?) };
+    if let Some(other) = &other {
+        let keys = Touch::of(remote, other);
+        (touch.keys, touch.remote) = (keys.keys, keys.remote);
+    }
+    Some(Box::new(Loaded { era, set, remote: (remote, other), touch }))
 }
 
 /// The set, whether it is there or not.
@@ -175,10 +234,12 @@ pub struct Tv {
     on: bool,
     /// The set that is there, and what can be touched on it.
     here: Option<(Era, Touch)>,
+    /// Whose remote that is.
+    held_remote: Era,
     loading: Option<JoinHandle<Option<Box<Loaded>>>>,
     fresh: Option<Box<Loaded>>,
-    /// Which the painter has.
-    given: Option<usize>,
+    /// Which the painter has: the set, and the set whose remote it is.
+    given: Option<(usize, usize)>,
     probing: Option<JoinHandle<Probe>>,
     probed: Option<(Behind, Vec3)>,
     probe: Option<Probe>,
@@ -204,6 +265,7 @@ impl Default for Tv {
             aerial: Aerial::default(),
             on: false,
             here: None,
+            held_remote: Era::Seventies,
             loading: None,
             fresh: None,
             given: None,
@@ -231,8 +293,17 @@ pub struct Room {
     pub behind: Behind,
     /// The room's origin on the floor, as the person sits.
     pub origin: Pose,
+    /// How high the real room's floor is from there.
+    pub floor: f32,
     /// The hand that holds the remote.
     pub hand: Option<Pose>,
+}
+
+impl Room {
+    /// How high the floor is where the set stands.
+    pub fn floor_at(&self, spot: &Spot) -> f32 {
+        if self.behind == Behind::Real { self.floor } else { place::floor(self.behind, spot) }
+    }
 }
 
 /// How far a hand is rolled about what it points along.
@@ -284,6 +355,11 @@ impl Tv {
         self.said = Some((words, 0.0));
     }
 
+    /// There are words to put on the glass.
+    pub fn says(&self) -> bool {
+        self.said.is_some()
+    }
+
     pub fn show_number(&mut self, words: &str) {
         self.glass.show_number(number(words));
     }
@@ -304,7 +380,7 @@ impl Tv {
 
     fn pose(&self, choice: &Choice, room: &Room) -> Pose {
         let spot = choice.spot(room.behind);
-        room.origin.then(&spot.pose(place::floor(room.behind, &spot)))
+        room.origin.then(&spot.pose(room.floor_at(&spot)))
     }
 
     /// A ray as the set sees it, whatever its size.
@@ -504,25 +580,28 @@ impl Tv {
         }
         let tube = choice.era.has_tube();
         let loss = if self.has_rods() { self.aerial.loss() } else { 0.0 };
-        let usual = if choice.fuzz { USUAL_FUZZ } else { 0.0 };
+        let usual = match choice.reception {
+            _ if calm => 0.0,
+            Reception::Clean => 0.0,
+            Reception::Static => USUAL_FUZZ,
+            Reception::Interference => USUAL_FUZZ / 3.0,
+        };
         let fuzz = usual + (1.0 - usual) * loss;
+        let bars = if choice.reception == Reception::Interference { 1.0 } else { 0.0 };
         let on = self.on && self.is_here();
-        self.glass.step(Want { on, picture, fuzz, tube, calm }, dt);
+        self.glass.step(Want { on, picture, fuzz, bars, tube, calm }, dt);
         // A set that isn't there costs nothing.
         if !choice.stands {
             *self = Self { given: None, ..Self::default() };
             return;
         }
-        if self.here.as_ref().is_none_or(|(era, _)| *era != choice.era)
-            && self.fresh.as_ref().is_none_or(|fresh| fresh.era != choice.era)
+        let wanted = (choice.era, choice.remote_era());
+        let there = self.here.as_ref().is_some_and(|(era, _)| (*era, self.held_remote) == wanted);
+        if !there
+            && self.fresh.as_ref().is_none_or(|fresh| (fresh.era, fresh.remote.0) != wanted)
             && self.loading.is_none()
         {
-            let era = choice.era;
-            self.loading = Some(std::thread::spawn(move || {
-                let set = Set::load(era)?;
-                let touch = Touch::of(era, &set);
-                Some(Box::new(Loaded { era, set, touch }))
-            }));
+            self.loading = Some(std::thread::spawn(move || load(wanted.0, wanted.1)));
         }
         if self.loading.as_ref().is_some_and(JoinHandle::is_finished)
             && let Some(done) = self.loading.take()
@@ -530,14 +609,25 @@ impl Tv {
             match done.join() {
                 Ok(Some(loaded)) => {
                     self.grips = [None; 2];
-                    self.aerial = Aerial::default();
-                    (self.turned, self.flap) = (vec![0.0; parts(loaded.era).len()], false);
-                    // Its picture has another shape.
-                    (self.sheet, self.drawn) = (None, None);
+                    // Another remote leaves the set as it is.
+                    if self.here.as_ref().is_none_or(|(era, _)| *era != loaded.era) {
+                        self.aerial = Aerial::default();
+                        (self.turned, self.flap) = (vec![0.0; parts(loaded.era).len()], false);
+                        // Its picture has another shape.
+                        (self.sheet, self.drawn) = (None, None);
+                    }
                     self.fresh = Some(loaded);
                 }
                 _ => log::error!("The television {} couldn't be made", choice.era.name()),
             }
+        }
+    }
+
+    /// The encoder of [`Tv::draw`] and [`Tv::draw_tag`] was handed in.
+    pub fn sent(&mut self) {
+        self.tag.sent();
+        if let Some(sheet) = &mut self.sheet {
+            sheet.sent();
         }
     }
 
@@ -594,12 +684,15 @@ impl Tv {
         captions: &[String],
     ) -> Result<Option<wgpu::TextureView>, String> {
         let Some((era, touch)) = &self.here else { return Ok(None) };
-        let (Some(video), true) = (video, self.on) else { return Ok(None) };
+        let said = self.said.as_ref().map(|(words, _)| words.clone());
+        if !self.on || video.is_none() && said.is_none() {
+            return Ok(None);
+        }
         let half = touch.screen.1;
         let high = if era.has_tube() { 540.0 } else { 720.0 };
         let size = (((high * half.x / half.y) as u32).next_multiple_of(2), high as u32);
-        let said = self.said.as_ref().map(|(words, _)| words.clone());
-        let now = (video.serial, captions.to_vec(), said);
+        let has = video.is_some();
+        let now = (video.as_ref().map_or(0, |video| video.serial), captions.to_vec(), said);
         if self.drawn.as_ref() == Some(&now) && self.sheet.is_some() {
             return Ok(None);
         }
@@ -608,7 +701,7 @@ impl Tv {
             self.painter = Some((Gpu::new(kit.device, kit.queue, PAINT, size.0, size.1), size));
         }
         let (Some(sheet), Some((painter, _))) = (&mut self.sheet, &mut self.painter) else { return Ok(None) };
-        let scene = picture((size.0 as f32, size.1 as f32), captions, now.2.as_deref(), text);
+        let scene = picture((size.0 as f32, size.1 as f32), has, captions, now.2.as_deref(), text);
         let target = sheet.begin()?;
         painter.render(
             &scene,
@@ -620,7 +713,7 @@ impl Tv {
             kit.queue,
             kit.encoder,
             &target,
-            Some(video),
+            video,
             &Views::default(),
             1.0,
         )?;
@@ -711,19 +804,22 @@ impl Tv {
         if let Some(fresh) = self.fresh.take() {
             let sets = painter.sets(device, queue);
             sets.clear();
-            self.given = Some(sets.put(device, queue, &fresh.set, light));
+            let set = sets.put(device, queue, &fresh.set, light);
+            let remote = fresh.remote.1.as_ref().map_or(set, |other| sets.put(device, queue, other, light));
+            (self.given, self.held_remote) = (Some((set, remote)), fresh.remote.0);
             self.here = Some((fresh.era, fresh.touch));
         }
         if let Some(probe) = self.probe.take() {
             painter.sets(device, queue).surround(device, queue, &probe);
         }
-        let (Some(set), Some((era, touch)), true) = (self.given, &self.here, room.behind != Behind::Dark) else {
+        let (Some((set, remote)), Some((era, touch)), true) = (self.given, &self.here, room.behind != Behind::Dark)
+        else {
             painter.stand(None);
             painter.tag(None);
             return;
         };
         let spot = choice.spot(room.behind);
-        let floor = place::floor(room.behind, &spot);
+        let floor = room.floor_at(&spot);
         let at = Vec3::new(spot.x, floor, spot.z);
         let back = room.origin.inverse();
         let shown = self.glass.shown();
@@ -744,6 +840,7 @@ impl Tv {
             on: shown.on,
             film: shown.film,
             snow: shown.snow,
+            bars: shown.bars,
             open: shown.open,
             dot: shown.dot,
             grey: 1.0 - choice.colour,
@@ -753,8 +850,21 @@ impl Tv {
         let mut standing = vec![screen];
         if let Some(hand) = room.hand.filter(|_| choice.remote) {
             let place = back.then(&in_hand(&hand)).matrix();
-            let (moved, shine) = (standing[0].moved.clone(), Vec3::ZERO);
-            standing.push(Standing { remote: true, place, moved, shine, picture: None, on: 0.0, dot: 0.0, shade: 0.0, channel: None, ..standing[0].clone() });
+            // Another set's remote has parts of its own, which stay as they were made.
+            let moved = if remote == set { standing[0].moved.clone() } else { Vec::new() };
+            standing.push(Standing {
+                set: remote,
+                remote: true,
+                place,
+                moved,
+                shine: Vec3::ZERO,
+                picture: None,
+                on: 0.0,
+                dot: 0.0,
+                shade: 0.0,
+                channel: None,
+                ..standing[0].clone()
+            });
         }
         let light = Light { time: self.time, ..place::light(room.behind, at, choice.size, lamps) };
         painter.stand(Some((light, standing)));
@@ -764,11 +874,13 @@ impl Tv {
 }
 
 /// The channel's picture as the glass has it, with its words and what is said over it.
-fn picture(size: (f32, f32), captions: &[String], said: Option<&str>, text: &mut Text) -> Scene {
+fn picture(size: (f32, f32), video: bool, captions: &[String], said: Option<&str>, text: &mut Text) -> Scene {
     let theme = plate::over_the_room();
     let mut ui = Ui::new("Television", size, &theme);
     ui.scene.background = Rgba([0, 0, 0, 255]);
-    ui.scene.push("film", Rect::new(0.0, 0.0, size.0, size.1), None, Paint::Video);
+    if video {
+        ui.scene.push("film", Rect::new(0.0, 0.0, size.0, size.1), None, Paint::Video);
+    }
     let high = size.1 / 17.0;
     let mut foot = size.1 * 0.93;
     for (at, line) in captions.iter().enumerate().rev() {
@@ -815,9 +927,9 @@ mod tests {
     fn standing(era: Era) -> (Tv, Choice, Room) {
         let set = Set::load(era).expect("a set in the program");
         let touch = Touch::of(era, &set);
-        let tv = Tv { here: Some((era, touch)), turned: vec![0.0; parts(era).len()], ..Tv::default() };
+        let tv = Tv { here: Some((era, touch)), held_remote: era, turned: vec![0.0; parts(era).len()], ..Tv::default() };
         let choice = Choice { stands: true, era, ..Choice::default() };
-        (tv, choice, Room { behind: Behind::Real, origin: Pose::IDENTITY, hand: None })
+        (tv, choice, Room { behind: Behind::Real, origin: Pose::IDENTITY, floor: 0.0, hand: None })
     }
 
     fn towards(from: Vec3, to: Vec3) -> Pose {
@@ -865,9 +977,9 @@ mod tests {
     #[test]
     fn the_aerial_takes_the_picture_and_gives_it_back() {
         let (mut tv, mut choice, room) = standing(Era::Seventies);
-        choice.fuzz = false;
+        choice.reception = Reception::Clean;
         tv.switch(true);
-        let run = |tv: &mut Tv, choice: &Choice| (0..500).for_each(|_| tv.step(choice, true, true, DT));
+        let run = |tv: &mut Tv, choice: &Choice| (0..500).for_each(|_| tv.step(choice, true, false, DT));
         run(&mut tv, &choice);
         assert!(tv.shown().film > 0.99 && tv.shown().snow < 0.01);
         let rods = tv.here.as_ref().unwrap().1.rods.unwrap();

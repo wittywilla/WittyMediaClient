@@ -222,6 +222,8 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
     let base = session
         .create_reference_space(xr::ReferenceSpaceType::LOCAL, xr::Posef::IDENTITY)
         .map_err(|error| words("The headset's place", error))?;
+    // Where the real floor is, for what stands on it.
+    let floor = session.create_reference_space(xr::ReferenceSpaceType::STAGE, xr::Posef::IDENTITY).ok();
     let view = session
         .create_reference_space(xr::ReferenceSpaceType::VIEW, xr::Posef::IDENTITY)
         .map_err(|error| words("The headset's place", error))?;
@@ -344,6 +346,11 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
                 head = Some(pose(found.pose));
             }
         }
+        if let Some(Ok(found)) = floor.as_ref().map(|floor| floor.locate(&base, time))
+            && found.location_flags.contains(xr::SpaceLocationFlags::POSITION_VALID)
+        {
+            stage.set_floor(found.pose.position.y);
+        }
         let out = stage.step(&input, head, dt);
         for (hand, strength) in out.buzz.into_iter().enumerate() {
             if strength > 0.0 {
@@ -392,7 +399,7 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
     };
     stage.close();
     // Everything that draws goes before the session, and that before the device.
-    drop((stage, painter, eyes, hands));
+    drop((stage, painter, eyes, hands, floor));
     let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     drop((real, base, view, waiter, stream, session));
     drop(gpu);
@@ -421,6 +428,7 @@ fn draw(
     stage.sent();
     surfaces?;
 
+    stage.hand_over(painter, &gpu.device, &gpu.queue);
     let seen = stage.seen();
     // As late as it can be, for where the head really is.
     let (_, views) = session.locate_views(VIEWS, time, base).map_err(|error| words("Where the eyes are", error))?;

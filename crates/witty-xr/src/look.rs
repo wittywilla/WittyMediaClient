@@ -103,6 +103,7 @@ impl Looking {
         let views = pictures.each_ref().map(|picture| picture.create_view(&Default::default()));
         let fov = Fov::even(HIGH, SIZE.0 as f32 / SIZE.1 as f32);
         let eyes = eyes_at(self.stage.base().inverse().then(&self.head), fov);
+        self.stage.hand_over(&mut self.painter, &self.device, &self.queue);
         let seen = self.stage.seen();
         let row = (SIZE.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffers = [0, 1].map(|_| {
@@ -183,6 +184,7 @@ impl Looking {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
+        self.stage.hand_over(&mut self.painter, &self.device, &self.queue);
         let seen = self.stage.seen();
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let targets = Targets { eyes: [&view, &view], size: (16, 16), flat: true };
@@ -323,6 +325,26 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     look.settle()?;
     look.take("06-real-room", false)?;
     look.prefs(|prefs| prefs.place = Place::Room);
+    // The television, in each of its times, seen from a step nearer. `WITTY_TV` asks for it.
+    if std::env::var_os("WITTY_TV").is_some() {
+        look.stage.open_menu(Tab::Tv);
+        look.settle()?;
+        look.take("11-tv-menu", false)?;
+        look.stage.back();
+        for era in crate::sets::Era::ALL {
+            look.prefs(|prefs| (prefs.tv.stands, prefs.tv.era) = (true, era));
+            look.wait(3.0)?;
+            look.settle()?;
+            look.take(&format!("11-tv-{}", era.file()), false)?;
+            let spot = look.stage.prefs.tv.spot(crate::render::Behind::Room(Kind::Living));
+            let to = crate::cinema::room(&look.stage.prefs).point(Vec3::new(spot.x, 0.6, spot.z)) - EYE;
+            look.head = Pose::new(EYE + to * 0.45, Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x(-0.2));
+            look.settle()?;
+            look.take(&format!("11-tv-{}-near", era.file()), false)?;
+            look.head = Pose::new(EYE, Quat::IDENTITY);
+        }
+        look.prefs(|prefs| prefs.tv.stands = false);
+    }
     let links = std::env::var("WITTY_SHOW").unwrap_or_default();
     for (at, link) in links.split_whitespace().enumerate() {
         let name = format!("10-{at}");
