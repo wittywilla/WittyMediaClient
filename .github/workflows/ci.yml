@@ -18,8 +18,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# A pull request runs a light set: each app's unit tests, the desktop checks and one phone smoke. The rest (other systems'
-# packages, FreeBSD, Flatpak and Snap, the TV smoke, installing over the last release) runs after the merge, by hand,
+# A pull request runs a light set: each app's unit tests and one phone smoke. The rest (the TV smoke, installing over the last release) runs after the merge, by hand,
 # or on a pull request labelled full-ci or with [full-ci] in its title. GitHub's queue is shared by every repository.
 jobs:
   scripts:
@@ -46,39 +45,6 @@ jobs:
       # A single-line Text with no overflow is cut mid-letter on a narrow phone or at a large text size.
       - name: Single-line words end in an ellipsis
         run: python3 scripts/check-layout-lint.py
-
-  # The connect screen every app shows first, in Chromium at the sizes people use, desktop and TV: one card, centred
-  # both ways, a logo and a name at its top, and no scrolling at 720 pixels tall or more.
-  connect-screens:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-      - name: Install
-        working-directory: shared/connect/e2e
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
-      - name: One centred card with a logo and a name, no scrolling
-        working-directory: shared/connect/e2e
-        run: npx playwright test
-
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        # Linux on a pull request; Windows and macOS as well after the merge.
-        include: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) && '[{"os":"ubuntu-latest","target":"--linux","artifact":"linux"},{"os":"windows-latest","target":"--win","artifact":"windows"},{"os":"macos-latest","target":"--mac","artifact":"macos"}]' || '[{"os":"ubuntu-latest","target":"--linux","artifact":"linux"}]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -105,92 +71,29 @@ jobs:
         env:
           WMS_CONNECT_STEPS: .server/pkg/connectsteps
         run: node shared/scripts/sync-connect-steps.mjs --check
-      - name: Install
-        working-directory: desktop
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Test
-        working-directory: desktop
-        run: npm test
-      # The app itself against a stand-in server: the screens, the sign-in, what a page can't do, and
-      # playing on with the window out of sight. Linux has no screen here, so it gets a virtual one, and
-      # Ubuntu only lets Chromium's sandbox start from its setuid helper.
-      - name: Test the running app
-        working-directory: desktop
-        shell: bash
-        run: |
-          node node_modules/electron/install.js
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo chown root:root node_modules/electron/dist/chrome-sandbox
-            sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-            xvfb-run -a npm run test:app
-          else
-            npm run test:app
-          fi
-      - name: Package (unpacked, unsigned)
-        working-directory: desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npm run sync && npx electron-builder ${{ matrix.target }} --dir
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wittymediaclient-desktop-${{ matrix.artifact }}
-          path: |
-            desktop/out/*-unpacked
-            desktop/out/mac*
-          retention-days: 7
+      - name: The shared connect screen's tests
+        run: node --test shared/connect/*.test.js
 
-  # Electron publishes nothing for FreeBSD, so this builds the package there, in a free
-  # virtual machine on GitHub's Linux runners. The package holds only the app.
-  desktop-freebsd:
-    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
+  # The connect screen every app shows first, in Chromium at the sizes people use, desktop and TV: one card, centred
+  # both ways, a logo and a name at its top, and no scrolling at 720 pixels tall or more.
+  connect-screens:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Wittyconnect for FreeBSD, cross-built here from the server's source into desktop/bin; the VM gets this
-      # folder, and package:freebsd refuses to make a package without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          ref: ${{ startsWith(github.base_ref, 'v0.') && github.base_ref || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v0.') && github.ref_name) || '' }}
-          path: .server
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect for FreeBSD
-        working-directory: desktop
-        env:
-          WITTYMEDIASERVER_SRC: ${{ github.workspace }}/.server
-        run: node scripts/build-wittyconnect.mjs freebsd-x64
-      - name: Test and package on FreeBSD
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
-        with:
-          release: '15.1'
-          usesh: true
-          # A FreeBSD release installs from the quarterly packages, and so does this: the image
-          # comes set to latest, whose Electron for amd64 can be missing for weeks while it builds,
-          # and a package depending on an Electron people's systems don't have couldn't be installed.
-          # On FreeBSD 15 the packages are FreeBSD-ports; FreeBSD is the base system.
-          prepare: |
-            mkdir -p /usr/local/etc/pkg/repos
-            echo 'FreeBSD-ports: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/quarterly", mirror_type: "srv" }' > /usr/local/etc/pkg/repos/FreeBSD-ports.conf
-            pkg update -f
-            pkg -vv | grep -A2 'FreeBSD-ports:' || true
-            pkg install -y node22 npm-node22
-          run: |
-            set -e
-            cd desktop
-            npm ci --ignore-scripts --no-audit --no-fund
-            npm test
-            npm run package:freebsd
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wittymediaclient-desktop-freebsd
-          path: desktop/out/*.pkg
-          retention-days: 7
+          node-version: 26
+      - name: Install
+        working-directory: shared/connect/e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: One centred card with a logo and a name, no scrolling
+        working-directory: shared/connect/e2e
+        run: npx playwright test
 
   android:
     runs-on: ubuntu-latest

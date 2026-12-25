@@ -32,20 +32,6 @@ test('a run ticks the steps up to the one that failed, and none after it', () =>
   assert.equal(slow.fail(steps.of('slow-path', 'secure')).step, 'secure')
 })
 
-test('the details hold no secrets once cleaned', () => {
-  const { redact } = require('../../desktop/clientlog.js')
-  const r = steps.run('invite', '12D3KooWAbCdEfGhIjKlMnOpQrStUvWxYz')
-  r.note('opening wittymedia://p2p/12D3KooWAbCd?s=SuperSecretInvite123&n=Home')
-  r.note('Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789')
-  r.fail(steps.classify('', "token=abcdef123456 the server wasn't found", 'found', redact))
-  const v = r.view('WittyMediaClient 0.6.3', 'laptop', redact)
-  for (const gone of ['SuperSecretInvite123', 'abcdefghijklmnopqrstuvwxyz0123456789', 'abcdef123456', '12D3KooWAbCdEfGhIjKlMnOpQrStUvWxYz']) {
-    assert.ok(!v.details.includes(gone), `${gone} in ${v.details}`)
-  }
-  assert.match(v.details, /\[!\] Server found/)
-  assert.equal(v.failure.code, 'not-found')
-})
-
 test('while connecting, the step being tried is "now", with its words, and the slow hint comes after a while', () => {
   const r = steps.run('invite', 'server')
   let p = r.progress()

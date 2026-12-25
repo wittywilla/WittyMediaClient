@@ -11,24 +11,8 @@ its user chooses.
 Third-party components, by the app that ships them:
 
 Desktop (Windows, macOS, Linux, FreeBSD)
-  Electron                MIT           https://www.electronjs.org
-    bundles Chromium and FFmpeg. Their licences ship with every build, in
-    LICENSE.electron.txt and LICENSES.chromium.html. On FreeBSD it isn't part
-    of this package: it's the system's own, installed from FreeBSD's ports
-    tree, with its own licence files in /usr/local/share/licenses. The DejaVu
-    fonts come the same way, as Electron brings none there.
-  electron-builder        MIT           build tool only, not shipped
-  wittyconnect            AGPL-3.0-or-later   https://github.com/wittywilla/WittyMediaServer
-    The helper that reaches a server from away, peer to peer. It is a separate
-    program, not part of this app's own code: it is built from WittyMediaServer's
-    source (cmd/wittyconnect), ships beside the app, and the app starts it and
-    talks to it over a pipe. Its source is that repository, at the version the
-    package was built from. It is built on go-libp2p (MIT, Copyright (c) 2014
-    Juan Batiz-Benet and the libp2p contributors), quic-go (MIT) and about a
-    hundred other libraries under the MIT, BSD, ISC, Apache-2.0 and MPL-2.0
-    licences. Every one is listed, with each licence's full text, in
-    THIRD-PARTY-NOTICES.wittyconnect.txt, which ships beside the helper.
-    Not in the FreeBSD package yet.
+  The Rust app. Everything it ships, with each licence's full text, is listed in
+  the app itself, under Credits.
 
 Rust client (crates/)
   Every library the Rust app is built from, and every native library, font and
@@ -93,9 +77,7 @@ Apple (Apple TV, iPhone, iPad, Apple Vision Pro, Mac)
     its licence is in the notices file above. Copyright (c) 2009 The Go
     Authors.
 
-Checked so far: the desktop dependency tree was read from its installed package
-files, and everything in it is under a permissive licence. Nothing from it
-except Electron ships in the app. The Android and Apple entries are from each
+Checked so far: the Android and Apple entries are from each
 project's published licence and have not been checked against a resolved build,
 which should be done the first time those apps compile. Bouncy Castle was checked
 in the jar itself: it has no dependencies of its own.
