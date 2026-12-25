@@ -203,6 +203,10 @@ pub fn start() -> Result<(), String> {
         let links: Vec<String> = std::env::args().skip(1).filter(|one| system::links::read(one).is_some()).collect();
         let mut opened: Vec<String> = witty_shell::arguments().iter().map(|path| witty_shell::address(path)).collect();
         opened.extend(links.iter().cloned());
+        // The first start of a new install has no folder yet, and one app is kept to by a name in it.
+        if let Some(folder) = &folder {
+            let _ = std::fs::create_dir_all(folder);
+        }
         if folder.as_deref().is_some_and(|folder| witty_shell::handed_over(folder, &opened, witty_shell::opened)) {
             return Ok(());
         }
