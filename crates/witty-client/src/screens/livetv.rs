@@ -442,7 +442,8 @@ fn foot(viewport: &Viewport, high: f32) -> Rect {
     Rect::new(x, viewport.size.1 - inset.bottom - edge - high, wide, high)
 }
 
-/// The channel and what is on it, on a card at the foot of the picture. `next`: it is about what comes after.
+/// The channel and what is on it, along the whole foot of the picture, on a shade. `next`: it is about what comes
+/// after.
 fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>, next: bool) {
     let size = base(viewport);
     let shown = over.banner;
@@ -467,8 +468,13 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let badges = if next { String::new() } else { shown.badges.join("  ·  ") };
     let coming = if next { "" } else { shown.next.as_str() };
 
-    let pad = size * 1.3;
-    let mut card = foot(viewport, size);
+    // The words keep to the safe part; the shade under them reaches the edges.
+    let inset = placed(viewport).insets;
+    let edge = if viewport.tv { 0.0 } else { size };
+    let (width, height) = viewport.size;
+    let mut card = Rect::new(inset.left + edge, 0.0, width - inset.left - inset.right - edge * 2.0, 0.0);
+    // A television's title is 40 of its 1080.
+    let title_size = if viewport.tv { height / 27.0 } else { size * 1.6 };
     let narrow = card.w < size * 36.0;
     let url = shown.logo.as_deref().filter(|_| !narrow);
     let button = press(INFO, "More info", "About this programme");
@@ -485,25 +491,27 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         () => 0.0,
     };
     let least = if button_wide > 0.0 && !narrow { size * 5.2 } else { 0.0 };
-    let high = (size * 4.1 + line_h + hours_h + coming_h + foot_h).max(least) - size * 0.3 + pad * 2.0;
-    card = Rect::new(card.x, card.bottom() - high, card.w, high);
+    let title_h = title_size * 1.5;
+    let high = (size * 1.7 + title_h + line_h + hours_h + coming_h + foot_h).max(least) - size * 0.3;
+    card = Rect::new(card.x, height - inset.bottom - edge - size * 0.5 - high, card.w, high);
 
     let label = if next { format!("Up next on {channel}") } else { channel };
     let said = joined([label.clone(), title.to_owned(), hours.clone(), coming.to_owned()]);
-    let ground = boxed(theme.card.with_opacity(0.94), size, Some((1.0, theme.border)));
-    let node = scene.push("live/banner", card, None, ground);
+    let from = (card.y - size * 5.0).max(0.0);
+    let ground = Paint::Box { fill: Fill::Vertical(black(0), black(235)), radius: 0.0, border: None };
+    let node = scene.push("live/banner", Rect::new(0.0, from, width, height - from), None, ground);
     node.access = Some(Access::new(Role::Status, said));
     node.action = Some(Action::App(super::SHEET));
-    let mut x = card.x + pad;
+    let mut x = card.x;
     if let Some(url) = url {
         let at = Rect::new(x, card.y + (card.h - size * 5.0) / 2.0, size * 7.0, size * 5.0);
         logo(scene, "live/banner/logo", at, None, url);
         x += size * 8.4;
     }
-    let right = card.right() - pad;
+    let right = card.right();
     let room = right - x;
     let aside = if narrow || button_wide == 0.0 { 0.0 } else { button_wide + size };
-    let soft = TextStyle::new(small, theme.text_secondary);
+    let soft = TextStyle::new(small, WHITE.with_opacity(0.85));
     let mut put = |key: &str, x: f32, y: f32, wide: f32, style: TextStyle, words: &str| {
         if !words.is_empty() {
             let high = style.size * 1.4;
@@ -512,14 +520,14 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         }
     };
     let ends = |style: &TextStyle| TextStyle { align: Align::Right, ..*style };
-    let mut y = card.y + pad;
+    let mut y = card.y;
     put("live/banner/channel", x, y, room - size * 6.0, soft.bold(), &label);
     put("live/banner/clock", right - size * 5.5, y, size * 5.5, ends(&soft), &shown.clock);
     y += size * 1.7;
-    let style = if bare { TextStyle::new(size * 1.2, theme.text) } else { TextStyle::new(size * 1.6, theme.text).bold() };
+    let style = if bare { TextStyle::new(size * 1.2, WHITE) } else { TextStyle::new(title_size, WHITE).bold() };
     put("live/banner/title", x, y, room - aside, style, title);
     let title_y = y;
-    y += size * 2.4;
+    y += title_h;
     put("live/banner/line", x, y, room - aside, soft, &line);
     y += line_h;
     // The hours stand at the two ends of the line of time.
@@ -544,7 +552,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         put("live/banner/badges", right - badge_wide, y, badge_wide, ends(&soft), &badges);
     }
     if let (Some(part), Some(track)) = (part, track) {
-        progress(scene, "live/banner/progress", theme, track, None, part, false);
+        progress(scene, "live/banner/progress", theme, track, None, part, true);
         let done = f64::from(part.clamp(0.0, 1.0)) * 100.0;
         if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
             node.access =
@@ -552,7 +560,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         }
     }
     if button_wide > 0.0 {
-        let top = if narrow { card.bottom() - pad - size * 2.8 } else { title_y + size * 0.2 };
+        let top = if narrow { card.bottom() - size * 2.8 } else { title_y + size * 0.2 };
         let left = right - button_wide;
         let group = "live/banner/more";
         let spot = Spot { left, top, room: button_wide, order: 2, group, card: true, side: Side::Right };
@@ -669,18 +677,21 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     let more_h = more.len() as f32 * (chip_h + apart) - apart;
     let more_y = height - inset.bottom - edge - more_h;
     let row = more_y - u * 0.8 - u * 1.5;
-    let track = Rect::new(left, row - u * 1.5 - u * 1.2, room, 6.0);
+    let track = Rect::new(left, row - u * 1.5 - u * 1.2 - size * 1.7, room, 6.0);
     let now = watch.programme(over.channel);
     let security = watch.tuned.as_ref().and_then(|tuned| tuned.security.as_ref());
+    let badges = over.banner.badges.join("  ·  ");
+    // Where it's narrow, what the stream has goes after the episode, and what is next keeps the whole line.
+    let narrow = room < size * 36.0;
     let words = joined([
         now.map(Programme::line).unwrap_or_default(),
+        over.banner.rating.clone(),
         really(watch).unwrap_or_default(),
-        watch.next(over.channel).map(coming).unwrap_or_default(),
         security.map(|security| security.label.clone()).unwrap_or_default(),
-        over.banner.badges.join("  ·  "),
+        if narrow { badges.clone() } else { String::new() },
     ]);
     let folds = if about_wide(&words, size * 0.9) > room { 2.0 } else { 1.0 };
-    let head_y = track.y - size * (5.9 + folds * 1.25);
+    let head_y = track.y - size * (4.8 + folds * 1.25);
 
     let shade = |from, to| Paint::Box { fill: Fill::Vertical(from, to), radius: 0.0, border: None };
     let from = head_y - size * 5.0;
@@ -711,7 +722,15 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     let at = Rect::new(left, head_y + size * 3.8, room, size * 1.25 * folds);
     say(scene, "live/line", at, None, &words, style, Role::Text);
 
-    timeline(scene, theme, size, track, over, late.as_deref());
+    timeline(scene, theme, size, (track, head_y), over, late.as_deref());
+    let under_y = track.y + size * 1.1;
+    let badges = if narrow { String::new() } else { badges };
+    let style = TextStyle::new(size * 0.9, WHITE.with_opacity(0.85)).lines(1);
+    let badge_wide = if badges.is_empty() { 0.0 } else { (about_wide(&badges, size * 0.9) + size).min(room * 0.5) };
+    let at = Rect::new(left, under_y, room - badge_wide - size, size * 1.25);
+    say(scene, "live/next", at, None, &over.banner.next, style, Role::Text);
+    let at = Rect::new(right - badge_wide, under_y, badge_wide, size * 1.25);
+    say(scene, "live/badges", at, None, &badges, TextStyle { align: Align::Right, ..style }, Role::Text);
     let under = more.into_iter().enumerate();
     let under = under.map(|(at, line)| (line, more_y + at as f32 * (chip_h + apart) + chip_h / 2.0));
     let mut order = 1300;
@@ -738,28 +757,35 @@ pub fn span(watch: &Watch, channel: Option<&Channel>) -> Option<(f64, f64)> {
 }
 
 /// The programme as a line: where the picture is, what can be gone back to, where the breaks are and where now is.
-fn timeline(scene: &mut Scene, theme: &Theme, size: f32, track: Rect, over: &Over<'_>, late: Option<&str>) {
+/// `state_y`: how high the word for whether it is live goes, at the line's end.
+fn timeline(
+    scene: &mut Scene,
+    theme: &Theme,
+    size: f32,
+    (track, state_y): (Rect, f32),
+    over: &Over<'_>,
+    late: Option<&str>,
+) {
     let watch = over.watch;
     let Some((start, end)) = span(watch, over.channel) else { return };
     let whole = (end - start).max(1.0);
     let part = |at: f64| ((at - start) / whole).clamp(0.0, 1.0) as f32;
-    let third = track.w / 3.0;
     let state = match (late, watch.when) {
         (Some(late), _) => late.to_owned(),
         (None, When::Now) => "● Live".to_owned(),
         (None, When::Past { .. }) => String::new(),
     };
-    let words = [
-        ("live/begins", wall(start as i64).unwrap_or_default(), Align::Start, Role::Text),
-        ("live/state", state, Align::Center, Role::Status),
-        ("live/ends", wall(end as i64).unwrap_or_default(), Align::Right, Role::Text),
-    ];
-    for (at, (key, words, align, role)) in words.into_iter().enumerate() {
-        let mut style = TextStyle::new(size * 0.9, WHITE);
-        style.align = align;
-        let rect = Rect::new(track.x + third * at as f32, track.y - size * 1.7, third, size * 1.2);
-        say(scene, key, rect, None, &words, style, role);
-    }
+    let (begins, ends) = (wall(start as i64).unwrap_or_default(), wall(end as i64).unwrap_or_default());
+    let small = TextStyle::new(size * 0.9, WHITE);
+    let wide = about_wide("00:00 am", size * 0.9) + size * 0.4;
+    let middle = track.y + track.h / 2.0 - size * 0.6;
+    let rect = Rect::new(track.x, middle, wide, size * 1.2);
+    say(scene, "live/begins", rect, None, &begins, small, Role::Text);
+    let rect = Rect::new(track.right() - wide, middle, wide, size * 1.2);
+    say(scene, "live/ends", rect, None, &ends, TextStyle { align: Align::Right, ..small }, Role::Text);
+    let rect = Rect::new(track.right() - track.w / 3.0, state_y, track.w / 3.0, size * 1.2);
+    say(scene, "live/state", rect, None, &state, TextStyle { align: Align::Right, ..small }, Role::Status);
+    let track = Rect::new(track.x + wide + size * 0.5, track.y, (track.w - (wide + size * 0.5) * 2.0).max(size), track.h);
 
     let gone = (watch.at() - start).clamp(0.0, whole);
     let mut said = format!("{} of {}", super::clock(gone), super::clock(whole));
