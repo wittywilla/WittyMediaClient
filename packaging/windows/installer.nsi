@@ -104,7 +104,7 @@ Section
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
 
   ; Offered under "Open with"; what opens these files now stays as it is.
-  WriteRegStr HKCU "Software\Classes\${CLASS}" "" "Film or music"
+  WriteRegStr HKCU "Software\Classes\${CLASS}" "" "Movie or music"
   WriteRegStr HKCU "Software\Classes\${CLASS}\DefaultIcon" "" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "Software\Classes\${CLASS}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
   WriteRegStr HKCU "Software\${NAME}\Capabilities" "ApplicationName" "${NAME}"

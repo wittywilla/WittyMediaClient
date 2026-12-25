@@ -374,7 +374,7 @@ fn a_disc_opens_on_its_menu_and_the_arrows_follow_the_discs_own_links() {
     sam.mock.disc_answers("press 2", film(2));
     sam.enter();
     assert_eq!(sam.heard("press", 1)["button"], 2);
-    sam.until("the film", |sam| sam.player.told().iter().any(|done| done.contains("/hls/film/")));
+    sam.until("the movie", |sam| sam.player.told().iter().any(|done| done.contains("/hls/film/")));
     assert!(sam.said.iter().any(|said| said == "Playing Feature presentation"), "{:?}", sam.said);
 }
 
@@ -455,7 +455,7 @@ fn a_clip_that_loops_starts_over_and_one_that_doesnt_tells_the_disc_once_after_i
     sam.until("the warning", |sam| sam.player.told().iter().any(|done| done.contains("/hls/warning/")));
     assert!(sam.shows("Skip"));
     sam.player.at(4.0, State::Ended);
-    sam.until("the film", |sam| sam.player.told().iter().any(|done| done.contains("/hls/film/")));
+    sam.until("the movie", |sam| sam.player.told().iter().any(|done| done.contains("/hls/film/")));
     assert_eq!(sam.acts("ended").len(), 1);
 }
 
@@ -488,7 +488,7 @@ fn the_discs_own_clock_is_told_when_it_ran_out() {
     sam.mock.disc_answers("tick", film(2));
     sam.inserts(timed);
     sam.heard("tick", 1);
-    sam.until("the film", |sam| sam.player.told().iter().any(|done| done.contains("/hls/film/")));
+    sam.until("the movie", |sam| sam.player.told().iter().any(|done| done.contains("/hls/film/")));
 }
 
 #[test]
@@ -525,7 +525,7 @@ fn a_refused_disc_says_the_modules_own_words_and_a_missing_module_is_said_plainl
 fn leaving_ends_the_session_and_stops_the_picture() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     assert!(sam.event(Event::Back));
     sam.until("the corner", |sam| sam.shows("Playing in the corner"));
     sam.press("Stop");
@@ -562,7 +562,7 @@ fn the_address_says_where_a_disc_starts() {
 fn the_films_keys_step_seek_change_chapters_and_pause() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     sam.player.at(700.0, State::Playing);
     sam.arrow(Direction::Right);
     assert!((sam.player.position() - 710.0).abs() < 0.01);
@@ -604,7 +604,7 @@ fn a_number_presses_its_button_in_a_menu() {
 fn a_film_says_its_scene_and_the_seek_bar_goes_where_it_is_pressed() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Seek"));
+    sam.until("the movie", |sam| sam.shows("Seek"));
     sam.player.at(700.0, State::Playing);
     sam.typed('k');
     sam.look();
@@ -620,7 +620,7 @@ fn what_the_disc_forbids_is_refused_until_its_restrictions_are_switched_off() {
     let mut locked = film(1);
     locked["presentation"]["title"]["locks"] = json!(["seek", "skip"]);
     sam.inserts(locked);
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     sam.player.at(700.0, State::Playing);
     assert!(!sam.shows("Seek"));
     sam.arrow(Direction::Right);
@@ -639,7 +639,7 @@ fn what_the_disc_forbids_is_refused_until_its_restrictions_are_switched_off() {
 fn another_sound_goes_on_from_this_place_and_is_remembered_for_the_disc() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Audio and language"));
+    sam.until("the movie", |sam| sam.shows("Audio and language"));
     sam.player.at(700.0, State::Playing);
     sam.typed('a');
     assert!(sam.shows("Changes what you hear"));
@@ -704,7 +704,7 @@ fn only_forced_captions_show_with_subtitles_off_unless_they_are_switched_off_too
 fn a_disc_plays_on_in_the_corner_of_every_page_and_comes_back_as_it_was() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     sam.event(Event::Back);
     assert!(sam.shows("Playing in the corner") && sam.shows("Your libraries"));
     let place = sam.picture();
@@ -715,7 +715,7 @@ fn a_disc_plays_on_in_the_corner_of_every_page_and_comes_back_as_it_was() {
     assert!(sam.event(Event::PlayPause));
     assert_eq!(sam.player.told().last().map(String::as_str), Some("pause"));
     sam.press("Open the player");
-    assert!(sam.shows("The film.") && !sam.shows("Playing in the corner"));
+    assert!(sam.shows("The movie.") && !sam.shows("Playing in the corner"));
     assert_eq!(sam.mock.disc_opened().len(), 1, "it's the same session");
     assert_eq!(sam.mock.disc_closed(), 0);
 }
@@ -726,7 +726,7 @@ fn on_a_television_back_stops_the_disc() {
     sam.view.tv = true;
     sam.look();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     assert!(sam.event(Event::Back));
     assert!(!sam.shows("Playing in the corner"));
     sam.until("closed", |sam| sam.mock.disc_closed() == 1);
@@ -736,7 +736,7 @@ fn on_a_television_back_stops_the_disc() {
 fn the_remote_has_three_styles_and_its_choice_is_kept() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     let top = |sam: &Person, key: &str| {
         let key = sam.scene.nodes.iter().find(|n| n.access.as_ref().is_some_and(|a| a.label == key));
         key.map(|node| node.rect.y)
@@ -775,7 +775,7 @@ fn on_a_small_window_the_remote_is_always_the_card_and_has_every_key() {
     }
     sam.press("Down");
     assert_eq!(sam.heard("select", 1)["button"], 2);
-    sam.press("Numbers and colours");
+    sam.press("Numbers and colors");
     sam.press("3");
     assert_eq!(sam.heard("press", 1)["button"], 3);
     assert!(sam.event(Event::Back));
@@ -787,7 +787,7 @@ fn the_remote_never_lies_on_the_controls_of_a_film() {
     for size in [DESK, (393.0, 852.0), (852.0, 393.0)] {
         let mut sam = Person::at(size);
         sam.inserts(film(1));
-        sam.until("the film", |sam| sam.shows("Pause"));
+        sam.until("the movie", |sam| sam.shows("Pause"));
         sam.typed('r');
         let card = sam.node("Disc remote").unwrap().rect;
         let foot = |node: &&witty_scene::Node| matches!(&node.action, Some(Action::App(name)) if ["disc/next", "disc/subtitles", "disc/title-menu"].contains(name));
@@ -807,7 +807,7 @@ fn a_pop_up_menu_opens_over_the_film_and_back_closes_it() {
     with["presentation"]["menu"] = popup;
     with["info"]["kind"] = json!("bluray");
     sam.inserts(with);
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     assert!(!sam.shows("Menu option") && sam.pictures().is_empty());
     sam.typed('m');
     assert!(sam.shows("Menu option 1 of 3") && !sam.pictures().is_empty());
@@ -853,7 +853,7 @@ fn a_discs_programs_draw_take_the_keys_and_pointer_and_hold_and_move_the_film() 
     assert_eq!((&press["x"], &press["y"]), (&json!(960), &json!(540)));
 
     sam.mock.disc_did(json!({"change": 4, "gone": true, "presentation": film(2)["presentation"]}));
-    sam.until("the film", |sam| sam.shows("The film."));
+    sam.until("the movie", |sam| sam.shows("The movie."));
 }
 
 #[test]
@@ -934,7 +934,7 @@ fn someone_who_chose_the_film_gets_it_without_the_menu() {
     sam.press("Stop");
     sam.mock.disc_answers("title 1", film(2));
     sam.goes("/play/disc/wittydvd/7");
-    sam.until("the film", |sam| sam.shows("The film."));
+    sam.until("the movie", |sam| sam.shows("The movie."));
     assert_eq!(sam.acts("title").len(), 1);
 }
 
@@ -942,7 +942,7 @@ fn someone_who_chose_the_film_gets_it_without_the_menu() {
 fn three_d_is_shown_as_on_with_a_way_to_turn_it_off() {
     let mut sam = Person::new();
     sam.inserts(film(1));
-    sam.until("the film", |sam| sam.shows("Pause"));
+    sam.until("the movie", |sam| sam.shows("Pause"));
     sam.press("Viewing settings");
     sam.press("Side by side");
     assert!(sam.said.iter().any(|said| said == "3D on: side by side, for this disc only"), "{:?}", sam.said);

@@ -1089,7 +1089,7 @@ impl Reader {
             return comic::pages(scene, comic, viewport, before, theme);
         }
         let colors = |part: &str, now: &str| Line::Chips {
-            label: "Colour".into(),
+            label: "Color".into(),
             options: [("Yellow", "yellow"), ("Green", "green"), ("Blue", "blue"), ("Pink", "pink")]
                 .map(|(words, color)| (words.to_owned(), format!("{part}/{color}"), now == color))
                 .into(),

@@ -210,7 +210,7 @@ impl Client {
             roll.like(&id, on);
         }
         self.work.start(move || {
-            let said = if on { "A favourite now." } else { "Not a favourite any more." };
+            let said = if on { "A favorite now." } else { "Not a favorite any more." };
             let result = api.favorite_photo(&id, on).map(|()| said.to_owned());
             Done::PhotoSaid(id, result)
         });

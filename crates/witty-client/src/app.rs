@@ -1641,7 +1641,7 @@ impl Client {
                 })
             });
             let theme = api.theme(form, light).and_then(|(id, json)| {
-                let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
+                let theme = read_theme(&json).ok_or_else(|| "It has no colors.".to_owned())?;
                 let finish = crate::finish::Finish::read(&json, |name| api.theme_file(&id, name).ok());
                 Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)), finish)))
             });
@@ -2354,7 +2354,7 @@ impl Client {
                 log::info!("The server didn't hear how far it is: {error}");
             }
             if let Err(error) = api.stop(&playback) {
-                log::warn!("The server didn't hear that the film is over: {error}");
+                log::warn!("The server didn't hear that the movie is over: {error}");
             }
             Done::Saved
         });
@@ -2923,7 +2923,7 @@ impl Client {
                         downloads.synced(&copy, position);
                     }
                 }
-                Err(error) => log::warn!("The place in the film wasn't saved: {error}"),
+                Err(error) => log::warn!("The place in the movie wasn't saved: {error}"),
             }
             Done::Saved
         });
@@ -4175,7 +4175,7 @@ impl App for Client {
                 // Where the list was scrolled to is only in the scene on the screen.
                 if let Some(before) = before
                     && !std::mem::take(&mut view.fresh)
-                    && before.id == NodeId::of("Customise")
+                    && before.id == NodeId::of("Customize")
                 {
                     view.scrolled = before.scrollers.first().map(|list| list.offset);
                 }

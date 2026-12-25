@@ -531,7 +531,7 @@ impl Downloads {
         if !kept.is_empty() {
             match api.renew(&kept) {
                 Ok(renewal) => self.renewed(&who, renewal),
-                Err(error) => log::info!("The licences weren't asked about: {error}"),
+                Err(error) => log::info!("The licenses weren't asked about: {error}"),
             }
         }
         for (id, item, position_ms) in owed {

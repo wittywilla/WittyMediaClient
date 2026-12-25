@@ -717,7 +717,7 @@ impl Page<'_> {
         }
         let (words, ink) = match &read {
             Some(read) => (read.words(), if works { accent_text(theme) } else { theme.danger }),
-            None if !typed.trim().is_empty() => ("Not recognised yet.".to_owned(), theme.text_secondary),
+            None if !typed.trim().is_empty() => ("Not recognized yet.".to_owned(), theme.text_secondary),
             // A phone or tablet takes no file dropped on it.
             None if crate::picker::FILES && !tv && !cfg!(any(target_os = "android", target_os = "ios")) => {
                 (DROPS.to_owned(), theme.text_secondary)

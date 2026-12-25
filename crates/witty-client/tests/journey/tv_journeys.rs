@@ -52,7 +52,7 @@ fn a_page_for_a_computer_says_where_to_open_it_on_a_television() {
     mock_only!();
     let mut sam = Person::framed(TV, "lumen");
     sam.server().libraries_on_tv("desktopOnly");
-    sam.press("Films");
+    sam.press("Movies");
     sam.until("the card", |scene| words(scene).iter().any(|w| w.starts_with("To change this, use")));
     let address = format!("{}/library/1", sam.server().url().trim_end_matches('/'));
     let code = sam.scene.nodes.iter().find_map(|node| match &node.paint {
@@ -106,7 +106,7 @@ fn a_page_a_television_only_shows_says_so_at_its_top() {
     mock_only!();
     let mut sam = Person::framed(TV, "lumen");
     sam.server().libraries_on_tv("view");
-    sam.press("Films");
+    sam.press("Movies");
     sam.until("the note", |scene| words(scene).iter().any(|w| w.starts_with("Films: shown only")));
     assert!(film_one(&sam.scene), "the page is still there to look at");
 }
@@ -116,7 +116,7 @@ fn a_computer_that_is_not_a_television_shows_every_page_whole() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "lumen");
     sam.server().libraries_on_tv("desktopOnly");
-    sam.press("Films");
+    sam.press("Movies");
     sam.until("the library", |scene| on(scene, "library", "/library/1") && film_one(scene));
 }
 

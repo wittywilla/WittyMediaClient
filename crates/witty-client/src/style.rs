@@ -34,7 +34,7 @@ pub enum Page {
 impl Page {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Colours => "Your colours",
+            Self::Colours => "Your colors",
             Self::Maker => "Make a theme",
             Self::Themes => "Themes you added",
             Self::Regions => "Edit layout",
@@ -452,7 +452,7 @@ impl Room {
 
     fn set_colour(&mut self, page: Page, colour: &str) -> Turn {
         let Some(colour) = themes::normalise_colour(colour) else {
-            return say("A colour is # and six letters or numbers, such as #3a7bd5.");
+            return say("A color is # and six letters or numbers, such as #3a7bd5.");
         };
         let token = self.pick.clone();
         if page == Page::Maker {
@@ -750,11 +750,11 @@ impl Room {
             }
             (Ask::SetColours(_, kept), Told::ColoursSet(warnings)) => {
                 (self.colours, self.warned) = (Some(Edited::new(kept)), warnings);
-                return said("The colours are saved.");
+                return said("The colors are saved.");
             }
             (Ask::ResetColours(_), Told::Done) => {
                 (self.colours, self.warned) = (Some(Edited::new(Palette::new())), Vec::new());
-                return said("The theme's own colours are back.");
+                return said("The theme's own colors are back.");
             }
             (Ask::Make(..), Told::Theme(theme)) => {
                 return Turn::Back(format!("{} is made. Choose it under Theme.", theme.name));

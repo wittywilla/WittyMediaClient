@@ -126,7 +126,7 @@ impl Touch {
                 add("channel knob", None, Deed::Channel(1), turn, "Channel up, or turn");
                 add("UHF knob", None, Deed::Channel(-1), turn, "Channel down, or turn");
                 add("volume slider", None, Deed::Volume(0), slide, "Volume");
-                add("color slider", None, Deed::Colour, slide, "Colour");
+                add("color slider", None, Deed::Colour, slide, "Color");
                 add("power button", None, Deed::Power, press, "Power");
             }
             Era::Eighties => {

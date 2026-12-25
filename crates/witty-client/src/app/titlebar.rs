@@ -75,7 +75,7 @@ impl Client {
         let mut right = width;
         if !mac {
             for (key, sign, label) in
-                [(CLOSE, "×", "Close"), (MAXIMIZE, "▢", "Maximise or restore"), (MINIMIZE, "—", "Minimise")]
+                [(CLOSE, "×", "Close"), (MAXIMIZE, "▢", "Maximize or restore"), (MINIMIZE, "—", "Minimize")]
             {
                 right -= 46.0;
                 button(scene, &theme, key, Rect::new(right, 0.0, 46.0, tall), sign, label, 0);

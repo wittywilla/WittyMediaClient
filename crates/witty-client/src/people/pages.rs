@@ -185,7 +185,7 @@ impl Room {
             items.push(Item::Chips(
                 ages.map(|(age, words)| chip(*words, Do::NewAge(*age)).chosen(self.fresh.age == *age)).collect(),
             ));
-            items.push(quiet("Titles without a rating are hidden. You can change that afterwards."));
+            items.push(quiet("Titles without a rating are hidden. You can change that afterward."));
         }
         items.push(heading("Password"));
         items.push(quiet(match role {
@@ -284,7 +284,7 @@ impl Room {
             Item::Chips(shapes),
         ];
         if let Some(now) = now {
-            items.push(heading("Colour"));
+            items.push(heading("Color"));
             let colours = COLOURS.iter().map(|(colour, words, _)| {
                 chip(*words, Do::Colour(*colour)).chosen(now.colour == *colour).swatch(&avatar::hex(colour))
             });
