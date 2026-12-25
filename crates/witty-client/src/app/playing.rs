@@ -406,13 +406,8 @@ impl Client {
             Got::Art(id, file) => self.got_art(&id, file),
             Got::About(item, words) => self.got_about(&item, words),
             Got::Shelf(rows) => self.got_shelf(rows),
-            Got::Pace(playback, Ok(true)) => {
-                if let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) {
-                    film.view.making = Some(Instant::now());
-                }
-            }
-            Got::Pace(_, Ok(false)) => {}
-            Got::Pace(_, Err(problem)) => log::info!("The server didn't hear how fast it is watched: {problem}"),
+            // Heard without drawing anything: the next look at the player shows what it changes.
+            Got::Pace(playback, pace) => return self.got_pace(&playback, pace),
             Got::Patience(Ok(most)) => self.playing.patience.set(most),
             Got::Patience(Err(problem)) => log::info!("The server didn't say when to ask: {problem}"),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
@@ -420,6 +415,19 @@ impl Client {
             }
         }
         ask.refresh();
+    }
+
+    /// The server heard how fast the title is watched, and said whether what was asked for is still being made.
+    fn got_pace(&mut self, playback: &str, pace: Result<bool, String>) {
+        match pace {
+            Ok(true) => {
+                if let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) {
+                    film.view.making = Some(Instant::now());
+                }
+            }
+            Ok(false) => {}
+            Err(problem) => log::info!("The server didn't hear how fast it is watched: {problem}"),
+        }
     }
 
     /// The server said how its converting goes. Behind, it is said; still behind the next time, the size goes down, and
