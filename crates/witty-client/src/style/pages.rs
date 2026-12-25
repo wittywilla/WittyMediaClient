@@ -128,7 +128,9 @@ impl Room {
         };
         match there {
             Some(there) => items.extend(there),
-            None => items.push(quiet(if idle { "This couldn't be read. Go back and try again." } else { "Loading…" })),
+            None => {
+                items.push(quiet(if idle { "This couldn't be read. Go back and try again." } else { "Loading…" }))
+            }
         }
         items
     }
@@ -195,9 +197,9 @@ impl Room {
     fn maker_page(&self, idle: bool) -> Vec<Item> {
         let light = self.making.scheme == Scheme::Light;
         let seeds: Vec<(&str, &str)> = Seeds::NAMES.iter().map(|token| (*token, label(token))).collect();
-        let corners = CORNERS.iter().map(|(radius, words)| {
-            chip(*words, Do::Radius(*radius)).chosen(self.making.radius == *radius)
-        });
+        let corners = CORNERS
+            .iter()
+            .map(|(radius, words)| chip(*words, Do::Radius(*radius)).chosen(self.making.radius == *radius));
         let mut items = vec![
             quiet("A whole theme from a few colors. Everything else is worked out from them."),
             self.line(Line::ThemeName, "Name of the theme"),
@@ -259,7 +261,8 @@ impl Room {
         if !regions.editable {
             return Some(vec![Item::Text("This profile can't change the layout.".into(), Tone::Plain)]);
         }
-        let mut items = vec![quiet("Where the parts around the pages are. What you leave alone is where the look has it.")];
+        let mut items =
+            vec![quiet("Where the parts around the pages are. What you leave alone is where the look has it.")];
         for region in &regions.regions {
             let own = placed.now.get(&region.id);
             let force = regions.placements.get(&region.id);
@@ -342,10 +345,13 @@ impl Room {
         }
         if may("overflow") {
             items.push(heading("When there are more than fit"));
-            let one = |words: &str, how: &str| {
-                chip(words, Do::Overflow(how.to_owned())).chosen(menu.now.overflow == how)
-            };
-            items.push(Item::Chips(vec![one("As the look has it", ""), one("Under More", "more"), one("Scroll", "scroll")]));
+            let one =
+                |words: &str, how: &str| chip(words, Do::Overflow(how.to_owned())).chosen(menu.now.overflow == how);
+            items.push(Item::Chips(vec![
+                one("As the look has it", ""),
+                one("Under More", "more"),
+                one("Scroll", "scroll"),
+            ]));
         }
         let steps = (!menu.before.is_empty(), !menu.after.is_empty());
         items.push(self.foot(idle, menu.changed(), steps, Some("Put it back")));
@@ -398,8 +404,10 @@ impl Room {
 
     fn logo_page(&self, idle: bool) -> Vec<Item> {
         vec![
-            quiet("A picture for the sign-in page and the menu, up to 2 MB: PNG, JPEG, WebP or SVG. The badge of the \
-                   server's name can show it too."),
+            quiet(
+                "A picture for the sign-in page and the menu, up to 2 MB: PNG, JPEG, WebP or SVG. The badge of the \
+                   server's name can show it too.",
+            ),
             Item::Chips(vec![
                 chip("Choose a picture", Do::ChooseLogo).main().works(idle && crate::picker::PICTURES),
                 chip("Remove the logo", Do::NoLogo).danger().works(idle),

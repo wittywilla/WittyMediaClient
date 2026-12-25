@@ -183,7 +183,6 @@ impl Client {
         }
         was
     }
-
 }
 
 /// Down at the foot of a screen stays there. Reading order would go on to the bar's buttons, which come after everything,

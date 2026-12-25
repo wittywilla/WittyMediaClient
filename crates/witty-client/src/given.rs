@@ -173,7 +173,8 @@ mod tests {
 
     #[test]
     fn what_was_typed_is_taken_out_of_the_parameters_and_never_printed() {
-        let mut params = json!({"n": 4, "confirm": {"password": "hunter2", "code": " 123456 "}}).as_object().unwrap().clone();
+        let mut params =
+            json!({"n": 4, "confirm": {"password": "hunter2", "code": " 123456 "}}).as_object().unwrap().clone();
         let given = Given::taken(&mut params).unwrap();
         assert_eq!(Value::Object(params), json!({"n": 4}));
         assert_eq!(given.param(), json!({"password": "hunter2", "code": "123456"}));

@@ -203,9 +203,9 @@ pub fn make(data: &Path) -> std::io::Result<PathBuf> {
 
 #[cfg(any(target_os = "ios", target_os = "visionos"))]
 fn leave_out_of_backup(folder: &Path) {
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2::msg_send;
     use objc2_foundation::{NSString, NSURL};
 
     #[link(name = "Foundation", kind = "framework")]

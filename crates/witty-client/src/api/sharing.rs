@@ -64,9 +64,13 @@ impl Api {
             return Err("This profile may not download, so its links can't either.".into());
         }
         let mut wanted = match what {
-            What::One(item) => {
-                NewShare { kind: ShareKind::Item, item_ids: vec![item.clone()], title: None, days, allow_download: download }
-            }
+            What::One(item) => NewShare {
+                kind: ShareKind::Item,
+                item_ids: vec![item.clone()],
+                title: None,
+                days,
+                allow_download: download,
+            },
             What::Album { library, album, name } => {
                 let filter = Filter::Album(*album);
                 let mut photos = Vec::new();

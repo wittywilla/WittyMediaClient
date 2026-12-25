@@ -942,7 +942,9 @@ fn a_page_that_fails_says_the_servers_words_and_asks_again_once_a_time() {
     let mut sam = Person::new();
     sam.signs_in();
     go(&mut sam, "/item/missing");
-    sam.until("what's wrong", |scene| words(scene).iter().any(|said| said.ends_with("That isn't here. Go back and try something else.")));
+    sam.until("what's wrong", |scene| {
+        words(scene).iter().any(|said| said.ends_with("That isn't here. Go back and try something else."))
+    });
     sam.press("Retry");
     sam.waits_for("asked again", |sam| sam.asked_about("detail", "item", "missing") == 2);
     sam.until("what's wrong again", |scene| words(scene).contains(&"Retry"));
@@ -1030,7 +1032,11 @@ fn all_reachable_by_scrolling(scene: &Scene) {
         let (rect, clip) = shown.on_screen(shown.node(node.id).unwrap());
         assert!(!rect.intersect(&clip).is_empty(), "{:?} can't be seen", node.access);
         assert!(rect.x >= 0.0 && rect.right() <= VIEW.size.0 + 0.5, "{:?} is outside the width: {rect:?}", node.access);
-        assert!(rect.y >= 0.0 && rect.bottom() <= VIEW.size.1 + 0.5, "{:?} is outside the height: {rect:?}", node.access);
+        assert!(
+            rect.y >= 0.0 && rect.bottom() <= VIEW.size.1 + 0.5,
+            "{:?} is outside the height: {rect:?}",
+            node.access
+        );
     }
 }
 
@@ -2628,7 +2634,9 @@ fn whos_watching_lists_the_profiles_and_a_tap_or_a_password_signs_in() {
     sam.until("the password", |scene| words(scene).contains(&"Type the password to sign in"));
     sam.type_in("Password", "not-the-password");
     sam.press("Continue");
-    sam.until("what's wrong", |scene| words(scene).len() > 5 && words(scene).contains(&"Continue") && !words(scene).contains(&WHO) && !home(scene));
+    sam.until("what's wrong", |scene| {
+        words(scene).len() > 5 && words(scene).contains(&"Continue") && !words(scene).contains(&WHO) && !home(scene)
+    });
     assert!(words(&sam.scene).contains(&"Type the password to sign in"), "asked again: {:?}", words(&sam.scene));
     let right = real().map_or(PASSWORD, |real| real.account(ADULT).1).to_owned();
     sam.type_in("Password", &right);
@@ -3220,7 +3228,11 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     queue_is(&mut sam, "the list as the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     assert_eq!(opened(&sam), 1);
     // Music: the title is centred with what it is from under it, and the player has the queue's buttons.
-    assert!(words(&sam.scene).contains(&"Song 1-2") && words(&sam.scene).contains(&"Made-up Band"), "{:?}", words(&sam.scene));
+    assert!(
+        words(&sam.scene).contains(&"Song 1-2") && words(&sam.scene).contains(&"Made-up Band"),
+        "{:?}",
+        words(&sam.scene)
+    );
     assert!(words(&sam.scene).contains(&"Previous") && words(&sam.scene).contains(&"Next"));
     all_reachable(&sam.scene);
 
@@ -4053,10 +4065,10 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
     assert!(web.0.lock().unwrap().closed.contains(&slot));
 }
 
-#[path = "journey/search_journeys.rs"]
-mod search_journeys;
 #[path = "journey/filter_journeys.rs"]
 mod filter_journeys;
+#[path = "journey/search_journeys.rs"]
+mod search_journeys;
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;
 

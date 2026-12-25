@@ -11,7 +11,11 @@ use witty_screens::{NameColour as Colour, NamePart, ServerName};
 /// The server's name in the parts the frame draws. WittyScreens draws a gradient letter by letter from
 /// left to right: one that runs the other way is given turned round. It has no picture for the badge: it gets the name's first letter then.
 pub fn server_name(info: &ServerInfo) -> ServerName {
-    info.version.as_deref().map(version_tag).unwrap_or_default().clone_into(&mut TAG.lock().unwrap_or_else(PoisonError::into_inner));
+    info.version
+        .as_deref()
+        .map(version_tag)
+        .unwrap_or_default()
+        .clone_into(&mut TAG.lock().unwrap_or_else(PoisonError::into_inner));
     let colour = |colour: &NameColour| Colour {
         // What the frame doesn't know, it draws in the text colour.
         kind: match colour.kind {
@@ -94,7 +98,8 @@ pub fn tag() -> String {
 pub fn time_of_day(hour: i64, minute: i64) -> String {
     static TWELVES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     // The tests read the same whatever machine runs them.
-    let twelves = *TWELVES.get_or_init(|| !cfg!(test) && sys_locale::get_locale().is_some_and(|locale| in_twelves(&locale)));
+    let twelves =
+        *TWELVES.get_or_init(|| !cfg!(test) && sys_locale::get_locale().is_some_and(|locale| in_twelves(&locale)));
     written(hour, minute, twelves)
 }
 

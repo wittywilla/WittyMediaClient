@@ -53,19 +53,27 @@ impl Bar {
             true,
             &[&item("servers", "Change or Manage Servers…", None), &item("away", "Away from Home…", None)],
         );
-        let window =
-            Submenu::with_items("Window", true, &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(None)]);
-        let help = Submenu::with_items("Help", true, &[
+        let window = Submenu::with_items(
+            "Window",
+            true,
+            &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(None)],
+        );
+        let help = Submenu::with_items(
+            "Help",
+            true,
+            &[
                 &item("help", "Help and Diagnostics", None),
                 &item("keys", "Keyboard Shortcuts", None),
                 &line(),
                 &item("copy-diagnostics", "Copy Diagnostic Information", None),
                 &item("open-logs", "Open Logs Folder", None),
-            ]);
+            ],
+        );
         let made = |menu: Result<Submenu, _>| menu.map_err(|error: tray_icon::menu::Error| error.to_string());
         let edit = made(edit)?;
         let (app, view, server, window, help) = (made(app)?, made(view)?, made(server)?, made(window)?, made(help)?);
-        let menu = Menu::with_items(&[&app, &edit, &view, &server, &window, &help]).map_err(|error| error.to_string())?;
+        let menu =
+            Menu::with_items(&[&app, &edit, &view, &server, &window, &help]).map_err(|error| error.to_string())?;
         super::tray::listen();
         menu.init_for_nsapp();
         window.set_as_windows_menu_for_nsapp();

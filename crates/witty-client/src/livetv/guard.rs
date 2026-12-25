@@ -52,15 +52,7 @@ impl Auto {
     /// Starts where this device settled the last time, or at the top.
     pub fn new(settled: Option<i64>, now: Instant) -> Self {
         let at = settled.and_then(|height| STEPS.iter().position(|step| *step <= height)).unwrap_or(0);
-        Self {
-            at,
-            waits: VecDeque::new(),
-            waiting: None,
-            since: now,
-            changed: now,
-            room: ROOM,
-            climbed: false,
-        }
+        Self { at, waits: VecDeque::new(), waiting: None, since: now, changed: now, room: ROOM, climbed: false }
     }
 
     /// The height it is at. The top one asks for no limit, so that a picture that needs no converting isn't.

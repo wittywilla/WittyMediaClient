@@ -4,44 +4,47 @@ use std::sync::OnceLock;
 
 use witty_client_api::types::PersonalFor;
 use witty_scene::{
-    Access, Action, Align, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Pulse, Range, Rect, Rgba, Role, Scene, Scroller,
-    TextMeasure, TextSize, TextStyle, Theme,
+    Access, Action, Align, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Pulse, Range, Rect, Rgba,
+    Role, Scene, Scroller, TextMeasure, TextSize, TextStyle, Theme,
 };
 use witty_shell::{Comfort, Viewport};
 
-use crate::people::avatar::Avatar;
 use crate::customise::{Customise, Density, Line, Size};
+use crate::people::avatar::Avatar;
 
+pub mod cast;
 pub mod livetv;
-pub mod playing;
-mod video;
 mod player_bar;
 mod player_headset;
-pub mod cast;
-pub(crate) use video::marks;
+pub mod playing;
+mod video;
 pub use playing::{
-    VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
-    AIRPLAY, PAD_CARD, PREPARING, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
+    AIRPLAY, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, KEEP_WATCHING, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS,
+    OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES, PAD_CARD, PAD_CORNERS, PAD_NUMBERS, PREPARING, ROTATE, SAID,
+    SMALL, STOP_HERE, Stopped, TRY_AGAIN, VOLUME, VOLUME_STEPS, WATCH_AGAIN, is_seek, pad_command, seek_part,
 };
-pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub(crate) use video::marks;
+pub use video::{
+    Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key,
+};
 pub mod codes;
 pub mod equalizer;
-pub mod player_menus;
 pub mod face;
 pub mod games;
 pub mod music;
 pub mod notices;
-pub mod sleeve;
 pub mod pairing;
+pub mod player_menus;
+pub mod player_sheet;
 pub mod reaching;
 pub mod search;
 pub mod skip_mark;
+pub mod sleeve;
 mod start;
-pub mod television;
-pub mod trouble;
 pub mod sure;
+pub mod television;
 pub mod todo_line;
-pub mod player_sheet;
+pub mod trouble;
 pub mod visualizer;
 
 pub const CONNECT: &str = "connect";
@@ -439,13 +442,15 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
         if let Some(focus) = focus.as_mut().filter(|_| toggle > 0.0) {
             focus.group = Some(field.key.to_owned());
         }
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some((1.0, theme.text_secondary)) };
+        let paint =
+            Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some((1.0, theme.text_secondary)) };
         let node = form.scene.push(field.key, rect, None, paint);
         node.focus = focus;
         node.action = Some(Action::App(field.key));
         // A secret field never says what it holds, only how much.
         let spoken = if hidden { format!("{} characters", shown.chars().count()) } else { shown.clone() };
-        node.access = Some(Access::new(Role::TextField, field.label).value(spoken).typing(keyboard_of(field), Enter::default()));
+        node.access =
+            Some(Access::new(Role::TextField, field.label).value(spoken).typing(keyboard_of(field), Enter::default()));
         let inside = Rect::new(form.x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
         let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
         form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
@@ -471,7 +476,6 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
         }
         form.y += rect.h + size;
     }
-
 }
 
 /// The title, the fields and the problem of such a page. What goes under them is for the caller.
@@ -510,9 +514,9 @@ fn entry_top<'a>(
     form
 }
 
+pub(crate) use start::back as back_at_top;
 pub use start::{ADD, ADD_GO, GET_SERVER, KEYS, SERVER_PAGE, servers, sign_in as connect};
 pub use start::{LEGAL_HIDE, LEGAL_SHOW, fold_legal};
-pub(crate) use start::back as back_at_top;
 
 /// Whether the way back of a page stands at its top left, as on every page but a television's, where the remote goes
 /// back and the pill at the foot says so, and a headset's, where a ray finds the foot.
@@ -706,7 +710,8 @@ pub fn who(
         // What kind of profile it is, on the edge of the picture; and the name to sign in with, when it's another one.
         if let Some(kind) = profile.kind {
             let style = TextStyle::new(size * 0.7, theme.on_accent).bold().centered();
-            let badge = Rect::new(disc.x + (avatar - size * 3.2) / 2.0, disc.bottom() - size * 0.9, size * 3.2, size * 1.2);
+            let badge =
+                Rect::new(disc.x + (avatar - size * 3.2) / 2.0, disc.bottom() - size * 0.9, size * 3.2, size * 1.2);
             let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: badge.h / 2.0, border: None };
             form.scene.push(&format!("{key}/kind"), badge, None, paint);
             let words = Rect::new(badge.x, badge.y + size * 0.12, badge.w, badge.h - size * 0.12);
@@ -903,7 +908,11 @@ pub fn message(
     for (at, (key, label, action)) in buttons.into_iter().enumerate() {
         let rect =
             Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: theme.button_radius(rect.h, viewport.tv), border: None };
+        let paint = Paint::Box {
+            fill: Fill::Solid(theme.card),
+            radius: theme.button_radius(rect.h, viewport.tv),
+            border: None,
+        };
         let node = scene.push(key, rect, None, paint);
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = Some(action);
@@ -957,11 +966,23 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
     for (at, (key, label, action)) in
         [(COMMAND_YES, yes, Action::App(COMMAND_YES)), ("back", no, Action::Back)].into_iter().enumerate()
     {
-        let rect =
-            Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size * 1.5, button, size * 2.6);
+        let rect = Rect::new(
+            x + width / 2.0 - all / 2.0 + at as f32 * (button + gap),
+            y + height + size * 1.5,
+            button,
+            size * 2.6,
+        );
         let fill = if at == 0 && !takes { theme.accent } else { theme.background };
-        let node =
-            scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: theme.button_radius(rect.h, viewport.tv), border: Some((1.0, theme.border)) });
+        let node = scene.push(
+            key,
+            rect,
+            None,
+            Paint::Box {
+                fill: Fill::Solid(fill),
+                radius: theme.button_radius(rect.h, viewport.tv),
+                border: Some((1.0, theme.border)),
+            },
+        );
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = Some(action);
         node.access = Some(Access::new(Role::Button, label));
@@ -1458,7 +1479,13 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         }
     }
     // What the player is doing, for those who can't see it: heard when it changes.
-    let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
+    let state = if playing.paused {
+        "Paused"
+    } else if playing.status.is_empty() {
+        "Playing"
+    } else {
+        playing.status
+    };
     scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
     if playing.view.asking {
         playing::still_watching(&mut scene, viewport, theme, size, playing.title);
@@ -1936,7 +1963,8 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let y = rect.bottom() - size * 3.6;
     let group = Some("player/next-up".to_owned());
     let play = if card.because.is_some() { "Play" } else { "Play now" };
-    let (leave, stay) = if card.because.is_some() { ("Dismiss", "Dismiss") } else { ("Cancel", "Cancel, and stay here") };
+    let (leave, stay) =
+        if card.because.is_some() { ("Dismiss", "Dismiss") } else { ("Cancel", "Cancel, and stay here") };
     let now = Pill {
         off: false,
         key: NEXT_NOW,
@@ -2185,8 +2213,15 @@ fn list_sheet(
             let shown = if written.is_empty() { row.label.as_str() } else { written };
             let focus = Focus { order, group: None };
             order += 1;
-            let field =
-                Typed { key: playing::FIND, label: &row.label, shown, spoken: written.to_owned(), rect, focus, scroller };
+            let field = Typed {
+                key: playing::FIND,
+                label: &row.label,
+                shown,
+                spoken: written.to_owned(),
+                rect,
+                focus,
+                scroller,
+            };
             typed(scene, theme, size, field);
             continue;
         }
@@ -2219,12 +2254,22 @@ fn list_sheet(
             scene.push(&format!("{}/picture", names[at]), inside, scroller, paint);
             let line = Rect::new(rect.x + size * 0.5, rect.bottom() - size * 1.7, rect.w - size, size * 1.3);
             let label = Rect::new(line.x, line.y, line.w * 0.6, line.h);
-            scene.push(&format!("{}/label", names[at]), label, scroller, Paint::Text { text: row.label.clone(), style });
+            scene.push(
+                &format!("{}/label", names[at]),
+                label,
+                scroller,
+                Paint::Text { text: row.label.clone(), style },
+            );
             if let Some(detail) = &row.detail {
                 let mut style = TextStyle::new(size * 0.8, color);
                 style.align = Align::Right;
                 let inside = Rect::new(line.x + line.w * 0.6, line.y, line.w * 0.4, line.h);
-                scene.push(&format!("{}/detail", names[at]), inside, scroller, Paint::Text { text: detail.clone(), style });
+                scene.push(
+                    &format!("{}/detail", names[at]),
+                    inside,
+                    scroller,
+                    Paint::Text { text: detail.clone(), style },
+                );
             }
             continue;
         }
@@ -2304,9 +2349,8 @@ fn size_word(row: &Row) -> Option<&str> {
 fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {
     let (row_h, between) = (size * 2.8, size * 0.4);
     // A line of words alone may be long: it takes two lines of room.
-    let tall_text = |row: &Row| {
-        row.look == Look::Text && row.detail.is_none() && about_wide(&row.label, size * 0.9) > room - size
-    };
+    let tall_text =
+        |row: &Row| row.look == Look::Text && row.detail.is_none() && about_wide(&row.label, size * 0.9) > room - size;
     let across = if grid && room >= size * 18.0 { 2 } else { 1 };
     let tile_w = (room - between) / 2.0;
     // Tiles share a line; anything else has its own.
@@ -2891,8 +2935,7 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     if !presets.is_empty() {
         let card = Rect::new(0.0, 0.0, list.w, presets_h - between);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push("customise/presets", card, scroller, paint).access =
-            Some(Access::new(Role::Group, "Presets"));
+        scene.push("customise/presets", card, scroller, paint).access = Some(Access::new(Role::Group, "Presets"));
         let inner = Rect::new(pad, pad, list.w - pad * 2.0, title_h);
         let paint = Paint::Text { text: "Start from a preset".into(), style: TextStyle::new(size, theme.text).bold() };
         scene.push("customise/presets/title", inner, scroller, paint).access =
@@ -3077,8 +3120,7 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     // The arrangements this device keeps, and putting everything back.
     let card = Rect::new(0.0, top, list.w, mine_h - between);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-    scene.push("customise/mine/card", card, scroller, paint).access =
-        Some(Access::new(Role::Group, "My arrangements"));
+    scene.push("customise/mine/card", card, scroller, paint).access = Some(Access::new(Role::Group, "My arrangements"));
     let inner = Rect::new(pad, top + pad, list.w - pad * 2.0, title_h);
     let paint = Paint::Text { text: "My arrangements".into(), style: TextStyle::new(size, theme.text).bold() };
     scene.push("customise/mine/title", inner, scroller, paint).access =
@@ -3102,12 +3144,21 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     line += size * 2.7 + gap;
     let plain = (theme.background, theme.text);
     let mut line_of = |scene: &mut Scene, y: f32, buttons: Vec<(&'static str, String, String)>, group: String| {
-        for (rect, (key, words, spoken)) in
-            across(pad, y, list.w - pad * 2.0, chip_h, gap, buttons.len()).zip(buttons)
+        for (rect, (key, words, spoken)) in across(pad, y, list.w - pad * 2.0, chip_h, gap, buttons.len()).zip(buttons)
         {
             let focus = focus(group.clone());
-            let paint =
-                Chip { key, words: &words, spoken, rect, works: working, chosen: None, group: None, focus, scroller, plain };
+            let paint = Chip {
+                key,
+                words: &words,
+                spoken,
+                rect,
+                works: working,
+                chosen: None,
+                group: None,
+                focus,
+                scroller,
+                plain,
+            };
             chip(scene, theme, size, paint);
         }
     };
@@ -3129,7 +3180,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         line_of(&mut scene, line, buttons, format!("customise/mine/{at}"));
         line += chip_h + gap;
     }
-    let words = if view.sure { "Press again to put everything back" } else { "Reset everything: every page and the menu" };
+    let words =
+        if view.sure { "Press again to put everything back" } else { "Reset everything: every page and the menu" };
     line_of(&mut scene, line, vec![(RESET_ALL, words.to_owned(), words.to_owned())], "customise/mine/all".into());
     scene.default_focus = Some(NodeId::of(first.unwrap_or(DONE)));
     scene
@@ -3156,7 +3208,9 @@ pub fn comfortable(comfort: &Comfort, theme: &Theme) -> Theme {
     let mut theme = theme.clone();
     if comfort.high_contrast {
         // Black or white behind, the opposite in front.
-        let dark = u32::from(theme.background.0[0]) + u32::from(theme.background.0[1]) + u32::from(theme.background.0[2]) < 384;
+        let dark =
+            u32::from(theme.background.0[0]) + u32::from(theme.background.0[1]) + u32::from(theme.background.0[2])
+                < 384;
         let (ground, ink) = (Rgba([0, 0, 0, 255]), Rgba([255; 4]));
         let (ground, ink) = if dark { (ground, ink) } else { (ink, ground) };
         (theme.background, theme.card, theme.text) = (ground, ground, ink);
@@ -3256,7 +3310,8 @@ pub(crate) struct Typed<'a> {
 pub(crate) fn typed(scene: &mut Scene, theme: &Theme, size: f32, field: Typed<'_>) {
     let Typed { key, label, shown, spoken, rect, focus, scroller } = field;
     // The edge of a box to type in has to be seen on a light theme too.
-    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 10.0, border: Some((1.0, theme.text_secondary)) };
+    let paint =
+        Paint::Box { fill: Fill::Solid(theme.background), radius: 10.0, border: Some((1.0, theme.text_secondary)) };
     let node = scene.push(key, rect, scroller, paint);
     node.focus = Some(focus);
     node.action = Some(Action::App(key));
@@ -4031,7 +4086,8 @@ mod skeleton_tests {
     fn what_is_coming_is_shapes_that_stand_still_with_less_motion() {
         let theme = Theme::default();
         let comfort = Comfort::default();
-        let mut viewport = Viewport { size: (1440.0, 900.0), scale: 1.0, insets: Default::default(), tv: false, comfort };
+        let mut viewport =
+            Viewport { size: (1440.0, 900.0), scale: 1.0, insets: Default::default(), tv: false, comfort };
         let scene = skeleton(&viewport, &theme);
         assert!(scene.nodes.len() > 3 && scene.nodes.iter().all(|node| node.look.pulses));
         assert!(scene.nodes.iter().all(|node| node.focus.is_none() && !matches!(node.paint, Paint::Text { .. })));

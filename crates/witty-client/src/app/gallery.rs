@@ -23,9 +23,8 @@ pub(super) enum Brought {
 /// The library a route opens, and an album of it: the module's timeline, wherever a page opens it.
 fn route(to: &str) -> Option<(String, Option<i64>)> {
     let want = view_route(to).filter(|want| want.module == "wittyphotos" && want.view == "timeline")?;
-    let word = |name: &str| {
-        want.params.get(name).map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_owned))
-    };
+    let word =
+        |name: &str| want.params.get(name).map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_owned));
     let library = word("library").or_else(|| word("item")).filter(|library| !library.is_empty())?;
     Some((library, word("album").and_then(|album| param(&album).as_i64())))
 }
@@ -80,7 +79,9 @@ impl Client {
             match &mut gallery.roll {
                 Some(roll) if roll.filter == filter => {
                     for at in &gallery.near {
-                        let Some(month) = roll.months.get(*at).filter(|_| !roll.loaded.contains_key(at)) else { continue };
+                        let Some(month) = roll.months.get(*at).filter(|_| !roll.loaded.contains_key(at)) else {
+                            continue;
+                        };
                         if roll.asked.insert(*at) {
                             let (filter, at, ym) = (filter.clone(), *at, month.ym);
                             job(Box::new(move |api, library| {
@@ -106,10 +107,14 @@ impl Client {
         if albums && gallery.albums.is_none() && !std::mem::replace(&mut gallery.asked_albums, true) {
             job(Box::new(|api, library| Brought::Albums(api.photo_albums(library))));
         }
-        if gallery.tab == Tab::Folders && gallery.folders.is_none() && !std::mem::replace(&mut gallery.asked_folders, true) {
+        if gallery.tab == Tab::Folders
+            && gallery.folders.is_none()
+            && !std::mem::replace(&mut gallery.asked_folders, true)
+        {
             job(Box::new(|api, library| Brought::Folders(api.photo_folders(library))));
         }
-        if gallery.tab == Tab::Places && gallery.places.is_none() && !std::mem::replace(&mut gallery.asked_places, true) {
+        if gallery.tab == Tab::Places && gallery.places.is_none() && !std::mem::replace(&mut gallery.asked_places, true)
+        {
             job(Box::new(|api, library| Brought::Places(api.photo_places(library))));
         }
         for job in jobs {

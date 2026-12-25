@@ -60,7 +60,9 @@ impl Standing {
         match self {
             Self::Known => None,
             Self::New => Some("This is a new server for you.".into()),
-            Self::NotYours(name) => Some(format!("This is NOT your server {name}, though it is called almost the same.")),
+            Self::NotYours(name) => {
+                Some(format!("This is NOT your server {name}, though it is called almost the same."))
+            }
             Self::Unsure(name) => Some(format!(
                 "This is a new server for this device, as far as it can tell. It is called almost the same as your server \
                  {name}: ask whoever sent it whether it is the same one."
@@ -151,7 +153,10 @@ pub enum Entry {
 #[derive(Clone, PartialEq, Eq)]
 pub enum Said {
     /// It let this device in: the code signs it in, once, and these are the ways to it.
-    In { code: String, addrs: Vec<String> },
+    In {
+        code: String,
+        addrs: Vec<String>,
+    },
     Entry(Entry),
 }
 
@@ -160,7 +165,10 @@ pub fn answered(answer: super::helper::Answer) -> Said {
     if answer.ok {
         // A yes with no way to sign in is none.
         return if answer.code.is_empty() {
-            failed("The server let this device in and gave it no code to sign in with. Ask for a new one.".into(), false)
+            failed(
+                "The server let this device in and gave it no code to sign in with. Ask for a new one.".into(),
+                false,
+            )
         } else {
             Said::In { code: answer.code, addrs: answer.addrs }
         };

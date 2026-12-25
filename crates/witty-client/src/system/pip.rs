@@ -65,8 +65,7 @@ struct Area {
     height: f64,
 }
 
-const TIME: Encoding =
-    Encoding::Struct("?", &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING]);
+const TIME: Encoding = Encoding::Struct("?", &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING]);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -441,10 +440,13 @@ impl Pip {
         let text = self.words.join("\n");
         if text.is_empty() {
             self.drawn = None;
-        } else if !self.drawn.as_ref().is_some_and(|(said, width, height, _)| {
-            (said, *width, *height) == (&text, video.width, video.height)
-        }) {
-            self.drawn = draw_words(&text, video.width, video.height).map(|over| (text, video.width, video.height, over));
+        } else if !self
+            .drawn
+            .as_ref()
+            .is_some_and(|(said, width, height, _)| (said, *width, *height) == (&text, video.width, video.height))
+        {
+            self.drawn =
+                draw_words(&text, video.width, video.height).map(|over| (text, video.width, video.height, over));
         }
         let words = self.drawn.as_ref().map(|(.., over)| over);
         let Some(buffer) = pixel_buffer(video, words) else { return };
@@ -453,11 +455,8 @@ impl Pip {
         unsafe {
             if CMVideoFormatDescriptionCreateForImageBuffer(ptr::null(), buffer, &mut format) == 0 {
                 let none = CMTime { value: 0, timescale: 0, flags: 0, epoch: 0 };
-                let timing = SampleTiming {
-                    duration: none,
-                    presented: CMTimebaseGetTime(self.timebase),
-                    decoded: none,
-                };
+                let timing =
+                    SampleTiming { duration: none, presented: CMTimebaseGetTime(self.timebase), decoded: none };
                 if CMSampleBufferCreateReadyWithImageBuffer(ptr::null(), buffer, format, &timing, &mut sample) == 0 {
                     let all = CMSampleBufferGetSampleAttachmentsArray(sample, 1);
                     if !all.is_null() {
@@ -648,8 +647,7 @@ fn draw_words(words: &str, width: u32, height: u32) -> Option<Overlay> {
         put("NSParagraphStyle", &centred);
         let most = Size { width: f64::from(width) * 0.9, height: f64::from(height) * 0.5 };
         // 1 lays the text out in lines.
-        let bounds: Area =
-            msg_send![&*text, boundingRectWithSize: most, options: 1isize, attributes: &*attributes, context: None::<&AnyObject>];
+        let bounds: Area = msg_send![&*text, boundingRectWithSize: most, options: 1isize, attributes: &*attributes, context: None::<&AnyObject>];
         let wide = most.width.ceil() as usize;
         let high = (bounds.height + 4.0).ceil().min(most.height) as usize;
         if wide == 0 || high == 0 {
@@ -709,8 +707,8 @@ unsafe fn burn(buffer: Ref, video: &Video<'_>, over: &Overlay, multiplied: bool)
             // SAFETY: the column and row are inside the buffer, whose strides it says itself.
             unsafe {
                 if let Pixels::Rgba(_) = video.pixels {
-                    let to = CVPixelBufferGetBaseAddress(buffer)
-                        .add(row * CVPixelBufferGetBytesPerRow(buffer) + column * 4);
+                    let to =
+                        CVPixelBufferGetBaseAddress(buffer).add(row * CVPixelBufferGetBytesPerRow(buffer) + column * 4);
                     for (channel, value) in [b, g, r].into_iter().enumerate() {
                         let out = to.add(channel);
                         *out = (value + f32::from(*out) * keep).min(255.0) as u8;

@@ -51,7 +51,8 @@ impl Problem {
         if self.title.contains("BIOS") {
             self.body.push_str(" A BIOS file is a file copied from a console you own.");
         }
-        self.body.push_str(" This TV can’t set that up. On your phone, open your server in the web browser, then Settings.");
+        self.body
+            .push_str(" This TV can’t set that up. On your phone, open your server in the web browser, then Settings.");
         self.body = self.body.trim_start().to_owned();
         self
     }
@@ -67,7 +68,11 @@ impl Problem {
         let words = refused.words.as_str();
         let console = if console.is_empty() { "this console’s" } else { console };
         if refused.status == 403 {
-            return if words.is_empty() { Self::off() } else { Self::new("This profile can’t play games right now", words) };
+            return if words.is_empty() {
+                Self::off()
+            } else {
+                Self::new("This profile can’t play games right now", words)
+            };
         }
         if on("needCore") {
             return if admin {
@@ -155,7 +160,9 @@ mod tests {
     fn a_tv_sends_setting_up_to_the_phone() {
         let admin = |body| Problem::of(&refused(422, "It needs a file.", body), true, "Made up").on_tv();
         let problem = admin(json!({"needBios": true}));
-        assert!(!problem.settings && problem.body.contains("On your phone") && problem.body.contains("console you own"));
+        assert!(
+            !problem.settings && problem.body.contains("On your phone") && problem.body.contains("console you own")
+        );
         assert_eq!(Problem::off().on_tv(), Problem::off());
     }
 }

@@ -2043,7 +2043,8 @@ impl Client {
         self.live.nodes.clear();
         let theme = screens::comfortable(&viewport.comfort, &self.theme);
         let tv = screens::comfortable(&viewport.comfort, &self.live_theme());
-        if let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place == Place::Corner && !self.host.casting) {
+        if let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place == Place::Corner && !self.host.casting)
+        {
             let name = self.live.channel(&watch.key).map(|channel| draw::named(&channel.number, &channel.name));
             let paused = watch.status.state == State::Paused;
             let title = name.unwrap_or_else(|| "Live TV".into());

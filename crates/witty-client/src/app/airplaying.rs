@@ -57,7 +57,9 @@ impl Client {
     }
 
     pub(super) fn airing_wake(&mut self, ask: &mut Ask) {
-        let Some(aired) = self.aired.as_mut().filter(|aired| aired.shown && aired.next <= Instant::now()) else { return };
+        let Some(aired) = self.aired.as_mut().filter(|aired| aired.shown && aired.next <= Instant::now()) else {
+            return;
+        };
         aired.next = Instant::now() + LOOK;
         if let Some(at) = self.own.system.aired() {
             self.end_airing();

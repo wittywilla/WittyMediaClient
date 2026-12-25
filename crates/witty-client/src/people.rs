@@ -13,10 +13,10 @@ pub mod over;
 mod pages;
 pub mod report;
 pub mod switches;
-pub mod titles;
-pub mod when;
 #[cfg(test)]
 mod tests;
+pub mod titles;
+pub mod when;
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
@@ -254,7 +254,11 @@ pub enum Ask {
     Sessions,
     SignOut(Vec<String>),
     /// A parent who is here gives this account more time.
-    More { whose: String, minutes: i32, parent: Parent },
+    More {
+        whose: String,
+        minutes: i32,
+        parent: Parent,
+    },
     /// What this account may do.
     Mine,
     History(history::Want),
@@ -631,7 +635,11 @@ impl Room {
                     return say("Type a genre.");
                 }
                 // Only the names the server has: one it doesn't know would hide nothing.
-                let known = self.choices.iter().flat_map(|choices| &choices.genres).find(|one| one.to_lowercase() == name.to_lowercase());
+                let known = self
+                    .choices
+                    .iter()
+                    .flat_map(|choices| &choices.genres)
+                    .find(|one| one.to_lowercase() == name.to_lowercase());
                 let Some(name) = known.cloned() else { return say("No title on this server has that genre.") };
                 self.texts.remove(&Line::Genre);
                 return changes(self, &mut |draft| {
@@ -1058,7 +1066,8 @@ impl Room {
             (Ask::Sessions, Told::Sessions(sessions)) => self.sessions = Read::Here(sessions),
             (Ask::SignOut(ids), Told::Sessions(sessions)) => {
                 self.sessions = Read::Here(sessions);
-                let words = if ids.len() == 1 { "That device is signed out." } else { "The other devices are signed out." };
+                let words =
+                    if ids.len() == 1 { "That device is signed out." } else { "The other devices are signed out." };
                 return Turn::Say(words.into(), false);
             }
             _ => {}

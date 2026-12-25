@@ -18,8 +18,8 @@ macro_rules! machines {
     };
 }
 machines!(
-    "3ds", "a2600", "a7800", "dc", "gb", "gba", "gc", "gg", "lynx", "md", "n64", "nds", "nes", "ngp", "pc", "pce", "ps1",
-    "ps2", "ps3", "psp", "sms", "snes", "switch", "switch2", "vb", "wii", "wiiu", "ws", "xbox"
+    "3ds", "a2600", "a7800", "dc", "gb", "gba", "gc", "gg", "lynx", "md", "n64", "nds", "nes", "ngp", "pc", "pce",
+    "ps1", "ps2", "ps3", "psp", "sms", "snes", "switch", "switch2", "vb", "wii", "wiiu", "ws", "xbox"
 );
 
 fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
@@ -97,10 +97,27 @@ fn oval(cx: f32, cy: f32, rx: f32, ry: f32) -> String {
     let (kx, ky) = (rx * 0.5523, ry * 0.5523);
     format!(
         "M{} {cy}C{} {} {} {} {cx} {}C{} {} {} {} {} {cy}C{} {} {} {} {cx} {}C{} {} {} {} {} {cy}Z",
-        cx - rx, cx - rx, cy - ky, cx - kx, cy - ry, cy - ry,
-        cx + kx, cy - ry, cx + rx, cy - ky, cx + rx,
-        cx + rx, cy + ky, cx + kx, cy + ry, cy + ry,
-        cx - kx, cy + ry, cx - rx, cy + ky, cx - rx,
+        cx - rx,
+        cx - rx,
+        cy - ky,
+        cx - kx,
+        cy - ry,
+        cy - ry,
+        cx + kx,
+        cy - ry,
+        cx + rx,
+        cy - ky,
+        cx + rx,
+        cx + rx,
+        cy + ky,
+        cx + kx,
+        cy + ry,
+        cy + ry,
+        cx - kx,
+        cy + ry,
+        cx - rx,
+        cy + ky,
+        cx - rx,
     )
 }
 
@@ -130,11 +147,8 @@ pub(super) fn shapes(console: &str, media: &str, into: Rect) -> Vec<Paint> {
     };
     let Some(svg) = file(console).or_else(|| file(stand_in)) else { return Vec::new() };
     let k = (into.w / VIEW.2).min(into.h / VIEW.3);
-    let whole = Place {
-        scale: k,
-        x: (into.w - VIEW.2 * k) / 2.0 - VIEW.0 * k,
-        y: (into.h - VIEW.3 * k) / 2.0 - VIEW.1 * k,
-    };
+    let whole =
+        Place { scale: k, x: (into.w - VIEW.2 * k) / 2.0 - VIEW.0 * k, y: (into.h - VIEW.3 * k) / 2.0 - VIEW.1 * k };
     let mut groups = vec![whole];
     let mut out = Vec::new();
     for tag in svg.split('<').skip(1) {
@@ -196,6 +210,9 @@ mod tests {
         for id in ["3ds", "nes", "snes", "gb", "ps1", "switch2", "xbox", "made-up"] {
             assert!(shapes(id, "disc", into).len() > 5, "{id}");
         }
-        assert_eq!(moved("M10 20h5v6H1V2z", Place { scale: 2.0, x: 1.0, y: 0.0 }), "M 21.00 40.00h 10.00v 12.00H 3.00V 4.00z");
+        assert_eq!(
+            moved("M10 20h5v6H1V2z", Place { scale: 2.0, x: 1.0, y: 0.0 }),
+            "M 21.00 40.00h 10.00v 12.00H 3.00V 4.00z"
+        );
     }
 }

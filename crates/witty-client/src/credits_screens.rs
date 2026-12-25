@@ -115,9 +115,11 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     let node = scene.push(SEARCH, field, None, paint);
     node.focus = Some(Focus { order: 1, group: Some("credits/search".into()) });
     node.action = Some(Action::App(SEARCH));
-    node.access = Some(Access::new(Role::SearchField, "Search by name or license")
-        .value(view.query)
-        .typing(witty_scene::Keyboard::Words, witty_scene::Enter::Search));
+    node.access = Some(
+        Access::new(Role::SearchField, "Search by name or license")
+            .value(view.query)
+            .typing(witty_scene::Keyboard::Words, witty_scene::Enter::Search),
+    );
     let shown = if view.query.is_empty() { "Search by name or license" } else { view.query };
     let ink = if view.query.is_empty() { theme.text_secondary } else { theme.text };
     let inside =

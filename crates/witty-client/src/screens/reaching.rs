@@ -4,17 +4,21 @@
 
 use std::sync::OnceLock;
 
-use witty_scene::{Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure, TextStyle, Theme};
+use witty_scene::{
+    Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
+    TextStyle, Theme,
+};
 use witty_shell::Viewport;
 
 use super::codes::{Boxes, boxes};
 use super::face::Face;
 use super::{
-    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle, numbered, signing_size, split,
+    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle,
+    numbered, signing_size, split,
 };
 use crate::connect::Stage;
-use crate::servers::Reach;
 use crate::connect::pad::{self, LENGTH};
+use crate::servers::Reach;
 
 pub const CONTINUE: &str = "reach/continue";
 pub const TRUST: &str = "trust/yes";
@@ -223,7 +227,8 @@ impl Steps<'_> {
             Stands::Done => Stands::Done,
             _ => Stands::Waiting,
         };
-        let secured = if self.secure { "Encrypted connection" } else { "Encryption, which a home network does without" };
+        let secured =
+            if self.secure { "Encrypted connection" } else { "Encryption, which a home network does without" };
         let mut list: Vec<(String, Stands)> =
             self.first.map(|first| (first.to_owned(), Stands::Done)).into_iter().collect();
         list.extend([
@@ -305,7 +310,8 @@ pub struct Trouble<'a> {
 }
 
 /// What is said when connecting takes longer than it usually does.
-pub const SLOW: &str = "This is taking longer than usual. The server may be waking up. From away, the first time can take up to a minute.";
+pub const SLOW: &str =
+    "This is taking longer than usual. The server may be waking up. From away, the first time can take up to a minute.";
 
 /// Draws the steps, each with a mark and a word for how it stands: never the colour alone.
 fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
@@ -463,7 +469,9 @@ const fn reach_icon(reach: Reach) -> &'static str {
     match reach {
         Reach::AtHome => "outline:M12 3L2 12h3v9h5v-6h4v6h5v-9h3z",
         Reach::Direct => "outline:M3 11h12.5l-4-4L13 5.5L19.5 12L13 18.5L11.5 17l4-4H3z",
-        Reach::Relayed => "outline:M4 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM20 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z",
+        Reach::Relayed => {
+            "outline:M4 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM20 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z"
+        }
         Reach::Private => "outline:M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zM9 10h6V7a3 3 0 0 0-6 0z",
         Reach::Web => "outline:M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.1A4.5 4.5 0 0 1 17.5 19z",
         Reach::Offline | Reach::Unknown => "outline:M4 5.5L5.5 4L20 18.5L18.5 20z",
@@ -635,7 +643,8 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     let (yes, back) =
         if changed { ("This is my server, trust it", "Don't connect") } else { ("Trust this server", "Don't connect") };
     // The refusing button is the filled one and has focus: trusting is always the deliberate choice.
-    let mut list = vec![(TRUST, if view.busy { "Working…" } else { yes }, false, !view.busy), (CANCEL, back, true, true)];
+    let mut list =
+        vec![(TRUST, if view.busy { "Working…" } else { yes }, false, !view.busy), (CANCEL, back, true, true)];
     if changed {
         list.push((FORGET, "Remove this server from this device", false, !view.busy));
     }
@@ -860,10 +869,8 @@ pub fn one_server(
     if host != name {
         paragraph(&mut form, theme, "host", host);
     }
-    let older: Vec<String> = old
-        .iter()
-        .map(|(days, count)| format!("Remove {count} not reached for {days} days"))
-        .collect();
+    let older: Vec<String> =
+        old.iter().map(|(days, count)| format!("Remove {count} not reached for {days} days")).collect();
     let mut list = vec![
         (ONE_CONNECT, "Connect", true, true),
         (ONE_EDIT, "Rename", false, true),
@@ -872,7 +879,9 @@ pub fn one_server(
     if several {
         list.push((super::REMOVE_ALL, "Remove all servers", false, true));
     }
-    list.extend(older.iter().enumerate().map(|(at, words)| (super::remove_old_names()[at], words.as_str(), false, true)));
+    list.extend(
+        older.iter().enumerate().map(|(at, words)| (super::remove_old_names()[at], words.as_str(), false, true)),
+    );
     list.push((CANCEL, "Cancel", false, true));
     for (key, words, main, works) in list {
         // What takes servers away says so by its colour as well.
@@ -959,21 +968,36 @@ pub fn forgotten(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure)
         column_at(&mut form, left, each, top);
     }
     section(&mut form, "asking", "Ask for a new one");
-    paragraph(&mut form, theme, "ask", "Ask whoever runs the server. An administrator can give you a new password: they open the server in a browser, then Settings, then Profiles, and choose your profile.");
+    paragraph(
+        &mut form,
+        theme,
+        "ask",
+        "Ask whoever runs the server. An administrator can give you a new password: they open the server in a browser, then Settings, then Profiles, and choose your profile.",
+    );
     paragraph(&mut form, theme, "kids", "For a kids' or guest profile, the adult who looks after it can do the same.");
     let low = form.y;
     if let Some((_, second, each)) = two {
         column_at(&mut form, second, each, top);
     }
     section(&mut form, "running", "If you run the server");
-    paragraph(&mut form, theme, "only", "If you are the only administrator, go to the computer the server runs on and run:");
+    paragraph(
+        &mut form,
+        theme,
+        "only",
+        "If you are the only administrator, go to the computer the server runs on and run:",
+    );
     let command = "wittymediaserver reset-password <your name>";
     form.line("command", command, TextStyle::new(size, theme.text).bold().centered().lines(3), Role::Text);
     form.y += size * 0.9;
     let y = form.y.max(low) + size * 0.6;
     let each = width.min(size * 30.0);
     column_at(&mut form, x + (width - each) / 2.0, each, y);
-    paragraph(&mut form, theme, "code", "Still signed in on another device? There you can sign this one in with a code, with no password.");
+    paragraph(
+        &mut form,
+        theme,
+        "code",
+        "Still signed in on another device? There you can sign this one in with a code, with no password.",
+    );
     buttons(&mut form, theme, &[(CANCEL, "Back", true, true)]);
     form.scene.default_focus = Some(NodeId::of(CANCEL));
     middle(&mut form.scene, viewport, 1);
@@ -1054,7 +1078,9 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             let page = Entry {
                 scene: "Confirm",
                 title: "Is it still you?",
-                intro: Some("The device can do everything you can, for as long as it stays signed in. So the server wants your password again before it lets one in."),
+                intro: Some(
+                    "The device can do everything you can, for as long as it stays signed in. So the server wants your password again before it lets one in.",
+                ),
                 fields: &fields,
                 problem: view.problem,
                 buttons: &buttons,
@@ -1064,7 +1090,12 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
         Approving::Made { used_by: Some(device), .. } => {
             let mut form = form(viewport, theme, text, "Used", 28.0);
             heading(&mut form, theme, &format!("A code signed {device} in"));
-            paragraph(&mut form, theme, "how", "If that isn't the device you meant, choose Sign out everywhere in Settings.");
+            paragraph(
+                &mut form,
+                theme,
+                "how",
+                "If that isn't the device you meant, choose Sign out everywhere in Settings.",
+            );
             buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
             form.scene.default_focus = Some(NodeId::of(CONTINUE));
             form.scene
@@ -1120,7 +1151,8 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
                 .map(|value| Field { key: APPROVE_PIN, label: "The PIN it shows now", value, secrecy: Secrecy::Open })
                 .collect();
             let title = format!("Sign in {device}?");
-            let mut intro = format!("{platform}, asking from {address}. Only approve a device you are looking at right now.");
+            let mut intro =
+                format!("{platform}, asking from {address}. Only approve a device you are looking at right now.");
             // Where there is a choice, it says who.
             if view.whom.len() < 2 {
                 intro.push_str(" Approving signs it in as you.");
@@ -1285,7 +1317,8 @@ mod tests {
             let comfort = witty_shell::Comfort::USUAL;
             let viewport = Viewport { size, scale: 1.0, insets: witty_scene::Insets::default(), tv, comfort };
             let scene = status(&viewport, &Theme::default(), &mut Even, &view);
-            let said = |words: &str| scene.nodes.iter().filter_map(|n| n.access.as_ref()).any(|a| a.label.contains(words));
+            let said =
+                |words: &str| scene.nodes.iter().filter_map(|n| n.access.as_ref()).any(|a| a.label.contains(words));
             assert!(said("offline") && said("failed"));
             let again = scene.node(NodeId::of(RETRY)).expect("a way to try again");
             assert!(again.focus.is_some() && again.action.is_some());

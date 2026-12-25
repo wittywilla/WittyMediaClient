@@ -197,7 +197,10 @@ fn decoder(kind: Kind, graphics: bool) -> Option<codec::decoder::Video> {
     context.set_flags(codec::Flags::LOW_DELAY);
     // Threads that share one picture add no delay; threads with a picture each would.
     let count = std::thread::available_parallelism().map_or(2, |cores| cores.get().clamp(1, 4));
-    context.set_threading(codec::threading::Config { count, ..codec::threading::Config::kind(codec::threading::Type::Slice) });
+    context.set_threading(codec::threading::Config {
+        count,
+        ..codec::threading::Config::kind(codec::threading::Type::Slice)
+    });
     #[cfg(target_vendor = "apple")]
     if graphics && kind == Kind::H264 {
         hardware::use_on(&mut context);

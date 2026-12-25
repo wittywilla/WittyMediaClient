@@ -7,9 +7,7 @@ use winit::dpi::{PhysicalInsets, PhysicalPosition, PhysicalSize, Position, Size}
 use winit::error::{NotSupportedError, RequestError};
 use winit::icon::Icon;
 use winit::monitor::{Fullscreen, MonitorHandle};
-use winit::raw_window_handle::{
-    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
-};
+use winit::raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use winit::window::{
     CursorGrabMode, ImeCapabilities, ImeRequest, ImeRequestError, ResizeDirection, Theme, UserAttentionType, Window,
     WindowButtons, WindowId, WindowLevel, WindowType,
@@ -68,7 +66,11 @@ impl Window for Screen {
         let (mut width, mut height) = (0, 0);
         // SAFETY: both are written to, and stay for the call.
         unsafe { ffi::vp_window_size(&mut width, &mut height) };
-        if width > 0 && height > 0 { PhysicalSize::new(width as u32, height as u32) } else { PhysicalSize::new(1920, 1080) }
+        if width > 0 && height > 0 {
+            PhysicalSize::new(width as u32, height as u32)
+        } else {
+            PhysicalSize::new(1920, 1080)
+        }
     }
     fn request_surface_size(&self, _: Size) -> Option<PhysicalSize<u32>> {
         Some(self.surface_size())

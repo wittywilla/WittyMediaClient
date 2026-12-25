@@ -38,7 +38,8 @@ fn coded(word: &str) -> String {
 /// What is on the page. `part`: `None` while it is asked for.
 pub fn items(part: Option<&Part>, failed: Option<&str>, days: i32, asked: bool, idle: bool) -> Vec<Item> {
     let press = |what: Do| Press::People(what);
-    let choices = DAYS.iter().map(|(many, words)| Chip::new(*words, press(Do::HistoryDays(*many))).chosen(*many == days));
+    let choices =
+        DAYS.iter().map(|(many, words)| Chip::new(*words, press(Do::HistoryDays(*many))).chosen(*many == days));
     let mut items = vec![Item::Chips(choices.collect())];
     if let Some(words) = failed {
         items.push(Item::Text(words.to_owned(), Tone::Bad));
@@ -72,13 +73,18 @@ pub fn items(part: Option<&Part>, failed: Option<&str>, days: i32, asked: bool, 
         items.push(Item::Chips(vec![Chip::new("Show more", press(Do::HistoryMore)).works(idle)]));
     }
     if asked {
-        items.push(Item::Text("All of the history is deleted, not only these days. This can't be undone.".into(), Tone::Bad));
+        items.push(Item::Text(
+            "All of the history is deleted, not only these days. This can't be undone.".into(),
+            Tone::Bad,
+        ));
         items.push(Item::Chips(vec![
             Chip::new("Delete the history", press(Do::HistoryClearGo)).danger().works(idle),
             Chip::new("Keep it", press(Do::HistoryClear(false))),
         ]));
     } else {
-        items.push(Item::Chips(vec![Chip::new("Delete the history…", press(Do::HistoryClear(true))).danger().works(idle)]));
+        items.push(Item::Chips(vec![
+            Chip::new("Delete the history…", press(Do::HistoryClear(true))).danger().works(idle),
+        ]));
     }
     items
 }

@@ -363,9 +363,7 @@ fn outside(view: &View, info: &Info, cx: &Cx<'_>) -> Vec<Item> {
             ));
             // What does work: the disc itself can go on on another of this person's devices.
             if cx.elsewhere {
-                out.push(Item::Chips(vec![
-                    chip("Play on…", Do::Elsewhere).spoken("Play the disc on another device"),
-                ]));
+                out.push(Item::Chips(vec![chip("Play on…", Do::Elsewhere).spoken("Play the disc on another device")]));
             }
         }
         None => out.push(quiet("To start one, play something first, then come back here.")),
@@ -374,12 +372,20 @@ fn outside(view: &View, info: &Info, cx: &Cx<'_>) -> Vec<Item> {
             out.push(Item::Heading(kind.into()));
             let from = if offered.is_some() { "from the start" } else { "from where it is now" };
             out.push(quiet(format!("It starts with {name}, {from}.")));
-            out.push(Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: view.name.clone() });
+            out.push(Item::Field {
+                field: Field::PartyName,
+                label: "Name (optional)".into(),
+                value: view.name.clone(),
+            });
             out.push(switch("Everyone can play, pause and seek", view.open, Do::Open(!view.open)));
             out.push(switch("Wait for everyone when someone's video stalls", view.wait, Do::Patience(!view.wait)));
             if let Some(rest) = view.offered.as_ref().map(Offered::rest).filter(|rest| *rest > 0) {
                 let of = if music { "the album" } else { "the season" };
-                out.push(switch(&format!("Carry on with the rest of {of} ({rest} more)"), view.rest, Do::Rest(!view.rest)));
+                out.push(switch(
+                    &format!("Carry on with the rest of {of} ({rest} more)"),
+                    view.rest,
+                    Do::Rest(!view.rest),
+                ));
             }
             out.push(Item::Chips(vec![chip("Start", Do::Start).spoken(kind).works(!view.busy).main()]));
         }
@@ -621,7 +627,23 @@ mod tests {
     }
 
     fn cx<'a>(info: Option<&'a Info>, room: Option<&'a Room>, titles: &'a BTreeMap<String, String>) -> Cx<'a> {
-        Cx { signed_in: true, info, room, lost: false, aside: false, here: None, disc: false, drift: None, letters: false, can_copy: false, can_share: false, elsewhere: false, household: &[], declined: &[], titles }
+        Cx {
+            signed_in: true,
+            info,
+            room,
+            lost: false,
+            aside: false,
+            here: None,
+            disc: false,
+            drift: None,
+            letters: false,
+            can_copy: false,
+            can_share: false,
+            elsewhere: false,
+            household: &[],
+            declined: &[],
+            titles,
+        }
     }
 
     fn presses(items: &[Item]) -> Vec<Do> {

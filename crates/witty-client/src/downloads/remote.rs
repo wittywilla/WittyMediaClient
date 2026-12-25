@@ -344,8 +344,12 @@ impl Api {
         let mut cursor = None;
         // Far more than any season or album has; a server that never ends its pages is let be.
         for _ in 0..10 {
-            let query =
-                ListItemsQuery { parent: Some(parent.to_owned()), limit: Some(200), cursor, ..ListItemsQuery::default() };
+            let query = ListItemsQuery {
+                parent: Some(parent.to_owned()),
+                limit: Some(200),
+                cursor,
+                ..ListItemsQuery::default()
+            };
             let page = self.call(async |client| client.list_items(&query).await)?;
             found.extend(page.items);
             cursor = page.next_cursor;

@@ -33,7 +33,10 @@ pub enum Target {
     Share(f64),
     End,
     Anchor(String),
-    Quote { quote: String, prefix: String },
+    Quote {
+        quote: String,
+        prefix: String,
+    },
 }
 
 /// Words that are being chosen: from one word to another, whichever comes first.
@@ -228,7 +231,9 @@ impl Book {
     }
 
     pub fn scroll_by(&mut self, by: f32) -> bool {
-        let Some(laid) = self.laid().cloned().filter(|_| self.target.is_none()) else { return self.turn_chapter(by > 0.0) };
+        let Some(laid) = self.laid().cloned().filter(|_| self.target.is_none()) else {
+            return self.turn_chapter(by > 0.0);
+        };
         let most = (self.long(&laid) - self.view.h).max(0.0);
         let to = (self.scroll + by).clamp(0.0, most);
         if (to - self.scroll).abs() < 1.0 {
@@ -255,7 +260,9 @@ impl Book {
 
     /// Whether a place is on the screen.
     pub fn shows(&self, chapter: usize, place: f64) -> bool {
-        let (Some(words), true) = (self.words(), chapter == self.chapter && self.target.is_none()) else { return false };
+        let (Some(words), true) = (self.words(), chapter == self.chapter && self.target.is_none()) else {
+            return false;
+        };
         let at = (place.fract() * words.words.text.len() as f64).round() as usize;
         self.seen().is_some_and(|seen| seen.contains(&at) || seen.start == at)
     }
@@ -308,9 +315,8 @@ impl Book {
             if y < top || y >= top + row.height {
                 continue;
             }
-            let reach = |word: &&witty_paint::flow::Word| {
-                x >= left + word.x - 3.0 && x <= left + word.x + word.width + 3.0
-            };
+            let reach =
+                |word: &&witty_paint::flow::Word| x >= left + word.x - 3.0 && x <= left + word.x + word.width + 3.0;
             if let Some(word) = words.iter().find(reach) {
                 return Some(word.range.clone());
             }
@@ -327,9 +333,8 @@ impl Book {
             if y < top - 4.0 || y >= top + row.height + 4.0 {
                 continue;
             }
-            let reach = |bit: &&lay::Bit| {
-                bit.link.is_some() && x >= left + bit.x - 8.0 && x <= left + bit.x + bit.width + 8.0
-            };
+            let reach =
+                |bit: &&lay::Bit| bit.link.is_some() && x >= left + bit.x - 8.0 && x <= left + bit.x + bit.width + 8.0;
             if let Some(link) = bits.iter().find(reach).and_then(|bit| laid.links.get(bit.link?)) {
                 return Some(link.clone());
             }
@@ -647,7 +652,8 @@ fn draw(
             }
             Drawn::Words { bits, words } => {
                 let mut shade = |range: &Range<usize>, color, name: &str| {
-                    let inside = words.iter().filter(|word| word.range.start < range.end && range.start < word.range.end);
+                    let inside =
+                        words.iter().filter(|word| word.range.start < range.end && range.start < word.range.end);
                     let (mut from, mut to) = (f32::MAX, f32::MIN);
                     for word in inside {
                         (from, to) = (from.min(word.x), to.max(word.x + word.width));
@@ -672,7 +678,8 @@ fn draw(
                     let rect = Rect::new(x + bit.x, top + bit.y, bit.width + style.size, style.line);
                     let key = format!("reader/{at}/{number}");
                     scene.push(&key, rect, scroller, Paint::Text { text: words.into(), style });
-                    let line = |down: f32| Rect::new(x + bit.x, top + bit.y + down, bit.width, (style.size / 16.0).max(1.0));
+                    let line =
+                        |down: f32| Rect::new(x + bit.x, top + bit.y + down, bit.width, (style.size / 16.0).max(1.0));
                     if bit.underline {
                         let rect = line(style.line * 0.5 + style.size * 0.44);
                         scene.push(&format!("{key}/under"), rect, scroller, solid(color, 0.0));
@@ -734,7 +741,12 @@ pub fn looks(values: &Map<String, Value>) -> Vec<super::sheet::Line> {
     };
     let justify = values.get("justify").and_then(Value::as_bool).unwrap_or(true);
     vec![
-        chips("Paper", "pageColour", "dark", &[("light", "Light"), ("sepia", "Sepia"), ("dark", "Dark"), ("black", "Black")]),
+        chips(
+            "Paper",
+            "pageColour",
+            "dark",
+            &[("light", "Light"), ("sepia", "Sepia"), ("dark", "Dark"), ("black", "Black")],
+        ),
         chips(
             "Pages",
             "layout",

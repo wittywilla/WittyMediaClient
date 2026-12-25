@@ -759,7 +759,8 @@ mod tests {
         let search = found(true);
         let (mut left, right) = (viewport(TV, 1.0), viewport(TV, 1.0));
         std::mem::swap(&mut left.insets.left, &mut left.insets.right);
-        let page = |rtl| Page { search: &search, recent: &[], note: None, rtl, voice: None, notice: None, wishes: true };
+        let page =
+            |rtl| Page { search: &search, recent: &[], note: None, rtl, voice: None, notice: None, wishes: true };
         let one = scene(&left, &Theme::default(), &mut Even, &page(false));
         let other = scene(&right, &Theme::default(), &mut Even, &page(true));
         for (node, turned) in one.nodes.iter().zip(&other.nodes) {

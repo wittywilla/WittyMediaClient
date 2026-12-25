@@ -392,8 +392,7 @@ fn a_season_has_the_sizes_all_its_episodes_have() {
         watched: false,
         sizes,
     };
-    let parts =
-        [part(vec![choice("original", Some(10)), choice("low", Some(4))]), part(vec![choice("low", Some(5))])];
+    let parts = [part(vec![choice("original", Some(10)), choice("low", Some(4))]), part(vec![choice("low", Some(5))])];
     assert_eq!(remote::shared_sizes(&parts), [choice("low", Some(9))]);
 }
 
@@ -438,8 +437,9 @@ fn a_counted_connection_is_waited_out_when_only_wifi_is_chosen() {
     let setup = setup();
     let counted = std::sync::Arc::new(AtomicBool::new(true));
     let said = counted.clone();
-    let downloads =
-        Downloads::with_connection(Some(setup.folder.clone()), &Waker::new(|| {}), move || said.load(Ordering::Relaxed));
+    let downloads = Downloads::with_connection(Some(setup.folder.clone()), &Waker::new(|| {}), move || {
+        said.load(Ordering::Relaxed)
+    });
     downloads.set_wifi_only(true);
     let who = Who { server: setup.mock.url(), name: NAME.to_owned() };
     downloads.set_account(Some(who), Some(setup.api.clone()));
@@ -466,12 +466,15 @@ fn a_shows_next_episodes_can_be_stopped() {
 #[test]
 fn a_shows_page_gets_a_download_button_once() {
     let page = |kind: &str| -> witty_screens::Document {
-        serde_json::from_value(serde_json::json!({"version": 9, "page": {"id": "detail", "kind": "detail", "title": "Show 1"},
+        serde_json::from_value(
+            serde_json::json!({"version": 9, "page": {"id": "detail", "kind": "detail", "title": "Show 1"},
             "root": {"type": "Page", "id": "page", "children": [{"type": "DetailHeader", "id": "header",
-                "props": {"kind": kind, "itemId": "7", "actions": []}}]}}))
+                "props": {"kind": kind, "itemId": "7", "actions": []}}]}}),
+        )
         .unwrap()
     };
-    let actions = |document: &witty_screens::Document| document.root.children[0].props["actions"].as_array().map(Vec::len);
+    let actions =
+        |document: &witty_screens::Document| document.root.children[0].props["actions"].as_array().map(Vec::len);
     let mut document = page("show");
     add_download_button(&mut document);
     add_download_button(&mut document);

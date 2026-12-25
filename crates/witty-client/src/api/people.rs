@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use witty_client_api::types::{
-    Account, AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetActivityQuery, GetWatchHistoryQuery, Item,
-    ItemKind, LeaveProfile, Limits, ListGenresQuery, NewAccount, PasswordReset, PictureChoice, ScreenTime,
+    Account, AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetActivityQuery, GetWatchHistoryQuery,
+    Item, ItemKind, LeaveProfile, Limits, ListGenresQuery, NewAccount, PasswordReset, PictureChoice, ScreenTime,
     SearchItemsQuery, WatchHistoryEntry,
 };
 
@@ -38,9 +38,7 @@ impl Api {
                 let body = PasswordReset { password: password.clone() };
                 self.attempt(async |client| client.reset_password(id, &body).await).map(|()| Told::Done)
             }
-            Ask::NoPassword(id) => {
-                self.attempt(async |client| client.remove_password(id).await).map(|()| Told::Done)
-            }
+            Ask::NoPassword(id) => self.attempt(async |client| client.remove_password(id).await).map(|()| Told::Done),
             Ask::ResetTwoStep(id) => {
                 self.attempt(async |client| client.reset_two_factor(id).await).map(|()| Told::Done)
             }
@@ -92,9 +90,8 @@ impl Api {
             Ask::More { whose, minutes, parent } => self.more_time(whose, *minutes, parent),
             Ask::Request(minutes) => {
                 let body = ExtraTime { minutes: *minutes };
-                self.attempt(async |client| client.request_extra_time(&body).await).map(|asked| {
-                    Told::Asked(crate::people::mine::Asked { minutes: asked.minutes, given: asked.given })
-                })
+                self.attempt(async |client| client.request_extra_time(&body).await)
+                    .map(|asked| Told::Asked(crate::people::mine::Asked { minutes: asked.minutes, given: asked.given }))
             }
             Ask::TitleRequests => self.title_requests().map(Told::Titles),
             Ask::RequestTitle(words, item) => self.request_title(words, item.as_deref()).map(Told::TitleAsked),
@@ -135,10 +132,12 @@ impl Api {
             }
             failed
         })?;
-        serde_json::from_slice::<switches::Answer>(&answer).map(|read| Told::Switches(Box::new(read))).map_err(|error| {
-            log::warn!("The module switches can't be read: {error}");
-            said(UNREAD)
-        })
+        serde_json::from_slice::<switches::Answer>(&answer).map(|read| Told::Switches(Box::new(read))).map_err(
+            |error| {
+                log::warn!("The module switches can't be read: {error}");
+                said(UNREAD)
+            },
+        )
     }
 
     /// Some of what was watched: one's own, or that of a profile this person looks after.
@@ -203,11 +202,7 @@ impl Api {
 
     /// Refused before any call unless this profile may ask for titles, as its limits say.
     fn may_ask_titles(&self) -> Result<(), Failed> {
-        if self.mine()?.may_ask_for_titles() {
-            Ok(())
-        } else {
-            Err(said("Titles can't be asked for on this profile."))
-        }
+        if self.mine()?.may_ask_for_titles() { Ok(()) } else { Err(said("Titles can't be asked for on this profile.")) }
     }
 
     /// What this profile has asked for, as the server keeps it. A state that can't be read is left out.

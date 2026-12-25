@@ -49,7 +49,10 @@ pub fn lines(work: &PlaybackWork) -> Vec<(String, String)> {
     let by = if work.work.gpu_encode { "graphics hardware" } else { "the processor" };
     let mut out = vec![("Converted by".to_owned(), format!("{} on the server's {by}", work.work.encoder))];
     if pace.speed_percent > 0 {
-        out.push(("Converted at".to_owned(), format!("{:.1}× the title's speed", f64::from(pace.speed_percent) / 100.0)));
+        out.push((
+            "Converted at".to_owned(),
+            format!("{:.1}× the title's speed", f64::from(pace.speed_percent) / 100.0),
+        ));
     }
     out.push(("Ready ahead on the server".to_owned(), format!("{} s", pace.lead_seconds.max(0))));
     let keeps = if pace.keeping_up { "Yes" } else { "No" };

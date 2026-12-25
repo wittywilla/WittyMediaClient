@@ -250,7 +250,8 @@ impl Link {
         }
         let resume = want.resume && want.slot.is_none();
         let body = json!({"resume": resume, "safeMode": want.safe, "client": "native", "device": self.device});
-        let session: Session = self.ask("POST", &format!("/games/{}/play", encode(&want.item)), Some(&body), STARTING)?;
+        let session: Session =
+            self.ask("POST", &format!("/games/{}/play", encode(&want.item)), Some(&body), STARTING)?;
         // Whoever left while it started doesn't leave a game running.
         if !step(Step::new("Connecting to this device…")) {
             _ = self.stop(&session.id, false);
@@ -478,7 +479,14 @@ impl Link {
         let params = json!({"operationId": operation, "path": {"sid": sid}});
         let signed = self
             .api
-            .view_ask(&self.module, &self.view, &self.operations, "socket", params.as_object().unwrap_or(&Default::default()), None)
+            .view_ask(
+                &self.module,
+                &self.view,
+                &self.operations,
+                "socket",
+                params.as_object().unwrap_or(&Default::default()),
+                None,
+            )
             .map_err(|problem| Loss::Refused(problem.status as u16, problem.title.clone()))?;
         let Reply::Json(signed) = signed else { return Err(Loss::Unreachable("The address can’t be read.".into())) };
         let mut url = signed.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();

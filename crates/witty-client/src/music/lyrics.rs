@@ -31,6 +31,7 @@ pub struct Line {
 pub struct Lyrics {
     pub source: String,
     pub credit_name: Option<String>,
+    pub credit_url: Option<String>,
     pub synced: bool,
     pub lines: Vec<Line>,
     pub plain: String,
@@ -217,7 +218,12 @@ impl Tapping {
     }
 
     pub fn text(&self) -> String {
-        self.times.iter().zip(&self.lines).map(|(ms, line)| format!("{}{line}", stamp(*ms))).collect::<Vec<_>>().join("\n")
+        self.times
+            .iter()
+            .zip(&self.lines)
+            .map(|(ms, line)| format!("{}{line}", stamp(*ms)))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 

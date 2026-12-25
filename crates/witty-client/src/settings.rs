@@ -6,9 +6,9 @@
 //! [`View::press`] what pressing something does, so both are tested without a window. `settings_screens` draws the
 //! items, and the app carries out what a press asks for.
 
-use witty_scene::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use witty_scene::NodeId;
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
@@ -18,6 +18,7 @@ use witty_client_api::types::{
 use witty_scene::{Range, Scene};
 use witty_screens::ServerName;
 
+use crate::app::leaving::Then;
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
 use crate::first::{self, First};
 use crate::habits::{Habits, Subtitles};
@@ -27,7 +28,6 @@ use crate::ops::{Answer, Op, Refused, Why};
 use crate::people::avatar::Avatar;
 use crate::people::{self, Room, Turn};
 use crate::prefs::{ArtLook, Letters, Prefs, TEXT_SIZES};
-use crate::app::leaving::Then;
 use crate::settings_home;
 use crate::video::filters::{self, KINDS, Rule, Rules};
 use crate::{notes, style, watching};
@@ -167,9 +167,11 @@ impl Field {
 
     fn most(self) -> usize {
         match self {
-            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword | Self::TwoPassword => {
-                MOST_PASSWORD
-            }
+            Self::CurrentPassword
+            | Self::NewPassword
+            | Self::RepeatPassword
+            | Self::ConfirmPassword
+            | Self::TwoPassword => MOST_PASSWORD,
             Self::TwoCode => 8,
             Self::ConfirmCode => 32,
             Self::ServerName => brand::MOST_LETTERS,
@@ -259,6 +261,7 @@ pub enum Press {
     OpensOn(Option<String>),
     TextSize(Option<f32>),
     Motion(Option<bool>),
+    Canvas(bool),
     Contrast(Option<bool>),
     Bolder(Option<bool>),
     Solid(Option<bool>),
@@ -591,6 +594,8 @@ pub enum Effect {
         port: i32,
     },
     Prefs(Prefs),
+    /// Canvas videos wanted here, or not.
+    Canvas(bool),
     Habits(Habits),
     Viewing(Box<crate::video::viewing::Kept>),
     /// Delete everything the app keeps on this device.
@@ -664,6 +669,8 @@ pub struct Context<'a> {
     pub reach: crate::servers::Reach,
     /// What this device shows in the system's notifications.
     pub shows: notes::Shows,
+    /// Whether canvas videos are wanted here.
+    pub canvas: bool,
 }
 
 /// How far two-step sign-in is.
@@ -928,7 +935,8 @@ impl View {
     /// what the server says, a profile's report among them.
     pub fn pulls(&self) -> bool {
         use people::Page::{Devices, History, List, Report};
-        self.busy == 0 && matches!(self.page, Page::Home | Page::Notes | Page::People(List | Report | History | Devices))
+        self.busy == 0
+            && matches!(self.page, Page::Home | Page::Notes | Page::People(List | Report | History | Devices))
     }
 
     /// The page was pulled down.
@@ -1146,10 +1154,7 @@ impl View {
         let words = "Every sign-in, everything downloaded, every choice and the app's own log are deleted from this \
             device, for everybody who uses it. Nothing on a server is deleted. This can't be undone.";
         let delete = Chip::new("Delete everything", Press::Wipe).spoken("Delete everything on this device");
-        vec![
-            Item::Text(words.into(), Tone::Plain),
-            Item::Chips(vec![delete.danger().works(self.busy == 0)]),
-        ]
+        vec![Item::Text(words.into(), Tone::Plain), Item::Chips(vec![delete.danger().works(self.busy == 0)])]
     }
 
     fn everywhere_page(&self) -> Vec<Item> {
@@ -1157,7 +1162,9 @@ impl View {
             device to play without the server goes too.";
         vec![
             Item::Text(words.into(), Tone::Plain),
-            Item::Chips(vec![Chip::new("Sign out everywhere", Press::SignOutEverywhere).danger().works(self.busy == 0)]),
+            Item::Chips(vec![
+                Chip::new("Sign out everywhere", Press::SignOutEverywhere).danger().works(self.busy == 0),
+            ]),
         ]
     }
 
@@ -1411,7 +1418,10 @@ impl View {
             if more > 0 {
                 names = format!("{names} and {more} more");
             }
-            items.push(Item::Text(format!("People who use these themes may find it hard to read: {names}."), Tone::Quiet));
+            items.push(Item::Text(
+                format!("People who use these themes may find it hard to read: {names}."),
+                Tone::Quiet,
+            ));
         }
         let dirty = self.name_dirty();
         let works = dirty && draft.problem().is_none() && self.busy == 0;
@@ -1538,10 +1548,14 @@ impl View {
             }
         };
         let mut items = vec![
-            Item::Text("Kept on this device; the server never hears of them. Automatic follows the system.".into(), Tone::Quiet),
+            Item::Text(
+                "Kept on this device; the server never hears of them. Automatic follows the system.".into(),
+                Tone::Quiet,
+            ),
             Item::Heading("Look".into()),
             tri("Contrast", prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
             tri("Motion", prefs.motion, Press::Motion, ["Reduce", "Don't reduce"]),
+            Item::Switch { label: "Canvas video".into(), on: cx.canvas, press: Press::Canvas(!cx.canvas), works: true },
         ];
         let art = ArtLook::ALL
             .into_iter()
@@ -1566,11 +1580,14 @@ impl View {
             tri("Bold text", prefs.bold, Press::Bolder, ["Bold", "Usual"]),
             choice("Language of the app", languages),
         ]);
-        let letters = std::iter::once(Chip::new("From the theme", Press::Letters(None)).chosen(prefs.letters.is_none()))
-            .chain(Letters::ALL.into_iter().map(|set| {
-                Chip::new(set.name(), Press::Letters(Some(set))).chosen(prefs.letters == Some(set))
-            }))
-            .collect();
+        let letters =
+            std::iter::once(Chip::new("From the theme", Press::Letters(None)).chosen(prefs.letters.is_none()))
+                .chain(
+                    Letters::ALL
+                        .into_iter()
+                        .map(|set| Chip::new(set.name(), Press::Letters(Some(set))).chosen(prefs.letters == Some(set))),
+                )
+                .collect();
         fold(&mut items, Group::Text, "Letters", vec![choice("Letters", letters)]);
 
         items.extend([
@@ -1591,7 +1608,12 @@ impl View {
         let swapped = prefs.swapped == Some(true);
         let rare = vec![
             tri("Play games in", prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]),
-            Item::Switch { label: "Swap confirm and back".into(), on: swapped, press: Press::SwapConfirm(!swapped), works: true },
+            Item::Switch {
+                label: "Swap confirm and back".into(),
+                on: swapped,
+                press: Press::SwapConfirm(!swapped),
+                works: true,
+            },
         ];
         fold(&mut items, Group::Control, "Games, controller buttons", rare);
 
@@ -1641,7 +1663,10 @@ impl View {
                     })
                     .collect(),
             ),
-            Item::Text("Above 4×, sound may be muted. A title never goes faster than the server allows.".into(), Tone::Quiet),
+            Item::Text(
+                "Above 4×, sound may be muted. A title never goes faster than the server allows.".into(),
+                Tone::Quiet,
+            ),
             Item::Heading("Skip back".into()),
             Item::Chips(
                 STEPS_BACK
@@ -1668,7 +1693,9 @@ impl View {
             Item::Chips(sound),
         ];
         let adult = self.admin
-            || self.account.as_ref().is_some_and(|account| matches!(account.role, witty_client_api::types::Role::Adult | witty_client_api::types::Role::Admin));
+            || self.account.as_ref().is_some_and(|account| {
+                matches!(account.role, witty_client_api::types::Role::Adult | witty_client_api::types::Role::Admin)
+            });
         items.extend(watching::items(cx.viewing, adult));
         if let Some(kept) = &self.preferences {
             let chip = |words: &str, choice| {
@@ -2054,6 +2081,7 @@ impl View {
             }
             Press::OpensOn(route) => return Effect::Prefs(Prefs { opens_on: route, ..cx.prefs.clone() }),
             Press::TextSize(size) => return Effect::Prefs(Prefs { text: size, ..cx.prefs.clone() }),
+            Press::Canvas(on) => return Effect::Canvas(on),
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
@@ -2420,9 +2448,7 @@ impl View {
             | Field::AwaySecond
             | Field::AwayCode
             | Field::Invite(_)
-            | Field::Find => {
-                Effect::Next
-            }
+            | Field::Find => Effect::Next,
             Field::People(line) => {
                 let Page::People(page) = self.page else { return Effect::Next };
                 match self.people.enter_line(page, line) {

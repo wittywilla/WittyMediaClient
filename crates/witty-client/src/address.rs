@@ -57,7 +57,11 @@ pub fn normalise(typed: &str) -> Result<String, Wrong> {
         }
         // `name:port` is an address; `javascript:` and the like aren't.
         None => match typed.split_once(':') {
-            Some((_, port)) if !typed.starts_with('[') && !port.starts_with(|c: char| c.is_ascii_digit()) && !port.contains('@') => {
+            Some((_, port))
+                if !typed.starts_with('[')
+                    && !port.starts_with(|c: char| c.is_ascii_digit())
+                    && !port.contains('@') =>
+            {
                 return Err(Wrong::Scheme);
             }
             _ => (typed.to_owned(), None),

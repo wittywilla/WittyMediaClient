@@ -197,8 +197,20 @@ pub mod pc {
         };
         let extended = matches!(
             code,
-            "NumpadEnter" | "NumpadDivide" | "ArrowLeft" | "ArrowUp" | "ArrowRight" | "ArrowDown" | "Insert" | "Delete"
-                | "Home" | "End" | "PageUp" | "PageDown" | "ControlRight" | "AltRight"
+            "NumpadEnter"
+                | "NumpadDivide"
+                | "ArrowLeft"
+                | "ArrowUp"
+                | "ArrowRight"
+                | "ArrowDown"
+                | "Insert"
+                | "Delete"
+                | "Home"
+                | "End"
+                | "PageUp"
+                | "PageDown"
+                | "ControlRight"
+                | "AltRight"
         );
         Some((key, extended))
     }

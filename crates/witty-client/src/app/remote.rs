@@ -774,9 +774,12 @@ impl Client {
     pub(super) fn handed(&self) -> Option<Handed> {
         let item = self.playing_item()?.to_owned();
         Some(match (&self.disc, &self.film) {
-            (None, Some(film)) => {
-                Handed { item, title: film.title.clone(), kind: if film.audio_only { "audio" } else { "video" }, send: None }
-            }
+            (None, Some(film)) => Handed {
+                item,
+                title: film.title.clone(),
+                kind: if film.audio_only { "audio" } else { "video" },
+                send: None,
+            },
             _ => {
                 let title = self.disc.as_ref().map(|deck| deck.heading().to_owned()).unwrap_or_default();
                 Handed { item, title, kind: "video", send: None }
@@ -952,7 +955,8 @@ impl Client {
     pub(super) fn remote_typed(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Remote(over) = &mut self.screen else { return false };
         let is_line = over.view.drawn.iter().enumerate().any(|(at, act)| {
-            matches!(act, Act::Field(Field::RemoteText)) && settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id)
+            matches!(act, Act::Field(Field::RemoteText))
+                && settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id)
         });
         if !is_line {
             return false;

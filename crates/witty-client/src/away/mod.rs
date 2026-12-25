@@ -1,9 +1,9 @@
 //! Reaching the person's own server from away from home. The node that does it is `witty-away`; here is what the app and
 //! the server say to each other about it, what is kept for each server, and what the screen holds.
 
-pub mod giving;
 #[cfg(target_vendor = "apple")]
 mod bonjour;
+pub mod giving;
 pub mod helper;
 pub mod invite_pages;
 pub mod learn;

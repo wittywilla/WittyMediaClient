@@ -66,10 +66,8 @@ fn folder() -> Option<PathBuf> {
 
 fn change(folder: &Path, with: impl FnOnce(&mut Kept)) {
     let _one = FILE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut kept: Kept = std::fs::read(folder.join(FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
+    let mut kept: Kept =
+        std::fs::read(folder.join(FILE)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
     with(&mut kept);
     let part = folder.join(format!("{FILE}.part"));
     let written = std::fs::create_dir_all(folder)

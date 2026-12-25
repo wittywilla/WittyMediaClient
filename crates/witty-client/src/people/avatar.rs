@@ -7,11 +7,7 @@ use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, TextStyle};
 
 /// Each shape with its name, as an outline on a grid of 24.
 pub const SHAPES: [(PictureShape, &str, &str); 15] = [
-    (
-        PictureShape::Star,
-        "Star",
-        "M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z",
-    ),
+    (PictureShape::Star, "Star", "M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z"),
     (
         PictureShape::Heart,
         "Heart",

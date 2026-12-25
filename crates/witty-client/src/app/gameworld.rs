@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use super::*;
 use crate::api::games::Refused;
+use crate::games::pc::MODULE;
 use crate::gameworld::game::{self as page, Detail, Page};
 use crate::gameworld::{self, Brought, Top, View};
-use crate::games::pc::MODULE;
 use crate::modview;
 
 mod lists;
@@ -23,7 +23,14 @@ fn ask_game(api: &Api, id: &str, console: impl Fn(&str) -> Option<String>) -> Re
     let item = get("").ok_or("This game didn't arrive. Trying again often helps.")?;
     let beside = |what: &str| get(what).unwrap_or_default();
     let name = console(item["console"].as_str().unwrap_or_default());
-    let detail = page::read(&item, &beside("/check"), &beside("/saves"), &beside("/metadata"), &beside("/meta"), name.as_deref());
+    let detail = page::read(
+        &item,
+        &beside("/check"),
+        &beside("/saves"),
+        &beside("/metadata"),
+        &beside("/meta"),
+        name.as_deref(),
+    );
     detail.map(Box::new).ok_or_else(|| "This game didn't arrive. Trying again often helps.".to_owned())
 }
 
@@ -50,7 +57,11 @@ impl Client {
     pub(super) fn gameworld_page(&mut self, id: u64, page: &str) -> bool {
         let television = self.viewport.as_ref().is_some_and(|viewport| viewport.tv);
         let top = self.trail.last().is_some_and(|top| top.id == id);
-        if !(television || crate::host::in_headset()) || !top || page != format!("{MODULE}-couch") || self.trail.len() < 2 {
+        if !(television || crate::host::in_headset())
+            || !top
+            || page != format!("{MODULE}-couch")
+            || self.trail.len() < 2
+        {
             return false;
         }
         if !matches!(self.screen, Screen::Page | Screen::Loading) {
@@ -67,11 +78,8 @@ impl Client {
     fn gameworld_ask_game(&mut self, id: String) {
         let Some(api) = self.api.clone() else { return };
         let Screen::GameWorld(world) = &self.screen else { return };
-        let consoles: Vec<(String, String)> = world
-            .home
-            .iter()
-            .flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.name.clone())))
-            .collect();
+        let consoles: Vec<(String, String)> =
+            world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.name.clone()))).collect();
         self.work.start(move || {
             let name = |id: &str| consoles.iter().find(|(own, _)| own == id).map(|(_, name)| name.clone());
             let got = ask_game(&api, &id, name);
@@ -184,13 +192,13 @@ impl Client {
         let names = ["played", "consoles", "favorites", "new"];
         if world.view == View::Home && world.open.is_none() {
             world.across = names
-            .iter()
-            .filter_map(|name| {
-                let id = NodeId::of(&format!("gameworld/across/{name}"));
-                let row = scene.scrollers.iter().find(|row| row.id == id)?;
-                Some(((*name).to_owned(), row.offset))
-            })
-            .collect();
+                .iter()
+                .filter_map(|name| {
+                    let id = NodeId::of(&format!("gameworld/across/{name}"));
+                    let row = scene.scrollers.iter().find(|row| row.id == id)?;
+                    Some(((*name).to_owned(), row.offset))
+                })
+                .collect();
         }
         if list.offset + list.viewport.h * 2.0 >= list.content {
             self.gameworld_further();

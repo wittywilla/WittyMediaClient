@@ -73,9 +73,9 @@ pub fn sure(mut under: Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn
     }
 
     // A view in the page is drawn by the system over everything, so it would cover the card.
-    under.nodes.retain(|node| {
-        !matches!(node.paint, Paint::View { .. }) && !card.nodes.iter().any(|mine| mine.id == node.id)
-    });
+    under
+        .nodes
+        .retain(|node| !matches!(node.paint, Paint::View { .. }) && !card.nodes.iter().any(|mine| mine.id == node.id));
     for node in &mut under.nodes {
         (node.focus, node.action, node.access) = (None, None, None);
     }

@@ -93,9 +93,10 @@ impl Answer {
             steps.push(Step::Replace(nodes));
         }
         if self.refresh == Value::Bool(true) || self.refresh.as_array().is_some_and(|sections| !sections.is_empty()) {
-            let sections = self.refresh.as_array().map(|sections| {
-                sections.iter().filter_map(|section| section.as_str().map(str::to_owned)).collect()
-            });
+            let sections = self
+                .refresh
+                .as_array()
+                .map(|sections| sections.iter().filter_map(|section| section.as_str().map(str::to_owned)).collect());
             steps.push(Step::Refresh(sections));
         }
         if let Some(go) = &self.go {

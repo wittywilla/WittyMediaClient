@@ -416,8 +416,7 @@ impl Session {
     fn effect(&mut self, position: f64, speed: f64, now: Instant) -> Effect {
         let mut effect = self.filterer.at(position, speed);
         self.sent_to.take_if(|sent| {
-            (sent.to - 1.0..=sent.to + 3.0).contains(&position)
-                || now.saturating_duration_since(sent.at) > ON_ITS_WAY
+            (sent.to - 1.0..=sent.to + 3.0).contains(&position) || now.saturating_duration_since(sent.at) > ON_ITS_WAY
         });
         if let Some(sent) = self.sent_to {
             let there = self.filterer.at(sent.to, speed);
@@ -461,9 +460,8 @@ impl Session {
             filtered.said = Some(MUTED.to_owned());
         }
         if let Some(to) = effect.skip_to.filter(|_| ready).map(|to| filters::whole(to, duration)) {
-            let again = self
-                .filtered_to
-                .is_some_and(|(last, at)| last == to && now.saturating_duration_since(at) < SENT_AGAIN);
+            let again =
+                self.filtered_to.is_some_and(|(last, at)| last == to && now.saturating_duration_since(at) < SENT_AGAIN);
             if !again {
                 self.filtered_to = Some((to, now));
                 self.sent(position, to, now);
@@ -496,13 +494,7 @@ impl Session {
     /// How long until this needs looking at again, from where the film is.
     pub fn next_moment(&self, position: f64, speed: f64, now: Instant, kept: &Kept) -> Option<Duration> {
         let note = self.note.as_ref().map(|(_, until)| until.saturating_duration_since(now));
-        [
-            self.skipper.next_moment(position, speed, now, &kept.skips),
-            note,
-        ]
-        .into_iter()
-        .flatten()
-        .min()
+        [self.skipper.next_moment(position, speed, now, &kept.skips), note].into_iter().flatten().min()
     }
 
     /// This is the playing a replay asked for: what it was asked at is what the guard is at now.

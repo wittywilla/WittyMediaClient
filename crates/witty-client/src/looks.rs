@@ -2,8 +2,8 @@
 //! another asks for. The look comes drawn into every page and the menu; the theme's colours, corners and weights are
 //! read here, by the same rules the server reads them with.
 
-use witty_client_api::types::{FormFactor, LookChoice, LookChosen, LookInfo, LookList, PersonalFor, ThemeSummary};
 use serde::Deserialize;
+use witty_client_api::types::{FormFactor, LookChoice, LookChosen, LookInfo, LookList, PersonalFor, ThemeSummary};
 use witty_screens::{Document, Menu, themes};
 
 /// What there is to choose from, and what is chosen.
@@ -131,9 +131,8 @@ pub fn worn(resolved: &[u8], light: bool) -> Option<Worn> {
     struct Resolved {
         variants: std::collections::BTreeMap<String, Worn>,
     }
-    let mut resolved: Resolved = serde_json::from_slice(resolved)
-        .map_err(|error| log::warn!("The theme can't be read: {error}"))
-        .ok()?;
+    let mut resolved: Resolved =
+        serde_json::from_slice(resolved).map_err(|error| log::warn!("The theme can't be read: {error}")).ok()?;
     let wanted = resolved.variants.remove(if light { "light" } else { "dark" });
     wanted.or_else(|| resolved.variants.into_values().next()).filter(|worn| !worn.tokens.is_empty())
 }

@@ -67,7 +67,8 @@ impl Comic {
         let own = values.get("books").and_then(|books| books.get(item)).and_then(Value::as_object);
         let own = |name: &str| own.and_then(|own| own.get(name)).and_then(Value::as_str);
         let said = reading.direction.as_deref();
-        let mode = own("mode").or((said == Some("webtoon")).then_some("strip")).unwrap_or(word(usual, "layout", "single"));
+        let mode =
+            own("mode").or((said == Some("webtoon")).then_some("strip")).unwrap_or(word(usual, "layout", "single"));
         let dir = own("dir").or(said.filter(|said| *said != "webtoon")).unwrap_or(word(usual, "direction", "ltr"));
         let fit = own("fit").unwrap_or(word(usual, "fit", "height"));
         let last = sizes.len().saturating_sub(1);
@@ -499,7 +500,8 @@ pub fn pages(scene: &mut Scene, comic: &Comic, viewport: &Viewport, before: Opti
         let node = scene.push(&key, rect, list, paint);
         node.focus = Some(Focus { order: page as u32 + 10, group: Some("reader/thumbs".into()) });
         node.action = Some(does(format!("page/{page}")));
-        node.access = Some(Access::new(Role::Button, format!("Page {}", page + 1)).selected(on).at(page + 1, comic.count()));
+        node.access =
+            Some(Access::new(Role::Button, format!("Page {}", page + 1)).selected(on).at(page + 1, comic.count()));
         let style = TextStyle::new(size * 0.85, if on { theme.accent } else { theme.text_secondary }).centered();
         let at = Rect::new(rect.x, rect.bottom() + size * 0.2, wide, size * 1.2);
         scene.push(&format!("{key}/number"), at, list, Paint::Text { text: (page + 1).to_string(), style });
@@ -533,15 +535,9 @@ pub fn looks(comic: &Comic, values: &Map<String, Value>) -> Vec<Line> {
         ),
         chips(
             "Read from",
-            vec![
-                ("Left to right", "dir/ltr", !comic.right_to_left),
-                ("Right to left", "dir/rtl", comic.right_to_left),
-            ],
+            vec![("Left to right", "dir/ltr", !comic.right_to_left), ("Right to left", "dir/rtl", comic.right_to_left)],
         ),
-        chips(
-            "Fit",
-            vec![("Whole page", "fit/height", !comic.fit_width), ("Width", "fit/width", comic.fit_width)],
-        ),
+        chips("Fit", vec![("Whole page", "fit/height", !comic.fit_width), ("Width", "fit/width", comic.fit_width)]),
         step("Brightness", "brightness", number("brightness", 100.0).clamp(35.0, 100.0), 35.0, 5.0),
         step("Warmth", "warmth", number("warmth", 0.0).clamp(0.0, 100.0), 0.0, 10.0),
     ]
@@ -564,8 +560,7 @@ mod tests {
     #[test]
     fn the_cover_and_wide_pages_stand_alone_and_the_rest_by_twos() {
         let (page, wide) = ((100, 150), (300, 150));
-        let mut comic =
-            comic(&[page, page, page, wide, page, page, page], json!({"books": {"9": {"mode": "double"}}}));
+        let mut comic = comic(&[page, page, page, wide, page, page, page], json!({"books": {"9": {"mode": "double"}}}));
         let spreads: Vec<Range<usize>> = (0..7).map(|page| comic.spread(page)).collect();
         assert_eq!(spreads, [0..1, 1..3, 1..3, 3..4, 4..6, 4..6, 6..7]);
         assert!(comic.turn(true) && comic.turn(true));

@@ -329,7 +329,9 @@ fn a_child_does_not_get_a_copy_whose_marked_parts_are_not_known() {
     assert!(!opened(&kit));
 
     // Known, it plays, but for the part that is marked: left at 5 seconds, it goes on after it.
-    marked(serde_json::json!([{"category": "violence", "severity": 1, "startMs": 4000, "endMs": 7000, "action": "warn"}]));
+    marked(
+        serde_json::json!([{"category": "violence", "severity": 1, "startMs": 4000, "endMs": 7000, "action": "warn"}]),
+    );
     kit.restart();
     kit.until("what is kept", |scene| has(scene, "Play Film 1"));
     kit.press("Play Film 1");
