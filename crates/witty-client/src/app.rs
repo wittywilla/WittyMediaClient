@@ -626,16 +626,26 @@ impl Film {
 }
 
 /// Read across a room, no words are smaller than 24 on a screen 1080 high.
-fn readable(scene: &mut Scene, height: f32) {
+pub(crate) fn readable(scene: &mut Scene, height: f32) {
     let least = 29.0 * height / 1296.0;
     for node in &mut scene.nodes {
         if let Paint::Text { style, .. } = &mut node.paint
             && style.size < least
+            // The names of keys stand in caps drawn to their size.
+            && style.family != witty_scene::Family::Mono
         {
             let more = least - style.size;
             style.size = least;
             node.rect.y -= more * 0.6;
             node.rect.h += more * 1.3;
+            // Words that filled their place need that much more of it across as well.
+            let wider = node.rect.w * more / (least - more);
+            match style.align {
+                witty_scene::Align::Center => node.rect.x -= wider / 2.0,
+                witty_scene::Align::Right => node.rect.x -= wider,
+                _ => {}
+            }
+            node.rect.w += wider;
         }
     }
 }

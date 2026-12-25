@@ -247,6 +247,10 @@ fn all(
     out.extend(listening(viewport, theme, text, false));
     out.extend(mixing(viewport, theme, text));
     out.push(("bell".into(), bell(viewport, theme, names, text)));
+    if viewport.tv {
+        out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
+        out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
+    }
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
     let view = pairing::Pair {
         code: "KDM4-7QXW",
@@ -1213,6 +1217,32 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     scene
 }
 
+/// A page of the server as a television draws it.
+fn tv_page(
+    viewport: &Viewport,
+    _theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+    kind: &str,
+    item: &str,
+) -> Scene {
+    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
+    let mut document = witty_page::parse(&witty_mock_server::page(kind, "tv", item).expect("a page")).expect("a page");
+    let route = document.page.route.clone();
+    crate::app::television::only_shown(&mut document, &route);
+    let name = witty_screens::ServerName::plain("Den");
+    let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
+    let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
+    let mut page = witty_page::Page::new(document.clone(), around.clone(), names, text);
+    let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        chrome.show(&document, false);
+        chrome.paint(&mut scene, None, text);
+    }
+    scene
+}
+
 /// Now playing, once for each look of the cover.
 fn listening(viewport: &Viewport, theme: &Theme, text: &mut Text, rtl: bool) -> Vec<(String, Scene)> {
     let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None };
@@ -1309,6 +1339,10 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
             };
             for (name, mut scene) in all(&viewport, &theme, &names, &mut text) {
                 assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
+                // As the app does last of all on a television.
+                if *tv {
+                    crate::app::readable(&mut scene, window.1);
+                }
                 let drawn = some.as_ref().is_none_or(|some| some.iter().any(|start| name.starts_with(start.as_str())));
                 if let Some(folder) = folder.as_ref().filter(|_| drawn) {
                     write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
