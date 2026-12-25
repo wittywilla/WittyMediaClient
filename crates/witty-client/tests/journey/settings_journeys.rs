@@ -197,7 +197,7 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
     until_said(&mut sam, "Saved");
     assert!(sam.saw("PATCH /api/v2/settings"));
     sam.back();
-    sam.press("Done");
+    sam.back();
     // The frame draws the name it was told of: the same letters in the same colours.
     let found = |scene: &Scene| -> Option<Vec<(char, Rgba)>> {
         let all: Vec<(char, Rgba)> =

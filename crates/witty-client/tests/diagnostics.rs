@@ -221,9 +221,6 @@ fn the_log_is_reached_from_settings_read_copied_and_filtered_and_back_returns_to
     sam.go("native:settings");
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Help and diagnostics")));
     sam.press("Help and diagnostics");
-    for node in sam.scene.nodes.iter().filter(|node| node.access.as_ref().is_some_and(|a| a.label.contains("WittyMediaClient "))) {
-        eprintln!("DEBUG {:?} {:?}", node.paint, node.access);
-    }
     sam.until("the help page", |scene| drawn(scene, "WittyMediaClient"));
     sam.press("This app's log");
     sam.until("the log", |scene| drawn(scene, "first made-up line"));
@@ -246,7 +243,7 @@ fn the_log_is_reached_from_settings_read_copied_and_filtered_and_back_returns_to
     assert!(saved.exists(), "{saved:?}");
     // Back goes one page at a time, then to the settings it was opened from.
     sam.back();
-    sam.until("the help page", |scene| drawn(scene, "When something goes wrong"));
+    sam.until("the help page", |scene| words(scene).contains(&"When something goes wrong"));
     sam.back();
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Help and diagnostics")));
 }

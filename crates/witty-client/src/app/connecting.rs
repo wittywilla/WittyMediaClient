@@ -1080,6 +1080,7 @@ impl Client {
 
     /// Gives the app the camera this system has. `make` is given where the camera tells the app what happens.
     pub fn set_camera(&mut self, make: impl FnOnce(CameraSink) -> Box<dyn Camera>) {
+        crate::connect::camera::HANDED_OVER.store(true, std::sync::atomic::Ordering::Relaxed);
         let sink = CameraSink::new(&self.waker);
         self.connect.camera = Some(make(sink.clone()));
         self.connect.sink = Some(sink);

@@ -510,7 +510,7 @@ fn a_wrong_address_says_so() {
 }
 
 fn asks_to_sign_in(scene: &Scene) -> bool {
-    words(scene).contains(&"Server address") || words(scene).contains(&"Enter an address")
+    words(scene).contains(&"Server address") || scene.title == "Servers"
 }
 
 #[test]
@@ -636,6 +636,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
 
     // Trying one on shows Home in it, and chooses nothing.
     let choices = |sam: &Person| sam.server().sent().iter().filter(|sent| sent.contains("/looks/current")).count();
+    sam.until("the themes", |scene| !words(scene).contains(&"Working…"));
     sam.press("Dawn, light");
     sam.until("Home in the new theme", |scene| {
         words(scene).contains(&"Home in classic, with made-up titles")
@@ -650,6 +651,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     sam.until("no preview", |scene| !words(scene).contains(&"Use this"));
     assert_eq!(choices(&sam), 0);
 
+    sam.until("the themes", |scene| !words(scene).contains(&"Working…"));
     sam.press("Dawn, light");
     sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
     sam.press("Use this");
@@ -667,6 +669,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     sam.until("the look's own theme", |scene| {
         scene.background != dawn && chosen(scene).iter().any(|said| said.starts_with("rail."))
     });
+    sam.until("the themes", |scene| !words(scene).contains(&"Working…"));
     sam.press("Dawn, light");
     sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in rail")));
     sam.press("Use this");
@@ -756,6 +759,7 @@ fn a_theme_with_typefaces_of_its_own_sets_the_text_in_them() {
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
     sam.press("Layout");
     sam.until("the themes", |scene| words(scene).contains(&"Forest, dark"));
+    sam.until("the themes", |scene| !words(scene).contains(&"Working…"));
     sam.press("Forest, dark");
     sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
     sam.press("Use this");
@@ -1040,7 +1044,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert_eq!(sam.player.status().position, 10.0);
 
     // The sheet opens on the sound, with the film's own choice marked, named in words.
-    sam.press("Settings: audio, subtitles and speed");
+    sam.press("Options: audio, subtitles, quality and more");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable(&sam.scene);
     assert_eq!(chosen_of(&sam.scene, "English · 5.1"), Some(Checked::Yes));
@@ -2555,7 +2559,7 @@ fn whos_watching_lists_the_profiles_and_a_tap_or_a_password_signs_in() {
         return;
     }
     // Each profile is a tile a screen reader names, and a profile with no password says so.
-    assert!(words(&sam.scene).iter().any(|said| said.starts_with(&called(KIDS)) && said.ends_with("no password")));
+    assert!(words(&sam.scene).iter().any(|said| said.starts_with(&called(KIDS)) && said.contains("no password")));
     assert!(words(&sam.scene).contains(&"Use another account") && words(&sam.scene).contains(&"Use a code instead"));
     sam.picks(KIDS);
     sam.until("Home", home);
@@ -2626,7 +2630,7 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     sam.press("Profiles");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
     assert!(drawn(&sam.scene, "Watching now"), "{:?}", words(&sam.scene));
-    assert!(words(&sam.scene).iter().any(|said| *said == format!("{}, watching now", called(KIDS))));
+    assert!(words(&sam.scene).iter().any(|said| said.starts_with(&format!("{}, watching now", called(KIDS)))));
     sam.press(&format!("{}, watching now", called(KIDS)));
     sam.until("the page again", |scene| !words(scene).contains(&WHO) && home(scene));
     sam.press("Profiles");
@@ -2679,7 +2683,7 @@ fn opens_the_profiles(name: &str) -> Person {
 fn a_profile_kept_on_its_device_offers_switching_and_no_signing_out() {
     mock_only!();
     let mut kit = opens_the_profiles(KIDS);
-    assert!(kit.saw("GET /api/v2/accounts/made-up-Kit/limits"), "asked up front, not when a switch failed");
+    assert!(kit.saw("GET /api/v2/me/limits"), "asked up front, not when a switch failed");
     assert!(!words(&kit.scene).contains(&"Sign out"), "{:?}", words(&kit.scene));
     // Switching is what it offers, with the parents' PIN; a wrong one asks again.
     kit.picks(GUEST);
@@ -2856,7 +2860,7 @@ fn a_server_used_before_is_listed_and_chosen_again() {
     sam.restart();
     assert!(words(&sam.scene).contains(&"Find your server"), "{:?}", words(&sam.scene));
     let card = sam.scene.node(NodeId::of("server/0")).and_then(|node| node.access.clone());
-    assert!(card.is_some_and(|card| card.label.ends_with("Reached today")), "{:?}", words(&sam.scene));
+    assert!(card.is_some_and(|card| card.label.ends_with("Last used today")), "{:?}", words(&sam.scene));
     use_key(&mut sam, "server/0");
     // No sign-in was kept, so it's who's watching, on that server.
     sam.until("the profiles, or a word about them", |scene| {
@@ -2877,14 +2881,14 @@ fn removing_a_server_forgets_what_was_kept_for_it() {
     sam.app.sign_out();
     sam.restart();
     assert!(words(&sam.scene).contains(&"Find your server"));
-    sam.press("Remove servers");
-    use_key(&mut sam, "remove/0");
+    sam.press("More for Test server");
+    sam.press("Remove");
     assert!(!words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     // What was kept goes when the way back has closed; a start of the app that comes first settles it.
     sam.restart();
     assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
     // Nothing is left but the start page, with typing an address on it.
-    assert!(words(&sam.scene).contains(&"Find your server") && words(&sam.scene).contains(&"Enter an address"));
+    assert!(words(&sam.scene).contains(&"Welcome") && words(&sam.scene).contains(&"Add a server"));
 }
 
 #[test]
@@ -2949,7 +2953,9 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     // Nothing asks the network until the list of servers is open.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(asked.load(Ordering::Relaxed), 0);
-    sam.press("Back");
+    // The start page is where a new start comes to.
+    sam.restart();
+    sam.app.find_servers_at(group, witty_client::FindRules { loopback: true, quiet: false });
     sam.until("the server that announced itself", |scene| words(scene).contains(&"Found on your network"));
     assert!(
         sam.scene
@@ -2965,7 +2971,9 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(asked.load(Ordering::Relaxed), then);
     // And choosing it signs in there: it's who's watching.
-    sam.press("Back");
+    // The start page is where a new start comes to.
+    sam.restart();
+    sam.app.find_servers_at(group, witty_client::FindRules { loopback: true, quiet: false });
     sam.until("the server again", |scene| scene.node(NodeId::of("found/0")).is_some());
     use_key(&mut sam, "found/0");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));

@@ -518,16 +518,32 @@ fn removing_all_servers_can_be_taken_back_and_otherwise_stands() {
     sam.signs_in();
     sam.app.sign_out();
     sam.restart();
+    // Removing them all is offered once there is more than one.
+    let second = Mock::start("127.0.0.1:0", None).unwrap();
+    sam.at_the_form();
+    sam.type_in("Server address", &second.url());
+    sam.type_in("Name", NAME);
+    sam.type_in("Password", PASSWORD);
+    sam.press("Sign in");
+    sam.until("whether to trust it", |scene| words(scene).contains(&"Trust this server"));
+    sam.press("Trust this server");
+    sam.until("Home", home);
+    sam.app.sign_out();
+    sam.restart();
     assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
-    sam.press("Remove servers");
-    sam.press("Remove all servers");
+    let remove_all = |sam: &mut Person| {
+        sam.press("More for");
+        sam.press("Remove all servers");
+        sam.press("Remove all");
+    };
+    remove_all(&mut sam);
     assert!(!words(&sam.scene).contains(&"Used before"));
     assert!(said(&sam.scene, "Removed"), "{:?}", words(&sam.scene));
     sam.press("Undo");
     assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     assert!(!said(&sam.scene, "Removed"));
 
-    sam.press("Remove all servers");
+    remove_all(&mut sam);
     // The app stops before the way back closes: the removal stands, with what was kept for the server.
     sam.restart();
     assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
