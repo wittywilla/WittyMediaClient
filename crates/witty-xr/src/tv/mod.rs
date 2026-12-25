@@ -823,7 +823,7 @@ impl Tv {
         }
         let half = touch.screen.1;
         // Out of focus, the picture is drawn with fewer points and spread over the same glass.
-        let soft = 1.0 - 0.8 * self.knob(Knob::Focus).abs();
+        let soft = 1.0 / (1.0 + 4.0 * self.knob(Knob::Focus).abs());
         let high: f32 = if era.has_tube() { 540.0 } else { 720.0 };
         let high = (high * soft).round();
         let size = (((high * half.x / half.y) as u32).next_multiple_of(2), high as u32);
