@@ -216,6 +216,7 @@ impl Client {
         let key = kept.filter(there).or_else(|| self.live.channels.first().map(|channel| channel.key.as_str()));
         if let Some(key) = key.map(str::to_owned) {
             self.live_watch(&key, When::Now, Place::Full);
+            self.cast_settle();
         }
         self.waker.wake();
     }
@@ -295,6 +296,8 @@ impl Client {
             None => self.routes.watch(MODULE, to),
         };
         if let Some((key, from, until)) = watch {
+            // Opened in the window, it is watched there until it is cast.
+            self.host.casting = false;
             let when = from.map_or(When::Now, |from| When::Past { from, to: until });
             self.live_watch(&key, when, Place::Full);
             return true;
@@ -524,7 +527,7 @@ impl Client {
             return;
         }
         // On a television of the host's own the channel simply goes on.
-        let own = self.host.television;
+        let own = self.host.casting;
         let corner = (own || self.viewing.corner_on_back && !self.tv) && !self.trail.is_empty();
         let previews = !own && self.top_page().is_some_and(|page| page.grid_preview().is_some());
         let Some(watch) = &mut self.live.watch else { return self.settle() };
@@ -656,7 +659,7 @@ impl Client {
         self.muted || self.live.hushed || still || quiet
     }
 
-    fn live_sound(&mut self) {
+    pub(super) fn live_sound(&mut self) {
         let muted = self.live_player_muted();
         if let Some(player) = &mut self.player {
             player.mute(muted);
@@ -1983,6 +1986,9 @@ impl Client {
                 scene.default_focus = Some(NodeId::of("picture"));
             }
         }
+        if self.cast_offered() && !self.host.casting && watch.panel.is_none() && watch.refusal.is_none() {
+            screens::cast::corner(&mut scene, viewport, &theme);
+        }
         screens::heavy(&viewport.comfort, &mut scene);
         scene
     }
@@ -1997,7 +2003,8 @@ impl Client {
     }
 
     pub(super) fn live_in_corner(&self) -> bool {
-        self.live.place() == Some(Place::Corner)
+        // What is cast is on the set, not in a corner of the window.
+        self.live.place() == Some(Place::Corner) && !self.host.casting
     }
 
     /// Moves the guide's line at now, before the page is drawn.
@@ -2019,7 +2026,7 @@ impl Client {
         self.live.nodes.clear();
         let theme = screens::comfortable(&viewport.comfort, &self.theme);
         let tv = screens::comfortable(&viewport.comfort, &self.live_theme());
-        if let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place == Place::Corner) {
+        if let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place == Place::Corner && !self.host.casting) {
             let name = self.live.channel(&watch.key).map(|channel| draw::named(&channel.number, &channel.name));
             let paused = watch.status.state == State::Paused;
             let title = name.unwrap_or_else(|| "Live TV".into());

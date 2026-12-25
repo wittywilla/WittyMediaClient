@@ -479,7 +479,7 @@ fn front(form: &mut Form) {
         }
     });
 
-    script(form, Vec3::new(0.0, -0.2005, 0.1935), 0.0188);
+    script(form, Vec3::new(0.0, -0.2005, 0.1935), 0.0226);
 }
 
 /// The name, bent from one bright bar.
@@ -505,9 +505,9 @@ fn script(form: &mut Form, middle: Vec3, high: f32) {
                     let way = (line[(k + 1).min(line.len() - 1)] - line[k.saturating_sub(1)]).normalize_or_zero();
                     let ends = (k.min(line.len() - 1 - k) as f32 / if form.fine < 0.7 { 4.5 } else { 9.0 }).min(1.0);
                     if pen {
-                        (0.092 + 0.058 * smooth(0.1, -0.9, way.y)) * (0.35 + 0.65 * ends)
+                        (0.122 + 0.062 * smooth(0.1, -0.9, way.y)) * (0.35 + 0.65 * ends)
                     } else {
-                        0.095 * (0.55 + 0.45 * ends)
+                        0.125 * (0.55 + 0.45 * ends)
                     }
                 })
                 .collect();
