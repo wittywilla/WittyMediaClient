@@ -208,6 +208,10 @@ impl Drawing<'_> {
         node.focus = Some(Focus { order, group: Some(group.into()) });
         node.action = Some(does(part));
         node.access = Some(Access::new(Role::Button, said));
+        // Where the remote starts: the first thing to do in the page, not the way out of it.
+        if group == "hero" && self.scene.default_focus.is_none() {
+            self.scene.default_focus = Some(NodeId::of(key));
+        }
     }
 
     fn button(&mut self, key: &str, rect: Rect, list: Option<usize>, words: &str, main: bool, group: &str, part: String) {
@@ -286,7 +290,7 @@ pub fn scene(
     let at = Rect::new(back_at.x - size * 9.0, y + size * 0.45, size * 8.0, size * 1.3);
     draw.words("gameworld/clock", at, None, top.clock, style);
 
-    let top_edge = y + round + size * 0.6;
+    let top_edge = y + round + 44.0;
     if let Some(page) = &mut world.open {
         draw.scene.id = NodeId::of(&format!("Games/{}", page.id));
         game::draw(&mut draw, page, viewport, left, room, top_edge);
