@@ -125,9 +125,9 @@ impl Trouble {
             Self::SetupNeeded { name } => {
                 let which = if name.is_empty() { "This server".to_owned() } else { name.clone() };
                 (
-                    "This server isn't set up yet",
+                    "Set this server up first",
                     format!(
-                        "{which} has no account yet. Open it in a browser (scan the code, or go to {server}) and make the first account there, then come back."
+                        "{which} isn't set up yet. On the computer it runs on, open {server} in a browser (or scan the code) and make the first account. Then come back here."
                     ),
                 )
             }

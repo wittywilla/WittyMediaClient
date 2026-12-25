@@ -644,8 +644,36 @@ fn against(direction: Direction) -> Option<Direction> {
     })
 }
 
+/// Starts the page's scroller under the status bar, so that nothing scrolls behind the clock. What stands where it
+/// did stays in place. A picture that reaches the top edge is left to do so.
+fn clip_under_status(scene: &mut Scene, top: f32) {
+    let width = scene.size.0;
+    let Some(page) = scene.scrollers.first() else { return };
+    let by = top - page.viewport.y;
+    let hero = scene.nodes.iter().any(|node| {
+        node.scroller == Some(0)
+            && node.rect.y <= 0.0
+            && node.rect.w >= width * 0.9
+            && matches!(node.paint, Paint::Image { .. })
+    });
+    if by <= 0.0 || page.axis != witty_scene::Axis::Vertical || page.parent.is_some() || hero {
+        return;
+    }
+    for node in scene.nodes.iter_mut().filter(|node| node.scroller == Some(0)) {
+        node.rect.y -= by;
+    }
+    for inner in scene.scrollers.iter_mut().filter(|inner| inner.parent == Some(0)) {
+        inner.viewport.y -= by;
+    }
+    let page = &mut scene.scrollers[0];
+    page.viewport.y += by;
+    page.viewport.h -= by;
+    page.content = (page.content - by).max(page.viewport.h);
+}
+
 fn form_for(viewport: &Viewport) -> FormFactor {
     let (width, height) = viewport.size;
+    crate::keys_page::small(viewport.tv || width.min(height) < 600.0);
     match () {
         () if viewport.tv => FormFactor::Tv,
         // A phone on its side is still a phone.
@@ -4163,7 +4191,12 @@ impl App for Client {
                     here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
                 page.set_foot(Self::foot_of(page.document()));
+                // A page with no app bar over it would scroll under the status bar.
+                let bare = !viewport.tv && strip <= viewport.insets.top + 1.0;
                 let mut scene = page.scene(&here, before, text);
+                if bare && away.is_none() {
+                    clip_under_status(&mut scene, viewport.insets.top);
+                }
                 if std::mem::take(&mut self.settling) {
                     page.settle(&mut scene);
                 }

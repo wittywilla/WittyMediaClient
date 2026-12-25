@@ -298,6 +298,8 @@ pub struct Trouble<'a> {
     pub by_itself: bool,
     /// Something is being asked now.
     pub busy: bool,
+    /// Nothing went wrong on the way there, so the steps and their failure aren't shown.
+    pub no_steps: bool,
     /// This device can show the folder the app's log is in.
     pub can_show_logs: bool,
 }
@@ -404,7 +406,9 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
                 column_at(&mut form, left, each, top);
             }
             paragraph(&mut form, theme, "body", trouble.body);
-            steps(&mut form, theme, &view.steps);
+            if !trouble.no_steps {
+                steps(&mut form, theme, &view.steps);
+            }
             let low = form.y;
             if let Some((_, second, each)) = two {
                 column_at(&mut form, second, each, top);
@@ -1264,6 +1268,7 @@ mod tests {
                 turn: None,
             },
             what: What::Trouble(self::Trouble {
+                no_steps: false,
                 title,
                 body: &body,
                 code: None,

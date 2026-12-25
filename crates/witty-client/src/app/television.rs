@@ -321,6 +321,10 @@ impl Client {
     /// Something else was taken in hand.
     pub(super) fn tv_hand(&mut self, hand: Hand) -> bool {
         self.television.hand = hand;
+        // Vega's remote is heard as keys.
+        if hand == Hand::Keyboard && !cfg!(vega) {
+            crate::keys_page::typed();
+        }
         let shows = self.tv || matches!(hand, Hand::Pad(_));
         let had = self.television.legend.take().is_some();
         if shows && !television::legend_of(hand).is_empty() {
