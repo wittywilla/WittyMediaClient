@@ -19,6 +19,8 @@ pub struct Prefs {
     pub stay: bool,
     /// The system's title bar rather than the app's own.
     pub system_bar: bool,
+    /// The app doesn't ask whether there is a newer version of it.
+    pub no_update_check: bool,
 }
 
 impl Prefs {

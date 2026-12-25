@@ -2,6 +2,7 @@
 //! app is opened with, and the page of what this device does with the app. What a system can do is in `crate::system`.
 
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::SystemTime;
 
 use super::away::inviting::Source;
@@ -10,6 +11,8 @@ use crate::system::links::{self, Link};
 use crate::remote::wire::Command as Asked;
 use crate::system::prefs::Prefs as OwnPrefs;
 use crate::system::{self, Format, Heard, Inbox, Now, Shelf, System};
+use crate::updates;
+use crate::version::Version;
 use witty_shell::{Key, NamedKey, system as around};
 
 /// The page of what this device does with the app.
@@ -21,6 +24,8 @@ const SLEPT: Duration = Duration::from_secs(45);
 const AWAKE_AFTER: Duration = Duration::from_secs(30);
 /// How often a television's home screen gets new rows.
 const SHELF_EVERY: Duration = Duration::from_secs(900);
+/// How often an app that stays open asks whether there is a newer version of it.
+const LOOK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// No more links than this are opened outside the app in half a minute, whatever a page asks.
 const MOST_LINKS: usize = 5;
 const LINKS_WITHIN: Duration = Duration::from_secs(30);
@@ -66,6 +71,13 @@ pub(super) struct Own {
     shelf_due: Option<Instant>,
     /// Whether the home screen has rows of the app's.
     shelved: bool,
+    /// Asks for a newer version of the app, when the app was given a way to.
+    look: Option<fn() -> Option<Version>>,
+    /// The answer to the question that is out.
+    looking: Option<Receiver<Option<Version>>>,
+    look_due: Option<Instant>,
+    /// The newer version there is, to offer.
+    newer: Option<Version>,
 }
 
 impl Own {
@@ -94,6 +106,10 @@ impl Own {
             opened: Vec::new(),
             shelf_due: None,
             shelved: false,
+            look: None,
+            looking: None,
+            look_due: None,
+            newer: None,
         }
     }
 
@@ -148,6 +164,8 @@ enum Line {
     Turn,
     Words,
     SystemBar,
+    Updates,
+    Newer(Version),
 }
 
 impl Client {
@@ -191,6 +209,13 @@ impl Client {
             let words = "The system's title bar, from the next start";
             lines.push((switch(words, self.own.prefs.system_bar), Line::SystemBar));
         }
+        if has.updates {
+            lines.push((switch("Look for new versions of this app", !self.own.prefs.no_update_check), Line::Updates));
+            if let Some(newer) = self.own.newer.filter(|_| !self.own.prefs.no_update_check) {
+                let label = format!("Version {} is out: open its download page", newer.shown());
+                lines.push((Row { label, works: true, ..Row::default() }, Line::Newer(newer)));
+            }
+        }
         if has.turns {
             lines.push((switch("Turn on its side for a film", self.viewing.turn), Line::Turn));
         }
@@ -226,6 +251,10 @@ impl Client {
         else {
             return false;
         };
+        if let Line::Newer(newer) = line {
+            self.outside(&updates::page(newer));
+            return true;
+        }
         let on = !row.chosen;
         match line {
             Line::Starts => {
@@ -243,13 +272,66 @@ impl Client {
             Line::Hidden => self.viewing.pause_hidden = on,
             Line::Small => self.viewing.small_on_leave = on,
             Line::Turn => self.viewing.turn = on,
-            Line::Words => {}
+            Line::Words | Line::Newer(_) => {}
+            Line::Updates => {
+                self.own.prefs.no_update_check = !on;
+                if on {
+                    self.own.look_due = Some(Instant::now());
+                    self.waker.wake();
+                }
+            }
             Line::SystemBar => self.own.prefs.system_bar = on,
         }
         self.own.prefs.save(self.folder.as_deref());
         self.viewing_changed(ask);
         ask.announce(format!("{} {}", row.label, if on { "on" } else { "off" }));
         true
+    }
+
+    /// Lets the app ask, now and once a day, whether there is a newer version of it. It is only offered.
+    pub fn look_for_updates(&mut self, ask: fn() -> Option<Version>) {
+        self.own.look = Some(ask);
+        self.own.look_due = Some(Instant::now());
+        self.waker.wake();
+    }
+
+    fn may_look(&self) -> bool {
+        self.own.system.has().updates && !self.own.prefs.no_update_check
+    }
+
+    fn update_wake(&mut self, ask: &mut Ask) {
+        let answer = self.own.looking.as_ref().map(Receiver::try_recv);
+        if !matches!(answer, None | Some(Err(TryRecvError::Empty))) {
+            self.own.looking = None;
+        }
+        if let Some(Ok(Some(newer))) = answer
+            && self.may_look()
+            && self.own.newer.replace(newer) != Some(newer)
+        {
+            let words = format!("Version {} of this app is out. It is under This app in Settings.", newer.shown());
+            ask.announce(words.clone());
+            self.toast = Some((words, false, Instant::now() + TOAST));
+            ask.refresh();
+        }
+        let due = self.own.look_due.is_some_and(|due| due <= Instant::now());
+        if let Some(look) = self.own.look
+            && due
+            && self.own.looking.is_none()
+            && self.may_look()
+        {
+            self.own.look_due = Some(Instant::now() + LOOK_EVERY);
+            let (answer, looking) = channel();
+            let waker = self.waker.clone();
+            let started = std::thread::Builder::new().name("new-version".into()).spawn(move || {
+                // Nobody waits for it once the app has closed.
+                let _ = answer.send(look());
+                waker.wake();
+            });
+            match started {
+                Ok(_) => self.own.looking = Some(looking),
+                Err(error) => log::info!("Whether there is a newer version isn't asked: {error}"),
+            }
+        }
     }
 
     /// Whether closing the window closes the app. Otherwise it goes on in the tray.
@@ -279,6 +361,7 @@ impl Client {
             ask.refresh();
         }
         self.notice_sleep();
+        self.update_wake(ask);
         if self.own.holding && !self.downloads.snapshot().busy {
             self.hold_on(false);
         }
@@ -288,7 +371,8 @@ impl Client {
     }
 
     pub(super) fn system_alarm(&self) -> Option<Instant> {
-        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until].into_iter().flatten().min()
+        let look = self.own.look_due.filter(|_| self.own.look.is_some() && self.own.looking.is_none() && self.may_look());
+        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until, look].into_iter().flatten().min()
     }
 
     /// Whether the device slept since the last look. What it was doing is taken up again then.
@@ -920,5 +1004,44 @@ impl Client {
             Some(size) => format!("Words at {:.0}%", size * 100.0),
             None => "Words at the system's size".to_owned(),
         });
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
+mod update_tests {
+    use super::*;
+
+    fn newer() -> Option<Version> {
+        Version::parse("98.0.0").ok()
+    }
+
+    fn client() -> Client {
+        Client::new(&witty_shell::Waker::new(|| {}), Err("no film plays in this test".into()), None)
+    }
+
+    fn says_newer(client: &Client) -> bool {
+        client.own_lines().iter().any(|(_, line)| matches!(line, Line::Newer(_)))
+    }
+
+    #[test]
+    fn a_newer_version_is_offered_once_it_is_heard_of_and_not_when_switched_off() {
+        let mut client = client();
+        if !client.own.system.has().updates {
+            return;
+        }
+        client.own.prefs.no_update_check = true;
+        client.look_for_updates(newer);
+        client.update_wake(&mut Ask::default());
+        assert!(client.own.looking.is_none() && !says_newer(&client));
+        client.own.prefs.no_update_check = false;
+        client.update_wake(&mut Ask::default());
+        let until = Instant::now() + Duration::from_secs(10);
+        while !says_newer(&client) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+            client.update_wake(&mut Ask::default());
+        }
+        assert!(says_newer(&client));
+        client.own.prefs.no_update_check = true;
+        assert!(!says_newer(&client));
     }
 }

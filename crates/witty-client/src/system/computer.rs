@@ -1,5 +1,6 @@
 //! Windows, macOS, Linux and FreeBSD.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
@@ -13,8 +14,32 @@ use super::{Has, Heard, Inbox, Now, System, tray};
 const NAME: &str = "WittyMediaClient";
 const ID: &str = "com.wittywilla.wittymediaclient";
 
+/// How the app came to this computer, for what depends on it.
+#[derive(Debug, Default, PartialEq)]
+enum Package {
+    /// Installed, or run from its folder.
+    #[default]
+    Plain,
+    /// A single file that unpacks itself somewhere else at each start, which is the one to start.
+    AppImage(PathBuf),
+    /// A Flatpak or a Snap. It can't add to what the computer starts, and its store brings it up to date.
+    Sandbox,
+}
+
+/// What another app's package left in the environment, say a terminal's, says nothing of this one.
+fn package(flatpak: bool, snap: Option<&str>, appimage: Option<&str>, unpacked: Option<&str>, program: &Path) -> Package {
+    if flatpak || snap == Some("wittymediaclient") {
+        return Package::Sandbox;
+    }
+    match (appimage, unpacked) {
+        (Some(file), Some(folder)) if !folder.is_empty() && program.starts_with(folder) => Package::AppImage(file.into()),
+        _ => Package::Plain,
+    }
+}
+
 #[derive(Default)]
 pub struct Computer {
+    package: Package,
     controls: Option<MediaControls>,
     said: Option<Now>,
     #[cfg(not(target_os = "freebsd"))]
@@ -27,7 +52,25 @@ pub struct Computer {
 
 impl Computer {
     pub fn new() -> Self {
-        let launch = std::env::current_exe().ok().and_then(|program| {
+        let program = std::env::current_exe().ok();
+        let package = if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+            let said = |name: &str| std::env::var(name).ok();
+            package(
+                Path::new("/.flatpak-info").exists(),
+                said("SNAP_NAME").as_deref(),
+                said("APPIMAGE").as_deref(),
+                said("APPDIR").as_deref(),
+                program.as_deref().unwrap_or(Path::new("")),
+            )
+        } else {
+            Package::Plain
+        };
+        let starts = match &package {
+            Package::Plain => program,
+            Package::AppImage(file) => Some(file.clone()),
+            Package::Sandbox => None,
+        };
+        let launch = starts.and_then(|program| {
             AutoLaunchBuilder::new()
                 .set_app_name(NAME)
                 .set_app_path(&program.to_string_lossy())
@@ -35,7 +78,7 @@ impl Computer {
                 .map_err(|error| log::info!("The app can't start with the computer here: {error}"))
                 .ok()
         });
-        Self { launch, ..Self::default() }
+        Self { package, launch, ..Self::default() }
     }
 }
 
@@ -70,6 +113,7 @@ impl System for Computer {
         Has {
             tray: true,
             starts: self.launch.is_some(),
+            updates: self.package != Package::Sandbox && !cfg!(feature = "store"),
             frame: cfg!(not(target_os = "freebsd")),
             ..Has::default()
         }
@@ -153,14 +197,17 @@ impl System for Computer {
             }
             self.awake = None;
             if on {
-                let made = keepawake::Builder::default()
-                    .display(screen)
-                    .idle(true)
-                    .reason("Playing")
-                    .app_name(NAME)
-                    .app_reverse_domain(ID)
-                    .create();
-                match made {
+                let keep = |idle: bool| {
+                    keepawake::Builder::default()
+                        .display(screen)
+                        .idle(idle)
+                        .reason("Playing")
+                        .app_name(NAME)
+                        .app_reverse_domain(ID)
+                        .create()
+                };
+                // A sandbox may not reach the system's lock against sleep: the screen's own still keeps a film on.
+                match keep(true).or_else(|error| if screen { keep(false) } else { Err(error) }) {
                     Ok(kept) => self.awake = Some((screen, kept)),
                     Err(error) => log::info!("The computer may go to sleep while playing: {error}"),
                 }
@@ -207,4 +254,24 @@ pub(super) fn mark(side: u32) -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_app_image_starts_by_its_file_and_a_sandbox_not_at_all() {
+        let inside = Path::new("/tmp/.mount_x/usr/lib/witty-client");
+        let file = Some("/home/sam/w.AppImage");
+        assert_eq!(
+            package(false, None, file, Some("/tmp/.mount_x"), inside),
+            Package::AppImage("/home/sam/w.AppImage".into())
+        );
+        // Started from another app's AppImage or Snap, which left its words behind.
+        let installed = Path::new("/usr/bin/wittymediaclient");
+        assert_eq!(package(false, Some("code"), file, Some("/tmp/.mount_y"), installed), Package::Plain);
+        assert_eq!(package(false, Some("wittymediaclient"), None, None, installed), Package::Sandbox);
+        assert_eq!(package(true, None, None, None, installed), Package::Sandbox);
+    }
 }
