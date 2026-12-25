@@ -156,12 +156,25 @@ impl Client {
         if let Some(slot) = slot {
             params.insert("slot".into(), slot.into());
         }
+        // A game on the person's own PC is started and streamed by that way.
+        let pc = match &self.screen {
+            Screen::GameWorld(world) => world
+                .open
+                .as_ref()
+                .and_then(|open| open.detail.as_ref())
+                .filter(|detail| detail.pc && detail.game.id == item)
+                .map(|detail| detail.game.title.clone()),
+            _ => None,
+        };
         // Leaving the game comes back here.
         let under = std::mem::replace(&mut self.screen, Screen::Loading);
         if let Screen::GameWorld(world) = under {
             self.gameworld_under = Some(world);
         }
-        self.play_game(&modview::Want::game(params));
+        match pc {
+            Some(name) => self.play_pc(item.to_owned(), name),
+            None => self.play_game(&modview::Want::game(params)),
+        }
     }
 
     pub(super) fn gameworld_scrolled(&mut self, scene: &Scene) -> bool {

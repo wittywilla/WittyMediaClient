@@ -631,8 +631,9 @@ impl Game {
                 self.picture = Some(newest);
                 (picture, self.fresh) = (true, true);
                 let hints = self.values.on("controller.hints", true);
-                if hints && self.pads.is_empty() && self.device == "tv" && self.started_once() {
-                    self.say("Connect a controller to play. Back opens the menu.".into(), false);
+                if hints && self.only_remote() && self.device == "tv" && self.started_once() {
+                    let words = "A remote has only arrows and OK. Connect a controller for every button. Back opens the menu.";
+                    self.say(words.into(), false);
                 }
                 // Also after a break that was too short to be said.
                 (self.due, self.lost_at, self.tries) = (None, None, 0);
@@ -661,6 +662,11 @@ impl Game {
         }
         changed |= self.tick(Instant::now());
         (changed, picture)
+    }
+
+    /// Whether no controller is here: none at all, or only the TV's own remote.
+    fn only_remote(&self) -> bool {
+        self.pads.iter().all(|pad| is_remote(&pad.held))
     }
 
     /// The first picture there ever was of this game, and not one after a break.
@@ -760,7 +766,10 @@ impl Game {
                 self.came_apart(session);
             }
             Done::Begun(Ok(begun)) => self.came(*begun),
-            Done::Begun(Err(problem)) => self.stage = Stage::Trouble(problem),
+            Done::Begun(Err(problem)) => {
+                let problem = if self.device == "tv" { problem.on_tv() } else { problem };
+                self.stage = Stage::Trouble(problem);
+            }
             Done::Way(round, _) if round != self.round => {}
             Done::Way(_, Err(loss)) => self.broken(loss),
             Done::Way(_, Ok(way)) => {
@@ -1132,9 +1141,7 @@ impl Game {
                 if !self.keyboard.has_key(code) {
                     return false;
                 }
-                self.taps.retain(|(each, _)| *each != code);
-                self.taps.push((code, Instant::now() + TAP));
-                self.send();
+                self.press_key(code);
                 true
             }
             Input::Finger { id, x, y, phase } => self.finger(id, x, y, phase),
@@ -1151,6 +1158,25 @@ impl Game {
                 true
             }
         }
+    }
+
+    /// A key that is only said to be pressed: the game sees it held a moment.
+    fn press_key(&mut self, code: &'static str) {
+        self.taps.retain(|(each, _)| *each != code);
+        self.taps.push((code, Instant::now() + TAP));
+        self.send();
+    }
+
+    /// OK on a TV's remote, where the system hands it over as a press of the screen and not as a key (Android TV and Fire
+    /// TV): the game's button for it, and the menu where the game has none.
+    pub fn ok(&mut self) {
+        if !self.playing() {
+            return;
+        }
+        if !self.keyboard.has_key("Enter") {
+            return self.open_menu();
+        }
+        self.press_key("Enter");
     }
 
     /// The PC's bits for the modifier keys that are down.
@@ -1247,7 +1273,11 @@ impl Game {
         for pad in gone {
             self.say(format!("Player {}’s controller disconnected.", pad.port + 1), true);
         }
-        for held in held {
+        for mut held in held {
+            // An Apple TV's own remote is read as a controller: its Menu button is Back, and no Start of the game's.
+            if cfg!(target_os = "tvos") && is_remote(&held) {
+                held.buttons[9] = 0.0;
+            }
             if let Some(pad) = self.pads.iter_mut().find(|pad| pad.held.id == held.id) {
                 let was = pad.held.touchpad;
                 if let Some(now) = held.touchpad.filter(|now| Some(*now) != was)
@@ -2222,3 +2252,65 @@ fn together(controls: &Controls, editing: &Editing) -> Vec<String> {
     }
 }
 
+/// The remote of a TV that the system lists among the controllers, as an Apple TV does.
+fn is_remote(held: &Held) -> bool {
+    held.name.contains("Remote")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A game that plays, on a TV, whose server is never there.
+    fn playing(remote: serde_json::Value) -> Game {
+        let waker = Waker::new(|| {});
+        let mut game = Game::new(Api::new("http://127.0.0.1:1".into()), Want::default(), "tv", &waker, true);
+        game.controls = serde_json::from_value(json!({
+            "targets": [{"id": 8}], "defaults": { "remote": remote },
+        }))
+        .unwrap();
+        game.keyboard = keys::Way::keyboard(&game.controls, true);
+        game.stage = Stage::Playing;
+        game
+    }
+
+    #[test]
+    fn a_remotes_ok_is_the_games_button_also_beside_a_controller() {
+        let mut game = playing(json!({"8": "OK"}));
+        game.take_pads(vec![Held { name: "Controller".into(), ..Held::default() }]);
+        game.ok();
+        assert_eq!(game.taps.iter().map(|(code, _)| *code).collect::<Vec<_>>(), ["Enter"]);
+        assert!(game.menu.is_none());
+        // A game with no button for OK opens its menu instead.
+        let mut game = playing(json!({}));
+        game.ok();
+        assert!(game.menu.is_some() && game.taps.is_empty());
+    }
+
+    #[test]
+    fn a_tv_remote_is_told_it_isnt_a_controller() {
+        let mut game = playing(json!({}));
+        assert!(game.only_remote());
+        game.take_pads(vec![Held { name: "Apple TV Remote".into(), ..Held::default() }]);
+        assert!(game.only_remote());
+        let mut game = playing(json!({}));
+        game.take_pads(vec![Held { name: "Controller".into(), ..Held::default() }]);
+        assert!(!game.only_remote());
+    }
+
+    #[test]
+    fn a_tvs_menu_has_nothing_for_fingers() {
+        let mut game = playing(json!({}));
+        game.open_menu();
+        let words: Vec<String> = game.sheet().unwrap().tiles.iter().map(|tile| tile.words.clone()).collect();
+        assert!(words.iter().any(|words| words == "Save and quit"));
+        assert!(!words.iter().any(|words| words.contains("touch")), "{words:?}");
+    }
+
+    #[test]
+    fn saving_and_quitting_keeps_the_save_and_goes_back() {
+        let mut game = playing(json!({}));
+        game.done(Done::Left(Ok(()), true));
+        assert_eq!(game.take_next(), [Next::Leave(None)]);
+    }
+}

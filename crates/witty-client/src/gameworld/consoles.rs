@@ -49,6 +49,20 @@ impl Lack {
     }
 }
 
+/// What a novice does about what a console lacks, on a game's page. `lacks` is [`Lack::word`].
+pub(super) fn advice(lacks: &str, admin: bool) -> Option<&'static str> {
+    let lack = [Lack::Core, Lack::Bios, Lack::Emulator, Lack::Gpu].into_iter().find(|lack| lack.word() == lacks)?;
+    Some(match (lack, admin) {
+        (Lack::Core, true) => "Press Set it up, then Get it.",
+        (Lack::Core, false) => "Ask the person who looks after your server to get it.",
+        (Lack::Bios, true) => "It needs a file copied from a console you own. On your phone, open your server in the web browser, then WittyPlay’s settings.",
+        (Lack::Emulator, true) => "It needs an extra program, an emulator. On your phone, open your server in the web browser, then WittyPlay’s settings.",
+        (Lack::Bios, false) => "The person who looks after your server has to add a file for this console.",
+        (Lack::Emulator, false) => "The person who looks after your server has to set up an extra program, an emulator.",
+        _ => "The computer your server runs on needs a graphics card for this one. Nothing on this TV changes that.",
+    })
+}
+
 /// A core the server can fetch for a console.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Offer {
@@ -142,7 +156,7 @@ fn explain(machine: &Machine, admin: bool) -> (String, Option<&Offer>) {
             Some(offer) => {
                 let license = if offer.license.is_empty() { String::new() } else { format!(", under the {} license", offer.license) };
                 let words = format!(
-                    "Its games need one small download before they play: {}, from the libretro download server{license}.",
+                    "Its games need one small free program on your server before they play: {}{license}. Press Get it.",
                     offer.name
                 );
                 return (words, Some(offer));
@@ -152,14 +166,14 @@ fn explain(machine: &Machine, admin: bool) -> (String, Option<&Offer>) {
         Lack::Bios => {
             let files = if machine.bios_files.is_empty() { String::new() } else { format!(": {}", machine.bios_files.join(", ")) };
             if admin {
-                format!("Its games need a file from the console itself{files}. WittyPlay can't give it to you. Copy it from a console of your own, then add it in WittyPlay's settings in a web browser.")
+                format!("Its games need a file copied from a console you own{files}. This TV can't add it: on your phone, open your server in the web browser, then WittyPlay's settings.")
             } else {
                 format!("Its games need a file from the console itself{files}. {other} add it.")
             }
         }
-        Lack::Emulator if admin => "Its games play in a separate emulator. Set one up in WittyPlay's settings in a web browser.".into(),
+        Lack::Emulator if admin => "Its games need an extra program, an emulator. This TV can't set it up: on your phone, open your server in the web browser, then WittyPlay's settings.".into(),
         Lack::Emulator => format!("{other} set up an emulator for it first."),
-        Lack::Gpu => "Its games are drawn by a graphics card, and this server has none that can be used.".into(),
+        Lack::Gpu => "Its games need a graphics card, and the computer your server runs on has none it can use. Nothing on this TV changes that.".into(),
         Lack::Unplayable if !machine.message.is_empty() => machine.message.clone(),
         Lack::Unplayable => "It can't be played on this server.".into(),
     };

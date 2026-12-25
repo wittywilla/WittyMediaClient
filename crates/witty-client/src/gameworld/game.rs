@@ -22,6 +22,8 @@ pub struct Detail {
     pub about: String,
     pub players: u64,
     pub favorite: bool,
+    /// It is a game on the person's own PC.
+    pub pc: bool,
     /// Why it can't be played, where it can't.
     pub missing: Option<String>,
     /// A caveat the server has about playing it.
@@ -70,6 +72,7 @@ pub fn read(game: &Value, check: &Value, saves: &Value, metadata: &Value, meta: 
         about: text_of(&game["overview"]).unwrap_or_default(),
         players: metadata["players"].as_u64().unwrap_or(0),
         favorite: meta["favourite"].as_bool().or_else(|| game["favourite"].as_bool()).unwrap_or(false),
+        pc: game["pc"].is_object(),
         missing,
         notice: text_of(&check["notice"]),
         saves: list.into_iter().map(|(_, save)| save).collect(),
@@ -78,7 +81,14 @@ pub fn read(game: &Value, check: &Value, saves: &Value, metadata: &Value, meta: 
 }
 
 /// Draws the page under the top bar, from `top` down. `left` and `room` are the column it stands in.
-pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, (left, room): (f32, f32), view: Rect) {
+pub(super) fn draw(
+    draw: &mut Drawing,
+    page: &mut Page,
+    (consoles, admin): (&[super::Console], bool),
+    viewport: &Viewport,
+    (left, room): (f32, f32),
+    view: Rect,
+) {
     let size = draw.size;
     let (width, height) = viewport.size;
     let Some(detail) = &page.detail else {
@@ -125,10 +135,16 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, (le
     draw.words("gameworld/title", Rect::new(x, cover.y, across, size * 2.8), list, &detail.game.title, title);
     draw.words("gameworld/line", Rect::new(x, cover.y + size * 3.0, across, size * 1.4), list, &line.join(" · "), TextStyle::new(super::SMALL, MUTED));
     // What is missing is said before Play.
+    let lacks = consoles.iter().find(|c| c.id == detail.game.console).map_or("", |c| c.lacks);
+    let advice = detail.missing.as_ref().and_then(|_| super::consoles::advice(lacks, admin));
     let (said, ink) = match (&detail.missing, &detail.notice) {
+        (Some(_), _) if advice.is_some() => (format!("{lacks}. {}", advice.unwrap_or_default()), WARN),
         (Some(missing), _) => (format!("It can’t be played yet. {missing}"), WARN),
         (None, Some(notice)) => (notice.clone(), MUTED),
-        (None, None) => ("Runs on your server and is sent to this TV.".to_owned(), MUTED),
+        (None, None) if detail.pc => ("Runs on your PC and is sent to this TV. Use a game controller.".to_owned(), MUTED),
+        (None, None) => {
+            ("Runs on your server and is sent to this TV. Use a game controller: a remote has only arrows and OK.".to_owned(), MUTED)
+        }
     };
     let style = TextStyle::new(super::SMALL, ink).lines(2);
     draw.words("gameworld/state", Rect::new(x, cover.y + size * 4.8, across, size * 2.8), list, &said, style);
@@ -149,8 +165,12 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, (le
             button(draw, "gameworld/fresh", "From the start", false, format!("fresh/{id}"));
         }
     }
+    let set_up = detail.missing.is_some() && admin && lacks == super::consoles::Lack::Core.word();
+    if set_up {
+        button(draw, "gameworld/set-it-up", "Set it up", true, format!("console/{}", detail.game.console));
+    }
     let heart = if detail.favorite { "Take out of favorites" } else { "Add to favorites" };
-    button(draw, "gameworld/heart", heart, detail.missing.is_some(), "favorite".to_owned());
+    button(draw, "gameworld/heart", heart, detail.missing.is_some() && !set_up, "favorite".to_owned());
     let style = TextStyle::new(super::SMALL, TEXT).lines(3);
     draw.words("gameworld/about", Rect::new(x, row + high + size, across, size * 4.2), list, &detail.about, style);
 

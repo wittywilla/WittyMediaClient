@@ -251,9 +251,12 @@ impl Game {
         tiles.push(tile("Press Back", Do::Press(SELECT)));
         tiles.push(tile("Press Start", Do::Press(START)));
         tiles.push(tile("Players", Do::Open(Page::Players)).detail("Controllers"));
-        let shown = self.touch_shown();
-        tiles.push(tile(if shown { "Hide touch controls" } else { "Show touch controls" }, Do::Touch));
-        tiles.push(tile("Arrange touch controls", Do::Arrange));
+        // A TV has nothing to touch.
+        if self.device() != "tv" {
+            let shown = self.touch_shown();
+            tiles.push(tile(if shown { "Hide touch controls" } else { "Show touch controls" }, Do::Touch));
+            tiles.push(tile("Arrange touch controls", Do::Arrange));
+        }
         tiles.push(tile("Picture and sound", Do::Open(Page::Picture)));
         tiles.push(tile("Connection numbers", Do::Numbers).on(self.numbers));
         if pc {
@@ -292,7 +295,7 @@ impl Game {
             tiles.push(tile("Change disc", Do::Open(Page::Discs)));
         }
         tiles.push(tile("Players", Do::Open(Page::Players)).detail("Controllers and friends"));
-        if !self.controls.controls.is_empty() {
+        if !self.controls.controls.is_empty() && self.device() != "tv" {
             let shown = self.touch_shown();
             tiles.push(tile(if shown { "Hide touch controls" } else { "Show touch controls" }, Do::Touch));
             tiles.push(tile("Arrange touch controls", Do::Arrange));
