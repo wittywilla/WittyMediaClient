@@ -258,7 +258,7 @@ enum Done {
     Offer(String, Result<Offer, String>),
     /// What a job for a photo library brought.
     Gallery(String, Box<gallery::Brought>),
-    GameWorld(Box<gameworld::Brought>),
+    GameWorld(Box<crate::gameworld::Brought>),
     /// What was asked about a photo went well, or it didn't.
     PhotoSaid(String, Result<String, String>),
     /// What the server said about share links.
@@ -2303,8 +2303,7 @@ impl Client {
             return self.gallery_back();
         }
         if matches!(self.screen, Screen::GameWorld(_)) {
-            self.gameworld_back();
-            return true;
+            return self.gameworld_back();
         }
         if self.photo_back() {
             return true;
