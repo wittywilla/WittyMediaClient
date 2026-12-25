@@ -1,4 +1,4 @@
-//! Apple TV: asks the television for a film's frame rate, where the person lets apps do so ("Match
+//! Apple TV: asks the television for a film's frame rate and range, where the person lets apps do so ("Match
 //! Content" in the system's settings).
 
 use std::ffi::c_void;
@@ -11,7 +11,7 @@ use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_foundation::NSString;
 use objc2_ui_kit::UIApplication;
 
-use super::Format;
+use super::{Format, Range};
 
 #[link(name = "AVKit", kind = "framework")]
 unsafe extern "C" {}
@@ -55,16 +55,25 @@ fn manager() -> Option<Retained<AnyObject>> {
     on.as_bool().then_some(manager)
 }
 
-/// The description the system reads the range from. SDR, whatever the film is: the app draws every picture in SDR
-/// (HDR is tone-mapped), so a television switched to HDR would be shown the wrong picture.
-fn describe() -> Option<*mut Description> {
+/// The description the system reads the range from: the film's own. The window is bright while a film with HDR is on, once
+/// the television is; one that has no HDR stays as it is, and the film is tone-mapped.
+fn describe(range: Range) -> Option<*mut Description> {
     let dictionary = AnyClass::get(c"NSMutableDictionary")?;
+    let (transfer, primaries, matrix) = match range {
+        Range::Sdr => ("ITU_R_709_2", "ITU_R_709_2", "ITU_R_709_2"),
+        Range::Pq => ("SMPTE_ST_2084_PQ", "ITU_R_2020", "ITU_R_2020"),
+        Range::Hlg => ("ITU_R_2100_HLG", "ITU_R_2020", "ITU_R_2020"),
+    };
     let mut out = ptr::null_mut();
     // SAFETY: names and values of CoreMedia's own, in a dictionary of strings; the codec is HEVC.
     unsafe {
         let extensions: Retained<AnyObject> = msg_send![dictionary, dictionary];
-        for key in ["CVImageBufferTransferFunction", "CVImageBufferColorPrimaries", "CVImageBufferYCbCrMatrix"] {
-            let (key, value) = (NSString::from_str(key), NSString::from_str("ITU_R_709_2"));
+        for (key, value) in [
+            ("CVImageBufferTransferFunction", transfer),
+            ("CVImageBufferColorPrimaries", primaries),
+            ("CVImageBufferYCbCrMatrix", matrix),
+        ] {
+            let (key, value) = (NSString::from_str(key), NSString::from_str(value));
             let () = msg_send![&*extensions, setObject: &*value, forKey: &*key];
         }
         let extensions = Retained::as_ptr(&extensions).cast::<c_void>();
@@ -88,7 +97,7 @@ pub(super) fn match_to(format: Option<Format>) -> bool {
     if !new.as_bool() {
         return false;
     }
-    let Some(description) = describe() else { return false };
+    let Some(description) = describe(format.range) else { return false };
     // SAFETY: the initialiser of tvOS 17, asked for above.
     unsafe {
         let criteria: Allocated<AnyObject> = msg_send![class, alloc];

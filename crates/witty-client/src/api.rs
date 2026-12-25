@@ -810,6 +810,15 @@ impl Api {
         }
     }
 
+    /// Asks for a title as the system's own player and a television over AirPlay can play it, from `at_ms`.
+    pub fn play_for_airplay(&self, item: &str, at_ms: i64) -> Result<Playback, String> {
+        let mut body = Self::playing(true);
+        body.device = device::for_airplay();
+        body.position_ms = Some(at_ms.max(0));
+        let asked = self.attempt(async |client| client.start_playback(item, &body).await);
+        asked.map(|playback| self.whole(playback)).map_err(|failed| failed.words)
+    }
+
     /// A playback whose address is whole, to open as it is.
     fn whole(&self, mut playback: Playback) -> Playback {
         playback.url = Secret::new(self.url(playback.url.expose()));
@@ -831,12 +840,25 @@ impl Api {
         self.call(async |client| client.get_item(item).await).ok().map(|item| item.title)
     }
 
+    /// The series an episode is of: what its season is in. Nothing for a title that is not an episode.
+    pub fn series(&self, item: &str) -> Option<String> {
+        let own = self.call(async |client| client.get_item(item).await).ok()?;
+        if own.kind != ItemKind::Episode {
+            return None;
+        }
+        let season = own.parent_id?;
+        let above = self.call(async |client| client.get_item(&season).await).ok().and_then(|season| season.parent_id);
+        Some(above.unwrap_or(season))
+    }
+
     pub fn stop(&self, playback: &str) -> Result<(), String> {
         self.call(async |client| client.stop_playback(playback, &Default::default()).await)
     }
 
-    pub fn progress(&self, item: &str, position: f64) -> Result<(), String> {
-        let body = ProgressInput { position_ms: (position * 1000.0) as i64, watched: None };
+    /// `paused` is said by a player, so the server knows of a pause at once; anything else that only keeps a place
+    /// leaves it out.
+    pub fn progress(&self, item: &str, position: f64, paused: Option<bool>) -> Result<(), String> {
+        let body = ProgressInput { position_ms: (position * 1000.0) as i64, watched: None, paused };
         self.call(async |client| client.save_progress(item, &body).await)
     }
 

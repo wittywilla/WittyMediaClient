@@ -97,7 +97,7 @@ impl Page {
             Self::Device => "This device",
             Self::Look => "Look and theme",
             Self::FirstLook => "Choose a layout",
-            Self::FirstTheme => "Choose colours",
+            Self::FirstTheme => "Choose colors",
             Self::Playing => "Playing on this device",
             Self::Household => "Signing in and kids",
             Self::People(page) => page.title(),
@@ -1197,13 +1197,13 @@ impl View {
             Item::Heading("Preview".into()),
             Item::Name(Box::new(draft.server_name())),
             Item::Text(
-                "Every app draws it like this, in every look. Colours that follow the theme change with the theme; \
-                 fixed colours stay as they are."
+                "Every app draws it like this, in every look. Colors that follow the theme change with the theme; \
+                 fixed colors stay as they are."
                     .into(),
                 Tone::Quiet,
             ),
             self.line(Field::ServerName, "Name"),
-            Item::Heading("Colouring".into()),
+            Item::Heading("Coloring".into()),
             Item::Chips(vec![
                 Chip::new("Every second word", Press::Colouring(Quick::Auto)).chosen(draft.quick == Quick::Auto),
                 Chip::new("All plain", Press::Colouring(Quick::One)).chosen(draft.quick == Quick::One),
@@ -1217,7 +1217,7 @@ impl View {
             Item::Heading("Letters".into()),
             Item::Text(
                 if picked.is_empty() {
-                    "Choose letters to colour. With none chosen, a colour goes on the whole name."
+                    "Choose letters to color. With none chosen, a color goes on the whole name."
                 } else {
                     "These letters are chosen."
                 }
@@ -1237,7 +1237,7 @@ impl View {
                 Chip::new("A word", Press::SelectWord),
                 Chip::new("None", Press::SelectNone).works(!picked.is_empty()),
             ]),
-            Item::Heading("Colour".into()),
+            Item::Heading("Color".into()),
             Item::Text("Follows the theme".into(), Tone::Quiet),
         ];
         let mut follows =
@@ -1256,7 +1256,7 @@ impl View {
                 })
                 .collect(),
         ));
-        items.push(self.line(Field::Hex, "Or a colour code, such as #3a7bd5"));
+        items.push(self.line(Field::Hex, "Or a color code, such as #3a7bd5"));
         items.push(Item::Chips(vec![Chip::new("Use this code", Press::UseHex)]));
         items.push(Item::Text("Gradients: from the start of the letters to the end".into(), Tone::Quiet));
         items.push(Item::Chips(
@@ -1512,7 +1512,7 @@ impl View {
         sound.extend(language_chips(habits.audio.as_deref(), |tag| Press::Sound(Some(tag))));
         let mut items = vec![
             Item::Text(
-                "What this device does when a film starts. A film's own choice, made while it plays, comes first."
+                "What this device does when a movie starts. A movie's own choice, made while it plays, comes first."
                     .into(),
                 Tone::Quiet,
             ),
@@ -1638,7 +1638,7 @@ impl View {
 
     fn first_theme_page(&self) -> Vec<Item> {
         let Some(first) = &self.first else { return Vec::new() };
-        let detail = "The colours. Any theme goes with any look: here is yours in each.";
+        let detail = "The colors. Any theme goes with any look: here is yours in each.";
         let worn = first.worn();
         let cards = first.there.themes.iter().map(|theme| Card {
             words: theme.name.clone(),
@@ -2050,7 +2050,7 @@ impl View {
                 }
                 None => {
                     self.note = Some(Note {
-                        words: "A colour is # and six letters or numbers, such as #3a7bd5.".into(),
+                        words: "A color is # and six letters or numbers, such as #3a7bd5.".into(),
                         bad: true,
                     });
                 }
@@ -2546,7 +2546,7 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
         items.push(Item::Text("The server's fingerprint, to compare with the one it shows:".into(), Tone::Quiet));
         items.push(Item::Mono(vec![fingerprint.to_owned()]));
     }
-    items.push(Item::Heading("Licences".into()));
+    items.push(Item::Heading("Licenses".into()));
     // Only the notice's own part: the rest of the file is for the other apps, and this one's list is the credits.
     let own = NOTICE.split("Third-party components").next().unwrap_or(NOTICE);
     items.extend(
@@ -2562,7 +2562,7 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
     );
     items.push(Item::Row {
         label: "Open-source credits".into(),
-        value: "Every library this app is built from, and its licence".into(),
+        value: "Every library this app is built from, and its license".into(),
         press: Press::Credits,
     });
     items

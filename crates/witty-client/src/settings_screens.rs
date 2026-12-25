@@ -251,7 +251,16 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     y += height + size * 0.8;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let mut foot = if at_top || show.leaving.is_empty() { viewport.size.1 - viewport.insets.bottom } else { bar_y };
+    // The first time round, the way on is pinned at the foot: under more cards than a screen holds, a television
+    // would show only the way out.
+    let on = match show.items.last() {
+        Some(Item::Chips(chips)) => chips.first().filter(|chip| {
+            chips.len() == 1 && matches!(chip.press, Press::FirstNext | Press::FirstUse)
+        }),
+        _ => None,
+    };
+    let barred = on.is_some() || !(at_top || show.leaving.is_empty());
+    let mut foot = if barred { bar_y } else { viewport.size.1 - viewport.insets.bottom };
     // In a headset the way back at the foot has room of its own: a ray that means what is over it doesn't meet it.
     if crate::host::in_headset() && !at_top && !show.leaving.is_empty() {
         foot -= size;
@@ -275,7 +284,13 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         key: BACK,
         words: back,
         spoken: back.into(),
-        rect: Rect::new(x + (width - width.min(size * 34.0)) / 2.0, bar_y, width.min(size * 34.0), chip_h),
+        rect: {
+            let wide = width.min(size * 34.0);
+            // A television's remote goes back by itself, so its way on stands alone.
+            let each = if on.is_some() && !at_top && !viewport.tv { (wide - size * 0.8) / 2.0 } else { wide };
+            let each = if on.is_some() && show.leaving == "Follow the server" { (wide - size * 0.8) / 2.0 } else { each };
+            Rect::new(x + (width - wide) / 2.0, bar_y, each, chip_h)
+        },
         works: true,
         chosen: None,
         group: None,
@@ -284,7 +299,29 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         plain: (theme.card, theme.text),
     };
     let bare = show.leaving.is_empty();
-    if !at_top && !bare {
+    let beside = button.rect;
+    // Where the way out is left to the remote, or stands at the top, the way on has the foot to itself.
+    let alone = on.is_some() && leaves && (at_top || viewport.tv);
+    if !at_top && !bare && !alone {
+        chip(&mut scene, theme, size, button);
+    }
+    let last = show.items.len().saturating_sub(1);
+    if let Some(on) = on
+        && let Some(key) = act_name(crate::settings::acts_of(&show.items[..last]).len())
+    {
+        let words = &*tr(&on.words);
+        let button = Button {
+            key,
+            words,
+            spoken: words.into(),
+            rect: if alone || at_top { beside } else { Rect { x: beside.right() + size * 0.8, ..beside } },
+            works: on.works,
+            chosen: None,
+            group: None,
+            focus: Focus { order: 1_000_001, group: Some("pref/bar".into()) },
+            scroller: None,
+            plain: (theme.accent, theme.on_accent),
+        };
         chip(&mut scene, theme, size, button);
     }
 
@@ -338,6 +375,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let column_wide = laid.width;
     laid.width = several.map_or(column_wide, |(count, _, each, across)| across * (count - 1) as f32 + each);
     for (at, item) in show.items.iter().enumerate() {
+        if on.is_some() && at == last {
+            continue;
+        }
         if at == lead {
             laid.width = column_wide;
         }
@@ -414,7 +454,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let edge = (size * 0.75).round().max(least);
     let inside = scene.scrollers.len() - 1;
     // A television's remote goes back by itself. A page with nothing to press keeps the button, to have the focus.
-    if leaves && viewport.tv && first.is_some() {
+    if leaves && viewport.tv && first.is_some() && on.is_none() {
         let bar = scene.node(NodeId::of(BACK)).map(|node| node.rect);
         if let Some(bar) = bar {
             scene.nodes.retain(|node| node.scroller.is_some() || node.rect.y < bar.y || node.rect.bottom() > bar.bottom());
@@ -989,15 +1029,21 @@ impl Laying<'_> {
     }
 
     fn tile_height(&mut self, tile: &Tile) -> f32 {
-        let line = if self.wraps(&tile.label) { 1.35 } else { 0.0 };
+        let line = if self.wraps(tile) { 1.35 } else { 0.0 };
         self.size * (line + if tile.detail.is_empty() { self.row } else { 4.2 })
     }
 
     /// Whether a line's name takes two lines: it is wrapped, not cut.
-    fn wraps(&mut self, label: &str) -> bool {
+    fn wraps(&mut self, tile: &Tile) -> bool {
         let name = TextStyle::new(self.size, self.theme.text).bold();
-        // The square, the arrow and the room round them.
-        self.text.measure(&tr(label), &name, 10_000.0).width > self.width - self.size * 5.3
+        // The square, the arrow and the room round them, and "This device" where the line says it.
+        let badge = if tile.here { self.badge_width() + self.size * 0.8 } else { 0.0 };
+        self.text.measure(&tr(&tile.label), &name, 10_000.0).width > self.width - self.size * 5.3 - badge
+    }
+
+    fn badge_width(&mut self) -> f32 {
+        let style = TextStyle::new(self.size * 0.75, self.theme.on_accent).bold().lines(1);
+        self.text.measure(&tr("This device"), &style, 10_000.0).width + self.size * 0.9
     }
 
     /// The card under lines that belong together.
@@ -1049,10 +1095,12 @@ impl Laying<'_> {
 
         let left = square.right() + pad;
         let ink = if tile.danger { self.theme.danger } else { self.theme.text };
-        let lines = if self.wraps(&tile.label) { 2_u8 } else { 1 };
+        let lines = if self.wraps(tile) { 2_u8 } else { 1 };
         let style = TextStyle::new(size, ink).bold().lines(lines.into());
         let end = self.width - pad - if key.is_some() { size * 1.1 } else { 0.0 };
-        let room = (end - left).max(size * 4.0);
+        // The badge has its own room at the end: the name stops short of it.
+        let badge = if tile.here { self.badge_width() + size * 0.4 } else { 0.0 };
+        let room = (end - left - badge).max(size * 4.0);
         // Its own name comes first: what it holds gets what is left.
         let label_w = self.text.measure(&label, &style, 10_000.0).width.min(room);
         let line = size * 1.35 * f32::from(lines);
@@ -1069,7 +1117,7 @@ impl Laying<'_> {
         if tile.here {
             let words = tr("This device");
             let style = TextStyle::new(size * 0.75, self.theme.on_accent).bold().lines(1).centered();
-            let wide = self.text.measure(&words, &style, 10_000.0).width + size * 0.9;
+            let wide = self.badge_width();
             let badge = Rect::new(right - wide, self.top + (height - size * 1.3) / 2.0, wide, size * 1.3);
             let paint = Paint::Box { fill: Fill::Solid(self.theme.accent), radius: size * 0.65, border: None };
             self.scene.push(&format!("{name}/here"), badge, self.scroller, paint);

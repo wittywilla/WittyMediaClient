@@ -48,7 +48,7 @@ impl Task {
             "queued" => tr("Waiting"),
             "done" => tr("Done"),
             "failed" => tr("Failed"),
-            "cancelled" => tr("Cancelled"),
+            "cancelled" => tr("Canceled"),
             "interrupted" => tr("Interrupted"),
             other => other.to_owned(),
         }

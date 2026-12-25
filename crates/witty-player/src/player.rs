@@ -256,7 +256,7 @@ impl Player {
             engine.open_with(MediaSource::File(path), options(start));
             return Ok(());
         }
-        url::Url::parse(url).map_err(|error| format!("The film's address is wrong: {error}."))?;
+        url::Url::parse(url).map_err(|error| format!("The movie's address is wrong: {error}."))?;
         lock(&self.shared.opened).asking = true;
         let (agent, shared, url) = (self.agent_for(url), self.shared.clone(), url.to_owned());
         std::thread::Builder::new()
@@ -289,7 +289,7 @@ impl Player {
                 drop(opened);
                 shared.wake();
             })
-            .map_err(|error| format!("The film couldn't be opened: {error}."))?;
+            .map_err(|error| format!("The movie couldn't be opened: {error}."))?;
         Ok(())
     }
 
@@ -589,10 +589,10 @@ impl Player {
     }
 
     /// The newest picture, at the size it was made.
-    pub fn frame(&mut self) -> Option<&VideoFrame> {
+    pub fn frame(&mut self) -> Option<&Arc<VideoFrame>> {
         self.shared.fresh.store(false, Ordering::Release);
         self.frame = self.engine.as_ref().and_then(|engine| engine.latest_frame());
-        self.frame.as_deref()
+        self.frame.as_ref()
     }
 
     /// The subtitles to show now, words or pictures.
@@ -655,15 +655,15 @@ enum Asked {
 fn ask(agent: &Agent, url: &str) -> Result<Asked, String> {
     use std::io::Read;
     let mut file = Ranged::new(agent.clone(), url);
-    let kind = file.kind().map_err(|error| format!("The film can't be reached: {error}."))?.map(str::to_owned);
+    let kind = file.kind().map_err(|error| format!("The movie can't be reached: {error}."))?.map(str::to_owned);
     if !remote::is_playlist(kind.as_deref(), url) {
         return Ok(Asked::File(file));
     }
     let mut text = Vec::new();
     file.take(16 << 20)
         .read_to_end(&mut text)
-        .map_err(|error| format!("The film's playlist stopped coming: {error}."))?;
-    let url = url::Url::parse(url).map_err(|error| format!("The film's address is wrong: {error}."))?;
+        .map_err(|error| format!("The movie's playlist stopped coming: {error}."))?;
+    let url = url::Url::parse(url).map_err(|error| format!("The movie's address is wrong: {error}."))?;
     Playlist::from_text(agent, &url, &text).map(Asked::Hls)
 }
 

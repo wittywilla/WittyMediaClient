@@ -336,8 +336,8 @@ fn help(hands: Hands) -> Vec<Item> {
         text("Connection check follows the way to your server one step at a time and says what to try."),
         text("This app's log has what the app wrote about itself. It stays on this device until you send or share it."),
         text("If the app stopped unexpectedly, its report is under Crash reports."),
-        Item::Heading("Licences".into()),
-        text("The licences of everything this app ships are in Settings, under About and licenses."),
+        Item::Heading("Licenses".into()),
+        text("The licenses of everything this app ships are in Settings, under About and licenses."),
     ]);
     items
 }

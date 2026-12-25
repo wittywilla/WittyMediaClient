@@ -54,7 +54,7 @@ fn a_known_crate_is_found_and_its_licence_text_opens() {
     sam.press("wgpu ");
     // Its page: the licence, where its source is, and the licence's own words.
     let page = words(&sam.scene).join("\n");
-    assert!(page.contains("Licence: "), "{page}");
+    assert!(page.contains("License: "), "{page}");
     assert!(page.contains("https://"), "{page}");
     assert!(page.contains("Permission is hereby granted") || page.contains("Apache License"), "{page}");
     // Each paragraph can be reached with a key, a remote or a screen reader.

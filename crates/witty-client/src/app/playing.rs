@@ -84,6 +84,8 @@ pub(super) struct Watch {
     tapped: Option<(Instant, f32)>,
     /// The last press was a mouse's, or one has moved over the window since, so a press is a click.
     mouse: bool,
+    /// The last press was a finger's.
+    pub(super) finger: bool,
     /// When to draw the mark of a skip again.
     mark_due: Option<Instant>,
     /// The last step by a key: when, which way, and how many came in a row.
@@ -118,6 +120,7 @@ impl Watch {
             flipped: false,
             tapped: None,
             mouse: false,
+            finger: false,
             mark_due: None,
             stepped: None,
             language: sys_locale::get_locale(),
@@ -230,6 +233,13 @@ impl Client {
                 (Kind::Subtitles, None) if choice.is_none() => self.habits.subtitles = Subtitles::Off,
                 _ => {}
             }
+            if let Some(series) = self.film.as_ref().and_then(|film| film.series.clone()) {
+                let (audio, subtitles) = (self.habits.audio.clone(), self.habits.subtitles.clone());
+                self.habits.chose(&series, |show| match kind {
+                    Kind::Audio => show.audio = audio,
+                    Kind::Subtitles => show.subtitles = subtitles,
+                });
+            }
             self.keep_habits();
             ask.announce(choice.map_or_else(|| "Subtitles off".to_owned(), |choice| choice.label.clone()));
         }
@@ -272,7 +282,7 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let item = film.item.clone();
-        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         film.view.asked = want;
         self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         let at = (place * 1000.0) as i64;
@@ -732,7 +742,7 @@ impl Client {
                     return true;
                 }
                 let named =
-                    Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+                    Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
                 let item = film.item.clone();
                 self.play(item, false, Some(named));
             }
@@ -755,6 +765,12 @@ impl Client {
             screens::OPEN_KEYS => self.open_page(More::Shortcuts),
             screens::ROTATE => self.turn_film(ask),
             screens::SMALL => self.float(ask),
+            screens::AIRPLAY => {
+                if let Some(film) = &mut self.film {
+                    film.sheet = None;
+                }
+                self.air(ask);
+            }
             screens::PAD_CARD | screens::FIND => {}
             screens::SAID => self.what_was_said(ask),
             screens::KEEP_WATCHING => self.keep_watching(),
@@ -976,12 +992,14 @@ impl Client {
     /// What the press that is beginning is made with: only a mouse's is a click, a finger or a pen taps.
     pub(super) fn pointed(&mut self, pointer: witty_shell::Pointer) {
         self.playing.mouse = pointer == witty_shell::Pointer::Mouse;
+        self.playing.finger = pointer == witty_shell::Pointer::Touch;
     }
 
     /// The mouse moved: the controls come, and stay while it does.
     pub(super) fn mouse_moved(&mut self, ask: &mut Ask) {
         // A finger never stirs the pointer; a press says for itself ([`Self::pointed`]).
         self.playing.mouse = true;
+        self.playing.finger = false;
         if !matches!(self.screen, Screen::Player) {
             return;
         }

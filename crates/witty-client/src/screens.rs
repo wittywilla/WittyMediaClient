@@ -21,7 +21,7 @@ pub mod cast;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
-    PAD_CARD, PREPARING, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
+    AIRPLAY, PAD_CARD, PREPARING, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
@@ -1182,7 +1182,6 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     }
     let (width, height) = viewport.size;
     let text = captions.words.join("\n");
-    let lines = text.lines().count().clamp(1, 6);
     let scale = match captions.look.size {
         SubtitleSize::Small => 1.1,
         SubtitleSize::Normal => 1.4,
@@ -1210,11 +1209,17 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         },
         _ => captions.look.style,
     };
-    let points = size * scale * comfort.caption_scale;
-    let high = points * 1.35 * lines as f32;
+    // A phone held sideways has little height, so the words may not take too much of it.
+    let points = (size * scale * comfort.caption_scale).min(height * 0.075 * comfort.caption_scale);
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
+    // A long line wraps, and each row of it needs room, or it would be cut off.
+    let rows = text.lines().map(|line| (about_wide(line, points) / wide).ceil().max(1.0) as usize).sum::<usize>();
+    let lines = rows.clamp(1, 6);
+    let high = points * 1.35 * lines as f32;
     let x = (width - wide) / 2.0;
-    let bottom = height - viewport.insets.bottom - if controls { size * 13.0 } else { size * 3.0 };
+    // Over the controls: on a low window that is just over the time line, under the buttons in the middle.
+    let lift = if height < size * 34.0 { size * 8.5 } else { size * 13.0 };
+    let bottom = height - viewport.insets.bottom - if controls { lift } else { size * 3.0 };
     let rect = Rect::new(x, bottom - high, wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
@@ -2628,12 +2633,12 @@ pub(crate) fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: u
 pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Customise) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
-    let mut scene = Scene::new("Customise", viewport.size, theme);
+    let mut scene = Scene::new("Customize", viewport.size, theme);
     let (chip_h, gap) = (size * 2.6, size * 0.5);
     let plain = (theme.card, theme.text);
     let mut y = viewport.insets.top + size;
 
-    let words = format!("Customise {}", view.title);
+    let words = format!("Customize {}", view.title);
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(&words, &style, width).height;
     let paint = Paint::Text { text: words.clone(), style };
@@ -3424,7 +3429,7 @@ pub fn pick_colour(
     let mut scene = Scene::new("PickColour", viewport.size, theme);
     let (chip_h, gap) = (size * 2.6, size * 0.5);
     let mut y = viewport.insets.top + size;
-    let words = format!("Colour for {}", pick.label);
+    let words = format!("Color for {}", pick.label);
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(&words, &style, width).height;
     let paint = Paint::Text { text: words.clone(), style };
@@ -3439,7 +3444,7 @@ pub fn pick_colour(
     let mut order = 0;
     let mut first = None;
     let grid = Rect::new(x + (width - grid_w) / 2.0, y, grid_w, 4.0 * (cell + gap) - gap);
-    let group = choices(&mut scene, "modform/swatches", grid, None, "Colours");
+    let group = choices(&mut scene, "modform/swatches", grid, None, "Colors");
     for (at, (name, hex)) in crate::modform::SWATCHES.iter().enumerate() {
         let (col, row) = (at % columns, at / columns);
         let (left, above) = (x + (width - grid_w) / 2.0 + col as f32 * (cell + gap), y + row as f32 * (cell + gap));
@@ -3479,7 +3484,7 @@ pub fn pick_colour(
     let focus = Focus { order, group: Some("modform/code".into()) };
     let field = Typed {
         key: HEX,
-        label: "Colour code",
+        label: "Color code",
         shown: &pick.text,
         spoken: pick.text.clone(),
         rect,
@@ -3496,7 +3501,7 @@ pub fn pick_colour(
             Some(Access::new(Role::Alert, note));
     }
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let bar = [(PICK_CANCEL, "Cancel", false), (PICK_USE, "Use this colour", true)];
+    let bar = [(PICK_CANCEL, "Cancel", false), (PICK_USE, "Use this color", true)];
     for (rect, (key, words, main)) in across(x, bar_y, width, chip_h, gap, bar.len()).zip(bar) {
         let focus = Focus { order: 100_000 + rect.x as u32, group: Some("modform/bar".into()) };
         let plain = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
@@ -3694,6 +3699,8 @@ pub struct Servers<'a> {
     pub back: bool,
     /// What is in the field a server is added by.
     pub typed: &'a str,
+    /// The last press was a finger's: nothing is said of dragging a file.
+    pub finger: bool,
 }
 
 /// How looking for servers on the network goes.

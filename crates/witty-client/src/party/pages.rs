@@ -359,7 +359,7 @@ fn outside(view: &View, info: &Info, cx: &Cx<'_>) -> Vec<Item> {
         _ if !info.can_start => out.push(quiet("This profile can't start a watch party right now.")),
         None if cx.disc => {
             out.push(quiet(
-                "A disc plays here, and a party can't follow one. To start a party, play a film, an episode or music.",
+                "A disc plays here, and a party can't follow one. To start a party, play a movie, an episode or music.",
             ));
             // What does work: the disc itself can go on on another of this person's devices.
             if cx.elsewhere {

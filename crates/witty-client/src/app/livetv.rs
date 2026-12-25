@@ -857,6 +857,19 @@ impl Client {
         });
     }
 
+    /// The guide's buttons act on the channel that is highlighted. With none, this says so: the server would only
+    /// answer that the channel is missing.
+    pub(super) fn live_unpicked(&mut self, op: &str, item: &str, ask: &mut Ask) -> bool {
+        let unpicked = op == "wittytv:guide.favourite" && item.is_empty();
+        if unpicked {
+            let words = "Highlight a channel first.";
+            ask.announce(words.to_owned());
+            self.live_say(words.to_owned(), true);
+            ask.refresh();
+        }
+        unpicked
+    }
+
     /// A page's own command is on its way: one that chooses the channels chooses them for the player as well.
     pub(super) fn live_commanded(&mut self, op: &str, item: &str) {
         if op == "wittytv:guide.choose" {

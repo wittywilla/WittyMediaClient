@@ -304,6 +304,7 @@ pub enum Pixels<'a> {
     Rgba(&'a [u8]),              // 8-bit, tight rows, opaque
     Nv12(Planes<'a>),            // 8-bit 4:2:0, Y then interleaved UV
     P010(Planes<'a>),            // 10-bit 4:2:0, little-endian u16, code << 6
+    Held(&'a dyn Held),          // NV12 or P010 in the graphics card's memory, as the system's decoder left it
 }
 pub struct Planes<'a> { pub y: &'a [u8], pub y_stride: usize, pub uv: &'a [u8], pub uv_stride: usize } // strides in bytes
 pub struct Hdr { pub transfer: Transfer /* Pq | Hlg */, pub primaries: Primaries /* Bt2020 */, pub peak_nits: Option<f32> }
@@ -328,6 +329,17 @@ Decisions, with reasons:
 5. **Tests:** the WGSL is parsed and validated with naga; the PQ and HLG curves, the matrices, NV12 and P010 are checked
    on made-up pixels with known values; a GPU test (skipped without a GPU) compares the shader with the CPU on six
    frame kinds.
+
+6. **On Apple's systems a picture stays where VideoToolbox put it** (`system/surface.rs`): its planes become Metal textures
+   through the system's texture store, and the converter reads those. When that fails once, or the processor decoded the
+   picture, the planes are copied as everywhere else. A test on a Mac decodes HEVC it encodes itself and compares the two
+   ways pixel by pixel. The small window gets the decoder's own buffer, or a copy when subtitles have to be drawn in it.
+
+7. **HDR on Apple's screens that have it, and ten bits:** while a film of ten bits is on, the window is drawn in
+   `Rgba16Float` (`witty-shell`'s `bright.rs`), as sRGB writes colours. With HDR, on a screen that can be brighter than
+   white, white is 203 nits (ITU-R BT.2408) and brighter light goes on past 1, bent to what the screen gives at that moment
+   (ITU-R BT.2390). On other screens the film is tone-mapped as in 2, without being cut to eight bits. The window is as it
+   was once the film is gone. An Apple TV is asked for the film's frame rate and range (`system/display.rs`).
 
 Tests never make a sound: the engine's tests (`witty-player`) play the made-up clips on `wmp-media`'s null sink, from a
 file, from a small HTTP server by ranges, and as HLS, and check pictures, tracks, chapters, seeking and failures.

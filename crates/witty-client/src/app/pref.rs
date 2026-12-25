@@ -701,7 +701,7 @@ mod tests {
     use witty_shell::{App, Comfort, Waker};
 
     fn client(prefs: Prefs) -> Client {
-        let mut client = Client::new(&Waker::new(|| {}), Err("no film plays in this test".into()), None);
+        let mut client = Client::new(&Waker::new(|| {}), Err("no movie plays in this test".into()), None);
         client.prefs = prefs;
         client
     }

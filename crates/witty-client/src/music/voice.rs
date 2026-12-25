@@ -72,7 +72,7 @@ pub const CONTROLS: [Control; 15] = [
     Control {
         group: "Voice dynamics and place",
         label: "Pan",
-        help: "Left or right of centre",
+        help: "Left or right of center",
         min: -100.0,
         max: 100.0,
         step: 5.0,
@@ -216,7 +216,7 @@ pub fn words(at: usize, value: f32) -> String {
     let Some(control) = CONTROLS.get(at) else { return String::new() };
     let whole = value.round();
     match control.unit {
-        "" if value == 0.0 => "Centre".to_owned(),
+        "" if value == 0.0 => "Center".to_owned(),
         "" => format!("{}% {}", whole.abs(), if value < 0.0 { "left" } else { "right" }),
         "Hz" if value <= control.off => "Off".to_owned(),
         "dB" => format!("{}{whole} dB", if value > 0.0 { "+" } else { "" }),

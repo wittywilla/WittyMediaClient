@@ -49,7 +49,7 @@ impl Group {
 
     pub const fn heading(self) -> &'static str {
         match self {
-            Self::Films => "Films",
+            Self::Films => "Movies",
             Self::Shows => "Shows",
             Self::Discs => "Discs",
             Self::Videos => "Videos",
@@ -530,7 +530,7 @@ mod tests {
             .map(|(group, hits)| (group.heading(), hits.into_iter().map(|hit| hit.id.as_str()).collect()))
             .collect();
         let want =
-            [("Films", vec!["c"]), ("Music", vec!["b", "d"]), ("Radio", vec!["e"]), ("Everything else", vec!["a"])];
+            [("Movies", vec!["c"]), ("Music", vec!["b", "d"]), ("Radio", vec!["e"]), ("Everything else", vec!["a"])];
         assert_eq!(groups, want);
     }
 

@@ -942,7 +942,7 @@ impl Client {
             self.work.start(move || {
                 // The place in what is over is its end, so that the server knows it was heard.
                 if let Some(all) = done.1
-                    && let Err(error) = api.progress(&done.0, all)
+                    && let Err(error) = api.progress(&done.0, all, None)
                 {
                     log::warn!("The end of a song wasn't saved: {error}");
                 }
@@ -982,7 +982,7 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return false };
         let (item, at) = (film.item.clone(), film.status.position);
-        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         log::warn!("A title failed at {at:.0} s and is asked for again");
         let mut want = Session::request(self.viewing.of(&item), &self.viewing);
         want.quality = crate::video::quality::Quality::P480;

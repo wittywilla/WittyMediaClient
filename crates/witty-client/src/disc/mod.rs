@@ -141,7 +141,7 @@ pub fn title_row(number: i64, main: bool, playing: bool) -> Row {
         chosen: playing,
         works: true,
         look: Look::Radio,
-        detail: main.then(|| "The main film".to_owned()),
+        detail: main.then(|| "The main movie".to_owned()),
         ..Row::default()
     }
 }
@@ -1670,7 +1670,7 @@ impl Deck {
                 foot.push(Press::new(draw::ANGLE, words, words));
             }
         } else {
-            foot.push(Press::new(draw::RESUME, "Resume", "Resume the film"));
+            foot.push(Press::new(draw::RESUME, "Resume", "Resume the movie"));
             foot.push(Press::new(draw::FILM, "Play movie", "Play movie").main());
             match plan::onward(&self.show.on) {
                 Some(plan::Onward::Skip) => foot.push(Press::new(draw::ONWARD, "Skip", "Skip")),
@@ -1766,7 +1766,7 @@ impl Deck {
         if !menu {
             let words = match (self.show.is_bdj(), self.show.title()) {
                 (true, _) => "Disc's own programs. The arrows and Enter go to the disc.",
-                (false, Some(_)) => "The film. Enter plays or pauses, left and right step through it.",
+                (false, Some(_)) => "The movie. Enter plays or pauses, left and right step through it.",
                 (false, None) => "The disc's picture. Enter shows the controls.",
             };
             picture_node.focus = Some(Focus { order: 0, group: None });

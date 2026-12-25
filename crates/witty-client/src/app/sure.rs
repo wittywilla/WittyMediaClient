@@ -256,7 +256,7 @@ impl Client {
             SURE_PASSWORD | SURE_CODE | SURE_GO => self.sure_go(ask),
             SURE_CANCEL => {
                 self.sure_back();
-                ask.announce("Cancelled");
+                ask.announce("Canceled");
             }
             _ => return false,
         }
@@ -343,7 +343,7 @@ mod tests {
     use super::*;
 
     fn client(address: String) -> Client {
-        let mut client = Client::new(&Waker::new(|| {}), Err("no film plays in this test".into()), None);
+        let mut client = Client::new(&Waker::new(|| {}), Err("no movie plays in this test".into()), None);
         client.api = Some(Api::resume(address, "Sam".into(), "a token".to_owned().into()));
         client
     }

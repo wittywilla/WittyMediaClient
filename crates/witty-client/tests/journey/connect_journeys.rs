@@ -287,7 +287,7 @@ fn a_code_is_asked_of_a_server_used_before_with_no_address_typed() {
     tv.signs_in();
     tv.app.sign_out();
     tv.restart();
-    tv.press("Enter an address");
+    tv.at_the_form();
     tv.press("Enter a code");
     tv.type_in("Code", REDEEM_CODE);
     tv.until("Home", home);

@@ -110,6 +110,8 @@ pub struct View<'a> {
     pub turns: bool,
     /// Picture in picture can be asked for by a button.
     pub pip: bool,
+    /// It can be handed to the system's player, for AirPlay.
+    pub airplay: bool,
     pub scenes: bool,
     pub served: bool,
     /// The title isn't one of a queue, though something follows it.
@@ -406,7 +408,7 @@ mod tests {
     fn the_small_player_has_a_picture_and_three_buttons_inside_the_window() {
         let viewport = viewport();
         let mut scene = Scene::new("Page", viewport.size, &theme());
-        let (picture, ids) = mini(&mut scene, &viewport, &theme(), &Mini { title: "Made-up film", subtitle: Some("Part 2"), paused: false }, 0.0);
+        let (picture, ids) = mini(&mut scene, &viewport, &theme(), &Mini { title: "Made-up movie", subtitle: Some("Part 2"), paused: false }, 0.0);
         assert_eq!(ids.len(), 3);
         assert!(picture.w > 0.0 && picture.right() <= viewport.size.0 && picture.bottom() <= viewport.size.1);
         assert!(scene.nodes.iter().any(|node| node.paint == Paint::Video));

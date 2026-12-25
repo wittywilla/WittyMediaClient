@@ -555,7 +555,7 @@ impl Menu {
         heading(ui, "place/light", RIGHT, TOP, "Light");
         self.slider(ui, text, Slider::Lamps);
         let y = TOP + 44.0 + SLIDER + 12.0;
-        let about = "The film lights the walls, as in a real cinema.";
+        let about = "The movie lights the walls, as in a real cinema.";
         let high = switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
         if self.prefs.takes_tv() {
             let about = "A television set in this room, to cast to.";
@@ -640,8 +640,8 @@ impl Menu {
         let theme = ui.theme;
         let mut y = TOP;
         let buttons = [
-            ("recentre", "Recentre", "Puts the screen straight ahead of you."),
-            ("lie", "Lying down", "Turns everything towards where you look."),
+            ("recentre", "Recenter", "Puts the screen straight ahead of you."),
+            ("lie", "Lying down", "Turns everything toward where you look."),
             ("reset", "Reset", "Puts the screen and panel back as they started."),
         ];
         for (item, words, about) in buttons {
@@ -659,7 +659,7 @@ impl Menu {
         let auto = self.shape.is_none();
         let shape = self.shape.unwrap_or(self.found);
 
-        heading(ui, "picture/how", LEFT, TOP, "How the film is shown");
+        heading(ui, "picture/how", LEFT, TOP, "How the movie is shown");
         let rect = Rect::new(LEFT, TOP + 44.0, COLUMN, 92.0);
         let fill = if auto { theme.accent.with_opacity(0.2) } else { theme.card };
         let border = if auto { (3.0, theme.accent) } else { (1.0, theme.border) };

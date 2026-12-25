@@ -209,7 +209,7 @@ fn transport(playing: &Playing<'_>, u: f32) -> Vec<Control<'static>> {
 /// The time gone and the whole length.
 fn elapsed(playing: &Playing<'_>) -> String {
     match playing.duration {
-        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position.min(duration)), clock(duration)),
         _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     }
 }
@@ -476,30 +476,50 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     key(if film { player_sheet::OPTIONS } else { SETTINGS }, "…", "More: speed, quality, chapters and more", true);
     keys.truncate(TV_MOST);
 
-    let wide_of = |words: &str| (words.chars().count() as f32 * letters * 0.6 + letters * 1.6).max(tall * 1.5);
-    let all: f32 = keys.iter().map(|one| wide_of(&one.1)).sum::<f32>() + gap * keys.len().saturating_sub(1) as f32;
+    // Previous, play and next are drawn, as on the web; play is a circle a little larger than the rest.
+    let round = tall * 1.2;
+    let picture = |key: &str| match key {
+        PREVIOUS => Some(PREV),
+        NEXT => Some(SKIP_ON),
+        PLAY_PAUSE => Some(if playing.paused { PLAY } else { PAUSE }),
+        _ => None,
+    };
+    let wide_of = |key: &str, words: &str| match key {
+        PLAY_PAUSE => round,
+        PREVIOUS | NEXT => tall * 1.2,
+        _ => (words.chars().count() as f32 * letters * 0.6 + letters * 1.6).max(tall * 1.5),
+    };
+    let all: f32 = keys.iter().map(|one| wide_of(one.0, &one.1)).sum::<f32>() + gap * keys.len().saturating_sub(1) as f32;
     let mut x = (width - all) / 2.0;
     for (order, (key, words, spoken, works)) in keys.into_iter().enumerate() {
-        let wide = wide_of(&words);
-        let rect = Rect::new(x, row - tall / 2.0, wide, tall);
+        let wide = wide_of(key, &words);
+        let high = if key == PLAY_PAUSE { round } else { tall };
+        let rect = Rect::new(x, row - high / 2.0, wide, high);
         x += wide + gap;
         let main = key == PLAY_PAUSE;
         let fade = |colour: Rgba| if works { colour } else { colour.with_opacity(0.5) };
         let fill = if main { theme.accent } else { black(150) };
         let ink = fade(if main { theme.on_accent } else { WHITE });
         let border = (!main).then_some((1.0, WHITE.with_opacity(0.24)));
-        let node = scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: letters * 0.5, border });
+        let radius = if main { high / 2.0 } else { letters * 0.5 };
+        let node = scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius, border });
         node.focus = Some(Focus { order: order as u32 + 1, group: Some("player/row".to_owned()) });
         node.action = works.then_some(Action::App(key));
         node.access = Some(Access::new(Role::Button, spoken).disabled(!works));
-        let inside = Rect::new(x - wide - gap, row - letters * 0.65, wide, letters * 1.3);
-        let style = TextStyle::new(letters, ink).bold().centered();
-        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words, style });
+        if let Some(path) = picture(key) {
+            let side = letters * if main { 1.9 } else { 1.4 };
+            let at = Rect::new(rect.x + (wide - side) / 2.0, row - side / 2.0, side, side);
+            scene.push(&format!("{key}/icon"), at, None, Paint::Icon { name: format!("outline:{path}"), color: ink });
+        } else {
+            let inside = Rect::new(rect.x, row - letters * 0.65, wide, letters * 1.3);
+            let style = TextStyle::new(letters, ink).bold().centered();
+            scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words, style });
+        }
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
     let time = match playing.duration {
-        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position), clock(duration)),
+        Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position.min(duration)), clock(duration)),
         _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     };
     let track_y = row - tall / 2.0 - letters * 1.4;

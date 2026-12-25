@@ -274,7 +274,7 @@ pub fn scene(
                     let clip = shot.kind == "video";
                     let mut said = format!("{} {}", if clip { "Video" } else { "Photo" }, shot.title);
                     if shot.favorite {
-                        said.push_str(", favourite");
+                        said.push_str(", favorite");
                     }
                     let url = tile(shot.id, pixels);
                     let key = format!("gallery/photo/{}", shot.id);

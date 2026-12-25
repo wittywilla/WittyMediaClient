@@ -49,6 +49,14 @@ impl Artwork {
         true
     }
 
+    /// The wide pictures that are here now, for the screen saver.
+    pub fn backdrops(&self) -> Vec<String> {
+        let mut found: Vec<String> =
+            self.known.keys().filter(|url| url.contains("backdrop") && !url.starts_with("local:") && self.pictures.contains(url)).cloned().collect();
+        found.sort();
+        found
+    }
+
     /// Forgets every picture, so what the server has changed is fetched again.
     pub fn forget(&mut self) {
         // A server's kept mark is this device's own, and the list of servers shows it: it is read only once a run.
