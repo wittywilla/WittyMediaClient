@@ -36,14 +36,14 @@ witty-mock-server = { git = "https://github.com/wittywilla/WittyMediaSDK", rev =
 witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "2256926e5523a6d79c6f47c6c704dd261086e18b" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "2256926e5523a6d79c6f47c6c704dd261086e18b" }
 witty-app-credits = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "2256926e5523a6d79c6f47c6c704dd261086e18b" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "45ae8c39fec8ed144ec59d87139d2d4fcb5cccef" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "a818148e9f0781bf1d6cd58d3faa11c61634bfaf" }
 # The server's own node for private connections from away, which is the device's too.
-wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "45ae8c39fec8ed144ec59d87139d2d4fcb5cccef" }
+wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "a818148e9f0781bf1d6cd58d3faa11c61634bfaf" }
 # Reads the files that hold an invitation. By branch, as the server names it, or there are two copies of its codes.
 wittyrelay-file = { git = "https://github.com/wittywilla/WittyRelay", branch = "testing" }
 # The server's voice removal, run on this device's own sound.
-witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "45ae8c39fec8ed144ec59d87139d2d4fcb5cccef" }
-wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "45ae8c39fec8ed144ec59d87139d2d4fcb5cccef" }
+witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "a818148e9f0781bf1d6cd58d3faa11c61634bfaf" }
+wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "a818148e9f0781bf1d6cd58d3faa11c61634bfaf" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "f1420f7f4258ff7d1cfd4695c1ecc8dae399fdc7" }
 
