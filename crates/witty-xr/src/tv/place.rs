@@ -160,7 +160,8 @@ mod tests {
                     spot.about(Vec3::ZERO).z
                 )) < 1e-5
             );
-            assert!(floor(behind, &spot) <= 0.0);
+            // In the theatre it stands up among the seats' backs.
+            assert!(floor(behind, &spot) <= SEAT_BACKS, "{kind:?}");
         }
         let row = plan(Kind::Theatre).rows[3].at;
         let on = Spot { x: 0.0, z: row.z, turn: 0.0 };

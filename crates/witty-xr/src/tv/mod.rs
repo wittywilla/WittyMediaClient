@@ -1039,12 +1039,12 @@ mod tests {
         assert!(tv.shown().film > 0.99 && tv.shown().snow < 0.01);
         let rods = tv.here.as_ref().unwrap().1.rods.unwrap();
         let home = choice.spot(room.behind).pose(0.0);
-        for (which, to) in [(0, Vec3::new(0.6, 1.0, -2.0)), (1, Vec3::new(-0.6, 1.0, -2.0))] {
+        for (which, to) in [(0, Vec3::new(0.6, 1.0, 0.0)), (1, Vec3::new(-0.6, 1.0, 0.0))] {
             let ray = towards(Vec3::new(0.0, 1.2, 0.0), home.point(rods[which].0.lerp(rods[which].1, 0.9)));
             let aim = tv.aim(&ray, &choice, &room, None).expect("a rod");
             assert_eq!(aim.target.deed, Deed::Rod(which));
             tv.press(1, &ray, &aim, false, (&choice, &room));
-            tv.held(1, &towards(ray.at, to), Vec2::ZERO, false, (&mut choice, &room), DT);
+            tv.held(1, &towards(ray.at, home.point(to)), Vec2::ZERO, false, (&mut choice, &room), DT);
             tv.release(1);
         }
         run(&mut tv, &choice);
