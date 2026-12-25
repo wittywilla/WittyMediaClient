@@ -78,7 +78,8 @@ fn the_settings_open_from_the_menu_and_back_leaves_them() {
     open_page(&mut sam, "Password", "Current password");
     sam.back();
     assert!(said(&sam, "Account"));
-    sam.press("Done");
+    // On a computer the top menu stays and nothing at the foot closes the page: Back does.
+    sam.back();
     sam.until("Home", home);
 }
 
