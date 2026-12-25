@@ -319,9 +319,21 @@ pub fn legend_room(viewport: &Viewport, hand: Hand) -> f32 {
     viewport.insets.bottom.max(size) + size * 2.2
 }
 
-/// The keys and what they do, in a strip at the foot of the screen.
-pub fn legend(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, hand: Hand) {
-    strip(scene, viewport, theme, text, hand, legend_of(hand).to_vec());
+/// The keys and what they do, in a strip at the foot of the screen. `plays` is that what has focus can be played
+/// where it is, which a remote does with its Play/Pause.
+pub fn legend(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    hand: Hand,
+    plays: bool,
+) {
+    let mut keys = legend_of(hand).to_vec();
+    if plays && hand == Hand::Remote {
+        keys.push(("Play/Pause", "Play now"));
+    }
+    strip(scene, viewport, theme, text, hand, keys);
 }
 
 /// What a screen where the layout is arranged is doing, which says what its keys are for.
