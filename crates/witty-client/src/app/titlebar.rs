@@ -26,6 +26,7 @@ const AWAY: &str = "titlebar/help/away";
 const LOGS: &str = "titlebar/help/logs";
 const COPY: &str = "titlebar/help/copy";
 const ABOUT: &str = "titlebar/help/page";
+const KEYS: &str = "titlebar/keys";
 
 /// Where the focus order of the bar starts: after everything of the screen's.
 const ORDER: u32 = 1_000_000;
@@ -106,6 +107,9 @@ impl Client {
         if self.api.is_some() {
             lines.push((AWAY, "Away from home…"));
         }
+        if crate::keys_page::offered() {
+            lines.push((KEYS, "Keyboard shortcuts"));
+        }
         lines.extend([(LOGS, "Open logs folder"), (COPY, "Copy diagnostic info"), (ABOUT, "Help and diagnostics")]);
         let clear = Paint::Box { fill: Fill::Solid(witty_scene::Rgba([0, 0, 0, 0])), radius: 0.0, border: None };
         let under = Rect::new(0.0, top, width, (scene.size.1 - top).max(0.0));
@@ -151,7 +155,12 @@ impl Client {
         }
         let menu = std::mem::take(&mut self.frame_bar.menu);
         ask.refresh();
+        // A line that leads somewhere puts the list of keys away.
+        if !matches!(name, HELP | MINIMIZE | MAXIMIZE) {
+            self.keys_sheet = false;
+        }
         match name {
+            KEYS => self.keys_sheet = true,
             MINIMIZE => ask.frame(FrameDo::Minimize),
             MAXIMIZE => ask.frame(FrameDo::ToggleMaximize),
             CLOSE => ask.frame(FrameDo::Close),

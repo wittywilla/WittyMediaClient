@@ -3917,7 +3917,9 @@ impl App for Client {
             return saver;
         }
         if self.keys_sheet {
-            return self.keys_scene(&viewport, before, text);
+            let mut scene = self.keys_scene(&viewport, before, text);
+            self.draw_frame(&mut scene, &viewport);
+            return scene;
         }
         let mut scene = self.reached(scene, &viewport, before, text);
         self.stand_behind(&mut scene, &viewport);
@@ -4892,7 +4894,8 @@ impl App for Client {
             return ask.refresh();
         }
         self.someone_there();
-        if self.keys_sheet {
+        // Over the list of keys, only its way back and the title bar are pressed.
+        if self.keys_sheet && !matches!(action, Action::App(name) if name.starts_with("titlebar/")) {
             if matches!(action, Action::Back) || matches!(action, Action::App(name) if name == crate::settings_screens::BACK) {
                 self.keys_sheet = false;
                 ask.refresh();
