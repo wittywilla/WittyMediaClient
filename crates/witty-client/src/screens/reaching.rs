@@ -80,6 +80,10 @@ pub(super) fn glow(scene: &mut Scene, theme: &Theme) {
 fn mark(form: &mut Form<'_>, theme: &Theme, face: &Face) {
     let size = form.size;
     glow(&mut form.scene, theme);
+    // No server is known yet, as when a code is typed before one was picked: no empty badge over the screen.
+    if face.name.is_empty() {
+        return;
+    }
     let side = size * 3.6;
     let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
     face.badge(&mut form.scene, theme, "mark", rect, None);
