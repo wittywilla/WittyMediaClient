@@ -61,6 +61,8 @@ pub enum Page {
     LeaveByPin,
     /// What a profile with limits watched and was refused.
     Report,
+    /// A child asks a parent for one title, and sees what became of it.
+    AskTitle,
 }
 
 impl Page {
@@ -85,6 +87,7 @@ impl Page {
             Self::History => "History",
             Self::LeaveByPin => "Leave this profile",
             Self::Report => "Report",
+            Self::AskTitle => "Ask for a title",
         }
     }
 
@@ -104,6 +107,8 @@ pub enum Line {
     Tags,
     Genre,
     Find,
+    /// The title a child asks a parent for.
+    Words,
     /// The parent's name, password and code, and the parents' PIN.
     Parent,
     ParentPassword,
@@ -195,6 +200,10 @@ pub enum Do {
     Give,
     /// Asks whoever looks after this profile for more time, from where they are.
     AskMore,
+    /// Sends the title typed on the ask-for-a-title page.
+    SendTitle,
+    /// Reads the answers to what was asked for.
+    CheckTitles,
     SwitchProfile,
     HistoryDays(i32),
     HistoryMore,
@@ -372,6 +381,8 @@ pub struct Room {
     /// Whether deleting the history was asked for, and not yet meant.
     clears: bool,
     texts: std::collections::BTreeMap<Line, String>,
+    /// The titles this profile has asked for, newest first, as the server last said.
+    asked_titles: Vec<titles::Request>,
 }
 
 impl Room {
@@ -402,6 +413,7 @@ impl Room {
             report: Read::Waiting,
             report_clears: false,
             texts: Default::default(),
+            asked_titles: Vec::new(),
         }
     }
 
@@ -482,6 +494,7 @@ impl Room {
                 self.want_choices()
             }
             Page::Libraries | Page::Titles => self.want_choices(),
+            Page::AskTitle => self.mine.may_ask_for_titles().then_some(Ask::TitleRequests),
             Page::Time => {
                 self.time = None;
                 self.whose.clone().map(Ask::ScreenTime)
@@ -636,6 +649,17 @@ impl Room {
                 }
                 return changes(self, &mut |draft| draft.treat(named, &id, treat));
             }
+            Do::SendTitle => {
+                let words = self.text(Line::Words).trim().to_owned();
+                if !titles::words_fit(&words) {
+                    return say("Type the title in up to 200 letters.");
+                }
+                if !self.mine.may_ask_for_titles() {
+                    return say("Titles can't be asked for on this profile.");
+                }
+                return Turn::Ask(Ask::RequestTitle(words, None));
+            }
+            Do::CheckTitles => return Turn::Ask(Ask::TitleRequests),
             Do::Find => {
                 let words = self.text(Line::Find).trim().to_owned();
                 if words.is_empty() {
@@ -844,6 +868,7 @@ impl Room {
             (Page::LeaveByPin, Line::ParentPin) => self.press(Do::LeaveByPin),
             (Page::Parent, Line::ParentPassword) if !self.code_needed => self.press(Do::Give),
             (_, Line::Find) => self.press(Do::Find),
+            (Page::AskTitle, Line::Words) => self.press(Do::SendTitle),
             (_, Line::Genre) => self.press(Do::AddGenre),
             (_, Line::Tags) => self.press(Do::SaveLimits),
             _ => return None,
@@ -997,6 +1022,12 @@ impl Room {
                 return Turn::Back(format!("{} more today.", limits::length(minutes)));
             }
             (Ask::Mine, Told::Mine(mine)) => self.mine = mine,
+            (Ask::TitleRequests, Told::Titles(list)) => self.asked_titles = list,
+            (Ask::RequestTitle(..), Told::TitleAsked(one)) => {
+                self.store(Line::Words, String::new());
+                self.asked_titles.insert(0, one);
+                return Turn::Say("Asked. A parent will answer.".into(), false);
+            }
             // Nothing is given by asking: the time stays as the server says.
             (Ask::Request(_), Told::Asked(asked)) => {
                 self.mine.time_asked = Some(asked);
