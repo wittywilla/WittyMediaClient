@@ -328,7 +328,6 @@ fn what_plays_here_goes_on_there_and_stops_here_only_once_it_does() {
     assert_eq!(sam.told(json!({"type": "play", "itemId": "101", "positionSec": 90.0})), Ok(()));
     sam.mock.remote_device(den(json!({"status": "idle"})));
     sam.mock.remote_refuses("The den is asleep.");
-    sam.press("Settings");
     sam.press("More");
     sam.press("Play on another device");
     sam.until("the den", |sam| sam.shows("Play on Den"));
@@ -351,7 +350,6 @@ fn a_device_that_takes_the_title_ends_it_here() {
     let mut sam = Person::new();
     assert_eq!(sam.told(json!({"type": "play", "queue": ["101", "102"]})), Ok(()));
     sam.mock.remote_device(den(json!({"status": "idle"})));
-    sam.press("Settings");
     sam.press("More");
     sam.press("Play on another device");
     sam.until("the den", |sam| sam.shows("Play on Den"));
