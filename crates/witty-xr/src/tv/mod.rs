@@ -864,7 +864,7 @@ impl Tv {
         (choice, room): (&Choice, &Room),
         (head, lamps, average): (Vec3, f32, Vec3),
     ) {
-        let light = cfg!(target_os = "android");
+        let light = painter.is_light();
         if choice.stands {
             self.look_around(choice, room.behind, lamps.max(0.25));
         }

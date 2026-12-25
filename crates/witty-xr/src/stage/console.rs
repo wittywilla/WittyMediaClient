@@ -322,7 +322,7 @@ impl Stage {
             }
             return;
         }
-        let light = cfg!(target_os = "android");
+        let light = painter.is_light();
         if let Some(made) = made {
             let sets = painter.sets(device, queue);
             let before = match self.console.given.take() {
