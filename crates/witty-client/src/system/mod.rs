@@ -187,6 +187,8 @@ pub struct Has {
     pub tray: bool,
     /// Starting with the computer.
     pub starts: bool,
+    /// Whether this app is one the person brings up to date themselves: not one from a store or a sandbox that does.
+    pub updates: bool,
     /// A film in a small window of the system's own, when the app is left.
     pub small: bool,
     /// A screen that turns.

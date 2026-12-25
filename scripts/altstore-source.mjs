@@ -86,6 +86,9 @@ const readJson = (path) => {
   try { return JSON.parse(readFileSync(path, 'utf8')) } catch (error) { return fail(`can't read ${path} as JSON: ${error.message}`) }
 }
 
+// project.yml takes its version from the environment, which apple/scripts/generate.sh fills from Cargo.toml.
+const fromEnvironment = (value) => value?.replace(/\$\{([A-Z_]+)\}/g, (all, name) => process.env[name] ?? all)
+
 // The few facts this needs from apple/project.yml, read by the shape XcodeGen's file has. It isn't a
 // YAML reader: it finds one target's block and the settings above the targets, and nothing more.
 function fromProject(path) {
@@ -120,8 +123,8 @@ function fromProject(path) {
   }
   return {
     bundleIdentifier: first(target, 'PRODUCT_BUNDLE_IDENTIFIER') ?? first(shared, 'PRODUCT_BUNDLE_IDENTIFIER'),
-    version: first(target, 'MARKETING_VERSION') ?? first(shared, 'MARKETING_VERSION'),
-    build: first(target, 'CURRENT_PROJECT_VERSION') ?? first(shared, 'CURRENT_PROJECT_VERSION'),
+    version: fromEnvironment(first(target, 'MARKETING_VERSION') ?? first(shared, 'MARKETING_VERSION')),
+    build: fromEnvironment(first(target, 'CURRENT_PROJECT_VERSION') ?? first(shared, 'CURRENT_PROJECT_VERSION')),
     minOSVersion: deployment ? first(deployment[1], 'iOS') : undefined,
     privacy: Object.fromEntries([...target.matchAll(/^\s*(NS[A-Za-z]+UsageDescription):\s*(.+)$/gm), ...shared.matchAll(/^\s*(NS[A-Za-z]+UsageDescription):\s*(.+)$/gm)].map((m) => [m[1], strip(m[2])])),
     entitlements,

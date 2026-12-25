@@ -20,8 +20,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7.0"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "${APPLE_VERSION}" # Cargo.toml's: scripts/generate.sh
+    CURRENT_PROJECT_VERSION: "${APPLE_BUILD}"
     PRODUCT_BUNDLE_IDENTIFIER: com.wittywilla.wittymediaclient
     GENERATE_INFOPLIST_FILE: "YES"
     INFOPLIST_KEY_CFBundleDisplayName: WittyMediaClient

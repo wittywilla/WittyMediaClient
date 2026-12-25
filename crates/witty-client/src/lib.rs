@@ -74,6 +74,7 @@ mod settings_screens;
 mod shots;
 mod tracks;
 mod typefaces;
+mod updates;
 mod words;
 mod vault;
 mod watching;
@@ -227,6 +228,8 @@ pub fn start() -> Result<(), String> {
         }
         client.set_player_maker(engine);
         client.set_sound(witty_sound::Sound::new());
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        client.look_for_updates(updates::ask);
         if let Some(camera) = connect::camera::of_system() {
             client.set_camera(camera);
         }

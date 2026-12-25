@@ -79,7 +79,7 @@ fn line(line: Line, label: &str, value: &str) -> Item {
 
 /// A time as the clock and calendar here have it.
 fn at(time: Timestamp, here: TimeZone) -> String {
-    time.to_zoned_datetime(here).strftime("%-d %B, %H:%M").to_string()
+    time.to_zoned_datetime(here).strftime("%-d %B %Y, %H:%M").to_string()
 }
 
 fn at_seconds(seconds: i64) -> String {
