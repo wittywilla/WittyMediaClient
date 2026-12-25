@@ -319,6 +319,21 @@ impl Person {
         self.server().seen().iter().filter(|seen| *seen == "POST /api/v2/screens/home").count()
     }
 
+    /// Waits until nothing is due soon. What the app asks now and then, such as what the server is busy with, is due
+    /// much later than anything that moves on the screen.
+    fn goes_quiet(&mut self, what: &str) {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            self.app.wake(&mut Ask::default());
+            self.look();
+            if self.app.alarm().is_none_or(|due| due > Instant::now() + Duration::from_secs(2)) {
+                return;
+            }
+            assert!(Instant::now() < end, "{what}");
+            let _ = self.woken.recv_timeout(Duration::from_millis(50));
+        }
+    }
+
     /// Waits for what's asked of the server, and for no more than that.
     fn waits_for(&mut self, what: &str, there: impl Fn(&Self) -> bool) {
         let end = Instant::now() + Duration::from_secs(20);
@@ -583,6 +598,7 @@ fn live_events_ask_for_home_again() {
 }
 
 /// Whether the frame's menu is drawn.
+<<<<<<< HEAD
 fn dbg_walk(tag: &str, scene: &Scene, reached: &std::collections::HashSet<NodeId>) {
     for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
         eprintln!("WALK {tag} {} {:?} {:?} {:?} {:?}", reached.contains(&node.id), node.id, node.access.as_ref().map(|a| &a.label), node.focus.as_ref().map(|f| &f.group), (node.rect.x as i32, node.rect.y as i32, node.rect.w as i32, node.rect.h as i32));
@@ -594,6 +610,8 @@ fn towards(app: &Client, scene: &Scene, from: NodeId, direction: Direction) -> O
     app.next(scene, from, direction).or_else(|| witty_scene::step(scene, Some(from), direction))
 }
 
+=======
+>>>>>>> parent of a72c6a69 (TEMP debug)
 fn has_frame(scene: &Scene) -> bool {
     scene.nodes.iter().any(|node| {
         node.focus.as_ref().is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
@@ -866,7 +884,7 @@ fn a_page_that_is_changing_is_asked_for_again_while_it_is_on_screen() {
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
-    assert!(sam.app.alarm().is_none_or(|due| due > Instant::now() + Duration::from_secs(1)), "Home isn't changing");
+    sam.goes_quiet("Home isn't changing");
     let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
     go(&mut sam, &format!("/item/{}", witty_mock_server::CHANGING));
     sam.waits_for("asked twice more", |sam| asked(sam) >= 3);
@@ -1727,7 +1745,7 @@ fn a_television_shows_the_time_and_asks_for_a_new_minute() {
     let mut pc = Person::framed(DESKTOP, "lumen");
     pc.look();
     assert!(pc.scene.nodes.iter().all(|node| node.access.as_ref().is_none_or(|access| access.role != Role::Timer)));
-    assert!(pc.app.alarm().is_none());
+    pc.goes_quiet("a desktop with no clock has nothing due");
 }
 
 // A module's view in the corner.
@@ -1882,7 +1900,6 @@ fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
                 todo.extend(towards(&sam.app, &sam.scene, from, direction));
             }
         }
-        if !(seen.contains(&open) && seen.contains(&close)) { dbg_walk(look, &sam.scene, &seen); }
         assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons");
     }
 }
@@ -2329,7 +2346,7 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
     sam.press("Stop");
     sam.until("no bar", |scene| !words(scene).contains(&"Stop"));
     sam.app.wake(&mut Ask::default());
-    assert!(sam.app.alarm().is_none(), "something still ticks after the music stopped");
+    sam.goes_quiet("something still ticks after the music stopped");
     assert!(!visualizer(&sam.scene));
 }
 
@@ -2427,7 +2444,6 @@ fn focus_walks_between_the_page_and_the_menu_for_every_shape_of_window() {
         // From the page, the keys come to the menu; from the menu, back to the page.
         let from_page = sam.reachable_from(start);
         let menu: Vec<NodeId> = from_page.iter().copied().filter(|id| sam.in_frame(*id)).collect();
-        if menu.is_empty() { dbg_walk(name, &sam.scene, &from_page); }
         assert!(!menu.is_empty(), "{name}: the keys never reach the menu");
         let from_menu = sam.reachable_from(menu[0]);
         assert!(from_menu.iter().any(|id| !sam.in_frame(*id)), "{name}: the keys never leave the menu");
@@ -2779,7 +2795,6 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
             focusable && label.is_some_and(|label| !label.is_empty()),
             "{id:?} can't be used with keys or a screen reader"
         );
-        if !reached.contains(&id) { dbg_walk("tiles", &sam.scene, &reached); }
         assert!(reached.contains(&id), "keys never reach {id:?}");
     }
 }
@@ -3583,12 +3598,13 @@ fn the_info_panel_says_what_the_server_knows_and_a_slideshow_goes_on_by_itself_t
     assert!(drawn(&sam.scene, "A made-up picture of nothing."));
     sam.press("Hide info");
     assert!(!drawn(&sam.scene, "A made-up picture of nothing."));
-    // Nothing is due while there is no slideshow.
-    assert!(sam.app.alarm().is_none());
+    // Only what was due anyway is due while there is no slideshow.
+    sam.goes_quiet("nothing moves without a slideshow");
+    let idle = sam.app.alarm();
     sam.press("Slideshow");
-    assert!(sam.app.alarm().is_some());
+    assert!(sam.app.alarm().is_some_and(|due| idle.is_none_or(|idle| due < idle)));
     sam.press("Stop slideshow");
-    assert!(sam.app.alarm().is_none());
+    assert_eq!(sam.app.alarm(), idle);
 }
 
 #[test]
