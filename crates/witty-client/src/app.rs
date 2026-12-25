@@ -47,7 +47,7 @@ use crate::queue::{self, Edit};
 use crate::router;
 use crate::screens::{
     self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
-    CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
+    CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
@@ -416,6 +416,8 @@ struct Choosing {
     scrolled: Option<f32>,
     /// The list was just opened, so there is no scene of it to read the scroll from.
     fresh: bool,
+    /// What is in the field a server is added by.
+    typed: String,
 }
 
 /// What is asked of someone who picked a profile.
@@ -4066,7 +4068,7 @@ impl App for Client {
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                     back: self.api.is_some(),
-                    logs,
+                    typed: &choosing.typed,
                 };
                 let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
@@ -5171,12 +5173,6 @@ impl Client {
             Action::App(ENTER) => self.enter_secret(),
             Action::App(CHANGE_SERVER) => self.choose_server(),
             Action::App(SIGN_OUT) => self.ask_to_sign_out(),
-            Action::App(ENTER_ADDRESS) => {
-                (self.address, self.name) = (String::new(), String::new());
-                self.password.clear();
-                self.fresh_form = true;
-                self.screen = Screen::Connect { problem: None, busy: false };
-            }
             Action::App(SAVED_FIRST) => {
                 let first = !self.saved_first();
                 self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));

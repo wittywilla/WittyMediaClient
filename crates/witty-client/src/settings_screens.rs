@@ -134,6 +134,10 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
     if shape(show) != Shape::Plain {
         return drawn(viewport, theme, text, show, 2);
     }
+    // "This device" is two groups beside two or three, and stays so.
+    if show.title == "This device" {
+        return drawn(viewport, theme, text, show, 2);
+    }
     // Two columns where they hold it all, and a third where they don't and there is room for it.
     let two = drawn(viewport, theme, text, show, 2);
     match two.scrollers.first() {
@@ -165,7 +169,7 @@ fn shape(show: &Show<'_>) -> Shape {
 /// 1920. None where each would be under 22 sizes of text.
 fn pair(viewport: &Viewport, size: f32) -> Option<(usize, f32, f32, f32)> {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
-    let widest = if viewport.tv { 1500.0 * viewport.size.0 / 1920.0 } else { 1080.0 };
+    let widest = if viewport.tv { 1500.0 * viewport.size.0 / 1920.0 } else { (size * 54.0).max(1080.0) };
     let gutter = size * 1.5;
     let each = ((free - size * 2.5 - gutter) / 2.0).min((widest - gutter) / 2.0);
     let left = viewport.insets.left + (free - each * 2.0 - gutter) / 2.0;
@@ -197,7 +201,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         // A headset's panel is wide and low: pictures to choose from stand in one row there, with what goes on after
         // them in view.
         None if crate::host::in_headset() && grid => column(viewport, size * 52.0),
-        None => column(viewport, size * if grid { 75.0 } else { 34.0 }),
+        None => column(viewport, size * if grid { 66.0 } else { 34.0 }),
     };
     let mut scene = Scene::new(show.title, viewport.size, theme);
     let chip_h = size * 2.6;
@@ -732,6 +736,7 @@ impl Laying<'_> {
             }
             Item::Switch { label, on, .. } => self.row(at, label, "", Some(*on), None),
             Item::Chips(chips) => self.chips(at, chips),
+            Item::Choice { label, chips } => self.choice(at, label, chips),
             Item::Picture(url) => {
                 let side = size * 9.0;
                 let rect = Rect::new(0.0, self.top, side, side);
@@ -1117,8 +1122,39 @@ impl Laying<'_> {
         self.top += tall + size * 0.4;
     }
 
-    fn chips(&mut self, at: usize, chips: &[Chip]) {
+    /// A setting's name with its choices: on one line where they fit, and otherwise under it.
+    fn choice(&mut self, at: usize, label: &str, chips: &[Chip]) {
         let size = self.size;
+        let label = tr(label);
+        let (height, gap) = (size * 2.6, size * 0.5);
+        let style = TextStyle::new(size * 0.95, self.theme.text).bold().lines(1);
+        let small = TextStyle::new(size * 0.9, self.theme.text).bold();
+        let name = wide(self.text, &label, &style);
+        let all: f32 = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &small) + size * 3.0).sum::<f32>()
+            + gap * chips.len().saturating_sub(1) as f32;
+        let beside = name + size + all <= self.width;
+        let place = Rect::new(0.0, self.top + if beside { (height - size * 1.3) / 2.0 } else { 0.0 }, name + 2.0, size * 1.3);
+        let paint = Paint::Text { text: label.to_string(), style };
+        let node = self.scene.push(&format!("pref/item/{at}/label"), place, self.scroller, paint);
+        node.access = Some(Access::new(Role::Text, &*label));
+        let under = std::mem::replace(&mut self.heading, label.to_string());
+        if beside {
+            self.chips_in(at, chips, Some((self.width - all, all)));
+        } else {
+            self.top += size * 1.6;
+            self.chips_in(at, chips, None);
+        }
+        self.heading = under;
+    }
+
+    fn chips(&mut self, at: usize, chips: &[Chip]) {
+        self.chips_in(at, chips, None);
+    }
+
+    /// Choices across the column, or on one line from `beside`'s left edge in that much room.
+    fn chips_in(&mut self, at: usize, chips: &[Chip], beside: Option<(f32, f32)>) {
+        let size = self.size;
+        let (start, room) = beside.unwrap_or((0.0, self.width));
         let (height, gap) = (size * 2.6, size * 0.5);
         let style = TextStyle::new(size * 0.9, self.theme.text).bold();
         let mut left = 0.0;
@@ -1130,12 +1166,12 @@ impl Laying<'_> {
         // Choices of which one is chosen are told as a group, named by the heading above them.
         let choosing = !chips.is_empty() && chips.iter().all(|chip| chip.radio);
         let choices_of = choosing.then(|| {
-            let rect = Rect::new(0.0, self.top, self.width, height);
+            let rect = Rect::new(start, self.top, room, height);
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
         // Choices in words are all as wide as the widest of them, so that several lines stand in columns.
         let plain_words = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
-        let even = (choosing && chips.len() > 1 && chips.iter().all(plain_words)).then(|| {
+        let even = (beside.is_none() && choosing && chips.len() > 1 && chips.iter().all(plain_words)).then(|| {
             let widest = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &style)).fold(0.0, f32::max);
             let least = (widest + size * 2.1).max(size * 3.0).min(self.width);
             let fit = (((self.width + gap) / (least + gap)).floor() as usize).clamp(1, chips.len());
@@ -1150,11 +1186,13 @@ impl Laying<'_> {
             } else {
                 0.0
             };
+            // Beside their name they keep room for the tick.
+            let space = if beside.is_some() { 3.0 } else { 1.6 };
             let wanted =
-                (wide(self.text, &words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
+                (wide(self.text, &words, &style) + size * space + swatch).max(size * 3.0).min(room);
             let ends = even.map_or(left + wanted > self.width, |(_, per)| nth % per == 0);
             let wanted = even.map_or(wanted, |(all, _)| all);
-            if left > 0.0 && ends {
+            if beside.is_none() && left > 0.0 && ends {
                 self.centre(first_node.take(), left - gap);
                 left = 0.0;
                 line += 1;
@@ -1164,7 +1202,7 @@ impl Laying<'_> {
             }
             let Some(key) = self.take() else { return };
             let focus = self.focus(Some(group.clone()));
-            let rect = Rect::new(left, self.top, wanted, height);
+            let rect = Rect::new(start + left, self.top, wanted, height);
             let plain = match (chip_of.main && chip_of.works, chip_of.danger) {
                 (true, _) => (self.theme.accent, self.theme.on_accent),
                 (false, true) => (self.theme.card, self.theme.danger),
@@ -1210,7 +1248,9 @@ impl Laying<'_> {
             }
             left += wanted + gap;
         }
-        self.centre(first_node, left - gap);
+        if beside.is_none() {
+            self.centre(first_node, left - gap);
+        }
         self.top += height + size * 0.6;
     }
 

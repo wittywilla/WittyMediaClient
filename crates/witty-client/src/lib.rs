@@ -52,6 +52,7 @@ mod photo;
 mod picker;
 mod prefs;
 mod queue;
+mod recognise;
 mod range;
 mod readers;
 mod remote;
