@@ -1626,6 +1626,7 @@ impl Client {
                 from_here = kept;
                 witty_page::parse(&page).map_err(|error| {
                     log::warn!("A page that can't be read: {error}");
+                    eprintln!("DBG page {error}");
                     "The server's page can't be read. The server or this app may need an update.".to_owned()
                 })
             });

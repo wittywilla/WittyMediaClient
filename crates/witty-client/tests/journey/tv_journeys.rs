@@ -73,7 +73,9 @@ fn a_page_for_a_computer_says_where_to_open_it_on_a_television() {
     assert_eq!(code, Some(address.clone()));
     assert!(words(&sam.scene).contains(&address.as_str()));
     assert!(!film_one(&sam.scene), "nothing of the page itself is shown");
+    for n in &sam.scene.nodes { if n.action.is_some() { eprintln!("DBG tvcard {:?} {:?}", n.access.as_ref().map(|a|&a.label), n.action); } }
     sam.press("Back");
+    eprintln!("DBG after {} {:?}", sam.scene.title, words(&sam.scene));
     sam.until("Home again", |scene| on(scene, "home", "/"));
 }
 
@@ -216,6 +218,7 @@ fn a_field_on_a_television_is_typed_in_with_the_keyboard_on_the_screen() {
     let Some(field) = field(&sam.scene) else { return };
     assert!(sam.app.event(Event::Typing(field), &mut Ask::default()));
     sam.look();
+    eprintln!("DBG field {field:?} claim {:?} default {:?} {:?}", sam.scene.claim, sam.scene.default_focus, words(&sam.scene));
     assert_eq!(sam.scene.claim, sam.scene.default_focus);
     sam.press("q");
     sam.press("Delete");

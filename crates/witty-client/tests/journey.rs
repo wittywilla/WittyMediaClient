@@ -421,7 +421,9 @@ impl Person {
         let field = self.scene.nodes.iter().find(|node| {
             node.access.as_ref().is_some_and(|access| access.role == Role::TextField && access.label == label)
         });
+        if field.is_none() { eprintln!("DBG type {label} {:?}", words(&self.scene)); }
         let field: NodeId = field.unwrap().id;
+        eprintln!("DBG type into {label} on {} {:?}", self.scene.title, words(&self.scene).iter().take(6).collect::<Vec<_>>());
         assert!(self.app.event(Event::Type(field, words.into()), &mut Ask::default()));
     }
 
@@ -2919,6 +2921,7 @@ fn removing_a_server_forgets_what_was_kept_for_it() {
     assert!(!words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     // What was kept goes when the way back has closed; a start of the app that comes first settles it.
     sam.restart();
+    eprintln!("DBG folder {:?} {:?}", std::process::Command::new("find").arg(&sam.folder).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()), words(&sam.scene));
     assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
     // Nothing is left but the start page, with typing an address on it.
     assert!(words(&sam.scene).contains(&"Welcome") && words(&sam.scene).contains(&"Add a server"));
@@ -2990,6 +2993,7 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     sam.restart();
     sam.app.find_servers_at(group, witty_client::FindRules { loopback: true, quiet: false });
     sam.until("the server that announced itself", |scene| words(scene).contains(&"Found on your network"));
+    eprintln!("DBG found {:?}", sam.scene.node(NodeId::of("found/0")));
     assert!(
         sam.scene
             .node(NodeId::of("found/0"))
@@ -3625,7 +3629,9 @@ fn a_photo_can_be_reached_with_the_keys_and_every_button_is_named() {
         // Up from the picture goes to the bar, in the order of the screen's own stops, as the window walks them.
         let up = sam.app.next(&sam.scene, sam.at(), Direction::Up);
         let up = up.or_else(|| witty_scene::step(&sam.scene, Some(sam.at()), Direction::Up));
+        let named = up.map(|id| sam.label(id));
         let back = sam.focus("Back");
+        eprintln!("DBG photo up {named:?} back {back:?}");
         assert_eq!(up, Some(back));
     }
 }
@@ -4054,6 +4060,7 @@ fn the_sound_the_server_picks_is_the_one_chosen_and_the_end_is_saved() {
     sam.server().picks_sound(1);
     sam.signs_in();
     plays_the_film(&mut sam, false);
+    std::thread::sleep(Duration::from_secs(5)); sam.app.wake(&mut Ask::default()); eprintln!("DBG sound {:?}", sam.player.told());
     sam.waits_for("the server's sound", |sam| sam.player.told().iter().any(|told| told == "select Audio Some(11)"));
     at(&mut sam, 20.0);
     ends(&mut sam);
