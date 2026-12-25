@@ -698,7 +698,11 @@ impl Laying<'_> {
             buttons.iter().map(|chip| wide(self.text, &tr(&chip.words), &style) + size * 2.0).collect();
         let all = widths.iter().sum::<f32>() + size * 0.5 * buttons.len().saturating_sub(1) as f32;
         let beside = self.width - side - pad * 4.0 - all >= size * 10.0;
-        let height = pad * 2.0 + side + if beside { 0.0 } else { high + pad * 0.7 };
+        // With very large text the buttons stand one under the other, as wide as the card.
+        let stacked = !beside && all > self.width - pad * 2.0;
+        let lines = if stacked { buttons.len() as f32 } else { 1.0 };
+        let under = lines * high + (lines - 1.0) * size * 0.5 + pad * 0.7;
+        let height = pad * 2.0 + side + if beside { 0.0 } else { under };
         let rect = Rect::new(0.0, self.top, self.width, height);
         let paint = Paint::Box {
             fill: Fill::Solid(self.theme.card),
@@ -718,7 +722,7 @@ impl Laying<'_> {
         let paint = Paint::Text { text: value.to_owned(), style: style_under };
         self.scene.push(&format!("pref/item/{at}/value"), under, self.scroller, paint);
         let mut x = if beside { self.width - pad - all } else { pad };
-        let y = if beside { self.top + (height - high) / 2.0 } else { self.top + pad * 1.7 + side };
+        let mut y = if beside { self.top + (height - high) / 2.0 } else { self.top + pad * 1.7 + side };
         self.groups += 1;
         let group = format!("pref/chips/{}/0", self.groups);
         for (chip_of, wanted) in buttons.iter().zip(widths) {
@@ -729,7 +733,7 @@ impl Laying<'_> {
                 key,
                 words: &words,
                 spoken: tr(&chip_of.spoken).into(),
-                rect: Rect::new(x, y, wanted, high),
+                rect: Rect::new(x, y, if stacked { self.width - pad * 2.0 } else { wanted }, high),
                 works: chip_of.works,
                 chosen: None,
                 group: None,
@@ -738,7 +742,11 @@ impl Laying<'_> {
                 plain: (self.theme.background, self.theme.text),
             };
             chip(self.scene, self.theme, size, button);
-            x += wanted + size * 0.5;
+            if stacked {
+                y += high + size * 0.5;
+            } else {
+                x += wanted + size * 0.5;
+            }
         }
         self.top += height + size * 0.8;
     }
