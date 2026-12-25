@@ -971,3 +971,15 @@ impl Client {
         Some(screens::reaching::fits(viewport, before, scene))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_television_is_offered_no_download() {
+        let page = witty_mock_server::page("detail", "tv", "101").expect("a page");
+        let mut document = witty_page::parse(&page).expect("a page");
+        super::only_shown(&mut document, "/item/101");
+        let said = serde_json::to_string(&document.root).expect("words");
+        assert!(said.contains("\"Play\"") && !said.contains("\"Download\""), "{said}");
+    }
+}
