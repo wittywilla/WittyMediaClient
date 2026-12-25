@@ -4632,8 +4632,13 @@ impl App for Client {
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
                 // The round Back has a row of its own, except over a picture that fills the top of the page.
-                let first = page.document().root.children.first().map(|node| node.component.as_str());
-                if goes_back && !matches!(first, Some("Hero" | "DetailHeader")) {
+                // A header is a picture only where its title has one; without, its words start where Back stands.
+                let pictured = page.document().root.children.first().is_some_and(|node| match node.component.as_str() {
+                    "Hero" => true,
+                    "DetailHeader" => node.props.get("images").is_some_and(|images| images.get("backdrop").is_some()),
+                    _ => false,
+                });
+                if goes_back && !pictured {
                     here.insets.top += 44.0 * viewport.comfort.text_scale.max(1.0) + 8.0;
                 }
                 if crate::host::in_headset() {
@@ -4755,7 +4760,10 @@ impl App for Client {
                 }
                 // Its page came on screen: the view plays there again.
                 Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
+                // An open menu is over everything at the foot: no bar is drawn across it.
+                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
                 self.bar_nodes = match &bar {
+                    _ if menu_open => Vec::new(),
                     Some(_) if corner => match (&self.film, &self.player) {
                         (Some(film), Some(_)) => {
                             let (_, nodes) =
@@ -4802,7 +4810,6 @@ impl App for Client {
                     self.cast_strip()
                 });
                 // A page with a way back of its own keeps that one only.
-                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
                 if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
                     let side = 44.0 * viewport.comfort.text_scale.max(1.0);
                     let rtl = space(viewport, 0).right_to_left;
