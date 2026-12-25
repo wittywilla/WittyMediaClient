@@ -1390,6 +1390,23 @@ pub fn preview(scene: &mut Scene, viewport: &Viewport, theme: &Theme, shown: &Pr
     presses.iter().map(|press| NodeId::of(press.key)).collect()
 }
 
+/// The guide's menu on a narrow window, where the column beside the times has no room for it: at the end of the bar at
+/// the top.
+pub fn tools_button(scene: &mut Scene, viewport: &Viewport, theme: &Theme) -> NodeId {
+    let size = (base(viewport) * 0.8).max(12.0);
+    let spot = Spot {
+        left: viewport.insets.left,
+        top: viewport.insets.top + size * 0.6,
+        room: viewport.size.0 - viewport.insets.left - viewport.insets.right - size,
+        order: 0,
+        group: "live/guide/tools",
+        card: true,
+        side: Side::Right,
+    };
+    flow(scene, theme, size, &spot, &[press(TOOLS, "⋯", "Guide menu")]);
+    NodeId::of(TOOLS)
+}
+
 /// A programme somebody asked to be told of, over whatever is on the screen.
 pub fn reminder(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reminder: &Reminder, channel: &str, now: f64) {
     let size = base(viewport);

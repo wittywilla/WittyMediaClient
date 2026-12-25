@@ -197,6 +197,10 @@ impl Client {
         (bottom, dock): (f32, f32),
         text: &mut dyn TextMeasure,
     ) {
+        // A guide fills its window: every row is a channel's. Elsewhere says the same things.
+        if self.page().and_then(witty_page::Page::grid).is_some() {
+            return;
+        }
         let Some(list) = scene.scrollers.first() else { return };
         // Under whatever of the frame and its bar is drawn over the page.
         let under = scene.nodes.iter().rposition(|node| node.scroller == Some(0)).map_or(0, |at| at + 1);
