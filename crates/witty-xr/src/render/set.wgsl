@@ -9,7 +9,7 @@ struct Frame {
     /// The one lamp that throws a clear shadow, how light it is, and how soft its shadow's edge is.
     lamp_at: vec4f,
     lamp_colour: vec4f,
-    /// Where the light around was seen from, its walls, and how much of it there is.
+    /// Where the light around was seen from, its walls, and how much of it there is. The first wall has the time, in seconds.
     probe: vec4f,
     least: vec4f,
     most: vec4f,
@@ -29,12 +29,14 @@ struct Item {
     place: mat4x4f,
     /// The picture's average light, and how much of it there is.
     shine: vec4f,
-    /// Its middle on the set, and half its size.
+    /// Its middle on the set, and how high the picture is (below 0: how much of the dot is left); then half its size, how much
+    /// of the picture there is, and how much static.
     screen_at: vec4f,
     screen_half: vec4f,
     /// On, grey instead of coloured, how strong its lines are, and how far the picture is behind the glass.
     screen: vec4f,
-    /// The channel, how much of it is seen, and how it is drawn: 0 as white light, 1 as green.
+    /// The channel, how much of it is seen, how it is drawn (0 as white light, 1 as green), and one more than what comes after
+    /// its point (0: nothing does).
     channel: vec4f,
     /// The floor's shade: how far it reaches, and how dark it is.
     shade: vec4f,
@@ -346,6 +348,44 @@ fn clear(seen: Seen, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     return vec4f(shown(lighten(seen, front).rgb), cover);
 }
 
+fn hash(p: vec3f) -> f32 {
+    let q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+// Static: small soft grain that changes a few times a second, each grain in its own time, so that all of it together stays
+// as light as it was. Where the grains are too small to be told apart they are that even light.
+fn snow(uv: vec2f) -> vec3f {
+    let wide = item.screen_half.x / item.screen_half.y;
+    let on = uv * vec2f(170.0 * wide, 190.0);
+    let cell = floor(on);
+    let own = hash(vec3f(cell, 7.0));
+    let time = frame.least.w * 7.0 + own * 5.0;
+    let step_ = floor(time);
+    let one = hash(vec3f(cell, step_ % 211.0));
+    let next = hash(vec3f(cell, (step_ + 1.0) % 211.0));
+    let grain = mix(one, next, smoothstep(0.0, 1.0, time - step_));
+    let small = clamp(1.5 - max(fwidth(on.x), fwidth(on.y)) * 1.1, 0.0, 1.0);
+    return mix(vec3f(0.92, 1.0, 1.08), vec3f(1.0), item.screen.y) * (0.15 + (grain - 0.5) * 0.24 * small);
+}
+
+// How near a point of a row of numbers is to a line of theirs. `many` of them, from the left.
+fn digit_at(p: vec2f, value: f32, many: f32) -> f32 {
+    if p.x <= 0.0 || p.x >= many || p.y <= 0.0 || p.y >= 1.0 {
+        return 0.0;
+    }
+    let which = clamp(floor(p.x), 0.0, many - 1.0);
+    let digit = floor(value / pow(10.0, many - 1.0 - which) + 0.001) % 10.0;
+    let cell = clamp(vec2f(p.x - which, p.y), vec2f(0.01), vec2f(0.99));
+    return textureSampleLevel(numbers, once, vec2f((digit + cell.x) / 10.0, cell.y), 0.0).r;
+}
+
+fn digits(value: f32) -> f32 {
+    return select(1.0, 2.0, value > 9.5) + select(0.0, 1.0, value > 99.5) + select(0.0, 1.0, value > 999.5)
+        + select(0.0, 1.0, value > 9999.5);
+}
+
 @fragment
 fn glass(seen: Seen) -> @location(0) vec4f {
     let lit_slope = slope_of(seen.lit);
@@ -367,8 +407,17 @@ fn glass(seen: Seen) -> @location(0) vec4f {
     var light = base * soft_light(n) * open;
 
     let on = item.screen.x * inside;
-    if on > 0.0 {
-        var film = textureSampleLevel(picture, once, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+    // All that is sampled by how fast it changes from pixel to pixel comes before anything that not every pixel does.
+    let grain = snow(uv);
+    let open_ = max(item.screen_at.w, 0.004);
+    let in_line = select(1.0 - smoothstep(open_, open_ + 0.02, off.y), 1.0, item.screen_at.w >= 1.0);
+    if item.screen_at.w < 0.0 {
+        // The dot that is left of the picture.
+        let p = (uv - 0.5) * 2.0 * vec2f(item.screen_half.x / item.screen_half.y, 1.0);
+        light += vec3f(0.80, 0.92, 1.0) * (1.1 * exp(-dot(p, p) * 1500.0) + 0.05 * exp(-dot(p, p) * 60.0)) * -item.screen_at.w * inside;
+    } else if on > 0.0 {
+        let whole = vec2f(uv.x, (uv.y - 0.5) / open_ + 0.5);
+        var film = textureSampleLevel(picture, once, clamp(whole, vec2f(0.0), vec2f(1.0)), 0.0).rgb * item.screen_half.z;
         let grey = dot(film, vec3f(0.25, 0.65, 0.10));
         film = mix(film, grey * vec3f(0.90, 1.0, 1.10), item.screen.y);
         // The lines it is drawn with, as far as they can be told apart.
@@ -382,19 +431,23 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         film *= mix(vec3f(1.0), 0.35 + 1.3 * three, near);
         let edge = 1.0 - 0.30 * item.screen.z * smoothstep(0.55, 1.35, dot(off, off));
         // The powder is never quite black while the beam is on.
-        light += (film * 1.7 + vec3f(0.010, 0.012, 0.014) * item.screen.z) * edge * on;
+        light += (film * 1.7 + grain * item.screen_half.w * 1.4 + vec3f(0.010, 0.012, 0.014) * item.screen.z) * edge * on * in_line;
 
         if item.channel.y > 0.0 {
             // The number, at the upper right.
             let high = 0.180;
             let wide = high * 0.60 * item.screen_half.y / item.screen_half.x;
-            let many = select(1.0, 2.0, item.channel.x > 9.5) + select(0.0, 1.0, item.channel.x > 99.5);
-            let p = vec2f((uv.x - 0.940) / wide + many, (uv.y - 0.055) / high);
-            if p.x > 0.0 && p.x < many && p.y > 0.0 && p.y < 1.0 {
-                let which = clamp(floor(p.x), 0.0, many - 1.0);
-                let digit = floor(item.channel.x / pow(10.0, many - 1.0 - which) + 0.001) % 10.0;
-                let cell = clamp(vec2f(p.x - which, p.y), vec2f(0.01), vec2f(0.99));
-                let far = textureSampleLevel(numbers, once, vec2f((digit + cell.x) / 10.0, cell.y), 0.0).r;
+            let main = digits(item.channel.x);
+            let part = item.channel.w - 1.0;
+            let more = select(0.0, 0.45 + digits(part), part >= 0.0);
+            let p = vec2f((uv.x - 0.940) / wide + main + more, (uv.y - 0.055) / high);
+            if p.x > 0.0 && p.x < main + more && p.y > 0.0 && p.y < 1.0 {
+                var far = digit_at(p, item.channel.x, main);
+                if part >= 0.0 {
+                    far = max(far, digit_at(p - vec2f(main + 0.45, 0.0), part, digits(part)));
+                    let point = vec2f((p.x - main - 0.225) * 0.60, p.y - 0.80);
+                    far = max(far, clamp(0.5 + (0.075 - length(point)) * 5.0, 0.0, 1.0));
+                }
                 let soft = max(fwidth(p.y) * 0.8, 0.02);
                 let ink = smoothstep(0.5 - soft, 0.5 + soft, far);
                 let halo = smoothstep(0.05, 0.5, far) * 0.22;
@@ -434,12 +487,12 @@ fn floor_(@builtin(vertex_index) k: u32) -> Floor {
     return out;
 }
 
-// Darkens the floor that is there already: this is multiplied.
+// Darkens the floor that is there already, a drawn one or the real one.
 @fragment
 fn shaded(seen: Floor) -> @location(0) vec4f {
     let lit_slope = slope_of(seen.lit);
     let open = textureSample(shade_map, once, seen.on).r;
     let edge = max(abs(seen.on.x - 0.5), abs(seen.on.y - 0.5)) * 2.0;
     let lamp = mix(1.0, in_lamp(seen.lit, lit_slope, 1.0), item.shade.w * (1.0 - smoothstep(0.7, 1.0, edge)));
-    return vec4f(vec3f(mix(1.0, open, item.shade.z) * lamp), 1.0);
+    return vec4f(0.0, 0.0, 0.0, 1.0 - mix(1.0, open, item.shade.z) * lamp);
 }

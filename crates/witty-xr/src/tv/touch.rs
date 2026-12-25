@@ -1,0 +1,390 @@
+//! What can be touched on a set and on its remote, what each thing does, and which of them a hand means: the nearest to
+//! where it points, since the real ones are far smaller than what a ray can hit.
+
+use glam::{Vec2, Vec3};
+use witty_scene::Direction;
+
+use crate::sets::{Era, Set, parts};
+use crate::space::Pose;
+
+/// How far beside a thing a ray still means it, in radians.
+const NEAR: f32 = 0.028;
+/// How far beyond the remote's edge a ray still means one of its keys, in metres.
+const EDGE: f32 = 0.02;
+
+/// What touching something does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Deed {
+    Power,
+    /// So many channels up.
+    Channel(i32),
+    /// So many steps louder.
+    Volume(i32),
+    Mute,
+    Digit(char),
+    /// The channel before this one.
+    Last,
+    Info,
+    /// The small guide over the picture.
+    Guide,
+    Options,
+    Recent,
+    Ok,
+    Move(Direction),
+    Back,
+    /// How much colour there is.
+    Colour,
+    /// The little door on the front.
+    Flap,
+    /// One of the aerial's rods.
+    Rod(usize),
+    /// The set itself: held it is carried, and a tap is a thump.
+    Body,
+}
+
+/// How something is worked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Works {
+    Press,
+    /// Turned with the wrist, or pressed.
+    Turn,
+    /// Pushed along.
+    Slide,
+}
+
+/// One thing to touch, seen from the set's own origin (or the remote's middle).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Target {
+    pub part: usize,
+    pub at: Vec3,
+    /// How far it reaches from there.
+    pub reach: f32,
+    pub deed: Deed,
+    pub works: Works,
+    pub words: &'static str,
+}
+
+/// All of a set that a hand can find.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Touch {
+    pub targets: Vec<Target>,
+    pub keys: Vec<Target>,
+    /// Where the rods stand, and where their tips are.
+    pub rods: Option<[(Vec3, Vec3); 2]>,
+    /// The corners of the set without its aerial, and of the remote.
+    pub body: (Vec3, Vec3),
+    pub remote: (Vec3, Vec3),
+    /// The picture's middle and half its size.
+    pub screen: (Vec3, Vec2),
+}
+
+/// The corners of a part of one of a set's levels.
+fn reach_of(set: &Set, level: usize, part: Option<usize>, screen: bool) -> Option<(Vec3, Vec3)> {
+    let level = &set.levels[level];
+    let ranges = if screen { vec![level.screen] } else { vec![level.solid, level.screen, level.clear] };
+    let mut out: Option<(Vec3, Vec3)> = None;
+    for (from, to) in ranges {
+        for &k in &set.corners[from as usize..to as usize] {
+            let point = &set.vertices[k as usize];
+            if part.is_some_and(|part| usize::from(point.kind[1]) != part) {
+                continue;
+            }
+            let at = Vec3::from_array(point.at);
+            let (least, most) = out.unwrap_or((at, at));
+            out = Some((least.min(at), most.max(at)));
+        }
+    }
+    out
+}
+
+impl Touch {
+    pub fn of(era: Era, set: &Set) -> Self {
+        let parts = parts(era);
+        let remote = set.levels.len() - 1;
+        let index = |name: &str| parts.iter().position(|part| part.name == name);
+        let find = |name: &str| {
+            let part = index(name)?;
+            Some((part, reach_of(set, 0, Some(part), false)?))
+        };
+        let mut targets = Vec::new();
+        let mut add = |name: &str, share: Option<(usize, usize)>, deed, works, words| {
+            let Some((part, (least, most))) = find(name) else { return };
+            // One of several keys side by side that are one part.
+            let (which, of) = share.unwrap_or((0, 1));
+            let wide = (most.x - least.x) / of as f32;
+            let at = Vec3::new(least.x + wide * (which as f32 + 0.5), (least.y + most.y) / 2.0, most.z);
+            let reach = (wide / 2.0).min((most.y - least.y) / 2.0);
+            targets.push(Target { part, at, reach, deed, works, words });
+        };
+        let (press, turn, slide) = (Works::Press, Works::Turn, Works::Slide);
+        match era {
+            Era::Fifties => {
+                add("channel knob", None, Deed::Channel(1), turn, "Channel: turn or press");
+                add("volume knob", None, Deed::Power, turn, "Turn for volume, press for power");
+            }
+            Era::Seventies => {
+                add("channel knob", None, Deed::Channel(1), turn, "Channel up, or turn");
+                add("UHF knob", None, Deed::Channel(-1), turn, "Channel down, or turn");
+                add("volume slider", None, Deed::Volume(0), slide, "Volume");
+                add("color slider", None, Deed::Colour, slide, "Colour");
+                add("power button", None, Deed::Power, press, "Power");
+            }
+            Era::Eighties => {
+                add("power button", None, Deed::Power, press, "Power");
+                add("channel keys", Some((0, 2)), Deed::Channel(-1), press, "Channel down");
+                add("channel keys", Some((1, 2)), Deed::Channel(1), press, "Channel up");
+                add("volume keys", Some((0, 2)), Deed::Volume(-1), press, "Quieter");
+                add("volume keys", Some((1, 2)), Deed::Volume(1), press, "Louder");
+                add("flap", None, Deed::Flap, press, "Little door");
+            }
+            Era::Nineties => {
+                add("power button", None, Deed::Power, press, "Power");
+                add("front keys", Some((0, 5)), Deed::Options, press, "Options");
+                add("front keys", Some((1, 5)), Deed::Volume(-1), press, "Quieter");
+                add("front keys", Some((2, 5)), Deed::Volume(1), press, "Louder");
+                add("front keys", Some((3, 5)), Deed::Channel(-1), press, "Channel down");
+                add("front keys", Some((4, 5)), Deed::Channel(1), press, "Channel up");
+                add("flap", None, Deed::Flap, press, "Little door");
+            }
+            Era::Today => {}
+        }
+        let rod = |name: &str, tip: &str| {
+            let (foot, tip) = (index(name)?, index(tip)?);
+            let pivot = parts[foot].about;
+            let (least, most) = reach_of(set, 0, Some(tip), false)?;
+            // The corner of the tip's box that is farthest from the foot.
+            let far = Vec3::select((least - pivot).abs().cmpgt((most - pivot).abs()), least, most);
+            Some((pivot, far))
+        };
+        let rods = rod("left rod", "left rod, tip").zip(rod("right rod", "right rod, tip")).map(|(a, b)| [a, b]);
+        let body = reach_of(set, 0, Some(0), false).unwrap_or((Vec3::splat(-0.3), Vec3::splat(0.3)));
+        let held = reach_of(set, remote, None, false).unwrap_or((Vec3::splat(-0.02), Vec3::splat(0.02)));
+        let glass = reach_of(set, 0, None, true).unwrap_or((Vec3::ZERO, Vec3::ONE));
+        let half = (glass.1 - glass.0) / 2.0;
+        Self {
+            targets,
+            keys: keys(era, held.1.z),
+            rods,
+            body: (body.0.min(glass.0), body.1.max(glass.1)),
+            remote: held,
+            screen: ((glass.0 + glass.1) / 2.0, half.truncate()),
+        }
+    }
+
+    /// What of the set a ray means, seen from the set: the nearest small thing, or the set itself. `rods`: how the aerial's
+    /// rods lean now, as their tips. Returns it with how far along the ray it is.
+    pub fn on_set(&self, ray: &Pose, tips: Option<[Vec3; 2]>) -> Option<(Target, f32)> {
+        let ahead = ray.ahead();
+        let mut best: Option<(f32, Target, f32)> = None;
+        let mut offer = |beside: f32, target: Target, far: f32| {
+            if beside < NEAR && best.is_none_or(|(before, ..)| beside < before) {
+                best = Some((beside, target, far));
+            }
+        };
+        // Its controls are on the front, and can't be reached through the back.
+        if ahead.z < 0.0 {
+            for target in &self.targets {
+                let to = target.at - ray.at;
+                let far = to.length();
+                offer(to.angle_between(ahead) - (target.reach / far.max(0.05)).atan(), *target, far);
+            }
+        }
+        for (which, tip) in tips.into_iter().flatten().enumerate() {
+            let Some(rods) = &self.rods else { break };
+            // The lowest third belongs to the set.
+            for step in 0..9 {
+                let at = rods[which].0.lerp(tip, 0.3 + 0.7 * step as f32 / 8.0);
+                let to = at - ray.at;
+                let words = "Aerial: hold and move";
+                let target = Target { part: 0, at, reach: 0.0, deed: Deed::Rod(which), works: Works::Press, words };
+                // A knob beside it comes first.
+                offer(to.angle_between(ahead) + NEAR * 0.3, target, to.length());
+            }
+        }
+        if let Some((_, target, far)) = best {
+            return Some((target, far));
+        }
+        let far = into_box(ray.at, ahead, self.body)?;
+        let at = ray.at + ahead * far;
+        let (middle, half) = self.screen;
+        let on = (at - middle).truncate().abs();
+        let glass = ahead.z < 0.0 && at.z > 0.0 && on.x < half.x && on.y < half.y;
+        let (deed, words) =
+            if glass { (Deed::Ok, "Press for the controls") } else { (Deed::Body, "Hold to move, tap to thump") };
+        Some((Target { part: 0, at, reach: 0.0, deed, works: Works::Press, words }, far))
+    }
+
+    /// Which key of the remote a ray means, seen from the remote.
+    pub fn on_remote(&self, ray: &Pose) -> Option<(Target, f32)> {
+        let ahead = ray.ahead();
+        let (least, most) = self.remote;
+        if ahead.z > -0.05 {
+            return None;
+        }
+        let far = (most.z - ray.at.z) / ahead.z;
+        let at = ray.at + ahead * far;
+        let inside = at.x > least.x - EDGE && at.x < most.x + EDGE && at.y > least.y - EDGE && at.y < most.y + EDGE;
+        if far <= 0.0 || !inside {
+            return None;
+        }
+        let beside = |key: &Target| (key.at.truncate() - at.truncate()).length() - key.reach;
+        let key = self.keys.iter().min_by(|a, b| beside(a).total_cmp(&beside(b)))?;
+        Some((*key, far))
+    }
+}
+
+/// How far along a ray a box begins. From inside it, at once.
+fn into_box(from: Vec3, along: Vec3, (least, most): (Vec3, Vec3)) -> Option<f32> {
+    let along = Vec3::select(along.abs().cmplt(Vec3::splat(1e-6)), Vec3::splat(1e-6), along);
+    let (a, b) = ((least - from) / along, (most - from) / along);
+    let (near, far) = (a.min(b).max_element(), a.max(b).min_element());
+    (near <= far && far > 0.0).then_some(near.max(0.0))
+}
+
+/// The remote's keys, where each set's own drawing of it has them.
+fn keys(era: Era, front: f32) -> Vec<Target> {
+    let one = |part: usize, (x, y): (f32, f32), reach: f32, deed, words| Target {
+        part,
+        at: Vec3::new(x, y, front),
+        reach,
+        deed,
+        works: Works::Press,
+        words,
+    };
+    let part = |name: &str| parts(era).iter().position(|part| part.name == name).unwrap_or(0);
+    let (up, down) = ("Channel up", "Channel down");
+    let digits = |part: usize, wide: f32, top: f32, pitch: f32, reach: f32| {
+        const WORDS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+        (0..10_usize).map(move |k| {
+            let place = if k == 0 { 10 } else { k - 1 };
+            let at = (((place % 3) as f32 - 1.0) * wide, top - (place / 3) as f32 * pitch);
+            let digit = char::from(b'0' + k as u8);
+            Target {
+                part,
+                at: Vec3::new(at.0, at.1, front),
+                reach,
+                deed: Deed::Digit(digit),
+                works: Works::Press,
+                words: WORDS[k],
+            }
+        })
+    };
+    match era {
+        Era::Fifties => vec![
+            one(part("button 1"), (0.0, 0.0390), 0.006, Deed::Channel(1), up),
+            one(part("button 2"), (0.0, 0.0150), 0.006, Deed::Channel(-1), down),
+            one(part("button 3"), (0.0, -0.0090), 0.006, Deed::Mute, "Sound on or off"),
+            one(part("button 4"), (0.0, -0.0330), 0.006, Deed::Power, "On or off"),
+        ],
+        Era::Seventies => vec![
+            one(part("button 1"), (0.0, 0.018), 0.009, Deed::Channel(1), up),
+            one(part("button 2"), (0.0, -0.018), 0.009, Deed::Channel(-1), down),
+            one(part("button 3"), (0.0, -0.053), 0.009, Deed::Power, "On or off"),
+        ],
+        Era::Eighties => {
+            let part = part("remote keys");
+            let mut all = vec![
+                one(part, (-0.016, 0.066), 0.004, Deed::Power, "Power"),
+                one(part, (0.0, 0.066), 0.004, Deed::Mute, "Mute"),
+                one(part, (0.016, 0.066), 0.004, Deed::Options, "Options"),
+                one(part, (-0.016, -0.003), 0.004, Deed::Digit('.'), "Point"),
+                one(part, (0.016, -0.003), 0.004, Deed::Last, "Last channel"),
+                one(part, (-0.016, -0.024), 0.005, Deed::Channel(1), up),
+                one(part, (-0.016, -0.039), 0.005, Deed::Channel(-1), down),
+                one(part, (0.016, -0.024), 0.005, Deed::Volume(1), "Louder"),
+                one(part, (0.016, -0.039), 0.005, Deed::Volume(-1), "Quieter"),
+            ];
+            all.extend(digits(part, 0.016, 0.042, 0.015, 0.004));
+            all
+        }
+        Era::Nineties => {
+            let part = part("remote keys");
+            let mut all = vec![
+                one(part, (-0.0165, 0.074), 0.004, Deed::Power, "Power"),
+                one(part, (0.0165, 0.074), 0.004, Deed::Options, "Options"),
+                one(part, (-0.016, 0.0131), 0.004, Deed::Guide, "Guide"),
+                one(part, (0.016, 0.0131), 0.004, Deed::Last, "Last channel"),
+                one(part, (-0.0165, -0.0085), 0.004, Deed::Info, "Info"),
+                one(part, (0.0165, -0.0085), 0.004, Deed::Mute, "Mute"),
+                one(part, (-0.019, -0.0230), 0.004, Deed::Volume(1), "Louder"),
+                one(part, (-0.019, -0.0350), 0.004, Deed::Volume(-1), "Quieter"),
+                one(part, (0.019, -0.0230), 0.004, Deed::Channel(1), up),
+                one(part, (0.019, -0.0350), 0.004, Deed::Channel(-1), down),
+                one(part, (0.0, -0.0290), 0.012, Deed::Ok, "OK"),
+                one(part, (-0.0165, -0.050), 0.004, Deed::Last, "Swap with the last channel"),
+                one(part, (0.0165, -0.050), 0.004, Deed::Recent, "Recent channels"),
+            ];
+            all.extend(digits(part, 0.016, 0.0545, 0.0138, 0.004));
+            all
+        }
+        Era::Today => {
+            let part = part("remote keys");
+            vec![
+                one(part, (0.0, 0.058), 0.004, Deed::Power, "Power"),
+                one(part, (0.0, 0.030), 0.006, Deed::Ok, "OK"),
+                one(part, (0.0, 0.040), 0.002, Deed::Move(Direction::Up), up),
+                one(part, (0.0, 0.020), 0.002, Deed::Move(Direction::Down), down),
+                one(part, (-0.010, 0.030), 0.002, Deed::Move(Direction::Left), "Guide"),
+                one(part, (0.010, 0.030), 0.002, Deed::Move(Direction::Right), "Recent channels"),
+                one(part, (-0.0085, 0.007), 0.005, Deed::Back, "Back"),
+                one(part, (0.0085, 0.007), 0.005, Deed::Options, "Options"),
+                one(part, (-0.0085, -0.0095), 0.005, Deed::Info, "Info"),
+                one(part, (-0.0085, -0.0260), 0.005, Deed::Mute, "Mute"),
+                one(part, (0.0085, -0.0095), 0.005, Deed::Volume(1), "Louder"),
+                one(part, (0.0085, -0.0260), 0.005, Deed::Volume(-1), "Quieter"),
+            ]
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::Quat;
+
+    fn towards(from: Vec3, to: Vec3) -> Pose {
+        Pose::new(from, Quat::from_rotation_arc(Vec3::NEG_Z, (to - from).normalize()))
+    }
+
+    #[test]
+    fn every_control_and_key_is_found_where_it_is() {
+        for era in Era::ALL {
+            let set = Set::load(era).expect("a set in the program");
+            let touch = Touch::of(era, &set);
+            assert_eq!(touch.rods.is_some(), !matches!(era, Era::Nineties | Era::Today), "{era:?}");
+            let eye = Vec3::new(0.2, 1.1, 1.8);
+            for target in &touch.targets {
+                let (found, far) = touch.on_set(&towards(eye, target.at), None).expect("something");
+                assert_eq!((found.deed, found.words), (target.deed, target.words), "{era:?}");
+                assert!((far - eye.distance(target.at)).abs() < 0.01);
+            }
+            let power = |all: &[Target]| all.iter().any(|one| one.deed == Deed::Power);
+            assert!(power(&touch.targets) || era == Era::Today, "{era:?} can be switched on by hand");
+            assert!(power(&touch.keys) && touch.keys.iter().any(|key| key.words == "Channel up"), "{era:?}");
+            for key in &touch.keys {
+                let (found, _) = touch.on_remote(&towards(Vec3::new(0.03, -0.1, 0.35), key.at)).expect("a key");
+                assert_eq!(found.words, key.words, "{era:?}");
+                let (least, most) = touch.remote;
+                assert!(key.at.cmpge(least).all() && key.at.cmple(most + 1e-4).all(), "{era:?} {}", key.words);
+            }
+        }
+    }
+
+    #[test]
+    fn the_glass_the_box_and_the_rods_are_told_apart() {
+        let set = Set::load(Era::Fifties).expect("a set in the program");
+        let touch = Touch::of(Era::Fifties, &set);
+        let eye = Vec3::new(0.0, 1.1, 2.0);
+        let glass = touch.on_set(&towards(eye, touch.screen.0), None).expect("the glass").0;
+        assert_eq!(glass.deed, Deed::Ok);
+        let side = Vec3::new(touch.body.1.x, 0.6, 0.0);
+        let body = touch.on_set(&towards(Vec3::new(2.0, 0.8, 0.1), side), None).expect("its side").0;
+        assert_eq!(body.deed, Deed::Body);
+        let rods = touch.rods.expect("an aerial");
+        let (foot, tip) = rods[1];
+        let on = foot.lerp(tip, 0.8);
+        let rod = touch.on_set(&towards(eye, on), Some([rods[0].1, tip])).expect("a rod").0;
+        assert_eq!(rod.deed, Deed::Rod(1));
+        assert_eq!(touch.on_set(&towards(eye, Vec3::new(3.0, 1.0, 0.0)), None), None);
+    }
+}

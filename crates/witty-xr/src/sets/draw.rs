@@ -57,6 +57,8 @@ pub struct Light {
     /// How much of the light around there is, and of the whole picture (1: as it is).
     pub around: f32,
     pub whole: f32,
+    /// The seconds that go by, for what moves by itself: the grain of static.
+    pub time: f32,
 }
 
 /// A set, or its remote, as it is in one frame.
@@ -76,8 +78,18 @@ pub struct Standing {
     pub shine: Vec3,
     /// How far it has come on, from 0 to 1.
     pub on: f32,
-    /// The channel it was switched to and how much of the number is still seen: for a moment only.
-    pub channel: Option<(u32, f32)>,
+    /// How much of its light is the picture, and how much is static.
+    pub film: f32,
+    pub snow: f32,
+    /// How high the picture is, from 0 to 1 (all of it), and how much of the dot in its middle is left, as when a tube is
+    /// switched off.
+    pub open: f32,
+    pub dot: f32,
+    /// How much of the colour is taken out: 1 is all.
+    pub grey: f32,
+    /// The channel it was switched to, with what comes after its point, and how much of the number is still seen: for a
+    /// moment only.
+    pub channel: Option<((u32, Option<u32>), f32)>,
     /// How dark the floor is under it: 0 where there is none.
     pub shade: f32,
 }
@@ -295,8 +307,8 @@ impl Sets {
                 immediate_size: 0,
             });
             let floor = vertex == "floor_";
-            let targets =
-                [Some(wgpu::ColorTargetState { format: colour, blend, write_mask: wgpu::ColorWrites::COLOR })];
+            // Alpha too: over the real room, what is drawn hides it, and the shade on its floor darkens it.
+            let targets = [Some(wgpu::ColorTargetState { format: colour, blend, write_mask: wgpu::ColorWrites::ALL })];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
@@ -340,12 +352,12 @@ impl Sets {
             let one = wgpu::BlendComponent { src_factor, dst_factor, operation: wgpu::BlendOperation::Add };
             Some(wgpu::BlendState { color: one, alpha: one })
         };
-        let (none, over) = (wgpu::BlendFactor::Zero, wgpu::BlendFactor::OneMinusSrcAlpha);
+        let over = wgpu::BlendFactor::OneMinusSrcAlpha;
         let pipes = Pipes {
             solid: pipe("set", "standing", Some("solid"), None),
             glass: pipe("set's glass", "standing", Some("glass"), None),
             clear: pipe("set, clear", "standing", Some("clear"), blend(wgpu::BlendFactor::One, over)),
-            floor: pipe("set's shade", "floor_", Some("shaded"), blend(none, wgpu::BlendFactor::Src)),
+            floor: pipe("set's shade", "floor_", Some("shaded"), blend(wgpu::BlendFactor::One, over)),
             thrown: pipe("set's shadow", "thrown", None, None),
         };
         let buffer = |label, size| {
@@ -463,6 +475,11 @@ impl Sets {
         self.here.len() - 1
     }
 
+    /// Lets go of every set.
+    pub fn clear(&mut self) {
+        (self.here, self.shown, self.groups) = (Vec::new(), Vec::new(), Vec::new());
+    }
+
     /// How much of the card's memory a set takes.
     pub fn bytes(&self, set: usize) -> usize {
         self.here[set].bytes
@@ -526,7 +543,7 @@ impl Sets {
                 // How wide the lamp's edge is on what is some 12 cm behind another thing.
                 lamp_colour: light.colour.extend(light.size * 0.12 / far / (2.0 * light.reach)),
                 probe: around.at.extend(light.around),
-                least: around.walls.0.extend(0.0),
+                least: around.walls.0.extend(light.time),
                 most: around.walls.1.extend(0.0),
                 soft: around.soft,
             };
@@ -538,15 +555,20 @@ impl Sets {
             for (to, from) in parts.iter_mut().zip(&one.moved) {
                 *to = *from;
             }
-            let on = if one.picture.is_some() { one.on } else { 0.0 };
+            // Without a picture there is static, or the dark.
+            let film = if one.picture.is_some() { one.film } else { 0.0 };
+            let open = if one.dot > 0.0 { -one.dot } else { one.open };
+            let on = one.on;
             let tube = here.tube;
             let item = Item {
                 place: one.place,
                 shine: one.shine.extend(on),
-                screen_at: here.screen.0.extend(0.0),
-                screen_half: here.screen.1.extend(0.0).extend(0.0),
-                screen: Vec4::new(on, tube.grey, tube.lines, tube.deep),
-                channel: one.channel.map_or(Vec4::ZERO, |(k, seen)| Vec4::new(k as f32, seen, tube.green, 0.0)),
+                screen_at: here.screen.0.extend(open),
+                screen_half: here.screen.1.extend(film).extend(one.snow),
+                screen: Vec4::new(on, tube.grey.max(one.grey), tube.lines, tube.deep),
+                channel: one.channel.map_or(Vec4::ZERO, |((whole, part), seen)| {
+                    Vec4::new(whole as f32, seen, tube.green, part.map_or(0.0, |part| part as f32 + 1.0))
+                }),
                 shade: here.reach.extend(one.shade).extend(one.shade * light.dark),
                 parts,
                 skins: here.skins,

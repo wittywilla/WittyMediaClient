@@ -184,7 +184,7 @@ const size = statSync(opts.ipa).size
 if (size === 0) fail(`${opts.ipa} is empty`)
 
 const site = `https://github.com/${repo}`
-const iconURL = opts['icon-url'] ?? `https://raw.githubusercontent.com/${repo}/${opts.tag}/desktop/build/icon.png`
+const iconURL = opts['icon-url'] ?? `https://raw.githubusercontent.com/${repo}/${opts.tag}/packaging/icons/icon.png`
 const notes = opts.notes ?? `WittyMediaClient ${opts.tag.replace(/^v/, '')}. What changed: ${site}/blob/${opts.tag}/CHANGELOG.md`
 
 const version = {

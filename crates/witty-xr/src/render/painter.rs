@@ -137,6 +137,10 @@ pub struct Painter {
     /// The television sets, once there is one, and how they stand in the room.
     sets: Option<Box<Sets>>,
     standing: Option<(Light, Vec<Standing>)>,
+    /// The name of what a hand points at, with where it is.
+    tag: Option<(Vec3, wgpu::TextureView, (u32, u32))>,
+    /// A screen that isn't one of the surfaces, and throws the room's light instead of them.
+    lamp: Option<(Pose, Shape)>,
     buffers: Option<Buffers>,
     count: u32,
     /// Written over every frame, and never let go.
@@ -439,7 +443,7 @@ struct Thrown {
     shape: Vec4,
 }
 
-fn thrown(glow: &Glow, surfaces: &[Surface]) -> Thrown {
+fn thrown(glow: &Glow, surfaces: &[Surface], lamp: Option<(Pose, Shape)>) -> Thrown {
     let strength = glow.strength.clamp(0.0, 1.0) * THROWN;
     let average = glow.parts.iter().flatten().sum::<Vec3>() / 6.0 * strength;
     let mut out = Thrown { patches: [Patch::default(); 6], average, film: Mat4::IDENTITY, shape: Vec4::ZERO };
@@ -448,22 +452,26 @@ fn thrown(glow: &Glow, surfaces: &[Surface]) -> Thrown {
         return out;
     }
     let find = |which: Which| surfaces.iter().find(|surface| surface.which == which && surface.seen > 0.0);
-    let Some(from) = find(Which::Film).or_else(|| find(Which::Music)).or_else(|| find(Which::App)) else { return out };
-    let Shape::Panel { size, radius } = from.shape else { return out };
+    let found = |which| find(which).map(|from| (from.pose, from.shape, from.seen));
+    let from = found(Which::Film).or(lamp.map(|(pose, shape)| (pose, shape, 1.0)));
+    let Some((pose, shape, seen)) = from.or_else(|| found(Which::Music)).or_else(|| found(Which::App)) else {
+        return out;
+    };
+    let Shape::Panel { size, radius } = shape else { return out };
     for (k, patch) in out.patches.iter_mut().enumerate() {
         let (row, third) = (k / 3, k % 3);
-        let place = |u: f32, v: f32| from.pose.point(from.shape.point(u, v));
+        let place = |u: f32, v: f32| pose.point(shape.point(u, v));
         let (u, v) = ((third as f32 + 0.5) / 3.0, (row as f32 + 0.5) / 2.0);
         let facing = (place(u + 0.1, v) - place(u - 0.1, v)).cross(place(u, v - 0.1) - place(u, v + 0.1));
         *patch = Patch {
             at: place(u, v).extend(size.x * size.y / 6.0),
-            facing: facing.normalize_or(from.pose.turn * Vec3::Z).extend(0.0),
-            colour: (glow.parts[row][third] * strength * from.seen).extend(0.0),
+            facing: facing.normalize_or(pose.turn * Vec3::Z).extend(0.0),
+            colour: (glow.parts[row][third] * strength * seen).extend(0.0),
         };
     }
     // A bent screen is mirrored as the flat one through its middle.
     let deep = if radius.is_finite() { radius * (1.0 - (size.x / 4.0 / radius).cos()) } else { 0.0 };
-    out.film = from.pose.then(&Pose { at: Vec3::Z * deep, ..Pose::IDENTITY }).inverse().matrix();
+    out.film = pose.then(&Pose { at: Vec3::Z * deep, ..Pose::IDENTITY }).inverse().matrix();
     out.shape = Vec4::new(size.x / 2.0, size.y / 2.0, 1.0, 0.0);
     out
 }
@@ -576,6 +584,8 @@ impl Painter {
             hand: Solid::new(device, "hand", &skin, &corners),
             sets: None,
             standing: None,
+            tag: None,
+            lamp: None,
             buffers: None,
             count: 0,
             staged: Vec::new(),
@@ -618,8 +628,18 @@ impl Painter {
     }
 
     /// Which of them stand in the room from now on, seen from the room's own origin, and the lamp they stand under.
-    pub fn stand(&mut self, light: Light, standing: Vec<Standing>) {
-        self.standing = (!standing.is_empty()).then_some((light, standing));
+    pub fn stand(&mut self, standing: Option<(Light, Vec<Standing>)>) {
+        self.standing = standing;
+    }
+
+    /// Shows a name in the room from now on, turned to the eyes, before everything that stands there.
+    pub fn tag(&mut self, tag: Option<(Vec3, wgpu::TextureView, (u32, u32))>) {
+        self.tag = tag;
+    }
+
+    /// Has the glow of [`World`] come from this screen, as long as no film's is there.
+    pub fn throw(&mut self, lamp: Option<(Pose, Shape)>) {
+        self.lamp = lamp;
     }
 
     /// What one eye of the last frame took.
@@ -735,7 +755,7 @@ impl Painter {
             groups.retain(|kept| now.wrapping_sub(kept.last) < KEEP);
         }
         let frame_group = self.frame_group(device, world.around);
-        let light = thrown(&world.glow, world.surfaces);
+        let light = thrown(&world.glow, world.surfaces, self.lamp);
         let head = (eyes[0].pose.at + eyes[1].pose.at) / 2.0;
         let headrest = kind.map_or(Vec3::ZERO, |kind| rooms::plan(kind).headrest);
         let mut lights = [[Vec4::ZERO; 2]; 8];
@@ -803,7 +823,7 @@ impl Painter {
         // After the sky, since there can be glass on them.
         if let (Some(sets), Some((light, standing))) = (&mut self.sets, &self.standing)
             && risen > 0.0
-            && matches!(kind.map(|kind| &self.rooms[kind as usize]), Some(Place::Here(_)))
+            && kind.map_or(world.behind == Behind::Real, |kind| matches!(self.rooms[kind as usize], Place::Here(_)))
         {
             let back = world.room.inverse();
             let from = [0, 1].map(|k: usize| (sights[k] * world.room, back.transform_point3(eyes[k].pose.at)));
@@ -910,6 +930,20 @@ impl Painter {
                 };
                 put(Step::Mark { own: true, group: plain }, [item; 2]);
             }
+        }
+        if let Some((at, view, (wide, tall))) = self.tag.clone() {
+            let group = self.item_group(device, Some(&view));
+            let (wide, tall) = (wide as f32, tall.max(1) as f32);
+            let high = at.distance(head) * (tall / plate::NAME_SCALE * plate::NAME_DEGREES).to_radians();
+            let item = Item {
+                a: at.extend(0.0),
+                b: Vec4::W * 4.0,
+                c: Vec4::ONE,
+                d: Vec4::new(high / 2.0 * wide / tall, high / 2.0, 0.0, 0.0),
+                e: Vec4::new(wide, tall, 0.0, 0.0),
+                ..Item::default()
+            };
+            put(Step::Mark { own: true, group }, [item; 2]);
         }
         if world.vignette > 0.002 {
             put(Step::Closing { group: plain }, [Item { a: Vec4::X * world.vignette.min(1.0), ..Item::default() }; 2]);

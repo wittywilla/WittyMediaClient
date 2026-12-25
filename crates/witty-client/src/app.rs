@@ -3549,7 +3549,8 @@ impl App for Client {
         let shown = matches!(self.screen, Screen::Player | Screen::Disc)
             || page && small
             || self.party_beside()
-            || self.live_seen();
+            || self.live_seen()
+            || self.host.television && self.live.watch.is_some();
         let hidden = self.picture_hidden();
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());

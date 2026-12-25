@@ -1,8 +1,6 @@
 # A version tag builds every app and publishes them with a checksum list:
 #
-#   Windows, macOS, Linux (AppImage), Debian (.deb), Fedora (.rpm), Arch (.pacman)   desktop
-#   Flatpak, Snap                                                                    desktop-sandboxed
-#   FreeBSD                                                                          desktop-freebsd
+#   Windows, macOS, Linux, FreeBSD      desktop: packages.yml
 #   Plasma Bigscreen                    the Linux packages, which open as a TV app there
 #   Android phones and Android TV       android: the same APKs serve both, one for each processor and
 #                                       a universal one, signed with the one permanent release key
@@ -22,241 +20,25 @@ on:
 permissions: {}
 
 jobs:
+  # The tag, the Cargo version and so the version the desktop packages carry are one.
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The tag must match the version
+        run: |
+          want="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [ "v$want" = "$GITHUB_REF_NAME" ] || { echo "Cargo.toml says $want, and the tag is $GITHUB_REF_NAME"; exit 1; }
+
   desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: --linux }
-          - { os: windows-latest, target: --win }
-          - { os: macos-latest, target: --mac }
-    runs-on: ${{ matrix.os }}
+    needs: version
     permissions:
       contents: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-      - name: The tag must match the version
-        run: |
-          want="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' desktop/package.json | head -1)"
-          [ "v$want" = "$GITHUB_REF_NAME" ] || { echo "desktop/package.json says $want, and the tag is $GITHUB_REF_NAME"; exit 1; }
-      # Wittyconnect, the helper that reaches a server from away (desktop/p2p.js), is built from the server's
-      # source into desktop/bin, where electron-builder picks it up. Required: no package leaves without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          path: .server
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect from the server's source
-        working-directory: desktop
-        env:
-          WITTYMEDIASERVER_SRC: ${{ github.workspace }}/.server
-        run: |
-          case "$RUNNER_OS" in
-            Windows) node scripts/build-wittyconnect.mjs win-x64 ;;
-            macOS) node scripts/build-wittyconnect.mjs mac-arm64 && node scripts/build-wittyconnect.mjs mac-x64 ;;
-            *) node scripts/build-wittyconnect.mjs linux-x64 ;;
-          esac
-      - name: The tools that make the .rpm and .pacman
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
-      - name: Package
-        working-directory: desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm test
-          npm run sync && npx electron-builder ${{ matrix.target }}
-      - name: The connection helper is in every package
-        run: bash scripts/test/helper-packaged.sh desktop/out
-      # Plasma Bigscreen has no package of its own: it lists the Linux one, which opens as a TV app there.
-      - name: Plasma Bigscreen lists the package's launcher entry
-        if: runner.os == 'Linux'
-        run: bash scripts/test/bigscreen-entry.sh desktop/out/wittymediaclient-*-linux-amd64.deb
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: desktop-${{ matrix.os }}
-          path: |
-            desktop/out/*.exe
-            desktop/out/*.AppImage
-            desktop/out/*.deb
-            desktop/out/*.rpm
-            desktop/out/*.pacman
-            desktop/out/*.dmg
-            desktop/out/*.zip
-          if-no-files-found: error
-
-  # The same app as a Flatpak and as a Snap, as build.yml makes them on every push: see the notes there.
-  desktop-sandboxed:
-    strategy:
-      fail-fast: false
-      matrix:
-        format: [flatpak, snap]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-      - name: The tag must match the version
-        run: |
-          want="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' desktop/package.json | head -1)"
-          [ "v$want" = "$GITHUB_REF_NAME" ] || { echo "desktop/package.json says $want, and the tag is $GITHUB_REF_NAME"; exit 1; }
-      # Wittyconnect, the helper that reaches a server from away (desktop/p2p.js), is built from the server's
-      # source into desktop/bin, where electron-builder picks it up. Required: no package leaves without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          path: .server
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect from the server's source
-        working-directory: desktop
-        env:
-          WITTYMEDIASERVER_SRC: ${{ github.workspace }}/.server
-        run: |
-          case "$RUNNER_OS" in
-            Windows) node scripts/build-wittyconnect.mjs win-x64 ;;
-            macOS) node scripts/build-wittyconnect.mjs mac-arm64 && node scripts/build-wittyconnect.mjs mac-x64 ;;
-            *) node scripts/build-wittyconnect.mjs linux-x64 ;;
-          esac
-      - name: Install
-        working-directory: desktop
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: The tools that make the Flatpak
-        if: matrix.format == 'flatpak'
-        run: |
-          sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder elfutils
-          # flatpak-builder's sandbox needs user namespaces, which Ubuntu 24.04 refuses a program
-          # it has no profile for. This machine is thrown away after the job.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          version=$(node -p "require('./desktop/package.json').build.flatpak.runtimeVersion")
-          base=$(node -p "require('./desktop/package.json').build.flatpak.baseVersion")
-          flatpak install --user --noninteractive -y flathub \
-            "org.freedesktop.Platform//$version" "org.freedesktop.Sdk//$version" "org.electronjs.Electron2.BaseApp//$base"
-      - name: The tools that make the Snap
-        if: matrix.format == 'snap'
-        run: |
-          # The Snap Store sometimes times out: after four tries the snap is skipped, with a
-          # warning, so the other packages are still built and checked. SNAP_OK guards the rest.
-          for try in 1 2 3 4; do
-            if sudo snap install snapcraft --classic && { sudo snap install lxd || sudo snap refresh lxd; }; then
-              echo "SNAP_OK=1" >> "$GITHUB_ENV"; break
-            fi
-            [ "$try" = 4 ] && { echo "::warning::The Snap Store didn't answer: the snap wasn't built"; exit 0; }
-            echo "::warning::snap install failed (try $try); trying again in 30s"; sleep 30
-          done
-          sudo lxd init --auto
-          sudo iptables -P FORWARD ACCEPT
-          sudo usermod --append --groups lxd "$USER"
-      - name: Package
-        if: matrix.format != 'snap' || env.SNAP_OK == '1'
-        working-directory: desktop
-        env:
-          DEBUG: ${{ matrix.format == 'flatpak' && '@malept/flatpak-bundler' || '' }}
-        run: |
-          if [ "${{ matrix.format }}" = snap ]; then
-            # Packaging asks the Snap Store again, for snapd in the build container. When the store is
-            # what failed, it's tried again; after three tries the snap is skipped, with a warning, as
-            # when the tools couldn't be installed. Any other failure fails the job.
-            for try in 1 2 3; do
-              set +e
-              sg lxd -c "npm run package:snap" 2>&1 | tee "$RUNNER_TEMP/snap.log"
-              status=${PIPESTATUS[0]}
-              set -e
-              [ "$status" = 0 ] && break
-              # The build container's own apt can stall on the archive (TimeoutExpired after ten
-              # minutes); trying again would run into the job's limit, so the snap is skipped now.
-              if grep -q 'TimeoutExpired' "$RUNNER_TEMP/snap.log"; then
-                echo "::warning::The snap's build container timed out installing its tools: the snap wasn't built"
-                echo "SNAP_OK=0" >> "$GITHUB_ENV"; exit 0
-              fi
-              grep -qE 'api\.snapcraft\.io|unable to contact snap store|cannot get nonce from store|store server|Error installing snap' "$RUNNER_TEMP/snap.log" || exit "$status"
-              if [ "$try" = 3 ]; then
-                echo "::warning::The Snap Store didn't answer while packaging: the snap wasn't built"
-                echo "SNAP_OK=0" >> "$GITHUB_ENV"; exit 0
-              fi
-              echo "::warning::packaging the snap couldn't reach the Snap Store (try $try); trying again in 30s"; sleep 30
-            done
-          else
-            npm run package:flatpak
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: matrix.format != 'snap' || env.SNAP_OK == '1'
-        with:
-          name: desktop-${{ matrix.format }}
-          path: desktop/out/*.${{ matrix.format }}
-          if-no-files-found: error
-
-  desktop-freebsd:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      # Wittyconnect for FreeBSD, cross-built here from the server's source into desktop/bin; the VM gets this
-      # folder, and package:freebsd refuses to make a package without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          path: .server
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect for FreeBSD
-        working-directory: desktop
-        env:
-          WITTYMEDIASERVER_SRC: ${{ github.workspace }}/.server
-        run: node scripts/build-wittyconnect.mjs freebsd-x64
-      - name: Package on FreeBSD
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
-        with:
-          release: '15.1'
-          usesh: true
-          # A FreeBSD release installs from the quarterly packages, and so does this: the image
-          # comes set to latest, whose Electron for amd64 can be missing for weeks while it builds.
-          # On FreeBSD 15 the packages are FreeBSD-ports; FreeBSD is the base system.
-          prepare: |
-            mkdir -p /usr/local/etc/pkg/repos
-            echo 'FreeBSD-ports: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/quarterly", mirror_type: "srv" }' > /usr/local/etc/pkg/repos/FreeBSD-ports.conf
-            pkg update -f
-            pkg install -y node22 npm-node22
-          run: |
-            set -e
-            cd desktop
-            npm ci --ignore-scripts --no-audit --no-fund
-            npm test
-            npm run package:freebsd
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: desktop-freebsd
-          path: desktop/out/*.pkg
-          if-no-files-found: error
+    uses: ./.github/workflows/packages.yml
 
   android:
     runs-on: ubuntu-latest
@@ -474,7 +256,7 @@ jobs:
 
   # Publishing runs no project code at all.
   publish:
-    needs: [desktop, desktop-sandboxed, desktop-freebsd, android, android-update, apple]
+    needs: [desktop, android, android-update, apple]
     runs-on: ubuntu-latest
     permissions:
       contents: write
