@@ -335,6 +335,12 @@ Decisions, with reasons:
    picture, the planes are copied as everywhere else. A test on a Mac decodes HEVC it encodes itself and compares the two
    ways pixel by pixel. The small window gets the decoder's own buffer, or a copy when subtitles have to be drawn in it.
 
+7. **HDR on Apple's screens that have it, and ten bits:** while a film of ten bits is on, the window is drawn in
+   `Rgba16Float` (`witty-shell`'s `bright.rs`), as sRGB writes colours. With HDR, on a screen that can be brighter than
+   white, white is 203 nits (ITU-R BT.2408) and brighter light goes on past 1, bent to what the screen gives at that moment
+   (ITU-R BT.2390). On other screens the film is tone-mapped as in 2, without being cut to eight bits. The window is as it
+   was once the film is gone. An Apple TV is asked for the film's frame rate and range (`system/display.rs`).
+
 Tests never make a sound: the engine's tests (`witty-player`) play the made-up clips on `wmp-media`'s null sink, from a
 file, from a small HTTP server by ranges, and as HLS, and check pictures, tracks, chapters, seeking and failures.
 
