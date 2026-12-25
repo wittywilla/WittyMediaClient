@@ -4761,6 +4761,8 @@ impl App for Client {
             Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),
             Event::Button(button) if button.page_key().is_some_and(|key| self.page_key(key, ask)) => {}
             Event::Key { key: witty_shell::Key::Char(letter), ctrl: false, alt: false, .. }
+                if !self.in_field && self.code_letter(letter, ask) => {}
+            Event::Key { key: witty_shell::Key::Char(letter), ctrl: false, alt: false, .. }
                 if !self.in_field && self.letter_key(letter, ask) => {}
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
