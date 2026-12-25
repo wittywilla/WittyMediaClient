@@ -198,10 +198,10 @@ fn a_channel_is_found_by_its_name_or_its_number() {
 
 #[test]
 fn the_look_is_the_persons_then_the_themes_then_the_apps_then_modern() {
-    use super::look::tv_look;
-    assert_eq!(tv_look(&["teletext"], "classic", "satellite"), "teletext");
-    assert_eq!(tv_look(&["", "custom"], "classic", "satellite"), "custom");
-    assert_eq!(tv_look(&["made-up"], "classic", "satellite"), "classic");
-    assert_eq!(tv_look(&[], "custom", "satellite"), "satellite");
-    assert_eq!(tv_look(&[], "", ""), "modern");
+    use witty_screens::tv_look;
+    assert_eq!(tv_look("teletext", "classic", "", "satellite"), "teletext");
+    assert_eq!(tv_look("custom", "classic", "", "satellite"), "custom");
+    assert_eq!(tv_look("made-up", "classic", "", "satellite"), "classic");
+    assert_eq!(tv_look("", "custom", "", "satellite"), "satellite");
+    assert_eq!(tv_look("", "", "", ""), "modern");
 }

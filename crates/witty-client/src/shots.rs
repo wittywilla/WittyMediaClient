@@ -907,7 +907,7 @@ fn watching_live(
             let mut scene = live::channel(viewport, theme, &over);
             match shown {
                 Shown::Mini => live::mini_guide(&mut scene, viewport, &tv, &page),
-                Shown::Info => live::about(&mut scene, viewport, theme, &over),
+                Shown::Info => live::about(&mut scene, viewport, &tv, &over),
                 Shown::Channels | Shown::Finding => live::channels(&mut scene, viewport, &tv, &page),
                 Shown::Recent => live::recent(&mut scene, viewport, &tv, &lately),
                 _ => {}

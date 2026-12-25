@@ -1888,7 +1888,7 @@ impl Client {
         let title = match watch.panel {
             None => "",
             Some(Panel::Info) => {
-                draw::about(&mut scene, viewport, &theme, &over);
+                draw::about(&mut scene, viewport, &tv, &over);
                 ""
             }
             Some(Panel::Channels) if !self.live.picking => {
