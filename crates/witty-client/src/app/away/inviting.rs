@@ -28,10 +28,12 @@ pub(in crate::app) enum Source {
     Bytes(Vec<u8>),
 }
 
-/// A file as it was read, with its bytes where it has no password.
+/// A file as it was read, with its bytes.
 pub(in crate::app) enum Read {
-    Locked(Arc<wittyrelay_file::Locked>),
-    Open(Box<wittyrelay_file::Contents>, Option<Vec<u8>>),
+    Locked(Arc<wittyrelay_file::Locked>, Vec<u8>),
+    Open(Box<wittyrelay_file::Contents>, Vec<u8>),
+    /// A locked one that was opened, with the password that did it.
+    Unlocked(Box<wittyrelay_file::Contents>, String),
 }
 
 pub(in crate::app) enum Arrived {
@@ -45,6 +47,8 @@ pub(in crate::app) enum Arrived {
     Done(Result<&'static str, String>),
     /// What was made for the television with this number.
     ForTv(u64, Result<Gift, String>),
+    /// The locked file that a phone handed this television was opened, or wasn't.
+    Handed(Arc<()>, Result<showing::Offered, String>),
     /// What the server said to that television's code.
     Asked(u64, Result<(), String>),
 }
@@ -77,9 +81,19 @@ struct Gives {
 struct File {
     page: Page,
     locked: Option<Arc<wittyrelay_file::Locked>>,
-    /// The file itself, where a television can use it as it is.
-    bytes: Option<Vec<u8>>,
+    /// The file itself, for a television.
+    bytes: Vec<u8>,
+    /// What opened it, where it is locked. Empty otherwise.
+    password: String,
     number: u64,
+}
+
+impl File {
+    /// What a television is handed of it: nothing before it was read, or opened with its password.
+    fn gift(self) -> Option<Gift> {
+        matches!(self.page, Page::Offer { .. })
+            .then(|| Gift { file: STANDARD.encode(&self.bytes), password: self.password, ..Gift::default() })
+    }
 }
 
 #[derive(Default)]
@@ -89,7 +103,7 @@ pub(super) struct Inviting {
     shows: Option<Shows>,
     gives: Option<Gives>,
     /// The person's own file, for the television that is being set up.
-    own: Option<Vec<u8>>,
+    own: Option<Gift>,
     /// What the camera read from a television.
     read: Option<Code>,
     list: Option<Vec<P2pInvitation>>,
@@ -122,8 +136,8 @@ fn read(source: Source) -> Result<Read, (String, bool)> {
     };
     let bytes = bytes.map_err(|error| (format!("That file can't be read: {error}"), false))?;
     match wittyrelay_file::open(&bytes) {
-        Ok(wittyrelay_file::Opened::Locked(locked)) => Ok(Read::Locked(Arc::new(locked))),
-        Ok(wittyrelay_file::Opened::Open(contents)) => Ok(Read::Open(contents, Some(bytes))),
+        Ok(wittyrelay_file::Opened::Locked(locked)) => Ok(Read::Locked(Arc::new(locked), bytes)),
+        Ok(wittyrelay_file::Opened::Open(contents)) => Ok(Read::Open(contents, bytes)),
         Err(bad) => Err((bad.to_string(), false)),
     }
 }
@@ -337,7 +351,8 @@ impl Client {
         let state = &mut self.away.inviting;
         state.count += 1;
         let number = state.count;
-        state.file = Some(File { page: Page::Reading, locked: None, bytes: None, number });
+        state.file =
+            Some(File { page: Page::Reading, locked: None, bytes: Vec::new(), password: String::new(), number });
         self.away_open(For::File);
         self.away_work(move |_| super::Arrived::Inviting(Arrived::Read(number, read(source))));
     }
@@ -353,7 +368,7 @@ impl Client {
         (*wrong, *working) = (None, true);
         let number = file.number;
         self.away_work(move |_| {
-            let opened = locked.unlock(&password).map(|contents| Read::Open(Box::new(contents), None));
+            let opened = locked.unlock(&password).map(|contents| Read::Unlocked(Box::new(contents), password));
             let again = |bad: wittyrelay_file::Bad| (bad.to_string(), bad == wittyrelay_file::Bad::Password);
             super::Arrived::Inviting(Arrived::Read(number, opened.map_err(again)))
         });
@@ -362,21 +377,29 @@ impl Client {
     fn inviting_read(&mut self, number: u64, read: Result<Read, (String, bool)>, ask: &mut Ask) {
         let used = self.inviting_used();
         let Some(file) = self.away.inviting.file.as_mut().filter(|file| file.number == number) else { return };
+        let offered = |contents: Box<wittyrelay_file::Contents>| match Offer::new(*contents, &used) {
+            Ok(offer) => Page::Offer { offer: Box::new(offer) },
+            Err(words) => Page::Refused(words),
+        };
         file.page = match read {
-            Ok(Read::Locked(locked)) => {
-                file.locked = Some(locked);
+            Ok(Read::Locked(locked, bytes)) => {
+                (file.locked, file.bytes) = (Some(locked), bytes);
                 Page::Locked { wrong: None, working: false }
             }
-            Ok(Read::Open(contents, bytes)) => match Offer::new(*contents, &used) {
-                Ok(offer) => {
-                    file.bytes = bytes;
-                    Page::Offer { offer: Box::new(offer), open: file.bytes.is_some() }
-                }
-                Err(words) => Page::Refused(words),
-            },
+            Ok(Read::Open(contents, bytes)) => {
+                file.bytes = bytes;
+                offered(contents)
+            }
+            Ok(Read::Unlocked(contents, password)) => {
+                (file.locked, file.password) = (None, password);
+                offered(contents)
+            }
             Err((words, true)) => Page::Locked { wrong: Some(words), working: false },
             Err((words, false)) => Page::Refused(words),
         };
+        if matches!(file.page, Page::Refused(_)) {
+            (file.locked, file.bytes, file.password) = (None, Vec::new(), String::new());
+        }
         match &file.page {
             Page::Refused(words) | Page::Locked { wrong: Some(words), .. } => ask.announce(words.clone()),
             _ => {}
@@ -561,6 +584,10 @@ impl Client {
                     helper.answer(false);
                 }
             }
+            showing::Next::Open(locking) => self.away_work(move |_| {
+                let mark = locking.mark.clone();
+                super::Arrived::Inviting(Arrived::Handed(mark, locking.open()))
+            }),
             showing::Next::Go(taken) => {
                 self.away.inviting.shows = None;
                 crate::system::nearby(false);
@@ -574,6 +601,16 @@ impl Client {
                 }
             }
             showing::Next::Joined(answer) => self.inviting_joined(answer, ask),
+        }
+    }
+
+    fn inviting_handed(&mut self, mark: &Arc<()>, offered: Result<showing::Offered, String>, ask: &mut Ask) {
+        let Some(shows) = &mut self.away.inviting.shows else { return };
+        if let showing::Next::Refuse = shows.state.opened(mark, offered) {
+            if let Some(helper) = &shows.helper {
+                helper.answer(false);
+            }
+            ask.announce(shows.state.problem.clone());
         }
     }
 
@@ -670,14 +707,14 @@ impl Client {
 
     fn inviting_next(&mut self, next: giving::Next) {
         let enabled = self.away.info.as_ref().is_some_and(|info| info.enabled);
-        let own = self.away.inviting.own.as_ref().map(|bytes| STANDARD.encode(bytes));
+        let own = self.away.inviting.own.clone();
         let name = self.api.as_ref().map(|api| self.face_of(api.server()).name).unwrap_or_default();
         let Some(gives) = &self.away.inviting.gives else { return };
         let (number, proof) = (gives.number, gives.proof.clone());
         let missing = || "Sign in again, then set up the TV.".to_owned();
         match (next, own) {
             (giving::Next::Nothing, _) => {}
-            (giving::Next::Make, Some(file)) => self.inviting_made(number, Ok(Gift { file, ..Gift::default() })),
+            (giving::Next::Make, Some(gift)) => self.inviting_made(number, Ok(gift)),
             (giving::Next::Make, None) => self.away_work(move |api| {
                 let made = api.ok_or_else(missing).and_then(|api| gift(api, enabled, &proof, name));
                 super::Arrived::Inviting(Arrived::ForTv(number, made))
@@ -694,7 +731,14 @@ impl Client {
         let Some(gives) = self.away.inviting.gives.as_mut().filter(|gives| gives.number == number) else { return };
         gives.proof = Proof::default();
         match gives.state.made(made) {
-            Some(gift) => gives.helper.hand(&gift),
+            Some(gift) => {
+                gives.helper.hand(&gift);
+                // A password is held only until it is handed over.
+                if !gift.password.is_empty() {
+                    gives.state.spent = true;
+                    self.away.inviting.own = None;
+                }
+            }
             None => gives.helper.stop(),
         }
     }
@@ -795,6 +839,7 @@ impl Client {
             }
             Arrived::Made(Err(words)) | Arrived::Done(Err(words)) => self.away_say(&words, true, ask),
             Arrived::ForTv(number, made) => self.inviting_made(number, made),
+            Arrived::Handed(mark, offered) => self.inviting_handed(&mark, offered, ask),
             Arrived::Asked(number, asked) => {
                 if let Some(gives) = self.away.inviting.gives.as_mut().filter(|gives| gives.number == number) {
                     gives.proof = Proof::default();
@@ -844,7 +889,7 @@ impl Client {
             Asked::SetUpTv | Asked::GiveFile => {
                 let state = &mut self.away.inviting;
                 if what == Asked::GiveFile {
-                    state.own = state.file.take().and_then(|file| file.bytes);
+                    state.own = state.file.take().and_then(File::gift);
                 }
                 state.read = None;
                 if let Some(gives) = state.gives.take() {
@@ -928,5 +973,22 @@ impl Client {
                 waker.wake();
             }
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::away::opening::tests::{file, key, opened};
+
+    #[test]
+    fn a_television_is_handed_only_a_file_that_is_open_to_this_phone() {
+        let held = |page| File { page, locked: None, bytes: vec![1, 2, 3], password: "made up".into(), number: 1 };
+        assert!(held(Page::Reading).gift().is_none());
+        assert!(held(Page::Locked { wrong: None, working: false }).gift().is_none());
+        assert!(held(Page::Refused("No.".into())).gift().is_none());
+        let offer = Box::new(opened(&file(&key(1), None), &[]).ok().expect("an offer"));
+        let gift = held(Page::Offer { offer }).gift().expect("a gift");
+        assert_eq!((gift.file.as_str(), gift.password.as_str()), ("AQID", "made up"));
     }
 }

@@ -1,6 +1,8 @@
 //! This device shows a code, and either a phone beside it hands over an invitation or somebody types the code into their
 //! server. Nothing is taken without this device's person saying yes to exactly what they were shown.
 
+use std::sync::Arc;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
@@ -21,6 +23,9 @@ pub enum Now {
     Code,
     /// A phone knows the code: the person compares this with it.
     Compare { picture: String, digits: String },
+    /// The phone's locked file is being opened with the password that came with it. The mark tells its answer from
+    /// that of an earlier one.
+    Opening(Arc<()>),
     /// What the phone offers, and what the person said to it.
     Offer { offered: Offered, said: Option<bool> },
     /// Nothing more comes of this code.
@@ -38,6 +43,8 @@ pub enum Next {
     Nothing,
     /// Tell the helper no: what came can't be used.
     Refuse,
+    /// Open the locked file away from the screen, then give the answer to [`Showing::opened`].
+    Open(Box<Locking>),
     /// Go on with what was taken.
     Go(Taken),
     /// A server took the code that was typed there.
@@ -59,13 +66,55 @@ pub fn bytes_of(text: &str) -> Option<Vec<u8>> {
     (text.len() <= wittyrelay_file::MOST.div_ceil(3) * 4).then(|| STANDARD.decode(text).ok()).flatten()
 }
 
-fn read(gift: &Gift, used: &[Used]) -> Result<Offered, String> {
+/// A locked file and its password, until the one has opened the other. Neither can be printed.
+pub struct Locking {
+    locked: wittyrelay_file::Locked,
+    password: String,
+    used: Vec<Used>,
+    pub mark: Arc<()>,
+}
+
+impl Locking {
+    /// Takes seconds on a slow television, and 64 MiB. The password is gone afterwards.
+    pub fn open(self) -> Result<Offered, String> {
+        let contents = self.locked.unlock(&self.password).map_err(|bad| bad.to_string())?;
+        Offer::new(contents, &self.used).map(|offer| Offered::File(Box::new(offer)))
+    }
+}
+
+/// What can be told of a gift at once, and what needs its password tried first.
+enum Read {
+    Ready(Offered),
+    Locked(Box<Locking>),
+}
+
+const UNREADABLE: &str = "What the phone sent can't be read.";
+
+fn read(gift: Gift, used: &[Used]) -> Result<Read, String> {
     if !gift.file.is_empty() {
         if !(gift.address.is_empty() && gift.code.is_empty()) {
-            return Err("What the phone sent can't be read.".into());
+            return Err(UNREADABLE.into());
         }
-        let file = bytes_of(&gift.file).ok_or("What the phone sent can't be read.")?;
-        return Offer::handed(&file, used).map(|offer| Offered::File(Box::new(offer)));
+        let file = bytes_of(&gift.file).ok_or(UNREADABLE)?;
+        return match wittyrelay_file::open(&file) {
+            Ok(wittyrelay_file::Opened::Open(contents)) if gift.password.is_empty() => {
+                Offer::new(*contents, used).map(|offer| Read::Ready(Offered::File(Box::new(offer))))
+            }
+            Ok(wittyrelay_file::Opened::Open(_)) => Err(UNREADABLE.into()),
+            Ok(wittyrelay_file::Opened::Locked(_)) if gift.password.is_empty() => {
+                Err("The phone sent a locked file without its password.".into())
+            }
+            Ok(wittyrelay_file::Opened::Locked(locked)) => Ok(Read::Locked(Box::new(Locking {
+                locked,
+                password: gift.password,
+                used: used.to_vec(),
+                mark: Arc::new(()),
+            }))),
+            Err(bad) => Err(bad.to_string()),
+        };
+    }
+    if !gift.password.is_empty() {
+        return Err(UNREADABLE.into());
     }
     let address = crate::address::normalise(&gift.address).ok().filter(|address| {
         crate::address::at_home(address) && !super::only_away(address) && !gift.code.is_empty()
@@ -73,7 +122,7 @@ fn read(gift: &Gift, used: &[Used]) -> Result<Offered, String> {
     let address = address.ok_or("What the phone sent isn't the address of a server at home.")?;
     let name = shown(&gift.server);
     let server = if name.is_empty() { crate::address::host_of(&address) } else { name };
-    Ok(Offered::Home { server, address, code: gift.code.clone() })
+    Ok(Read::Ready(Offered::Home { server, address, code: gift.code }))
 }
 
 impl Default for Showing {
@@ -86,6 +135,27 @@ impl Showing {
     fn over(&mut self, words: String) -> Next {
         (self.now, self.problem) = (Now::Over, words);
         Next::Nothing
+    }
+
+    fn offer(&mut self, offered: Result<Offered, String>) -> Next {
+        match offered {
+            Ok(offered) => {
+                self.now = Now::Offer { offered, said: None };
+                Next::Nothing
+            }
+            Err(words) => {
+                (self.now, self.problem) = (Now::Code, words);
+                Next::Refuse
+            }
+        }
+    }
+
+    /// A locked file was opened, or wasn't. Nothing comes of one that is no longer waited for.
+    pub fn opened(&mut self, mark: &Arc<()>, offered: Result<Offered, String>) -> Next {
+        match &self.now {
+            Now::Opening(waited) if Arc::ptr_eq(waited, mark) => self.offer(offered),
+            _ => Next::Nothing,
+        }
     }
 
     pub fn heard(&mut self, heard: Heard, used: &[Used]) -> Next {
@@ -109,21 +179,17 @@ impl Showing {
                 Next::Nothing
             }
             // Only from a phone whose picture was shown here.
-            Heard::Offered(gift) if matches!(self.now, Now::Compare { .. }) => match read(&gift, used) {
-                Ok(offered) => {
-                    self.now = Now::Offer { offered, said: None };
-                    Next::Nothing
+            Heard::Offered(gift) if matches!(self.now, Now::Compare { .. }) => match read(gift, used) {
+                Ok(Read::Ready(offered)) => self.offer(Ok(offered)),
+                Ok(Read::Locked(locking)) => {
+                    self.now = Now::Opening(locking.mark.clone());
+                    Next::Open(locking)
                 }
-                Err(words) => {
-                    (self.now, self.problem) = (Now::Code, words);
-                    Next::Refuse
-                }
+                Err(words) => self.offer(Err(words)),
             },
             Heard::Offered(_) => Next::Refuse,
             Heard::Stopped {} => {
-                if let Now::Offer { said, .. } = &self.now
-                    && *said != Some(false)
-                {
+                if matches!(&self.now, Now::Opening(_) | Now::Offer { said: None | Some(true), .. }) {
                     self.problem = "That took too long, or the phone stopped. Start again on the phone.".into();
                 }
                 self.now = Now::Code;
@@ -216,14 +282,59 @@ mod tests {
         assert!(matches!(showing.heard(Heard::Taken {}, &[]), Next::Nothing));
     }
 
+    const WORDS: &str = "six made up words go here";
+
+    fn locked(password: &str) -> Gift {
+        Gift { file: STANDARD.encode(file(&key(1), Some(WORDS))), password: password.into(), ..Gift::default() }
+    }
+
+    fn locking(showing: &mut Showing, password: &str) -> Box<Locking> {
+        showing.heard(compare(), &[]);
+        let Next::Open(locking) = showing.heard(Heard::Offered(locked(password)), &[]) else { panic!("not locked") };
+        locking
+    }
+
+    #[test]
+    fn a_locked_file_is_offered_only_with_its_password() {
+        let mut showing = Showing::default();
+        let right = locking(&mut showing, WORDS);
+        assert_eq!(showing.answer(true), None, "there is nothing to say yes to yet");
+        let mark = right.mark.clone();
+        assert!(matches!(showing.opened(&mark, right.open()), Next::Nothing));
+        assert!(matches!(showing.now, Now::Offer { said: None, .. }));
+        let mut showing = Showing::default();
+        let wrong = locking(&mut showing, "not those words");
+        let mark = wrong.mark.clone();
+        assert!(matches!(showing.opened(&mark, wrong.open()), Next::Refuse));
+        assert!(matches!(showing.now, Now::Code) && !showing.problem.is_empty());
+    }
+
+    #[test]
+    fn a_file_that_is_no_longer_waited_for_offers_nothing() {
+        let mut showing = Showing::default();
+        let first = locking(&mut showing, WORDS);
+        showing.heard(Heard::Stopped {}, &[]);
+        let second = locking(&mut showing, WORDS);
+        let mark = first.mark.clone();
+        assert!(matches!(showing.opened(&mark, first.open()), Next::Nothing));
+        assert!(matches!(showing.now, Now::Opening(_)));
+        showing.heard(Heard::Stopped {}, &[]);
+        let mark = second.mark.clone();
+        showing.opened(&mark, second.open());
+        assert!(matches!(showing.now, Now::Code));
+    }
+
     #[test]
     fn what_was_not_asked_for_or_cannot_be_read_is_refused() {
         // No picture was compared.
         assert!(matches!(Showing::default().heard(Heard::Offered(gift()), &[]), Next::Refuse));
-        let locked = Gift { file: STANDARD.encode(file(&key(1), Some("six made up words go here"))), ..Gift::default() };
+        let secret = |file: String| Gift { file, password: "made up".into(), ..Gift::default() };
         let home = |address: &str, code: &str| Gift { address: address.into(), code: code.into(), ..Gift::default() };
         for bad in [
-            locked,
+            locked(""),
+            secret(gift().file),
+            secret(String::new()),
+            Gift { password: "made up".into(), ..home("http://192.168.1.2:9000", "abc") },
             Gift { file: "?".into(), ..Gift::default() },
             Gift { address: "http://192.168.1.2:9000".into(), code: "abc".into(), ..gift() },
             Gift::default(),
