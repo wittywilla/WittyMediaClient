@@ -32,7 +32,7 @@ mod pref;
 
 use crate::address::{self, host_of};
 use crate::api::{Api, Left, Loaded, Refused, SignIn, Switch, Window};
-use crate::artwork::{Artwork, decode};
+use crate::artwork::{Artwork, decode, decode_reflection};
 use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
@@ -2702,9 +2702,12 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
-        let asked = logo_for(&url, light(self.theme.background));
+        let of = url.strip_prefix(crate::screens::music::MIRROR);
+        let mirrored = of.is_some();
+        let asked = logo_for(of.unwrap_or(&url), light(self.theme.background));
         self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let decode = if mirrored { decode_reflection } else { decode };
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -4063,6 +4066,7 @@ impl App for Client {
         let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
         self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
         self.live_focus_on(id);
+        self.hear_focused(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film

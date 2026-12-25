@@ -230,6 +230,8 @@ pub enum Press {
     SelectWord,
     Paint(Hue),
     UseHex,
+    /// Any colour for the name, from the system's own picker.
+    AskSystem,
     Direction(i32),
     Gradient(usize),
     Bold(bool),
@@ -1262,7 +1264,11 @@ impl View {
                 .collect(),
         ));
         items.push(self.line(Field::Hex, "Or a color code, such as #3a7bd5"));
-        items.push(Item::Chips(vec![Chip::new("Use this code", Press::UseHex)]));
+        items.push(Item::Chips(
+            std::iter::once(Chip::new("Use this code", Press::UseHex))
+                .chain(crate::colour::THERE.then(|| Chip::new("More colors…", Press::AskSystem)))
+                .collect(),
+        ));
         items.push(Item::Text("Gradients: from the start of the letters to the end".into(), Tone::Quiet));
         items.push(Item::Chips(
             GRADIENTS
@@ -2023,6 +2029,17 @@ impl View {
                     ..SettingsChange::default()
                 });
             }
+            Press::AskSystem => {
+                let Some(draft) = &self.naming.draft else { return Effect::None };
+                // It starts at the colour of the first chosen letter, where that is a fixed one.
+                let at = self.naming.picked.iter().next().copied().unwrap_or(0);
+                let now = draft.looks.get(at).and_then(|look| match &look.hue {
+                    Hue::Fixed(hex) => crate::screens::colour_of(hex),
+                    _ => None,
+                });
+                let [red, green, blue, _] = now.map_or([128, 128, 128, 255], |now| now.0);
+                return Effect::Choose(style::File::NameColour([red, green, blue]));
+            }
             naming => self.name_press(naming),
         }
         Effect::None
@@ -2139,6 +2156,17 @@ impl View {
 
     /// The file that was asked for came, or why it can't be used.
     pub fn chosen(&mut self, file: style::File, chosen: Result<style::Chosen, String>) -> Effect {
+        // A colour for the name goes on the letters that are chosen, or on all of them.
+        if let (style::File::NameColour(_), Ok((colour, ..))) = (file, &chosen) {
+            if let Some(draft) = &mut self.naming.draft {
+                let mut picked = self.naming.picked.clone();
+                if picked.is_empty() {
+                    picked = (0..draft.length()).collect();
+                }
+                draft.paint(&picked, &Hue::Fixed(colour.clone()));
+            }
+            return Effect::None;
+        }
         let turn = self.style.chosen(file, chosen);
         self.styled(turn)
     }

@@ -168,6 +168,31 @@ pub fn decode(bytes: &[u8], width: u32, height: u32) -> Option<Arc<Pixmap>> {
     Pictures::from_rgba(rgba.width(), rgba.height(), &rgba)
 }
 
+/// The reflection of a cover: the foot of its square, upside down, fading to nothing. `width` is the cover's side in
+/// pixels, and `height` how much of it is seen.
+pub fn decode_reflection(bytes: &[u8], width: u32, height: u32) -> Option<Arc<Pixmap>> {
+    let (width, height) = (width.min(1024), height.min(1024));
+    if width == 0 || height == 0 || is_svg(bytes) {
+        return None;
+    }
+    let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(LARGEST);
+    limits.max_image_height = Some(LARGEST);
+    if cfg!(vega) {
+        limits.max_alloc = Some(128 * 1024 * 1024);
+    }
+    reader.limits(limits);
+    let picture = reader.decode().ok()?;
+    let square = picture.resize_to_fill(width, width, image::imageops::FilterType::Triangle).flipv();
+    let mut rgba = square.crop_imm(0, 0, width, height).into_rgba8();
+    for (_, y, pixel) in rgba.enumerate_pixels_mut() {
+        let left = 0.34 * (1.0 - y as f32 / height as f32);
+        pixel.0[3] = (f32::from(pixel.0[3]) * left).round() as u8;
+    }
+    Pictures::from_rgba(rgba.width(), rgba.height(), &rgba)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,5 +255,15 @@ mod tests {
         let small = decode(&png, 50, 50).unwrap();
         assert_eq!((small.width(), small.height()), (100, 50));
         assert!(decode(b"not a picture", 50, 50).is_none());
+    }
+
+    #[test]
+    fn a_reflection_is_as_high_as_it_is_asked_for_and_fades_out() {
+        let mut png = Vec::new();
+        let white = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(40, 40, image::Rgb([255, 255, 255])));
+        white.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let under = decode_reflection(&png, 100, 16).unwrap();
+        assert_eq!((under.width(), under.height()), (100, 16));
+        assert!(decode_reflection(b"not a picture", 100, 16).is_none());
     }
 }

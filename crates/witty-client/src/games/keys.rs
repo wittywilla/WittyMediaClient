@@ -39,6 +39,8 @@ pub struct Way {
     turbo: u16,
     turbo_hz: f32,
     pub no_rumble: bool,
+    /// The person's profile in use, by name; empty for the console's own layout.
+    pub profile: String,
     /// What was down last: a button held is a little easier to hold than to press.
     before: u16,
 }
@@ -111,7 +113,8 @@ impl Way {
             .iter()
             .filter_map(|(id, binding)| Some((id.parse::<u8>().ok().filter(|id| known.contains(id))?, (*binding)?)))
             .collect();
-        Self { pads, ..Self::with(&controls.defaults.options, own.map(|own| &own.options)) }
+        let profile = own.map(|own| own.name.clone()).unwrap_or_default();
+        Self { pads, profile, ..Self::with(&controls.defaults.options, own.map(|own| &own.options)) }
     }
 
     /// The keyboard, and with `remote` a TV's remote as well, whose arrows and OK are keys too.
@@ -440,6 +443,13 @@ mod tests {
         let mut way = Way::controller(&controls(all), &held(&[]));
         assert_eq!(way.read(&held(&[2, 1]), 0).buttons, 1);
         assert_eq!(way.read(&held(&[0, 3, 5]), 0).buttons, 0);
+    }
+
+    #[test]
+    fn a_controller_knows_the_profile_it_plays_by() {
+        let all = json!([{"name": "Mine", "kind": "gamepad", "active": true}]);
+        assert_eq!(Way::controller(&controls(all), &held(&[])).profile, "Mine");
+        assert_eq!(Way::controller(&controls(json!([])), &held(&[])).profile, "");
     }
 
     #[test]

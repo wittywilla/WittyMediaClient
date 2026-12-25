@@ -398,7 +398,7 @@ impl Client {
                     waker.wake();
                 }
             })),
-            File::Colour(_, now) => crate::colour::pick(
+            File::Colour(_, now) | File::NameColour(now) => crate::colour::pick(
                 now,
                 Box::new(move |[red, green, blue]| {
                     let colour = format!("#{red:02x}{green:02x}{blue:02x}");
