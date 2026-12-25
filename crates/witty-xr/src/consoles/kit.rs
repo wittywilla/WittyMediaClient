@@ -1,15 +1,15 @@
 //! What the consoles are made with: their materials, the table and rack they stand on, plates with names, and a few shapes
 //! the television sets didn't need.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::FRAC_PI_2;
 
-use glam::{Affine2, Affine3A, Vec2, Vec3};
+use glam::{Affine3A, Vec2, Vec3};
 
 use super::{CONSOLE_X, RACK_X, TOP};
 use crate::sets::Skin;
-use crate::sets::form::{Corner, Form, Lay, at, rounded};
+use crate::sets::form::{Corner, Form, Lay, at};
 use crate::sets::letters;
-use crate::sets::skin::{self, Canvas, SIDE, Texel, Wood};
+use crate::sets::skin::{self, Canvas, Texel, Wood};
 
 // The sheets: the plates with names, a wood, brushed metal, and the plain one.
 pub const ART: u8 = 0;
@@ -215,11 +215,6 @@ pub fn ears(points: &[Vec2]) -> Vec<[usize; 3]> {
     out
 }
 
-/// A rounded rectangle as an outline for [`extrude`].
-pub fn outline(half: Vec2, corner: f32) -> Vec<Vec2> {
-    rounded(half, corner, 6, [1, 1], 0.0).into_iter().map(|p| p.truncate()).collect()
-}
-
 /// A screw head on what looks along +z.
 pub fn screw(form: &mut Form, x: f32, y: f32, z: f32, size: f32) {
     form.at(at(x, y, z), |form| {
@@ -290,16 +285,6 @@ pub fn table(form: &mut Form, top: u8, legs: u8) {
     }
 }
 
-/// A round plan of `around` points, for lofts about the upright.
-pub fn ring_up(middle: Vec3, half: Vec2, around: usize) -> Vec<Vec3> {
-    (0..around)
-        .map(|k| {
-            let a = TAU * k as f32 / around as f32;
-            middle + Vec3::new(a.cos() * half.x, 0.0, -a.sin() * half.y)
-        })
-        .collect()
-}
-
 /// A console's cord, from its back down to the floor.
 pub fn cord(form: &mut Form, y: f32, z: f32) {
     let x = CONSOLE_X - 0.05;
@@ -315,12 +300,6 @@ pub fn cord(form: &mut Form, y: f32, z: f32) {
     let path = crate::sets::form::through(&points, form.steps(9, 3));
     form.skin(RUBBER, Lay::Around);
     form.bar(&path, 0.0042, 10);
-}
-
-/// Lines drawn on a sheet between two places given from 0 to 1.
-pub fn stroke(sheet: &mut Canvas, points: &[Vec2], pen: f32, ink: Vec3) {
-    let line = points.iter().map(|p| *p * SIDE as f32).collect();
-    sheet.lines(&[line], Affine2::IDENTITY, pen, move |t, cover| t.colour = t.colour.lerp(ink, cover));
 }
 
 #[cfg(test)]
