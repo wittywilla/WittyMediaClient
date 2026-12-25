@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use witty_client::engine::ThreeD;
-use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
+use witty_client::{Client, FilmNow, Now, Place as Where, Run, comfortable, heavy, picture_nodes};
 use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
 use witty_shell::hosted::{Held as Keys, Hosted, Wish};
@@ -53,6 +53,10 @@ const SHARP: f32 = 2.0 * MM;
 const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
 const PANEL_RISE: f32 = -0.07;
+/// How wide the panel is while the app's player is on it, and how far under its foot the row of buttons stands, in
+/// degrees.
+const PLAYER_WIDE: f32 = 60.0;
+const BAR_GAP: f32 = 2.0;
 /// How wide the visualizer's own picture may be, in degrees: its guard counts on no more than 35 (see `around.rs`).
 const MUSIC: f32 = 34.0;
 /// How long a hand has to be still before it and its ray go away over a film.
@@ -249,6 +253,8 @@ pub struct Stage {
     put_away: Option<NodeId>,
     keys: Board,
     keys_new: bool,
+    /// What the person asks of how things are shown, as the app has it.
+    comfort: Comfort,
     menu: Menu,
     menu_open: bool,
     hint: bool,
@@ -262,6 +268,8 @@ pub struct Stage {
     picked: Option<(String, menu::Shape)>,
     music: Canvas,
     playing_music: bool,
+    /// The app's player is what the panel shows: it is narrower then, so that no control takes a turn of the head.
+    player: bool,
     around: Option<Around>,
     walls: Option<Walls>,
     guests: Vec<(Person, bool, Board)>,
@@ -428,6 +436,7 @@ impl Stage {
             put_away: None,
             keys: Board::new(Which::Keyboard, 1.4),
             keys_new: false,
+            comfort: Comfort::USUAL,
             menu,
             menu_open: false,
             hint,
@@ -447,6 +456,7 @@ impl Stage {
             picked: None,
             music: Canvas::default(),
             playing_music: false,
+            player: false,
             around: None,
             walls: None,
             guests: Vec::new(),
@@ -550,14 +560,24 @@ impl Stage {
 
     // ---- Where things are ----
 
+    /// How wide the app's panel is now, in degrees.
+    fn panel_wide(&self) -> f32 {
+        let beside = self.player || self.telly.stood;
+        if beside { self.prefs.panel.min(PLAYER_WIDE) } else { self.prefs.panel }
+    }
+
     fn fit_app(&mut self) {
-        let mut size = (PANEL.0 / self.prefs.text, PANEL.1 / self.prefs.text);
+        // Narrower is fewer points across, and not smaller ones.
+        let share = self.panel_wide() / self.prefs.panel;
+        let mut size = (PANEL.0 * share / self.prefs.text, PANEL.1 / self.prefs.text);
         if self.on_screen() {
             size.0 = ON_SCREEN / MM / self.prefs.text;
             size.1 = size.0 * 9.0 / 16.0;
         }
         let size = (size.0.round(), size.1.round());
-        self.hosted.set_viewport(Viewport { size, scale: SHARP * PANEL.0 / size.0, ..Self::viewport() });
+        let pixels = if self.on_screen() { PANEL.0 } else { PANEL.0 * share };
+        let comfort = self.comfort;
+        self.hosted.set_viewport(Viewport { size, scale: SHARP * pixels / size.0, comfort, ..Self::viewport() });
     }
 
     /// A flat film is on the cinema's screen.
@@ -577,7 +597,25 @@ impl Stage {
             };
         }
         let Spot { turn, rise, far } = self.spot;
-        (cinema::facing(turn, rise, far), cinema::bent(self.prefs.panel, PANEL_ASPECT, far))
+        let share = self.panel_wide() / self.prefs.panel;
+        (cinema::facing(turn, rise, far), cinema::bent(self.panel_wide(), PANEL_ASPECT * share, far))
+    }
+
+    /// Where the row of buttons goes: under the foot of the app's panel, wherever that is and however it is turned.
+    fn bar_place(&self) -> (Pose, Shape) {
+        let Spot { far, .. } = self.spot;
+        let (pose, shape) = self.app_place();
+        let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / WIDE.0);
+        let high = match shape {
+            Shape::Panel { size, .. } => size.y,
+            _ => 0.0,
+        };
+        let foot = pose.point(Vec3::new(0.0, -high / 2.0, 0.0)) - EYE;
+        let rise = (foot.y / foot.length().max(0.01)).clamp(-1.0, 1.0).asin();
+        // Half the bar's own height, and a clear gap over it.
+        let under = rise - (size.y / 2.0 / (far * 0.98)).atan() - BAR_GAP.to_radians();
+        let turn = (-foot.x).atan2(-foot.z);
+        (cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far })
     }
 
     /// The headset's menu or card is in front of where the panel stands. The panel is wider than they are, so it goes
@@ -590,24 +628,20 @@ impl Stage {
     fn places(&self) -> Vec<(Which, Pose, Shape)> {
         let mut all = Vec::new();
         if !self.hidden && !self.covered() {
-            if !self.tv_covers() {
-                let (pose, shape) = self.app_place();
-                all.push((Which::App, pose, shape));
-            }
+            let (pose, shape) = self.app_place();
+            all.push((Which::App, pose, shape));
             if self.bar.is_shown() {
-                let Spot { turn, rise, far } = self.spot;
-                // Half the panel's height as the eye sees it: it is bent round, and not up and down.
-                let half = (self.prefs.panel.to_radians() / PANEL_ASPECT / 2.0).atan();
-                let under = rise - half - 4.0_f32.to_radians();
-                let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / WIDE.0);
-                all.push((Which::Bar, cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far }));
+                let (pose, shape) = self.bar_place();
+                all.push((Which::Bar, pose, shape));
             }
         }
         let far = self.spot.far.min(1.9);
+        // Larger text is asked for: the headset's own cards come larger whole, so nothing on them is cut.
+        let big = self.comfort.text_scale.clamp(1.0, 1.25);
         if self.cards.is_shown() {
             let (w, h) = self.cards.size();
             let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (self.spot.turn, self.spot.rise) };
-            let wide = w * plate::DEGREES;
+            let wide = w * plate::DEGREES * big;
             all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
         }
         if self.keys.is_shown() {
@@ -615,7 +649,7 @@ impl Stage {
             // Low and near, tipped up to the eyes, as a keyboard on a lap is.
             let pose = cinema::facing(turn, -0.50, keyboard::AWAY);
             let (w, h) = keyboard::SIZE;
-            let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w);
+            let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w) * big;
             all.push((Which::Keyboard, pose, Shape::Panel { size, radius: keyboard::AWAY }));
         }
         all
@@ -660,6 +694,11 @@ impl Stage {
 
     /// Learns what plays now.
     fn look_around(&mut self) {
+        let comfort = self.hosted.app().comfort();
+        if comfort != self.comfort {
+            self.telly.set.still = comfort.reduce_motion;
+            (self.comfort, self.changed, self.cards_new, self.keys_new) = (comfort, true, true, true);
+        }
         let changed = self.hosted.app().now_changed();
         if self.now.as_ref().is_none_or(|(at, _)| *at != changed) {
             let now = self.hosted.app().now();
@@ -671,7 +710,11 @@ impl Stage {
         let shows = self.hosted.scene().is_some_and(|scene| !picture_nodes(scene).is_empty());
         let there = self.film.serial.is_some();
         let film = self.now.as_ref().and_then(|(_, now)| now.film.as_ref());
-        let cinema = shows && (there || film.is_some_and(|film| film.place == Where::Player));
+        let player = film.is_some_and(|film| film.place == Where::Player);
+        let cinema = shows && (there || player);
+        if self.player != player {
+            (self.player, self.changed) = (player, true);
+        }
         if self.cinema != cinema {
             self.cinema = cinema;
             if !cinema {
@@ -1391,7 +1434,8 @@ impl Stage {
                 };
                 self.menu.prefs = prefs.clone();
                 self.take_prefs(prefs, out);
-                self.spot = Spot { turn: 0.0, rise: PANEL_RISE, far: self.prefs.panel_distance };
+                let turn = if self.telly.stood { telly::WINDOW_ASIDE } else { 0.0 };
+                self.spot = Spot { turn, rise: PANEL_RISE, far: self.prefs.panel_distance };
                 self.recentre(self.base().then(&self.head), false);
             }
             menu::Did::Close => self.close_cards(),
@@ -1478,23 +1522,28 @@ impl Stage {
 
     fn draw_cards(&mut self, kit: &mut Kit<'_>) -> Result<(), String> {
         let theme = match &self.now {
-            Some((_, now)) => now.theme.clone(),
+            Some((_, now)) => comfortable(&self.comfort, &now.theme),
             None => return Ok(()),
         };
+        let comfort = self.comfort;
+        let weighed = |mut scene: Scene| {
+            heavy(&comfort, &mut scene);
+            scene
+        };
         if std::mem::take(&mut self.keys_new) && self.typing.is_some() {
-            self.keys.show(self.keyboard.scene(&theme, &mut self.text));
+            self.keys.show(weighed(self.keyboard.scene(&theme, &mut self.text)));
         }
         if std::mem::take(&mut self.cards_new) {
             if self.menu_open {
                 self.menu.prefs = self.prefs.clone();
-                self.cards.show(self.menu.scene(&theme, &mut self.text));
+                self.cards.show(weighed(self.menu.scene(&theme, &mut self.text)));
             } else if self.hint {
-                self.cards.show(plate::first_steps(self.hint_bare, self.prefs.left_handed, &theme));
+                self.cards.show(weighed(plate::first_steps(self.hint_bare, self.prefs.left_handed, &theme)));
             }
             if self.on_screen() || self.hidden {
                 self.bar.hide();
             } else {
-                self.bar.show(bar::scene(&theme, &mut self.text));
+                self.bar.show(weighed(bar::scene(&theme, &mut self.text)));
             }
         }
         let shapes = self.places();
@@ -1741,9 +1790,13 @@ impl Stage {
         let quiet = self.film_runs() && self.controls_hidden() && self.hands.iter().all(still);
         let looks = self.looked.is_some();
         let hands = self.hands.iter().enumerate().filter(|_| !quiet).filter_map(|(at, hand)| {
+            let held = hand.held.clone()?;
+            // No controller through the set's remote; its ray shows where it points, once it points at something.
+            let remote = matches!(held, Held::Controller { .. }) && self.holds_remote(at);
+            let idle = remote && hand.on.is_none() && self.tv_far(at).is_none();
             Some(Hand {
-                held: hand.held.clone()?,
-                ray: hand.ray.filter(|_| !looks),
+                held: if remote { Held::Remote } else { held },
+                ray: hand.ray.filter(|_| !looks && !idle),
                 far: hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at)),
                 pressed: hand.pressed,
                 leads: at == self.leads,

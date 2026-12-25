@@ -54,7 +54,10 @@ impl Cards {
             }
             // The same one again takes the place of what was there.
             self.withdraw(note.id);
-            if let Some(card) = self.waiting.iter_mut().find(|card| card.kind == note.kind) {
+            // Who asks to come in is said by itself, never counted in with others.
+            let alone = |page: Option<&str>| page == Some(super::INVITED);
+            let like = |card: &&mut Card| card.kind == note.kind && !alone(card.page.as_deref()) && !alone(note.page());
+            if let Some(card) = self.waiting.iter_mut().find(like) {
                 if card.ids.len() == 1 {
                     card.body = card.title.clone();
                 }

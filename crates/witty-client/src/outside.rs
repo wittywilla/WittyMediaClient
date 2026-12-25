@@ -4,7 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
 use witty_client_api::types::Stereo3d as Said;
-use witty_scene::{Fill, NodeId, Paint, Rgba, Scene, Theme};
+use witty_scene::{Action, Fill, NodeId, Paint, Rgba, Scene, Theme};
 
 use super::*;
 use crate::engine::{Aspect, State as Going, ThreeD};
@@ -137,6 +137,8 @@ pub struct Now {
     pub music: Option<MusicNow>,
     /// `Some` while this device is in a party.
     pub party: Option<PartyNow>,
+    /// The film or channel is on the host's screen ([`Client::set_television`]).
+    pub casting: bool,
     pub theme: Theme,
     pub signed_in: bool,
 }
@@ -147,6 +149,12 @@ pub(super) struct Host {
     pub(super) calm: bool,
     /// The host shows live channels on a screen of its own, whatever page the app is on.
     pub(super) television: bool,
+    /// What plays is cast: it is on that screen, and the window is free for other things.
+    pub(super) casting: bool,
+    /// What the title page on screen would cast.
+    pub(super) found: Option<Action>,
+    /// What a picture drawn without a server says is cast.
+    pub(super) demo: Option<String>,
     held: Held,
 }
 
@@ -186,6 +194,7 @@ impl Client {
             channel: self.channel_now(),
             music: self.music_now(),
             party: self.party_now(),
+            casting: self.host.casting,
             theme: self.theme.clone(),
             signed_in: self.api.is_some(),
         }
@@ -195,7 +204,7 @@ impl Client {
     /// every frame.
     pub fn now_changed(&self) -> u64 {
         let mut hash = DefaultHasher::new();
-        self.api.is_some().hash(&mut hash);
+        (self.api.is_some(), self.host.casting).hash(&mut hash);
         let theme = &self.theme;
         for Rgba(colour) in [
             theme.background,
@@ -415,7 +424,7 @@ impl Client {
         self.waker.wake();
     }
 
-    fn channel_now(&self) -> Option<ChannelNow> {
+    pub(super) fn channel_now(&self) -> Option<ChannelNow> {
         let watch = self.live.watch.as_ref()?;
         let channel = self.live.channel(&watch.key);
         let (number, name) = channel
@@ -444,8 +453,85 @@ impl Client {
 
     /// Whether the host shows live channels on a screen of its own. They then go on while the app shows another page.
     pub fn set_television(&mut self, on: bool) {
+        // Put away while something is cast: it goes on, on the window's own screen.
+        if !on && std::mem::take(&mut self.host.casting) {
+            self.cast_back();
+        }
         self.host.television = on;
         self.waker.wake();
+    }
+
+    /// How this person asks to be shown things: the app's own settings over the usual ones. For what a host draws beside
+    /// the app, so that it is as large, as plain and as still as the app.
+    pub fn comfort(&self) -> witty_shell::Comfort {
+        self.prefs.comfort(witty_shell::Comfort::USUAL)
+    }
+
+    pub fn casting(&self) -> bool {
+        self.host.casting
+    }
+
+    /// Puts a page of one's own on the screen, only for pictures drawn without a headset or a server.
+    pub fn show_demo_page(&mut self, document: &str, cast: Option<&str>) {
+        (self.host.demo, self.host.casting) = (cast.map(str::to_owned), cast.is_some());
+        match serde_json::from_str::<witty_screens::Document>(document) {
+            Ok(document) => {
+                self.api = None;
+                self.trail.clear();
+                self.push("/demo");
+                self.arrived.push((self.next_id, Box::new(document)));
+                (self.screen, self.opening) = (Screen::Loading, None);
+                self.waker.wake();
+            }
+            Err(error) => log::error!("The demo page isn't one: {error}"),
+        }
+    }
+
+    /// Ends casting, and what was cast with it. Where it got to is kept.
+    pub fn stop_casting(&mut self) {
+        self.host.casting = false;
+        if self.film.as_ref().is_some_and(|film| !film.audio_only) {
+            self.stop_film();
+        }
+        self.stop_live();
+        self.waker.wake();
+    }
+
+    /// The set's remote goes so many channels up or down, or with 0 to the one before: that casts live TV.
+    pub fn cast_channel(&mut self, by: i64) {
+        if self.film.as_ref().is_some_and(|film| !film.audio_only) {
+            self.stop_film();
+        }
+        self.host.casting = true;
+        if by == 0 {
+            self.last_live();
+        } else {
+            self.zap_live(by);
+        }
+        self.cast_settle();
+    }
+
+    pub fn cast_play_pause(&mut self) {
+        if self.film.as_ref().is_some_and(|film| !film.audio_only) {
+            self.play_pause();
+        } else {
+            self.live_pause_or_play();
+        }
+        self.waker.wake();
+    }
+
+    /// Turns the sound of what is cast off or on again. Returns whether it is off.
+    pub fn cast_hush(&mut self) -> bool {
+        if self.film.is_none() {
+            return self.hush_live();
+        }
+        self.muted = !self.muted;
+        let quiet = self.muted || self.film.as_ref().is_some_and(|film| film.view.muted);
+        if let Some(player) = &mut self.player {
+            player.mute(quiet);
+        }
+        self.waker.wake();
+        self.muted
     }
 
     /// How loud what plays is, from 0 to 1, as the person has it: 0 while it is muted.

@@ -365,7 +365,11 @@ pub fn wittyvision() -> Vec<(Vec<Vec3>, bool)> {
     for dot in dots {
         lines.push((vec![Vec2::new(dot, 1.46), Vec2::new(dot + 0.03, 1.52)], false));
     }
-    lines.push((vec![Vec2::new(bar - 0.12, 1.24), Vec2::new(bar + 0.6, 1.30), Vec2::new(bar + 1.5, 1.38)], false));
+    // Well clear of the small letters: any lower it joins them, and the two t's read as l's.
+    lines.push((
+        vec![Vec2::new(bar - 0.08, 1.40), Vec2::new(bar + 0.7, 1.47), Vec2::new(bar + 1.62, 1.55)],
+        false,
+    ));
     // The long stroke under it all.
     lines.push((
         [(x + 0.35, -0.42), (x - 2.0, -0.56), (x - 5.0, -0.72), (2.4, -0.62), (0.9, -0.48)].map(Vec2::from).to_vec(),

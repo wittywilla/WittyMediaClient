@@ -7,7 +7,7 @@ use witty_shell::Waker;
 use crate::{Client, built, diagnostics, engine};
 
 /// The app is in a headset: it has no camera to give, and nobody's phone can see what it shows.
-static HEADSET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static HEADSET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a headset's host started the app.
 pub(crate) fn in_headset() -> bool {
