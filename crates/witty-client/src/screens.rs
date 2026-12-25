@@ -247,11 +247,10 @@ pub(crate) fn base(viewport: &Viewport) -> f32 {
     (wide / 80.0).min(high / 50.0).clamp(16.0, 24.0) * viewport.comfort.text_scale
 }
 
-/// The size of the text of the signing-in screens: [`base`], and on a television that is taller than 1080 points it
-/// goes on growing with it.
+/// The size of the text of the signing-in screens: [`base`]. A television is the same height in points whatever its
+/// pixels, and a window's size already follows its own.
 pub(crate) fn signing_size(viewport: &Viewport) -> f32 {
-    let grown = if viewport.tv { (viewport.size.1 / 1080.0).max(1.0) } else { 1.0 };
-    base(viewport) * grown
+    base(viewport)
 }
 
 /// The window as a page is laid out in it. A television may cut off its edges, so 5% stays free on each side, unless the

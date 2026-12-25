@@ -760,7 +760,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
         (viewport.size.1 - insets.bottom - top - room).max(size * 8.0),
     );
     let scroller = Some(scene.scrollers.len());
-    let dots = if viewport.tv { 64.0 * viewport.size.1 / 1080.0 } else { 48.0 };
+    let dots = if viewport.tv { 64.0 * viewport.size.1 / 1296.0 } else { 48.0 };
     let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller, dots };
     let first_node = scene.nodes.len();
     let left_edge = insets.left + at.x;

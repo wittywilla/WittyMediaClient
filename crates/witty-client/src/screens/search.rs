@@ -206,8 +206,8 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
     let top = head(&mut draw, page.search, page.voice, (x, viewport.insets.top + size * 0.8, width));
     let foot = viewport.size.1 - viewport.insets.bottom;
     let body = Rect::new(x, top, width, (foot - top).max(size * 6.0));
-    // A television's keyboard is 560 wide and its results start 56 after it, counted on a screen 1920 wide.
-    let across = viewport.tv.then(|| viewport.size.0 / 1920.0);
+    // A television's keyboard is 560 wide and its results start 56 after it, counted on a screen 2304 wide.
+    let across = viewport.tv.then(|| viewport.size.0 / 2304.0);
     let rest = if page.search.keys { keyboard(&mut draw, body, across) } else { body };
     under(&mut draw, page, rest);
     let start = if page.search.keys { key_names()[0] } else { FIELD };
