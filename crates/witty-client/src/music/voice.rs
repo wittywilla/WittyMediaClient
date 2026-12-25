@@ -229,21 +229,8 @@ pub fn words(at: usize, value: f32) -> String {
 /// The same, as the sound engine takes it.
 pub fn wanted(values: &Values) -> Voice {
     let [
-        low_cut,
-        bass,
-        presence,
-        air,
-        compress,
-        pan,
-        double,
-        echo,
-        echo_time,
-        echo_repeats,
-        reverb,
-        room,
-        music_bass,
-        music_treble,
-        pocket,
+        low_cut, bass, presence, air, compress, pan, double, echo, echo_time, echo_repeats, reverb, room, music_bass,
+        music_treble, pocket,
     ] = *values;
     Voice {
         low_cut,

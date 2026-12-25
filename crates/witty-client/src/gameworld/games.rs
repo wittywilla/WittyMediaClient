@@ -11,8 +11,7 @@ use super::{ACCENT, Drawing, Game, MUTED, RAISED, TEXT, Top, View, WARN, World, 
 const STEP: usize = 60;
 
 /// What the call can put them in order by, and what each is called.
-const ORDERS: [(&str, &str); 4] =
-    [("title", "A to Z"), ("added", "Newest here"), ("played", "Most played"), ("rating", "Top rated")];
+const ORDERS: [(&str, &str); 4] = [("title", "A to Z"), ("added", "Newest here"), ("played", "Most played"), ("rating", "Top rated")];
 
 /// The games of one question: all of them, or one console's.
 #[derive(Clone, Debug, Default)]
@@ -245,13 +244,7 @@ pub(super) fn grid(
         }
         let lines = super::name_lines(&game.title, small, rect.w);
         let title = Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, small * 1.4 * lines as f32);
-        draw.words(
-            &format!("{key}/title"),
-            title,
-            scroller,
-            &game.title,
-            TextStyle::new(small, TEXT).bold().lines(lines),
-        );
+        draw.words(&format!("{key}/title"), title, scroller, &game.title, TextStyle::new(small, TEXT).bold().lines(lines));
         let under = Rect::new(rect.x, title.bottom(), rect.w, small * 1.4);
         draw.words(&format!("{key}/console"), under, scroller, &name, TextStyle::new(small, MUTED));
     }
@@ -273,28 +266,15 @@ pub(super) fn scene(
     let waiting = world.all.items.is_none();
     let id = if waiting { "Games/all/waiting" } else { "Games/all" };
     let (mut draw, place) = super::page(viewport, theme, top, picture, "All games", id, &world.view);
-    draw.media =
-        world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
+    draw.media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
     let view = place.view;
     draw.scroller(view, draw.size * 3.5);
     let size = draw.size;
     let (left, room, mut y) = (place.left, place.room, 4.0);
-    draw.words(
-        "gameworld/head",
-        Rect::new(left, y, size * 11.0, 62.0),
-        Some(0),
-        "All games",
-        TextStyle::new(46.0, TEXT).bold(),
-    );
+    draw.words("gameworld/head", Rect::new(left, y, size * 11.0, 62.0), Some(0), "All games", TextStyle::new(46.0, TEXT).bold());
     if !waiting && !world.all.favorites {
         let many = count(world.all.total, "game");
-        draw.words(
-            "gameworld/many",
-            Rect::new(left + size * 11.0, y + 14.0, size * 9.0, 44.0),
-            Some(0),
-            &many,
-            TextStyle::new(super::SMALL, ACCENT),
-        );
+        draw.words("gameworld/many", Rect::new(left + size * 11.0, y + 14.0, size * 9.0, 44.0), Some(0), &many, TextStyle::new(super::SMALL, ACCENT));
     }
     let (consoles, genres) = world.home.as_ref().map_or((&[][..], &[][..]), |home| (&home.consoles, &home.genres));
     // One line for all the games that wait for a download, with one button.

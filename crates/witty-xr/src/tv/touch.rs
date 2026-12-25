@@ -451,7 +451,8 @@ mod tests {
                 assert_eq!((found.deed, found.words), (target.deed, target.words), "{era:?}");
                 assert!((far - eye.distance(target.at)).abs() < 0.01);
             }
-            let power = |all: &[Target]| all.iter().any(|one| matches!(one.deed, Deed::Power | Deed::VolumeOn));
+            let power =
+                |all: &[Target]| all.iter().any(|one| matches!(one.deed, Deed::Power | Deed::VolumeOn));
             assert!(power(&touch.targets) || era == Era::Today, "{era:?} can be switched on by hand");
             assert!(power(&touch.keys) && touch.keys.iter().any(|key| key.words == "Channel up"), "{era:?}");
             for key in &touch.keys {

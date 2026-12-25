@@ -10,16 +10,16 @@ use witty_scene::{NodeId, Scene};
 use witty_screens::{Menu, PersonalInfo};
 use witty_shell::{Ask, Key, Viewport};
 
+use crate::servers::Reach;
 use super::leaving::Then;
 use super::{Client, Done, Screen};
+use crate::modroutes::Routes;
 use crate::api::Api;
 use crate::first::{self, First};
 use crate::here::Here;
 use crate::keep::{self, Kept};
-use crate::modroutes::Routes;
 use crate::ops::{Answer, Op, Refused};
 use crate::router;
-use crate::servers::Reach;
 use crate::settings::{Act, Context, Effect, Press, Settled, View};
 use crate::settings_screens::{self, Show};
 use crate::style::{Chosen, File};
@@ -148,21 +148,13 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (
-                self.shows,
-                self.notes.unread,
-                self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)),
-                reach,
-                canvas,
-            ),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach, canvas),
         );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
-                let speaks = !matches!(
-                    press,
-                    Press::SignOut | Press::StaySignedIn | Press::ChooseServer | Press::ApproveDevice | Press::Open(_)
-                );
+                let speaks =
+                    !matches!(press, Press::SignOut | Press::StaySignedIn | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
                 let effect = view.press(press.clone(), &cx);
                 if speaks && let Some(note) = &view.note {
                     ask.announce(note.words.clone());
@@ -227,13 +219,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (
-                self.shows,
-                self.notes.unread,
-                self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)),
-                reach,
-                canvas,
-            ),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach, canvas),
         );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
@@ -313,7 +299,9 @@ impl Client {
                 }
             }
             Effect::Authenticator(link) => {
-                if let (Err(words), Screen::Preferences(view)) = (crate::authenticator::open(&link), &mut self.screen) {
+                if let (Err(words), Screen::Preferences(view)) =
+                    (crate::authenticator::open(&link), &mut self.screen)
+                {
                     view.told(&words, true);
                     ask.announce(words);
                 }
@@ -594,13 +582,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (
-                self.shows,
-                self.notes.unread,
-                self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)),
-                reach,
-                canvas,
-            ),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach, canvas),
         );
         let items = view.items(&cx);
         // On a computer the top menu stays, as the web keeps it: the page stands under it, with nothing at its foot to

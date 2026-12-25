@@ -1,7 +1,9 @@
 //! The bell's count, and the card of a notification in the upper corner, away from subtitles. Neither takes focus by
 //! itself: the arrows, Tab, a finger or the key for it go there.
 
-use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
+use witty_scene::{
+    Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme,
+};
 use witty_shell::Viewport;
 
 use super::{base, raised, stage};
@@ -21,14 +23,7 @@ pub struct Card<'a> {
 }
 
 /// `top` is what already stands there, such as the app's title bar.
-pub fn card(
-    scene: &mut Scene,
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    card: &Card<'_>,
-    top: f32,
-) {
+pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, card: &Card<'_>, top: f32) {
     // Across a room its words are read at a glance.
     let size = base(viewport) * if viewport.tv { 1.17 } else { 1.0 };
     let viewport = &stage(viewport);
@@ -53,7 +48,11 @@ pub fn card(
         viewport.size.0 - viewport.insets.right - margin - width
     };
     let at = Rect::new(x, viewport.insets.top + top + margin, width, height);
-    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+    let paint = Paint::Box {
+        fill: Fill::Solid(theme.card),
+        radius: size * 0.8,
+        border: Some((1.0, theme.border)),
+    };
     let spoken = format!("{}. {}", card.title, card.body);
     scene.push("notice", at, None, paint).access = Some(Access::new(Role::Status, spoken));
     let (left, mut y) = (at.x + size * 0.8, at.y + size * 0.8);
@@ -74,8 +73,11 @@ pub fn card(
     for (number, (key, words)) in BUTTONS.into_iter().zip(card.buttons.iter().copied()).enumerate() {
         let (fill, ink) = if number == 0 { (theme.accent, theme.on_accent) } else { (raised(theme), theme.text) };
         let rect = Rect::new(left + (each + gap) * number as f32, y, each, button);
-        let paint =
-            Paint::Box { fill: Fill::Solid(fill), radius: theme.button_radius(button, viewport.tv), border: None };
+        let paint = Paint::Box {
+            fill: Fill::Solid(fill),
+            radius: theme.button_radius(button, viewport.tv),
+            border: None,
+        };
         let node = scene.push(key, rect, None, paint);
         node.focus = Some(Focus { order: ORDER + number as u32, group: Some("notice".into()) });
         node.action = Some(Action::App(key));

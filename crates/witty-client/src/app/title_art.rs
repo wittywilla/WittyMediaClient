@@ -104,9 +104,9 @@ impl Client {
             let (sender, waker) = (self.title_art.came.0.clone(), self.waker.clone());
             let dots = if self.tv { DOTS_TV } else { DOTS };
             std::thread::spawn(move || {
-                let clip = api
-                    .canvas(&item, MOST, dots)
-                    .and_then(|bytes| bytes.map(|bytes| crate::app::listening::on_disk(&bytes)).transpose());
+                let clip = api.canvas(&item, MOST, dots).and_then(|bytes| {
+                    bytes.map(|bytes| crate::app::listening::on_disk(&bytes)).transpose()
+                });
                 let clip = clip.unwrap_or_else(|why| {
                     log::info!("No moving picture: {why}");
                     None
@@ -120,10 +120,9 @@ impl Client {
             return;
         }
         let backdrop = bare_address(&backdrop);
-        let place = scene
-            .nodes
-            .iter_mut()
-            .find(|node| matches!(&node.paint, Paint::Image { url, .. } if bare_address(url).ends_with(backdrop)));
+        let place = scene.nodes.iter_mut().find(|node| {
+            matches!(&node.paint, Paint::Image { url, .. } if bare_address(url).ends_with(backdrop))
+        });
         if let Some(node) = place {
             node.paint = Paint::Video;
         }

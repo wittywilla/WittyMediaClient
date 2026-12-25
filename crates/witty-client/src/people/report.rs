@@ -45,15 +45,10 @@ fn minutes(seconds: i64) -> String {
 /// What was refused, in words.
 fn refused_words(one: &RefusedRequest) -> String {
     let words = match one.kind {
-        RefusedKind::Title => {
-            format!("Asked for a hidden title: {}", one.title.as_deref().unwrap_or("one that has gone"))
-        }
+        RefusedKind::Title => format!("Asked for a hidden title: {}", one.title.as_deref().unwrap_or("one that has gone")),
         RefusedKind::Feature => {
             let what = one.feature.as_ref().and_then(|feature| FEATURES.iter().find(|(known, _)| known == feature));
-            format!(
-                "Tried something that is turned off: {}",
-                what.map_or("something newer than this app", |(_, words)| *words)
-            )
+            format!("Tried something that is turned off: {}", what.map_or("something newer than this app", |(_, words)| *words))
         }
         RefusedKind::Time => {
             let why = match one.reason {
@@ -138,8 +133,7 @@ pub fn items(report: Option<&Activity>, failed: Option<&str>, asked: bool, idle:
             Chip::new("Keep it", press(Do::ReportClear(false))),
         ]));
     } else {
-        items
-            .push(Item::Chips(vec![Chip::new("Clear the report…", press(Do::ReportClear(true))).danger().works(idle)]));
+        items.push(Item::Chips(vec![Chip::new("Clear the report…", press(Do::ReportClear(true))).danger().works(idle)]));
     }
     items
 }
@@ -162,10 +156,7 @@ mod tests {
     fn the_newest_day_comes_first_and_clearing_is_asked_about() {
         let report = report();
         let shown = items(Some(&report), None, false, true);
-        let headings: Vec<&str> = shown
-            .iter()
-            .filter_map(|item| if let Item::Heading(words) = item { Some(words.as_str()) } else { None })
-            .collect();
+        let headings: Vec<&str> = shown.iter().filter_map(|item| if let Item::Heading(words) = item { Some(words.as_str()) } else { None }).collect();
         assert_eq!(headings, ["More time today", &history::called("2030-01-02"), &history::called("2030-01-01")]);
         assert_eq!(refused_words(&report.refused[0]), "Tried to play when time was up: it was past bedtime (2 times)");
         let goes = |asked| {

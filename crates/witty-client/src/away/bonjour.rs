@@ -18,7 +18,8 @@ const MOST: usize = 32;
 /// How often the thread sees whether it is still wanted, in milliseconds. It runs only while a television is being set up.
 const LOOK: i32 = 250;
 
-type RegisterReply = unsafe extern "C" fn(Service, u32, Code, *const c_char, *const c_char, *const c_char, *mut c_void);
+type RegisterReply =
+    unsafe extern "C" fn(Service, u32, Code, *const c_char, *const c_char, *const c_char, *mut c_void);
 
 unsafe extern "C" {
     fn DNSServiceRegister(
@@ -153,8 +154,9 @@ unsafe extern "C" fn resolved(
         return;
     }
     // SAFETY: as for `browsed`; the record is as long as the system says.
-    let (heard, record) =
-        unsafe { (&*context.cast::<RefCell<Heard>>(), std::slice::from_raw_parts(record, length.into()).to_vec()) };
+    let (heard, record) = unsafe {
+        (&*context.cast::<RefCell<Heard>>(), std::slice::from_raw_parts(record, length.into()).to_vec())
+    };
     heard.borrow_mut().records.push(record);
 }
 
@@ -189,15 +191,15 @@ fn look(stop: &AtomicBool, found: &dyn Fn(Vec<String>)) {
     let Ok(kind) = CString::new(KIND) else { return };
     let mut browse: Service = std::ptr::null_mut();
     // SAFETY: the context outlives the browse, which is let go of at the end of this function.
-    let code = unsafe { DNSServiceBrowse(&mut browse, 0, 0, kind.as_ptr(), std::ptr::null(), browsed, context) };
+    let code =
+        unsafe { DNSServiceBrowse(&mut browse, 0, 0, kind.as_ptr(), std::ptr::null(), browsed, context) };
     if code != 0 {
         log::warn!("The system wouldn't look for televisions: {code}");
         return;
     }
     let mut asked: Vec<(String, u32, Service)> = Vec::new();
     while !stop.load(Ordering::Relaxed) {
-        let services: Vec<Service> =
-            std::iter::once(browse).chain(asked.iter().map(|(.., service)| *service)).collect();
+        let services: Vec<Service> = std::iter::once(browse).chain(asked.iter().map(|(.., service)| *service)).collect();
         let mut fds: Vec<PollFd> = services
             .iter()
             // SAFETY: every service here is alive.

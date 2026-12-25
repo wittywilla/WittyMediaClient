@@ -31,10 +31,9 @@ struct Stops(Vec<(f32, Rgb4)>);
 
 impl Stops {
     fn read(value: &Value) -> Option<Self> {
-        let stops = value
-            .as_array()?
-            .iter()
-            .filter_map(|stop| Some((stop.get("at")?.as_f64()? as f32 / 100.0, colour(stop.get("color")?.as_str()?)?)));
+        let stops = value.as_array()?.iter().filter_map(|stop| {
+            Some((stop.get("at")?.as_f64()? as f32 / 100.0, colour(stop.get("color")?.as_str()?)?))
+        });
         let mut stops: Vec<_> = stops.collect();
         stops.sort_by(|a, b| a.0.total_cmp(&b.0));
         Some(Self(stops)).filter(|stops| !stops.0.is_empty())
@@ -53,30 +52,10 @@ impl Stops {
 #[derive(Clone, Debug)]
 enum Layer {
     /// Along a line at this angle: 180 is from the top down.
-    Gradient {
-        angle: f32,
-        stops: Stops,
-    },
-    Light {
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-        colour: Rgb4,
-        fade: f32,
-    },
-    Shape {
-        hill: bool,
-        x: f32,
-        y: f32,
-        size: f32,
-        stops: Stops,
-    },
-    Image {
-        file: String,
-        whole: bool,
-        picture: Option<Arc<image::RgbaImage>>,
-    },
+    Gradient { angle: f32, stops: Stops },
+    Light { x: f32, y: f32, w: f32, h: f32, colour: Rgb4, fade: f32 },
+    Shape { hill: bool, x: f32, y: f32, size: f32, stops: Stops },
+    Image { file: String, whole: bool, picture: Option<Arc<image::RgbaImage>> },
 }
 
 impl Layer {
@@ -129,8 +108,7 @@ impl Layer {
             }
             Self::Shape { hill, x: cx, y: cy, size, stops } => {
                 // A circle is as wide as its size; a hill is that much to each side, and low.
-                let (across, up) =
-                    if *hill { (size * width, size * width * 0.35) } else { (size * width / 2.0, size * width / 2.0) };
+                let (across, up) = if *hill { (size * width, size * width * 0.35) } else { (size * width / 2.0, size * width / 2.0) };
                 let (dx, dy) = ((x - cx * width) / across, (y - cy * height) / up);
                 let far = dx.hypot(dy);
                 if far > 1.0 {
@@ -245,14 +223,7 @@ impl Finish {
             if let Layer::Image { file: name, picture, .. } = layer {
                 let read = file(name).and_then(|bytes| image::load_from_memory(&bytes).ok());
                 let side = SIDE as u32;
-                *picture = read
-                    .map(|read| {
-                        if read.width().max(read.height()) > side * 2 {
-                            read.thumbnail(side * 2, side * 2)
-                        } else {
-                            read
-                        }
-                    })
+                *picture = read.map(|read| if read.width().max(read.height()) > side * 2 { read.thumbnail(side * 2, side * 2) } else { read })
                     .map(|read| Arc::new(read.into_rgba8()));
             }
         }
@@ -263,8 +234,7 @@ impl Finish {
             hash.finish()
         };
         let finish = theme.finish.unwrap_or_default();
-        let glass =
-            finish.glass.as_ref().and_then(|glass| Some([rgba(&glass.hi)?, rgba(&glass.lo)?, rgba(&glass.edge)?]));
+        let glass = finish.glass.as_ref().and_then(|glass| Some([rgba(&glass.hi)?, rgba(&glass.lo)?, rgba(&glass.edge)?]));
         let gloss = match finish.gloss.as_slice() {
             [_, upper, lower, _, edge] => rgba(upper).zip(rgba(lower)).zip(rgba(edge)).map(|((a, b), c)| [a, b, c]),
             _ => None,
@@ -318,8 +288,7 @@ impl Finish {
                     }
                 }
                 // Half a step of noise, or a slow gradient shows as bands.
-                let noise =
-                    f32::from((x as u16).wrapping_mul(37).wrapping_add((y as u16).wrapping_mul(101)) % 16) / 16.0;
+                let noise = f32::from((x as u16).wrapping_mul(37).wrapping_add((y as u16).wrapping_mul(101)) % 16) / 16.0;
                 out.extend(now.map(|part| (part * 255.0 + noise).min(255.0) as u8));
             }
         }
@@ -353,20 +322,17 @@ impl Finish {
         let name = self.name(size, layers, light.clone());
         let made = if ready(&name) { None } else { self.draw(layers, light, size) };
         let paint = Paint::Image { url: name.clone(), fill: true, radius: 0.0, placeholder: scene.background };
-        scene.nodes.insert(
-            0,
-            Node {
-                id: NodeId::of(BEHIND),
-                rect: Rect::new(0.0, 0.0, width, height),
-                scroller: None,
-                paint,
-                look: Default::default(),
-                when: When::Always,
-                focus: None,
-                action: None,
-                access: None,
-            },
-        );
+        scene.nodes.insert(0, Node {
+            id: NodeId::of(BEHIND),
+            rect: Rect::new(0.0, 0.0, width, height),
+            scroller: None,
+            paint,
+            look: Default::default(),
+            when: When::Always,
+            focus: None,
+            action: None,
+            access: None,
+        });
         self.lines(scene, plain);
         made.map(|picture| (name, picture))
     }
@@ -408,10 +374,8 @@ impl Finish {
         let over = scene
             .nodes
             .iter()
-            .position(|node| {
-                matches!(&node.paint, Paint::Box { fill: Fill::Solid(shade), .. }
-                if shade.0[..3] == [0, 0, 0] && (1..255).contains(&shade.0[3]) && node.rect.w >= scene.size.0)
-            })
+            .position(|node| matches!(&node.paint, Paint::Box { fill: Fill::Solid(shade), .. }
+                if shade.0[..3] == [0, 0, 0] && (1..255).contains(&shade.0[3]) && node.rect.w >= scene.size.0))
             .unwrap_or(scene.nodes.len());
         for (at, node) in scene.nodes.iter_mut().enumerate() {
             let high = node.rect.h;

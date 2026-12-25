@@ -40,12 +40,7 @@ pub(crate) use proving::{Outcome, verify};
 const LOOK_FOR: Duration = Duration::from_secs(2);
 
 /// Where the server with this id announces itself on the network, if that is another address than `was`.
-fn heard_at(
-    id: &str,
-    was: &str,
-    discovery: (std::net::SocketAddr, Rules),
-    waker: &witty_shell::Waker,
-) -> Option<String> {
+fn heard_at(id: &str, was: &str, discovery: (std::net::SocketAddr, Rules), waker: &witty_shell::Waker) -> Option<String> {
     if id.is_empty() || discovery.1.quiet {
         return None;
     }
@@ -502,12 +497,7 @@ impl Client {
 
     /// The identity the server of this address is kept with, when it has proved one.
     pub(super) fn known_as(&self, server: &str) -> Option<String> {
-        self.book
-            .list()
-            .iter()
-            .find(|saved| saved.url == server)
-            .map(|saved| saved.id.clone())
-            .filter(|id| !id.is_empty())
+        self.book.list().iter().find(|saved| saved.url == server).map(|saved| saved.id.clone()).filter(|id| !id.is_empty())
     }
 
     /// The identities that are remembered.
@@ -593,23 +583,13 @@ impl Client {
             }
             // The private connection it was reached by has proved which server it is.
             // Not when another server is known by this address: then a person looks at it first.
-            Verdict::New
-                if self.away_proves(api.server()) && self.known_as(api.server()).is_none_or(|id| id == seen.id) =>
-            {
+            Verdict::New if self.away_proves(api.server()) && self.known_as(api.server()).is_none_or(|id| id == seen.id) => {
                 self.pin(&seen, &offered);
                 self.proved_look(&api, &seen);
                 self.go_on(api, next);
             }
             Verdict::New => {
-                self.screen = Screen::Trust(Box::new(Trusting {
-                    api,
-                    seen,
-                    offered,
-                    was: None,
-                    next,
-                    resuming: false,
-                    busy: false,
-                }));
+                self.screen = Screen::Trust(Box::new(Trusting { api, seen, offered, was: None, next, resuming: false, busy: false }));
             }
             Verdict::Changed { was } => {
                 let trusting = Trusting { api, seen, offered, was: Some(was), next, resuming: false, busy: false };
@@ -823,10 +803,7 @@ impl Client {
                 };
                 format!("That code doesn't work.{tries} {}", asking::ASK_FOR_NEW)
             }
-            Redeemed::Used => {
-                "That code was used already, or it ended just now. Ask for a new one: each works once, for ten minutes."
-                    .to_owned()
-            }
+            Redeemed::Used => "That code was used already, or it ended just now. Ask for a new one: each works once, for ten minutes.".to_owned(),
             Redeemed::Lies => format!(
                 "{} said it made this code and couldn't prove it. Nothing was given to it.",
                 host_of(api.server())
@@ -1758,9 +1735,11 @@ impl Client {
                 };
                 let (clock, spoken) = (shown.elapsed.words(), shown.elapsed.spoken());
                 let what = match &shown.kind {
-                    Kind::Steps(_) => {
-                        reaching::What::Steps { from_away, elapsed: (&clock, &spoken), slow: shown.elapsed.slow() }
-                    }
+                    Kind::Steps(_) => reaching::What::Steps {
+                        from_away,
+                        elapsed: (&clock, &spoken),
+                        slow: shown.elapsed.slow(),
+                    },
                     Kind::Trouble(trouble) => {
                         words = trouble.words(server);
                         let waits = matches!(trouble, Trouble::Updating | Trouble::UpdateWaiting);
@@ -1788,9 +1767,8 @@ impl Client {
                                 format!("Nothing answers at {server}.{when} Check that the server is on, and that this device is on its network. It opens by itself as soon as it answers."),
                             )
                         });
-                        let (title, body) = lost
-                            .as_ref()
-                            .map_or((words.0, words.1.as_str()), |(title, body)| (title.as_str(), body.as_str()));
+                        let (title, body) =
+                            lost.as_ref().map_or((words.0, words.1.as_str()), |(title, body)| (title.as_str(), body.as_str()));
                         reaching::What::Trouble(reaching::Trouble {
                             title,
                             body,
@@ -1806,11 +1784,9 @@ impl Client {
                         })
                     }
                 };
-                let copy = crate::diagnostics::outside::get().can_copy().then_some(if shown.copied {
-                    "Copied"
-                } else {
-                    "Copy details"
-                });
+                let copy = crate::diagnostics::outside::get()
+                    .can_copy()
+                    .then_some(if shown.copied { "Copied" } else { "Copy details" });
                 let view = reaching::Status { brand, steps, what, copy };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::status(viewport, theme, text, &view))
             }
@@ -1887,8 +1863,7 @@ impl Client {
                     Starting::Looking => ScanState::Looking,
                     Starting::Unavailable(why) => ScanState::Unavailable(why),
                 };
-                let view =
-                    reaching::Scan { preview: scanning.preview.as_deref(), state, other: scanning.other.as_deref() };
+                let view = reaching::Scan { preview: scanning.preview.as_deref(), state, other: scanning.other.as_deref() };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::scan(viewport, theme, text, &view))
             }
             _ => unreachable!("only the screens of connecting come here"),
@@ -1914,8 +1889,7 @@ impl Client {
         let (server, print) = match &self.screen {
             Screen::Connect { .. } => {
                 let typed = address::normalise(&self.address).ok()?;
-                if !self.connect.looks.contains_key(&typed) && !self.book.list().iter().any(|saved| saved.url == typed)
-                {
+                if !self.connect.looks.contains_key(&typed) && !self.book.list().iter().any(|saved| saved.url == typed) {
                     return None;
                 }
                 let print = self.connect.fingerprint(&self.book, Some(typed.as_str())).map(str::to_owned);

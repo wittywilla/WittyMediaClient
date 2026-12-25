@@ -63,14 +63,8 @@ fn save(file: &Path, page: &[u8]) {
 impl Api {
     /// A page, and whether it is the copy kept here because the server didn't answer. A server that answers no is taken at
     /// its word: what someone may no longer see isn't shown from here either.
-    pub fn screen_or_kept(
-        &self,
-        folder: Option<&Path>,
-        target: &Target,
-        window: Window,
-    ) -> Result<(Bytes, bool), String> {
-        let file =
-            folder.zip(self.account()).map(|(folder, account)| file(folder, self.server(), account, target, window));
+    pub fn screen_or_kept(&self, folder: Option<&Path>, target: &Target, window: Window) -> Result<(Bytes, bool), String> {
+        let file = folder.zip(self.account()).map(|(folder, account)| file(folder, self.server(), account, target, window));
         match self.try_screen(target, window) {
             Ok(page) => {
                 if let Some(file) = &file {

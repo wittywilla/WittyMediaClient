@@ -7,7 +7,7 @@ use witty_scene::{Access, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextSty
 use witty_shell::Viewport;
 
 use super::reaching::{ENTER_CODE, buttons, glow};
-use super::{CANCEL, Form, column, middle, signing_size, spelled, split};
+use super::{CANCEL, Form, signing_size, column, middle, spelled, split};
 
 /// Asks the same server for another code.
 pub const AGAIN: &str = "pair/again";

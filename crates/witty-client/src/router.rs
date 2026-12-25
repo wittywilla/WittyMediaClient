@@ -120,10 +120,8 @@ pub fn with_query(route: &str, changes: &[(String, String)]) -> String {
         .filter(|(name, _)| !changes.iter().any(|(changed, _)| changed == name))
         .collect();
     pairs.extend(changes.iter().filter(|(_, value)| !value.is_empty()).cloned());
-    let query: Vec<String> = pairs
-        .iter()
-        .map(|(name, value)| format!("{}={}", crate::api::encode(name), crate::api::encode(value)))
-        .collect();
+    let query: Vec<String> =
+        pairs.iter().map(|(name, value)| format!("{}={}", crate::api::encode(name), crate::api::encode(value))).collect();
     if query.is_empty() { path.to_owned() } else { format!("{path}?{}", query.join("&")) }
 }
 
@@ -192,19 +190,14 @@ mod tests {
 
     #[test]
     fn a_filter_is_part_of_the_address_until_it_is_taken_away() {
-        let route =
-            with_query("/library/3", &[("genre".into(), "Made up & more".into()), ("sort".into(), "year".into())]);
+        let route = with_query("/library/3", &[("genre".into(), "Made up & more".into()), ("sort".into(), "year".into())]);
         assert_eq!(resolve(&route).unwrap().query[0], ("genre".to_owned(), "Made up & more".to_owned()));
-        assert_eq!(
-            with_query(&route, &[("genre".into(), String::new()), ("sort".into(), String::new())]),
-            "/library/3"
-        );
+        assert_eq!(with_query(&route, &[("genre".into(), String::new()), ("sort".into(), String::new())]), "/library/3");
     }
 
     #[test]
     fn screens_the_app_draws_have_no_page() {
-        for route in ["/sample/live/tune/lib-4", "/settings", "/watch/9", "/game/7", "/nowhere", "/item/", "/item/1/2"]
-        {
+        for route in ["/sample/live/tune/lib-4", "/settings", "/watch/9", "/game/7", "/nowhere", "/item/", "/item/1/2"] {
             assert_eq!(resolve(route), None, "{route}");
         }
     }

@@ -13,21 +13,8 @@ const FILE: &str = "module-routes.json";
 
 /// The parameters a page can be about. Others a route names are left out.
 const PARAMS: [&str; 15] = [
-    "item",
-    "show",
-    "library",
-    "collection",
-    "person",
-    "album",
-    "artist",
-    "name",
-    "q",
-    "of",
-    "tab",
-    "query",
-    "key",
-    "from",
-    "to",
+    "item", "show", "library", "collection", "person", "album", "artist", "name", "q", "of", "tab", "query", "key",
+    "from", "to",
 ];
 
 /// What the app itself needs a page of a module to be for.
@@ -69,8 +56,7 @@ impl Route {
         match role {
             Role::Home => self.page == module,
             Role::Player => {
-                self.pattern.contains("{key}")
-                    && ["key", "from", "to"].iter().all(|name| self.params.contains_key(*name))
+                self.pattern.contains("{key}") && ["key", "from", "to"].iter().all(|name| self.params.contains_key(*name))
             }
             Role::Recordings | Role::Search => false,
         }
@@ -277,11 +263,7 @@ pub fn sample() -> Routes {
                 id: tv.to_owned(),
                 routes: vec![
                     route("/sample/live", tv, &[("item", "?find")]),
-                    route(
-                        "/sample/live/tune/{key}",
-                        "sample-tune",
-                        &[("key", "{key}"), ("from", "?from"), ("to", "?to")],
-                    ),
+                    route("/sample/live/tune/{key}", "sample-tune", &[("key", "{key}"), ("from", "?from"), ("to", "?to")]),
                     route("/sample/live/find", "sample-find", &[("item", "?q"), ("role", "search")]),
                 ],
             },

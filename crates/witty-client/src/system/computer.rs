@@ -27,20 +27,12 @@ enum Package {
 }
 
 /// What another app's package left in the environment, say a terminal's, says nothing of this one.
-fn package(
-    flatpak: bool,
-    snap: Option<&str>,
-    appimage: Option<&str>,
-    unpacked: Option<&str>,
-    program: &Path,
-) -> Package {
+fn package(flatpak: bool, snap: Option<&str>, appimage: Option<&str>, unpacked: Option<&str>, program: &Path) -> Package {
     if flatpak || snap == Some("wittymediaclient") {
         return Package::Sandbox;
     }
     match (appimage, unpacked) {
-        (Some(file), Some(folder)) if !folder.is_empty() && program.starts_with(folder) => {
-            Package::AppImage(file.into())
-        }
+        (Some(file), Some(folder)) if !folder.is_empty() && program.starts_with(folder) => Package::AppImage(file.into()),
         _ => Package::Plain,
     }
 }
@@ -156,16 +148,16 @@ impl System for Computer {
 
     fn now(&mut self, now: Option<&Now>) {
         if let Some(controls) = &mut self.controls {
-            let same = |a: &Now, b: &Now| {
-                (&a.title, &a.line, &a.album, &a.picture, a.duration)
-                    == (&b.title, &b.line, &b.album, &b.picture, b.duration)
-            };
+            let same = |a: &Now, b: &Now| (&a.title, &a.line, &a.album, &a.picture, a.duration) == (&b.title, &b.line, &b.album, &b.picture, b.duration);
             let result = match now {
                 None => controls.set_playback(MediaPlayback::Stopped),
                 Some(now) => {
                     let place = Some(MediaPosition(Duration::from_secs_f64(now.position.clamp(0.0, 1e8))));
-                    let picture =
-                        now.picture.as_ref().and_then(|path| url::Url::from_file_path(path).ok()).map(String::from);
+                    let picture = now
+                        .picture
+                        .as_ref()
+                        .and_then(|path| url::Url::from_file_path(path).ok())
+                        .map(String::from);
                     let told = if self.said.as_ref().is_some_and(|said| same(said, now)) {
                         Ok(())
                     } else {

@@ -60,11 +60,7 @@ impl Cards {
             // Nor what matters: it keeps its own words, over a film too, and isn't counted as "finished".
             let matters = note.matters();
             let like = |card: &&mut Card| {
-                card.kind == note.kind
-                    && !matters
-                    && !card.urgent
-                    && !alone(card.page.as_deref())
-                    && !alone(note.page())
+                card.kind == note.kind && !matters && !card.urgent && !alone(card.page.as_deref()) && !alone(note.page())
             };
             if let Some(card) = self.waiting.iter_mut().find(like) {
                 if card.ids.len() == 1 {
@@ -142,9 +138,7 @@ impl Cards {
             }
         }
         self.waiting.retain(|card| !card.ids.is_empty());
-        if front
-            .is_some_and(|front| self.waiting.first().is_none_or(|card| !front.iter().any(|id| card.ids.contains(id))))
-        {
+        if front.is_some_and(|front| self.waiting.first().is_none_or(|card| !front.iter().any(|id| card.ids.contains(id)))) {
             self.drawn = false;
         }
     }

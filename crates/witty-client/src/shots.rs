@@ -9,10 +9,10 @@ use witty_scene::{Insets, Paint, Scene, Theme};
 use witty_screens::themes;
 use witty_shell::{Comfort, Viewport};
 
+use crate::screens::reaching;
 use crate::people::avatar::Avatar;
 use crate::prefs::ArtLook;
 use crate::queue::Steps;
-use crate::screens::reaching;
 use crate::screens::{
     self, Aim, Captions, Card, Field, Look, Playing, Reach, Row, Search, Secrecy, Servers, Sheet, Tab, Tag, View, Who,
     WhoPage, music, pairing, skip_mark,
@@ -67,12 +67,7 @@ fn write(folder: &Path, name: &str, scene: &mut Scene, scale: f32, text: &mut Te
     // The video is drawn by the player under the screen; here a made-up frame stands for it.
     for node in &mut scene.nodes {
         if matches!(node.paint, Paint::Video) {
-            node.paint = Paint::Image {
-                url: "frame".into(),
-                fill: true,
-                radius: 0.0,
-                placeholder: witty_scene::Rgba([60, 60, 60, 255]),
-            };
+            node.paint = Paint::Image { url: "frame".into(), fill: true, radius: 0.0, placeholder: witty_scene::Rgba([60, 60, 60, 255]) };
         }
     }
     let marks = Marks { focused: scene.default_focus, ..Marks::default() };
@@ -110,14 +105,7 @@ fn all(
         person("Gus", Some("Guest"), false, false),
         person("Alexandra Quillfeather", None, true, false),
     ];
-    let who = WhoPage {
-        problem: None,
-        busy: false,
-        server: None,
-        switching: false,
-        sign_out: false,
-        view: crate::screens::WhoView::Grid,
-    };
+    let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false, view: crate::screens::WhoView::Grid };
     let card = |name: &str, line: &str, found| Card {
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
@@ -169,10 +157,7 @@ fn all(
         screens::own(&viewport.comfort, theme, text, |theme, text| draw(theme, text))
     };
     let mut out = vec![
-        (
-            "connect",
-            own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, None, false)),
-        ),
+        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, None, false))),
         (
             "connect-problem",
             own(text, &|theme, text| {
@@ -265,14 +250,7 @@ fn all(
     if viewport.tv {
         out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
         out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
-        for (name, view) in [
-            ("home", ""),
-            ("games", "games"),
-            ("consoles", "consoles"),
-            ("console-core", "n64"),
-            ("console-bios", "ps1"),
-            ("game", "game"),
-        ] {
+        for (name, view) in [("home", ""), ("games", "games"), ("consoles", "consoles"), ("console-core", "n64"), ("console-bios", "ps1"), ("game", "game")] {
             out.push((format!("world-{name}"), game_world(viewport, theme, view)));
         }
     }
@@ -317,10 +295,7 @@ fn found_nothing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Scene {
 fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme, text: &mut Text) -> Scene {
     use crate::settings::{Field, Item, Tone};
     let items = [
-        Item::Text(
-            "Watch or listen to the same thing at the same moment, each on your own screen.".into(),
-            Tone::Quiet,
-        ),
+        Item::Text("Watch or listen to the same thing at the same moment, each on your own screen.".into(), Tone::Quiet),
         Item::Heading("Join with a code or a link".into()),
         Item::Field { field: Field::PartyCode, label: "Code or link".into(), value: String::new() },
         Item::Chips(vec![
@@ -366,8 +341,7 @@ fn invitations(
     };
     let mine = [Used { name: "Den".into(), id: Some("another".into()) }];
     let info = serde_json::from_value(serde_json::json!({"enabled": true})).expect("an answer");
-    let people =
-        [("1", "Ada"), ("2", "Kit"), ("3", "Kim")].map(|(id, name)| Person { id: id.into(), name: name.into() });
+    let people = [("1", "Ada"), ("2", "Kit"), ("3", "Kim")].map(|(id, name)| Person { id: id.into(), name: name.into() });
     let out_there = Cx { can_scan: !viewport.tv, ..Cx::empty() };
     let cx = Cx {
         signed_in: true,
@@ -379,8 +353,7 @@ fn invitations(
         can_scan: !viewport.tv,
         ..Cx::empty()
     };
-    let device =
-        |name: &str| serde_json::json!({"id": name, "name": name, "platform": "ios", "at": "2030-01-01T12:00:00Z"});
+    let device = |name: &str| serde_json::json!({"id": name, "name": name, "platform": "ios", "at": "2030-01-01T12:00:00Z"});
     let one = |name: &str, state: &str, devices: Vec<_>, waiting: Vec<_>| {
         serde_json::json!({"id": name, "way": "file", "name": name, "user": "Kim", "by": "Ada",
             "madeAt": "2030-01-01T12:00:00Z", "until": "2030-01-02T12:00:00Z", "uses": 2, "used": devices.len(),
@@ -415,14 +388,8 @@ fn invitations(
     let whole = View { whose: 1, ..view(For::Invite) };
     let mut open = View { whose: 1, ..view(For::Invite) };
     open.form.choose(Lock::Without);
-    let waits = View {
-        whose: 1,
-        answering: Some(("For Kim".into(), "Tablet".into())),
-        number: "4821".into(),
-        ..view(For::Invite)
-    };
-    let told =
-        View { number: "482193".into(), ..View { whose: 1, answering: waits.answering.clone(), ..view(For::Invite) } };
+    let waits = View { whose: 1, answering: Some(("For Kim".into(), "Tablet".into())), number: "4821".into(), ..view(For::Invite) };
+    let told = View { number: "482193".into(), ..View { whose: 1, answering: waits.answering.clone(), ..view(For::Invite) } };
     let offered = |used: &[Used]| Now::Offer { offered: Offered::File(offer(used, false)), said: None };
     let compare = || Now::Compare { picture: picture.clone(), digits: digits.clone() };
     let mut off = showing(Now::Code);
@@ -434,8 +401,7 @@ fn invitations(
     let typed = View { file_password: "lantern".into(), ..view(For::File) };
     let coded = View { whose: 1, code: "K7QM2XHD".into(), ..view(For::Give) };
     let refused = Opened::Refused("This file is damaged or was changed after it was made. Ask for a new one.".into());
-    let failed =
-        Entry::Failed { words: "The administrator turned this device away. Ask for a new one.".into(), again: false };
+    let failed = Entry::Failed { words: "The administrator turned this device away. Ask for a new one.".into(), again: false };
     assert!(Line::Unlock.secret());
     let pages: Vec<(&str, &str, Vec<crate::settings::Item>)> = vec![
         ("invite-code", "Set up this device with a code", invites::code(&showing(Now::Code))),
@@ -541,14 +507,7 @@ fn entering(
         screens::own(&viewport.comfort, theme, text, |_, text| draw(text))
     };
     let back = Servers { back: true, ..*servers };
-    let switching = WhoPage {
-        problem: None,
-        busy: false,
-        server: None,
-        switching: true,
-        sign_out: true,
-        view: crate::screens::WhoView::List,
-    };
+    let switching = WhoPage { problem: None, busy: false, server: None, switching: true, sign_out: true, view: crate::screens::WhoView::List };
     let secret = screens::Secret {
         name: "Sam",
         pin: false,
@@ -688,11 +647,7 @@ fn entering(
         "notices-card",
         own(text, &|t| {
             let mut scene = screens::servers(v, theme, t, &back);
-            let card = screens::notices::Card {
-                title: "5 new episodes",
-                body: "Harbor Lights, The Evening Garden",
-                buttons: &["Open", "Later"],
-            };
+            let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
             screens::notices::card(&mut scene, v, theme, t, &card, 0.0);
             scene
         }),
@@ -763,13 +718,12 @@ fn player_one(viewport: &Viewport, theme: &Theme, text: &mut Text, playing: &Pla
 fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, Scene)> {
     let row = |label: &str, chosen| Row { label: label.into(), chosen, works: true, ..Row::default() };
     let tabs = [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More];
-    let qualities: Vec<Row> =
-        ["Auto", "Original", "1080p · 8 Mbit/s", "720p · 4 Mbit/s", "480p · 2 Mbit/s", "360p · 1 Mbit/s"]
-            .iter()
-            .enumerate()
-            .map(|(at, label)| row(label, at == 0))
-            .chain([Row { label: "Advanced…".into(), works: true, look: Look::Link, ..Row::default() }])
-            .collect();
+    let qualities: Vec<Row> = ["Auto", "Original", "1080p · 8 Mbit/s", "720p · 4 Mbit/s", "480p · 2 Mbit/s", "360p · 1 Mbit/s"]
+        .iter()
+        .enumerate()
+        .map(|(at, label)| row(label, at == 0))
+        .chain([Row { label: "Advanced…".into(), works: true, look: Look::Link, ..Row::default() }])
+        .collect();
     let tracks = [
         row("English · 5.1", true),
         row("English · Stereo · Commentary", false),
@@ -778,48 +732,24 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
         row("Spanish · 5.1", false),
         row("Japanese · Stereo", false),
     ];
-    let sheet = |tab, rows| Sheet {
-        tab,
-        tabs: &tabs,
-        rows,
-        grid: matches!(tab, Tab::Audio | Tab::Speed),
-        coming: None,
-        scrolled: None,
-        equalizer: None,
-    };
+    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: matches!(tab, Tab::Audio | Tab::Speed), coming: None, scrolled: None, equalizer: None };
     let aim = Aim { at: 0.62, chapter: Some("Chapter 4"), picture: Some("frame") };
     let sized: Vec<Row> = [row("Off", false), row("English · Text", true), row("French · Text", false)]
         .into_iter()
-        .chain(
-            ["Small", "Normal", "Large", "Huge"]
-                .map(|size| row(&format!("{size} text · Subtitle size"), size == "Normal")),
-        )
+        .chain(["Small", "Normal", "Large", "Huge"].map(|size| row(&format!("{size} text · Subtitle size"), size == "Normal")))
         .collect();
     let drawn = [
         row("Off", false),
         row("English · Pictures", true),
-        Row {
-            label: "These subtitles are pictures, so their size can't be changed.".into(),
-            look: Look::Text,
-            ..Row::default()
-        },
+        Row { label: "These subtitles are pictures, so their size can't be changed.".into(), look: Look::Text, ..Row::default() },
     ];
     let mut out = vec![
         ("player-film".to_owned(), player_one(viewport, theme, text, &film(None, None))),
-        (
-            "player-quality".to_owned(),
-            player_one(viewport, theme, text, &film(Some(sheet(Tab::More, &qualities)), None)),
-        ),
+        ("player-quality".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::More, &qualities)), None))),
         ("player-audio".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Audio, &tracks)), None))),
         ("player-timeline".to_owned(), player_one(viewport, theme, text, &film(None, Some(aim)))),
-        (
-            "player-subtitles".to_owned(),
-            player_one(viewport, theme, text, &film(Some(sheet(Tab::Subtitles, &sized)), None)),
-        ),
-        (
-            "player-subtitles-pictures".to_owned(),
-            player_one(viewport, theme, text, &film(Some(sheet(Tab::Subtitles, &drawn)), None)),
-        ),
+        ("player-subtitles".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Subtitles, &sized)), None))),
+        ("player-subtitles-pictures".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Subtitles, &drawn)), None))),
     ];
     let mut options = film(None, None);
     options.options = Some(None);
@@ -841,10 +771,7 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
             ..Row::default()
         })
         .collect();
-    out.push((
-        "player-speed".to_owned(),
-        player_one(viewport, theme, text, &film(Some(sheet(Tab::Speed, &speeds)), None)),
-    ));
+    out.push(("player-speed".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Speed, &speeds)), None))));
     let equalizer = screens::equalizer::View {
         on: true,
         preset: Some(1),
@@ -868,15 +795,8 @@ fn channels(now: i64) -> Vec<crate::livetv::Channel> {
         ("Mountain Weather", "", 0, 0),
         ("Quiet Trains", "Across the Valley", 4, 3),
     ];
-    let names = [
-        "Harbor One",
-        "Garden",
-        "Lantern Movies",
-        "North Weather & Travel Channel",
-        "Rails",
-        "Attic Classics",
-        "Kite Kids",
-    ];
+    let names =
+        ["Harbor One", "Garden", "Lantern Movies", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
     names
         .into_iter()
         .enumerate()
@@ -1010,17 +930,12 @@ fn watching_live(
         watch.refusal = match shown {
             Shown::Encrypted => Some(Refusal::Encrypted {
                 words: "The broadcaster protects this channel, so it can't be played here.".into(),
-                instead: Some(Alternative {
-                    key: "made/2".into(),
-                    number: "4.1".into(),
-                    name: "Lantern Movies".into(),
-                }),
+                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Movies".into() }),
             }),
             Shown::Silent => Some(Refusal::Unreachable("The channel didn't answer. It may be off the air.".into())),
             _ => None,
         };
-        let badges =
-            if shown == Shown::Bare { Vec::new() } else { vec!["HD".into(), "English · 5.1".into(), "CC".into()] };
+        let badges = if shown == Shown::Bare { Vec::new() } else { vec!["HD".into(), "English · 5.1".into(), "CC".into()] };
         let banner = Banner::of(&watch, Some(channel), badges);
         let heading = live::named(&channel.number, &channel.name);
         let over = live::Over {
@@ -1092,24 +1007,16 @@ fn around_a_film(
     said.options = Some(None);
     out.push(("player-options-said".to_owned(), player_one(viewport, theme, text, &said)));
 
-    let line =
-        |label: &str, chosen| Row { label: label.into(), chosen, works: true, look: Look::Radio, ..Row::default() };
+    let line = |label: &str, chosen| Row { label: label.into(), chosen, works: true, look: Look::Radio, ..Row::default() };
     let mut sleep = vec![
-        Row {
-            label: "‹ More".into(),
-            works: true,
-            look: Look::Link,
-            detail: Some("Sleep timer".into()),
-            ..Row::default()
-        },
+        Row { label: "‹ More".into(), works: true, look: Look::Link, detail: Some("Sleep timer".into()), ..Row::default() },
         Row { label: "Playing stops in 24 min.".into(), look: Look::Text, ..Row::default() },
         line("Turn off", false),
         line("At the end of this title", false),
     ];
     sleep.extend(crate::video::sleep::MINUTES.iter().map(|minutes| line(&format!("In {minutes} minutes"), false)));
     let tabs = [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More];
-    let sheet =
-        Sheet { tab: Tab::More, tabs: &tabs, rows: &sleep, grid: false, coming: None, scrolled: None, equalizer: None };
+    let sheet = Sheet { tab: Tab::More, tabs: &tabs, rows: &sleep, grid: false, coming: None, scrolled: None, equalizer: None };
     out.push(("player-sleep".to_owned(), player_one(viewport, theme, text, &film(Some(sheet), None))));
 
     let stopped = |why, detail, trying, never, quality| screens::Stopped { why, detail, trying, never, quality };
@@ -1155,7 +1062,8 @@ fn around_a_film(
             radio(label, at == 3, Some(screens::clock(at as f64 * 412.0)))
         })
         .collect();
-    let titles: Vec<Row> = (1..=4).map(|n| crate::disc::title_row(n, n == 1, n == 1)).collect();
+    let titles: Vec<Row> = (1..=4).map(|n| crate::disc::title_row(n, n == 1, n == 1))
+        .collect();
     for (name, heading, rows) in [("disc-chapters", "Chapters", &chapters), ("disc-titles", "Titles", &titles)] {
         let scene = screens::own(&viewport.comfort, theme, text, |theme, _| {
             let mut scene = Scene::new("Disc", viewport.size, theme);
@@ -1170,7 +1078,8 @@ fn around_a_film(
     }
 
     let mut menu = found_nothing(viewport, theme, text);
-    let lines = ["Open", "Play", "Play from the start", "Add to Watch later", "Mark as watched", "Mark as not watched"];
+    let lines =
+        ["Open", "Play", "Play from the start", "Add to Watch later", "Mark as watched", "Mark as not watched"];
     let lines: Vec<String> = lines.into_iter().map(str::to_owned).collect();
     let title = "Harbor Lights: The Long Way Round, Extended Edition";
     screens::television::list(&mut menu, viewport, theme, text, title, &lines, None);
@@ -1180,12 +1089,7 @@ fn around_a_film(
 }
 
 /// Servers used before: one at home, one away, one that is off, and one given a name on this device.
-fn server_list(
-    viewport: &Viewport,
-    theme: &Theme,
-    names: &witty_screens::scene::Theme,
-    text: &mut Text,
-) -> Option<Scene> {
+fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme, text: &mut Text) -> Option<Scene> {
     let card = |name: &str, line: &str, reach, tags: Vec<Tag>| Card {
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
@@ -1297,7 +1201,8 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     let entry = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "notifications", "kind": "native",
         "route": "/notifications", "placement": "end", "screen": "notifications"});
     menu.items.extend(serde_json::from_value(entry).ok());
-    let mut document = witty_page::parse(&witty_mock_server::page("home", form, "").expect("a page")).expect("a page");
+    let mut document =
+        witty_page::parse(&witty_mock_server::page("home", form, "").expect("a page")).expect("a page");
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
@@ -1313,11 +1218,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     }
     // A phone's notices are the system's.
     if viewport.tv || viewport.size.0 >= 600.0 {
-        let card = screens::notices::Card {
-            title: "5 new episodes",
-            body: "Harbor Lights, The Evening Garden",
-            buttons: &["Open", "Later"],
-        };
+        let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
         screens::notices::card(&mut scene, viewport, theme, text, &card, 0.0);
     }
     scene
@@ -1327,8 +1228,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
 /// WittyPlay's screens on a television, with made-up games: Home, "games", "consoles" or a console by its id.
 fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
     use crate::gameworld::{self, Top, View, World};
-    let game =
-        |id: u32, title: &str, console: &str| serde_json::json!({ "id": id, "title": title, "console": console });
+    let game = |id: u32, title: &str, console: &str| serde_json::json!({ "id": id, "title": title, "console": console });
     let home = serde_json::json!({
         "continue": [
             { "item": game(1, "Harbor Run", "gba"), "lastPlayed": 9, "save": {} },
@@ -1339,12 +1239,7 @@ fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
         "favourites": [],
     });
     let console = |id: &str, short: &str, ready: bool| serde_json::json!({ "id": id, "short": short, "name": short, "ready": ready, "totalGames": 3 });
-    let consoles = serde_json::json!([
-        console("gba", "GBA", true),
-        console("nes", "NES", true),
-        console("gb", "GB", true),
-        console("n64", "N64", false)
-    ]);
+    let consoles = serde_json::json!([console("gba", "GBA", true), console("nes", "NES", true), console("gb", "GB", true), console("n64", "N64", false)]);
     let machine = |id: &str, name: &str, games: u32, launched: u32, lacks: &str| {
         serde_json::json!({
             "id": id, "short": id.to_uppercase(), "name": name, "totalGames": games, "launched": launched,
@@ -1353,13 +1248,9 @@ fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
         })
     };
     let machines = serde_json::json!([
-        machine("gb", "Pocket", 6, 1989, ""),
-        machine("nes", "Eight Bit", 12, 1983, ""),
-        machine("gba", "Handheld", 3, 2001, ""),
-        machine("n64", "Sixty-four", 3, 1996, "core"),
-        machine("ps1", "Disc Box", 2, 1994, ""),
-        machine("dc", "Spiral", 0, 1998, "gpu"),
-        machine("ps2", "Disc Box Two", 0, 2000, "emulator"),
+        machine("gb", "Pocket", 6, 1989, ""), machine("nes", "Eight Bit", 12, 1983, ""), machine("gba", "Handheld", 3, 2001, ""),
+        machine("n64", "Sixty-four", 3, 1996, "core"), machine("ps1", "Disc Box", 2, 1994, ""),
+        machine("dc", "Spiral", 0, 1998, "gpu"), machine("ps2", "Disc Box Two", 0, 2000, "emulator"),
     ]);
     let mut world = World {
         home: Some(gameworld::read(&home, &consoles)),
@@ -1372,17 +1263,8 @@ fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
         "consoles" => world.go(View::Consoles),
         id => world.go(View::Console(id.into())),
     }
-    let names = [
-        "Harbor Run",
-        "Attic Blocks",
-        "Lantern Maze",
-        "Quiet Trains",
-        "Paper Planes",
-        "A Very Long Name of a Second Adventure",
-    ];
-    let list: Vec<_> = (0..24u32)
-        .map(|at| game(at + 1, names[at as usize % 6], ["gb", "nes", "gba", "n64"][at as usize % 4]))
-        .collect();
+    let names = ["Harbor Run", "Attic Blocks", "Lantern Maze", "Quiet Trains", "Paper Planes", "A Very Long Name of a Second Adventure"];
+    let list: Vec<_> = (0..24u32).map(|at| game(at + 1, names[at as usize % 6], ["gb", "nes", "gba", "n64"][at as usize % 4])).collect();
     if let Some(list_of) = world.list()
         && let Some(query) = list_of.start()
     {
@@ -1412,8 +1294,7 @@ fn tv_page(
 ) -> Scene {
     let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
-    let mut document = witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref()))
-        .expect("a page");
+    let mut document = witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref())).expect("a page");
     let route = document.page.route.clone();
     crate::app::television::only_shown(&mut document, &route);
     let name = witty_screens::ServerName::plain("Den");
@@ -1554,12 +1435,8 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
 
 /// A made-up picture of a place at dusk, or a plain poster of it: sky, a sun and two ridges.
 fn view_of(wide: u32, high: u32, turn: u32) -> Vec<u8> {
-    const SKIES: [([u32; 3], [u32; 3]); 4] = [
-        ([28, 36, 82], [222, 132, 96]),
-        ([16, 58, 74], [142, 198, 180]),
-        ([52, 26, 74], [214, 120, 150]),
-        ([30, 44, 60], [200, 178, 120]),
-    ];
+    const SKIES: [([u32; 3], [u32; 3]); 4] =
+        [([28, 36, 82], [222, 132, 96]), ([16, 58, 74], [142, 198, 180]), ([52, 26, 74], [214, 120, 150]), ([30, 44, 60], [200, 178, 120])];
     let (top, low) = SKIES[turn as usize % SKIES.len()];
     let (w, h) = (wide as f32, high as f32);
     let sun = (w * (0.62 + 0.08 * (turn % 3) as f32), h * 0.5, h.min(w) * 0.13);
@@ -1599,13 +1476,7 @@ fn the_pages_put_beside_the_webs() {
     let Some(folder) = std::env::var_os("WITTY_PAGES").map(std::path::PathBuf::from) else { return };
     let names = witty_screens::scene::Theme::sample();
     let theme = witty_page::app_theme(&names);
-    let viewport = Viewport {
-        size: (1440.0, 900.0),
-        scale: 1.0,
-        insets: Insets::default(),
-        tv: false,
-        comfort: Comfort::default(),
-    };
+    let viewport = Viewport { size: (1440.0, 900.0), scale: 1.0, insets: Insets::default(), tv: false, comfort: Comfort::default() };
     let mut text = Text::default();
     let mut pictures = Pictures::default();
     let add = |pictures: &mut Pictures, name: &str, wide: u32, high: u32, turn: u32| {
@@ -1712,9 +1583,8 @@ fn the_pages_put_beside_the_webs() {
     around.page.route = "/settings".into();
     let room = chrome.page_space(&around);
     let room = Viewport { size: room.size, insets: room.insets, ..viewport };
-    let mut scene = screens::own(&viewport.comfort, &theme, &mut text, |theme, text| {
-        settings_screens::page(&room, theme, text, &show)
-    });
+    let mut scene =
+        screens::own(&viewport.comfort, &theme, &mut text, |theme, text| settings_screens::page(&room, theme, text, &show));
     chrome.show(&around, false);
     chrome.paint(&mut scene, None, &mut text);
     write(&folder, "settings", &mut scene, 1.0, &mut text, &pictures);

@@ -17,8 +17,6 @@ pub(crate) mod prefs;
 #[cfg(vega)]
 pub mod vega;
 
-#[cfg(target_os = "ios")]
-mod airplay;
 #[cfg(target_os = "android")]
 pub mod android;
 #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
@@ -27,14 +25,16 @@ mod apple;
 mod apple_now;
 #[cfg(target_os = "tvos")]
 mod apple_shelf;
-#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
-mod computer;
 #[cfg(target_os = "tvos")]
 mod display;
-#[cfg(target_os = "macos")]
-mod menubar;
+#[cfg(target_os = "ios")]
+mod airplay;
 #[cfg(any(target_os = "ios", target_os = "visionos"))]
 mod pip;
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
+mod computer;
+#[cfg(target_os = "macos")]
+mod menubar;
 #[cfg(any(target_os = "tvos", test))]
 mod shelf_file;
 #[cfg(target_vendor = "apple")]
@@ -45,8 +45,8 @@ mod tray;
 #[path = "tray_unix.rs"]
 mod tray;
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use raw_window_handle::RawWindowHandle;

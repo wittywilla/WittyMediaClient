@@ -440,8 +440,8 @@ pub fn finds(channel: &Channel, typed: &str) -> bool {
 /// Adds what was typed to a number being dialled: digits, and one point (a dash is one too) for a subchannel.
 pub fn dial(typed: &mut String, key: char) -> bool {
     let key = if key == '-' { '.' } else { key };
-    let taken =
-        typed.len() < DIGITS && (key.is_ascii_digit() || (key == '.' && !typed.is_empty() && !typed.contains('.')));
+    let taken = typed.len() < DIGITS
+        && (key.is_ascii_digit() || (key == '.' && !typed.is_empty() && !typed.contains('.')));
     if taken {
         typed.push(key);
     }
@@ -508,5 +508,7 @@ pub fn times(programme: &Programme) -> String {
 
 /// Now, in seconds since 1970.
 pub fn seconds() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64())
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |time| time.as_secs_f64())
 }

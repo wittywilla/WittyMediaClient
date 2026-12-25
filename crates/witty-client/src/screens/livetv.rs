@@ -10,8 +10,7 @@ use witty_shell::Viewport;
 use super::player_bar::{self as bar, Control, row_width};
 use super::video::{self, View, marks};
 use super::{
-    Captions, Pill, WHITE, about_wide, base, black, column, dimmed, pill, raised, safe, seek_bar, stage,
-    toast_over_picture,
+    Captions, Pill, WHITE, about_wide, base, black, column, dimmed, pill, raised, safe, seek_bar, stage, toast_over_picture,
 };
 use crate::engine::State;
 use crate::livetv::banner::Banner;
@@ -653,7 +652,8 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
         top.push(Control::chip(FULLSCREEN, Some(mark), None, spoken, u));
     }
 
-    let (mark, word) = if watch.status.state == State::Paused { (bar::PLAY, "Play") } else { (bar::PAUSE, "Pause") };
+    let (mark, word) =
+        if watch.status.state == State::Paused { (bar::PLAY, "Play") } else { (bar::PAUSE, "Pause") };
     let mut play = Control::icon(PLAY, mark, word, u);
     (play.wide, play.on, play.off) = (u * 3.0, true, !ready);
     let mut rewind = Control::chip(REWIND, None, Some("−10"), "Back 10 seconds", u);
@@ -698,8 +698,11 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
             more.push(Control::chip(LAST, None, Some("Last channel"), "The channel watched before this one", u));
         }
         if let Some(channel) = over.channel {
-            let (mark, spoken) =
-                if channel.favourite { (STAR, "Remove from favorites") } else { (STAR_LINE, "Add to favorites") };
+            let (mark, spoken) = if channel.favourite {
+                (STAR, "Remove from favorites")
+            } else {
+                (STAR_LINE, "Add to favorites")
+            };
             more.push(Control::chip(FAVOURITE, Some(mark), Some("Favorite"), spoken, u));
         }
         let (mark, spoken) = if over.muted { (bar::MUTED, "Sound on") } else { (bar::SOUND, "Mute") };
@@ -829,8 +832,7 @@ fn timeline(
     say(scene, "live/ends", rect, None, &ends, TextStyle { align: Align::Right, ..small }, Role::Text);
     let rect = Rect::new(track.right() - track.w / 3.0, state_y, track.w / 3.0, size * 1.2);
     say(scene, "live/state", rect, None, &state, TextStyle { align: Align::Right, ..small }, Role::Status);
-    let track =
-        Rect::new(track.x + wide + size * 0.5, track.y, (track.w - (wide + size * 0.5) * 2.0).max(size), track.h);
+    let track = Rect::new(track.x + wide + size * 0.5, track.y, (track.w - (wide + size * 0.5) * 2.0).max(size), track.h);
 
     let gone = (watch.at() - start).clamp(0.0, whole);
     let mut said = format!("{} of {}", super::clock(gone), super::clock(whole));
@@ -976,9 +978,7 @@ pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &
     let columns =
         [(0.0, parts[0]), (parts[0], parts[1]), (parts[0] + parts[1], parts[2]), (area.w - parts[3], parts[3])];
     if !shape.narrow {
-        for ((x, wide), words) in
-            columns.iter().zip(["Channel", "Now", "Next", "Later"]).filter(|(part, _)| part.1 > 0.0)
-        {
+        for ((x, wide), words) in columns.iter().zip(["Channel", "Now", "Next", "Later"]).filter(|(part, _)| part.1 > 0.0) {
             let style = TextStyle::new(head_text, theme.text_secondary).bold();
             let at = Rect::new(area.x + x + size * 0.8, area.y - size * 1.6, wide - size, head_text * 1.35);
             scene.push(&format!("live/mini-guide/{words}"), at, None, Paint::Text { text: words.into(), style });

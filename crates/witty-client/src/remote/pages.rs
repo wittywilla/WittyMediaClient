@@ -410,11 +410,7 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
     }
     if can.typing {
         out.push(Item::Heading("Type on that screen".into()));
-        out.push(Item::Field {
-            field: Field::RemoteText,
-            label: "Words for the line in focus".into(),
-            value: view.typed.clone(),
-        });
+        out.push(Item::Field { field: Field::RemoteText, label: "Words for the line in focus".into(), value: view.typed.clone() });
         let words = Command { text: Some(view.typed.clone()), ..Command::new("type") };
         out.push(Item::Chips(vec![chip("Send", ask(words))]));
     }
@@ -473,17 +469,7 @@ mod tests {
     }
 
     fn cx(devices: &[Device]) -> Cx<'_> {
-        Cx {
-            allowed: Some(true),
-            signed_in: true,
-            devices: Some(devices),
-            failed: None,
-            now: 0,
-            target: true,
-            off: false,
-            low: false,
-            hides: false,
-        }
+        Cx { allowed: Some(true), signed_in: true, devices: Some(devices), failed: None, now: 0, target: true, off: false, low: false, hides: false }
     }
 
     fn words(items: &[Item]) -> Vec<String> {
@@ -523,9 +509,7 @@ mod tests {
         let away = [device(|den| den["online"] = false.into())];
         let page = items(&View::new(None), &cx(&away));
         assert!(
-            acts_of(&page)
-                .iter()
-                .all(|act| matches!(act, Act::Press(Press::Remote(Do::Allow(_) | Do::PlaceButton(_))))),
+            acts_of(&page).iter().all(|act| matches!(act, Act::Press(Press::Remote(Do::Allow(_) | Do::PlaceButton(_))))),
             "only the switches: {:?}",
             words(&page)
         );

@@ -45,7 +45,14 @@ impl Sound {
             }
             context.decoder().audio().map_err(|error| log::warn!("No Opus: {error}")).ok()
         });
-        Self { out, opus, resampler: None, hold: f64::from(hold_ms) / 1000.0, over: AtomicBool::new(false), at: 0.0 }
+        Self {
+            out,
+            opus,
+            resampler: None,
+            hold: f64::from(hold_ms) / 1000.0,
+            over: AtomicBool::new(false),
+            at: 0.0,
+        }
     }
 
     pub fn set_volume(&self, volume: f32) {

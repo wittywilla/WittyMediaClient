@@ -12,10 +12,10 @@ use super::connecting::Next;
 use super::remote::uncovered;
 use super::*;
 use crate::api::away::Proof;
-use crate::away::invite_pages;
-use crate::away::learn::{self, Learned};
 use crate::away::pages::{self, Cx, For, Person, View};
+use crate::away::invite_pages;
 use crate::away::wire::{Device, Info, Invite};
+use crate::away::learn::{self, Learned};
 use crate::away::{self, Known};
 use crate::connect::trust::Trusted;
 use crate::device;
@@ -418,8 +418,7 @@ impl Client {
     /// It can't be reached. Where the screen that shows the steps is up, it stays and says why, with a way to try
     /// again; elsewhere what waited goes on at once.
     fn away_fail(&mut self, ask: &mut Ask) {
-        let shows =
-            matches!(&self.screen, Screen::Away(over) if matches!(over.view.what, For::Reaching | For::Joining));
+        let shows = matches!(&self.screen, Screen::Away(over) if matches!(over.view.what, For::Reaching | For::Joining));
         match &mut self.away.road {
             Some(road) if shows && road.why.is_some() => {
                 road.failed = true;
@@ -536,14 +535,7 @@ impl Client {
         if !shown {
             let plays = self.film.is_some() || self.disc.is_some();
             let idle = self.away.road.as_ref().is_some_and(|road| road.why.is_none()) && !plays;
-            if idle
-                && cfg!(any(
-                    target_os = "android",
-                    any(target_os = "ios", target_os = "visionos"),
-                    target_os = "tvos",
-                    vega
-                ))
-            {
+            if idle && cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) {
                 self.away.resting = self.away_end().map(|road| road.server);
             }
             return;
@@ -586,10 +578,9 @@ impl Client {
     }
 
     pub(super) fn away_alarm(&self) -> Option<Instant> {
-        let road =
-            self.away.road.as_ref().and_then(|road| {
-                if road.why.is_some() { Some(road.until).filter(|_| !road.failed) } else { road.settles }
-            });
+        let road = self.away.road.as_ref().and_then(|road| {
+            if road.why.is_some() { Some(road.until).filter(|_| !road.failed) } else { road.settles }
+        });
         road.into_iter().chain(self.inviting_alarm()).min()
     }
 
@@ -971,8 +962,7 @@ impl Client {
         };
         let on = server.as_deref().and_then(|server| self.away_known(server)).is_some_and(|known| known.on);
         // Taken off the list, it can be put on it again at home.
-        let listed =
-            self.away.road.is_some() || self.away.info.as_ref().is_none_or(|info| info.enrolled != Some(false));
+        let listed = self.away.road.is_some() || self.away.info.as_ref().is_none_or(|info| info.enrolled != Some(false));
         let me = self.away.devices.iter().find(|_| on).and_then(|_| self.away_key(server.as_deref()?));
         let outside = outside::get();
         let road = self.away.road.as_ref();
@@ -1074,9 +1064,7 @@ impl Client {
     pub(super) fn away_typed(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Away(over) = &mut self.screen else { return false };
         let line = over.view.drawn.iter().enumerate().find_map(|(at, act)| match act {
-            Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => {
-                Some(*field)
-            }
+            Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => Some(*field),
             _ => None,
         });
         let view = &mut over.view;
@@ -1185,9 +1173,7 @@ impl Client {
                 self.away_ask(move |api| {
                     let gone = me.map_or(Ok(()), |me| api.remove_away_device(&me, false));
                     // One that isn't on the list any more is what was asked for.
-                    Arrived::Stopped(
-                        gone.or_else(|failed| if failed.status == 404 { Ok(()) } else { Err(failed.words) }),
-                    )
+                    Arrived::Stopped(gone.or_else(|failed| if failed.status == 404 { Ok(()) } else { Err(failed.words) }))
                 });
             }
             Asked::Remove(id) => {

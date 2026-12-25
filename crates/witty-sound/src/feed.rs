@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
+use ffmpeg_next as ffm;
 use ffm::format::context::{Input, StreamIo};
 use ffm::software::resampling;
 use ffm::{ChannelLayout, Dictionary, codec, format, frame, media};
-use ffmpeg_next as ffm;
 use witty_player::Chapter;
 use witty_player::remote::{self, Hls, Playlist, Ranged, Trouble};
 use wmp_media::formats::media_formats;

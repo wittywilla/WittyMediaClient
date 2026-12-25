@@ -73,20 +73,18 @@ pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>, ladder: &[(u32, u
         else {
             continue;
         };
-        let own = quality
-            .code()
-            .and_then(rung)
-            .map(|(height, fixed)| (height, ladder.iter().find(|one| one.0 == height).map_or(fixed, |one| one.1)));
+        let own = quality.code().and_then(rung).map(|(height, fixed)| {
+            (height, ladder.iter().find(|one| one.0 == height).map_or(fixed, |one| one.1))
+        });
         let (label, note) = match own {
-            Some((height, kbps)) => {
-                (format!("{height}p"), format!("about {} · {}", rate_words(kbps), hour_words(kbps)))
-            }
+            Some((height, kbps)) => (format!("{height}p"), format!("about {} · {}", rate_words(kbps), hour_words(kbps))),
             None if *quality == Quality::Auto => ("Auto".into(), "Adjusts to your connection and settings".into()),
             None => (
                 "Original".into(),
-                source_kbps
-                    .filter(|kbps| *kbps > 0)
-                    .map_or_else(|| "Full quality".into(), |kbps| format!("Full quality · about {}", rate_words(kbps))),
+                source_kbps.filter(|kbps| *kbps > 0).map_or_else(
+                    || "Full quality".into(),
+                    |kbps| format!("Full quality · about {}", rate_words(kbps)),
+                ),
             ),
         };
         let recommended = *quality == Quality::Auto;
@@ -178,8 +176,7 @@ pub fn quality_menu(
 
     let wide = (size * 22.0).min(width - inset.left - inset.right - size * 2.0);
     let above = anchor.y - inset.top - size;
-    let tall =
-        (content + head_h + pad * 2.0).min(above.max(height * 0.6)).min(height - inset.top - inset.bottom - size);
+    let tall = (content + head_h + pad * 2.0).min(above.max(height * 0.6)).min(height - inset.top - inset.bottom - size);
     // Its end lines up with the chip's, kept inside the window.
     let least = inset.left + size;
     let x = (anchor.right() - wide).min(width - inset.right - size - wide).max(least);
@@ -256,8 +253,7 @@ pub fn quality_menu(
             words(scene, &format!("{key}/detail"), inside, scroller, &choice.note, TextStyle::new(size * 0.85, soft));
         }
         if choice.chosen {
-            let inside =
-                Rect::new(rect.right() - size * 2.0, rect.y + (rect.h - size * 1.4) / 2.0, size * 1.4, size * 1.4);
+            let inside = Rect::new(rect.right() - size * 2.0, rect.y + (rect.h - size * 1.4) / 2.0, size * 1.4, size * 1.4);
             words(scene, &format!("{key}/mark"), inside, scroller, "✓", TextStyle::new(size, color).bold().centered());
         }
     }

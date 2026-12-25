@@ -39,9 +39,8 @@ pub(crate) fn with_class<T>(class: &str, then: impl FnOnce(&mut Env, &JObject, &
         let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
         let done = (|| {
             // This thread may have only the system's loader; the activity has the app's.
-            let loader = env
-                .call_method(&activity, jni_str!("getClassLoader"), jni_sig!("()Ljava/lang/ClassLoader;"), &[])?
-                .l()?;
+            let loader =
+                env.call_method(&activity, jni_str!("getClassLoader"), jni_sig!("()Ljava/lang/ClassLoader;"), &[])?.l()?;
             let name = env.new_string(class)?;
             let found = env
                 .call_method(
@@ -114,8 +113,7 @@ impl System for Phone {
                 return env.call_static_method(class, jni_str!("over"), sig, &[JValue::Object(activity)]).map(drop);
             };
             let (title, line) = (env.new_string(&now.title)?, env.new_string(&now.line)?);
-            let picture =
-                env.new_string(now.picture.as_ref().map(|path| path.to_string_lossy()).unwrap_or_default())?;
+            let picture = env.new_string(now.picture.as_ref().map(|path| path.to_string_lossy()).unwrap_or_default())?;
             let ms = |seconds: f64| (seconds.clamp(0.0, 1e9) * 1000.0) as i64;
             env.call_static_method(
                 class,

@@ -117,9 +117,7 @@ fn game(item: &Value) -> Option<Game> {
         console: text_of(&item["console"]).unwrap_or_default(),
         year: item["year"].as_i64(),
         // The module says `poster` and `backdrop`, each a path; the server's own items have `pictures`.
-        picture: ["poster", "thumbnail", "backdrop"]
-            .iter()
-            .find_map(|role| text_of(&item[*role]).or_else(|| text_of(&pictures[*role]))),
+        picture: ["poster", "thumbnail", "backdrop"].iter().find_map(|role| text_of(&item[*role]).or_else(|| text_of(&pictures[*role]))),
         played: item["lastPlayed"].as_i64(),
         saved: false,
     })
@@ -153,10 +151,8 @@ pub fn read(home: &Value, consoles: &Value) -> Home {
             })
             .collect()
     });
-    let mut consoles: Vec<Console> = consoles
-        .as_array()
-        .map(|list| list.iter().filter_map(console).filter(|c| c.games > 0).collect())
-        .unwrap_or_default();
+    let mut consoles: Vec<Console> =
+        consoles.as_array().map(|list| list.iter().filter_map(console).filter(|c| c.games > 0).collect()).unwrap_or_default();
     // Those ready to play first, and of them those with the most.
     consoles.sort_by_key(|c| (!c.lacks.is_empty(), u64::MAX - c.games));
     let genres = home["shelves"]
@@ -322,16 +318,7 @@ impl Drawing<'_> {
         self.scene.push(key, rect, list, Paint::Box { fill, radius, border: Some((1.0, LINE)) });
     }
 
-    fn press(
-        &mut self,
-        key: &str,
-        rect: Rect,
-        list: Option<usize>,
-        paint: Paint,
-        group: &str,
-        part: String,
-        said: &str,
-    ) {
+    fn press(&mut self, key: &str, rect: Rect, list: Option<usize>, paint: Paint, group: &str, part: String, said: &str) {
         self.order += 1;
         let order = self.order;
         let node = self.scene.push(key, rect, list, paint);
@@ -344,19 +331,9 @@ impl Drawing<'_> {
         }
     }
 
-    fn button(
-        &mut self,
-        key: &str,
-        rect: Rect,
-        list: Option<usize>,
-        words: &str,
-        main: bool,
-        group: &str,
-        part: String,
-    ) {
+    fn button(&mut self, key: &str, rect: Rect, list: Option<usize>, words: &str, main: bool, group: &str, part: String) {
         let (fill, ink) = if main { (ACCENT, ON_ACCENT) } else { (RAISED, TEXT) };
-        let paint =
-            Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: (!main).then_some((1.0, LINE)) };
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: (!main).then_some((1.0, LINE)) };
         self.press(key, rect, list, paint, group, part, words);
         let style = TextStyle::new(SMALL, ink).bold().centered();
         let at = Rect::new(rect.x, rect.y + (rect.h - SMALL * 1.3) / 2.0, rect.w, SMALL * 1.3);
@@ -438,12 +415,7 @@ fn page<'a>(
     scene.id = NodeId::of(id);
     let mut draw = Drawing { scene, size, order: 0, picture, scale: viewport.scale, media: Vec::new() };
     let whole = Rect::new(0.0, 0.0, width, height);
-    draw.scene.push(
-        "gameworld/ground",
-        whole,
-        None,
-        Paint::Box { fill: Fill::Solid(SURFACE), radius: 0.0, border: None },
-    );
+    draw.scene.push("gameworld/ground", whole, None, Paint::Box { fill: Fill::Solid(SURFACE), radius: 0.0, border: None });
     for (at, (x, y, w)) in [(-0.2, -0.25, 0.7), (0.55, 0.35, 0.75), (0.2, -0.3, 0.65)].into_iter().enumerate() {
         let glow = Rect::new(width * x, height * y, width * w, width * w * 0.7);
         let paint = Paint::Box { fill: Fill::Glow(GLOWS[at]), radius: 0.0, border: None };
@@ -459,27 +431,10 @@ fn page<'a>(
     let initial: String = top.person.chars().take(1).flat_map(char::to_uppercase).collect();
     draw.card("gameworld/face", Rect::new(left, y, round, round), None, Fill::Solid(ACCENT), round / 2.0);
     let style = TextStyle::new(SMALL, ON_ACCENT).bold().centered();
-    draw.scene.push(
-        "gameworld/initial",
-        Rect::new(left, y + 22.0, round, 44.0),
-        None,
-        Paint::Text { text: initial, style },
-    );
+    draw.scene.push("gameworld/initial", Rect::new(left, y + 22.0, round, 44.0), None, Paint::Text { text: initial, style });
     let beside = left + round + size * 0.6;
-    draw.words(
-        "gameworld/person",
-        Rect::new(beside, y, room * 0.3, 44.0),
-        None,
-        top.person,
-        TextStyle::new(SMALL, TEXT).bold(),
-    );
-    draw.words(
-        "gameworld/world",
-        Rect::new(beside, y + 44.0, room * 0.3, 44.0),
-        None,
-        "WittyPlay",
-        TextStyle::new(SMALL, MUTED),
-    );
+    draw.words("gameworld/person", Rect::new(beside, y, room * 0.3, 44.0), None, top.person, TextStyle::new(SMALL, TEXT).bold());
+    draw.words("gameworld/world", Rect::new(beside, y + 44.0, room * 0.3, 44.0), None, "WittyPlay", TextStyle::new(SMALL, MUTED));
     let back = format!("Back to {}", top.server);
     let wide = (back.chars().count() as f32 * SMALL * 0.58 + SMALL * 2.0).min(room * 0.4);
     let back_at = Rect::new(left + room - wide, y + 8.0, wide, 72.0);
@@ -511,8 +466,7 @@ pub fn scene(
     if let Some(open) = &mut world.open {
         let id = format!("Games/{}{}", open.id, if open.detail.is_none() { "/waiting" } else { "" });
         let (mut draw, place) = page(viewport, theme, top, picture, "Game", &id, &world.view);
-        draw.media =
-            world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
+        draw.media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
         let consoles = world.home.as_ref().map_or(&[][..], |home| &home.consoles);
         game::draw(&mut draw, open, (consoles, top.admin), viewport, (place.left, place.room), place.view);
         return draw.scene;
@@ -535,8 +489,7 @@ fn home_scene(
     let waiting = world.home.is_none();
     let id = if waiting { "Games/waiting" } else { "Games" };
     let (mut draw, place) = page(viewport, theme, top, picture, "Games", id, &world.view);
-    draw.media =
-        world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
+    draw.media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
     let (width, height) = viewport.size;
     let (size, left, room, view) = (draw.size, place.left, place.room, place.view);
     draw.scroller(view, size * 3.0);
@@ -586,28 +539,10 @@ fn home_scene(
         } else {
             "Ready to play"
         };
-        draw.words(
-            "gameworld/eyebrow",
-            Rect::new(x, cover.y + 4.0, across, 46.0),
-            list,
-            eyebrow,
-            TextStyle::new(SMALL, ACCENT).bold(),
-        );
-        draw.words(
-            "gameworld/title",
-            Rect::new(x, cover.y + 52.0, across, 96.0),
-            list,
-            &game.title,
-            TextStyle::new(72.0, TEXT).bold(),
-        );
+        draw.words("gameworld/eyebrow", Rect::new(x, cover.y + 4.0, across, 46.0), list, eyebrow, TextStyle::new(SMALL, ACCENT).bold());
+        draw.words("gameworld/title", Rect::new(x, cover.y + 52.0, across, 96.0), list, &game.title, TextStyle::new(72.0, TEXT).bold());
         let line = console_name(&game.console);
-        draw.words(
-            "gameworld/line",
-            Rect::new(x, cover.y + 152.0, across, 46.0),
-            list,
-            &line,
-            TextStyle::new(SMALL, MUTED),
-        );
+        draw.words("gameworld/line", Rect::new(x, cover.y + 152.0, across, 46.0), list, &line, TextStyle::new(SMALL, MUTED));
         let words = if game.saved { "Continue" } else { "Play" };
         let at = Rect::new(x, cover.y + 220.0, 290.0, 86.0);
         draw.button("gameworld/continue", at, list, words, true, "hero", format!("play/{}", game.id));
@@ -628,13 +563,7 @@ fn home_scene(
         if games.is_empty() {
             return;
         }
-        draw.words(
-            &format!("gameworld/{name}"),
-            Rect::new(left, *y, room, 60.0),
-            list,
-            title,
-            TextStyle::new(46.0, TEXT).bold(),
-        );
+        draw.words(&format!("gameworld/{name}"), Rect::new(left, *y, room, 60.0), list, title, TextStyle::new(46.0, TEXT).bold());
         // Six across, but never so tall that a row's names run into the bottom margin.
         let tile = ((room - gap * 5.0) / 6.0).min(viewport.size.1 * 300.0 / 1080.0 / 1.4);
         let high = tile * 1.4;
@@ -649,33 +578,15 @@ fn home_scene(
             draw.cartridge(&key, rect, row, game);
             let lines = name_lines(&game.title, SMALL, rect.w);
             let below = Rect::new(rect.x, rect.bottom() + 14.0, rect.w, 46.0 * lines as f32);
-            draw.words(
-                &format!("{key}/title"),
-                below,
-                row,
-                &game.title,
-                TextStyle::new(SMALL, TEXT).bold().lines(lines),
-            );
+            draw.words(&format!("{key}/title"), below, row, &game.title, TextStyle::new(SMALL, TEXT).bold().lines(lines));
             let under = Rect::new(rect.x, below.bottom(), rect.w, 46.0);
-            draw.words(
-                &format!("{key}/console"),
-                under,
-                row,
-                &console_name(&game.console),
-                TextStyle::new(SMALL, MUTED),
-            );
+            draw.words(&format!("{key}/console"), under, row, &console_name(&game.console), TextStyle::new(SMALL, MUTED));
         }
         *y = strip.bottom() + 24.0;
     };
     games_row(&mut draw, &mut y, "played", "Recently played", &played);
     if !home.consoles.is_empty() {
-        draw.words(
-            "gameworld/consoles",
-            Rect::new(left, y, room, 60.0),
-            list,
-            "Your consoles",
-            TextStyle::new(46.0, TEXT).bold(),
-        );
+        draw.words("gameworld/consoles", Rect::new(left, y, room, 60.0), list, "Your consoles", TextStyle::new(46.0, TEXT).bold());
         let tile = (room - gap * 3.0) / 4.0;
         let high = 410.0;
         let strip = Rect::new(0.0, y + 66.0, width, high + 30.0);
@@ -685,41 +596,16 @@ fn home_scene(
             let rect = Rect::new(left + at as f32 * (tile + gap), 16.0, tile, high);
             let color = hue(&console.id);
             let key = format!("gameworld/console/{at}");
-            let fill =
-                Paint::Box { fill: Fill::Vertical(color.with_opacity(0.55), RAISED), radius: 30.0, border: None };
+            let fill = Paint::Box { fill: Fill::Vertical(color.with_opacity(0.55), RAISED), radius: 30.0, border: None };
             let said = format!("{}, {}", console.name, if console.lacks.is_empty() { "Ready" } else { console.lacks });
             draw.press(&key, rect, row, fill, "consoles", format!("console/{}", console.id), &said);
-            draw.machine(
-                &key,
-                Rect::new(rect.x + 20.0, rect.y + 16.0, rect.w - 40.0, 210.0),
-                row,
-                &console.id,
-                &console.media,
-            );
+            draw.machine(&key, Rect::new(rect.x + 20.0, rect.y + 16.0, rect.w - 40.0, 210.0), row, &console.id, &console.media);
             let (x, across) = (rect.x + 28.0, rect.w - 56.0);
-            draw.words(
-                &format!("{key}/short"),
-                Rect::new(x, rect.y + 232.0, across, 58.0),
-                row,
-                &console.short,
-                TextStyle::new(46.0, TEXT).bold(),
-            );
+            draw.words(&format!("{key}/short"), Rect::new(x, rect.y + 232.0, across, 58.0), row, &console.short, TextStyle::new(46.0, TEXT).bold());
             let many = if console.games == 1 { "1 game".to_owned() } else { format!("{} games", console.games) };
-            draw.words(
-                &format!("{key}/games"),
-                Rect::new(x, rect.y + 294.0, across, 46.0),
-                row,
-                &many,
-                TextStyle::new(SMALL, MUTED),
-            );
+            draw.words(&format!("{key}/games"), Rect::new(x, rect.y + 294.0, across, 46.0), row, &many, TextStyle::new(SMALL, MUTED));
             let (state, ink) = if console.lacks.is_empty() { ("Ready", ACCENT) } else { (console.lacks, WARN) };
-            draw.words(
-                &format!("{key}/state"),
-                Rect::new(x, rect.y + 346.0, across, 46.0),
-                row,
-                state,
-                TextStyle::new(SMALL, ink).bold(),
-            );
+            draw.words(&format!("{key}/state"), Rect::new(x, rect.y + 346.0, across, 46.0), row, state, TextStyle::new(SMALL, ink).bold());
         }
         y = strip.bottom() + 24.0;
     }
@@ -786,13 +672,7 @@ mod tests {
     }
 
     fn draw(world: &mut World, admin: bool) -> Scene {
-        let viewport = Viewport {
-            size: (2304.0, 1296.0),
-            scale: 1.0,
-            insets: Default::default(),
-            tv: true,
-            comfort: Default::default(),
-        };
+        let viewport = Viewport { size: (2304.0, 1296.0), scale: 1.0, insets: Default::default(), tv: true, comfort: Default::default() };
         let top = Top { person: "Robin", server: "Harbor House", clock: "04:58", admin };
         scene(world, &viewport, &Theme::default(), &top, &|_, _| None)
     }
@@ -825,8 +705,7 @@ mod tests {
         let mut list = games::List::default();
         let first = list.start().expect("asked");
         assert_eq!((first.as_str(), list.start()), ("sort=title&limit=60&offset=0", None));
-        let games =
-            |from: u32, n: u32| (from..from + n).map(|id| Game { id: id.to_string(), ..Game::default() }).collect();
+        let games = |from: u32, n: u32| (from..from + n).map(|id| Game { id: id.to_string(), ..Game::default() }).collect();
         list.take(&first, Ok((games(0, 60), 70)));
         let second = list.more().expect("more to have");
         assert_eq!(second, "sort=title&limit=60&offset=60");

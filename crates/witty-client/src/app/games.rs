@@ -117,9 +117,7 @@ impl Client {
     pub(super) fn game_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let Some(game) = &mut self.game else { return Scene::new("Game", viewport.size, &self.theme) };
         let before = before.filter(|before| before.id == NodeId::of("Game"));
-        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-            drawn::game(viewport, theme, text, game, before)
-        })
+        screens::own(&viewport.comfort, &self.theme, text, |theme, text| drawn::game(viewport, theme, text, game, before))
     }
 
     /// The game's picture, for where the scene has its video.
@@ -130,12 +128,7 @@ impl Client {
         } else {
             let (y, uv) = picture.planes();
             let stride = picture.width.div_ceil(2) as usize * 2;
-            witty_paint::Pixels::Nv12(witty_paint::Planes {
-                y,
-                y_stride: picture.width as usize,
-                uv,
-                uv_stride: stride,
-            })
+            witty_paint::Pixels::Nv12(witty_paint::Planes { y, y_stride: picture.width as usize, uv, uv_stride: stride })
         };
         Some(Video {
             width: picture.width,
@@ -163,8 +156,7 @@ impl Client {
 
     /// The game on screen, for the system's card about what plays.
     pub(super) fn game_playing(&self) -> Option<crate::system::Now> {
-        let game =
-            self.game.as_ref().filter(|game| matches!(self.screen, Screen::Game) && game.stage == Stage::Playing)?;
+        let game = self.game.as_ref().filter(|game| matches!(self.screen, Screen::Game) && game.stage == Stage::Playing)?;
         let title = if game.item.title.is_empty() { &game.session.title } else { &game.item.title };
         Some(crate::system::Now {
             title: if title.is_empty() { "Game".into() } else { title.clone() },

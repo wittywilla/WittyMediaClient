@@ -159,15 +159,7 @@ pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32, waited:
         _ => "Still working. The server may be slow at converting this file.",
     };
     let (width, height) = viewport.size;
-    let wide = (size
-        * if waited.as_secs() >= 15 {
-            34.0
-        } else if preparing {
-            25.0
-        } else {
-            14.0
-        })
-    .min(width - size * 2.0);
+    let wide = (size * if waited.as_secs() >= 15 { 34.0 } else if preparing { 25.0 } else { 14.0 }).min(width - size * 2.0);
     let style = TextStyle::new(size, WHITE).centered().lines(2);
     // Two lines only where a narrow window needs them.
     let high = if wide < size * 34.0 && waited.as_secs() >= 15 { size * 4.3 } else { size * 2.8 };

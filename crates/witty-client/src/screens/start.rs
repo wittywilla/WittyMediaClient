@@ -3,15 +3,15 @@
 //! them. Which it is goes by the width alone, so every platform draws the same page at the same size.
 
 use witty_scene::{
-    Access, Action, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
-    TextMeasure, TextStyle, Theme,
+    Access, Action, Axis, Enter, Keyboard, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
+    TextStyle, Theme,
 };
 use witty_shell::Viewport;
 
 use super::{
     AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, Field, Form, LEGAL, MOST_SERVERS, OPEN_FILE, PAIR, Reach,
-    SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching, saved_names,
-    signing_size,
+    SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching,
+    saved_names, signing_size,
 };
 
 /// The widest a column gets alone, in sizes of text: 640 points where the text is 16.
@@ -339,13 +339,7 @@ impl Page<'_> {
     }
 
     /// The heading of a column, with a rule to either side of it where there is room.
-    fn section(
-        &self,
-        scene: &mut Scene,
-        text: &mut dyn TextMeasure,
-        words: &str,
-        (x, y, width): (f32, f32, f32),
-    ) -> f32 {
+    fn section(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, (x, y, width): (f32, f32, f32)) -> f32 {
         let (theme, size) = (self.theme, self.size);
         let style = TextStyle::new(size * 0.9, theme.text_secondary).bold().centered().lines(2);
         let wide = text.measure(words, &style, 10_000.0).width;
@@ -723,8 +717,7 @@ impl Page<'_> {
         // Side by side they are as tall as the taller one.
         let room = wide - pad * 2.0;
         let heights = parts.map(|(part, name, words)| {
-            let mut tall =
-                text.measure(name, &title, room).height + size * 0.25 + text.measure(words, &body, room).height;
+            let mut tall = text.measure(name, &title, room).height + size * 0.25 + text.measure(words, &body, room).height;
             if part == "own" {
                 tall += if button { size * 3.0 } else { size * 0.25 };
                 tall += text.measure(shown, &link, room).height + size * 0.25;
@@ -735,19 +728,12 @@ impl Page<'_> {
         let mut at = (x, y);
         for ((part, name, words), own) in parts.into_iter().zip(heights) {
             let high = if two { tallest } else { own };
-            let paint =
-                Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+            let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
             scene.push(&format!("new/{part}"), Rect::new(at.0, at.1, wide, high), self.scroller, paint);
             let inside = at.0 + pad;
             // Both start at the top, so that their names are level.
             let mut down = at.1 + pad * 0.75;
-            down = self.words(
-                scene,
-                text,
-                (&format!("new/{part}/name"), name, Role::Heading),
-                title.clone(),
-                (inside, down, room),
-            );
+            down = self.words(scene, text, (&format!("new/{part}/name"), name, Role::Heading), title.clone(), (inside, down, room));
             let place = (inside, down + size * 0.25, room);
             down = self.words(scene, text, (&format!("new/{part}/words"), words, Role::Text), body.clone(), place);
             if part == "own" {
@@ -763,13 +749,7 @@ impl Page<'_> {
                 } else {
                     down += size * 0.25;
                 }
-                self.words(
-                    scene,
-                    text,
-                    ("new/own/link", shown, Role::Text),
-                    link.clone(),
-                    (inside, down + size * 0.25, room),
-                );
+                self.words(scene, text, ("new/own/link", shown, Role::Text), link.clone(), (inside, down + size * 0.25, room));
             }
             if two {
                 at.0 += wide + gap;
@@ -797,8 +777,7 @@ impl Page<'_> {
         let works = read.as_ref().is_some_and(crate::recognise::Recognised::acts);
         // Filled once something is typed: it is then what to press next.
         let typing = !typed.trim().is_empty();
-        let go =
-            Press { kind: if typing { Kind::Main } else { Kind::Other }, works, ..Press::new(ADD_GO, "Connect", None) };
+        let go = Press { kind: if typing { Kind::Main } else { Kind::Other }, works, ..Press::new(ADD_GO, "Connect", None) };
         let mut before = Vec::new();
         let mut after = Vec::new();
         if tv {
@@ -851,11 +830,7 @@ impl Page<'_> {
             Some(read) => (read.words(), if works { accent_text(theme) } else { theme.danger }),
             None if !typed.trim().is_empty() => ("Not recognized yet.".to_owned(), theme.text_secondary),
             // A phone or tablet takes no file dropped on it, and a finger can't drag one there.
-            None if crate::picker::FILES
-                && !tv
-                && !finger
-                && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) =>
-            {
+            None if crate::picker::FILES && !tv && !finger && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) => {
                 (DROPS.to_owned(), theme.text_secondary)
             }
             None => return bottom + size * 0.5,
@@ -875,8 +850,7 @@ impl Page<'_> {
         let access = Access::new(Role::TextField, TAKES).value(typed.to_owned());
         node.access = Some(access.typing(Keyboard::Url, Enter::default()));
         let (words, ink) = if typed.is_empty() { (TAKES, theme.text_secondary) } else { (typed, theme.text) };
-        let inside =
-            Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
+        let inside = Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
         let style = TextStyle::new(size, ink).lines(1);
         scene.push("add/typed", inside, self.scroller, Paint::Text { text: words.to_owned(), style });
     }
@@ -908,8 +882,11 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
 
     let y = page.lockup(&mut scene, text, (left_edge, 0.0, at.width));
     let nothing = list.saved.is_empty() && list.found.is_empty();
-    let words =
-        if nothing { ("Welcome", FIRST_LEAD) } else { ("Find your server", "Pick your WittyMediaServer, or add one.") };
+    let words = if nothing {
+        ("Welcome", FIRST_LEAD)
+    } else {
+        ("Find your server", "Pick your WittyMediaServer, or add one.")
+    };
     let mut y = page.heading(&mut scene, text, words, (left_edge, y, at.width));
     // With no server used before and none found, how to have one comes before how to add it.
     if nothing {

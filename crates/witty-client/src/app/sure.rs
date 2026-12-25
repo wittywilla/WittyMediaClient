@@ -90,7 +90,12 @@ impl Client {
     }
 
     /// A command that was sent without a password came back.
-    pub(super) fn command_came(&mut self, pending: Pending, result: Result<Box<Answer>, Refused>, ask: &mut Ask) {
+    pub(super) fn command_came(
+        &mut self,
+        pending: Pending,
+        result: Result<Box<Answer>, Refused>,
+        ask: &mut Ask,
+    ) {
         match result.as_ref().err().and_then(|refused| Way::asked(refused.status, &refused.code)) {
             Some(way) => self.ask_for_command(pending, way, None, ask),
             None => self.commanded(pending, result, ask),
@@ -391,8 +396,11 @@ mod tests {
 
     #[test]
     fn a_modules_command_takes_it_beside_and_leaving_the_question_sends_nothing() {
-        let (address, heard) =
-            crate::given::trial::serve(vec![refused(403, "WM4062"), refused(403, "WM4062"), (200, "{}".into())]);
+        let (address, heard) = crate::given::trial::serve(vec![
+            refused(403, "WM4062"),
+            refused(403, "WM4062"),
+            (200, "{}".into()),
+        ]);
         let (mut client, mut ask) = (client(address), Ask::default());
         client.command(("shelf:wipe", "", ""), ("", ""));
         answered(&mut client);

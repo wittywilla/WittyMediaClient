@@ -48,9 +48,7 @@ impl Session {
                 .take(32)
                 .enumerate()
                 .map(|(at, disc)| {
-                    let named = disc
-                        .as_str()
-                        .or_else(|| ["label", "name", "title"].iter().find_map(|key| disc.get(key)?.as_str()));
+                    let named = disc.as_str().or_else(|| ["label", "name", "title"].iter().find_map(|key| disc.get(key)?.as_str()));
                     named.filter(|name| !name.is_empty()).map_or_else(|| format!("Disc {}", at + 1), str::to_owned)
                 })
                 .collect(),
@@ -121,8 +119,7 @@ impl Save {
 
 /// A name as the module keeps it: runs of spaces and line breaks are one space, and it isn't too long.
 pub fn clean_name(name: &str) -> String {
-    let words: Vec<&str> =
-        name.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
+    let words: Vec<&str> = name.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
     words.join(" ").chars().take(LONGEST_NAME).collect()
 }
 
@@ -283,8 +280,7 @@ pub struct Values(pub Map<String, Value>);
 impl Values {
     /// From the module's answer, whose `resolved` has them.
     pub fn read(answer: &Value) -> Self {
-        let values =
-            answer.pointer("/resolved/values").or_else(|| answer.get("resolved")).or_else(|| answer.get("values"));
+        let values = answer.pointer("/resolved/values").or_else(|| answer.get("resolved")).or_else(|| answer.get("values"));
         Self(values.and_then(Value::as_object).cloned().unwrap_or_default())
     }
 
@@ -406,10 +402,7 @@ mod tests {
     fn a_save_is_called_by_its_name_or_its_slot() {
         let save = |slot, name: &str| Save { slot, name: name.into(), ..Save::default() }.title();
         assert_eq!(save(3, "Before the bridge"), "Before the bridge");
-        assert_eq!(
-            (save(3, ""), save(0, ""), save(101, "")),
-            ("Slot 3".into(), "Automatic".into(), "Before starting over".into())
-        );
+        assert_eq!((save(3, ""), save(0, ""), save(101, "")), ("Slot 3".into(), "Automatic".into(), "Before starting over".into()));
         assert_eq!(clean_name("  a \n\t b "), "a b");
         assert_eq!(clean_name(&"é".repeat(90)).chars().count(), LONGEST_NAME);
     }

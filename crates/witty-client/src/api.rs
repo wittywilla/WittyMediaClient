@@ -10,27 +10,27 @@ use std::time::Duration;
 use bytes::Bytes;
 use ureq::http::{HeaderValue, Request, Response, Uri};
 use ureq::middleware::{Middleware, MiddlewareNext};
-use ureq::unversioned::transport::DefaultConnector;
 use ureq::{Agent, Body, SendBody};
+use ureq::unversioned::transport::DefaultConnector;
 use witty_client_api::types::{
-    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery,
-    GetThemeQuery, ItemKind, Limits, ListFolderQuery, NewPairing, NextUp, Pairing, PairingClaim, PersonalChange,
-    PersonalFor, Playback, PlaybackRequest, PreviewLookQuery, Problem, Profile, ProfileSwitch, ProgressInput, Queue,
-    ResetPagePersonalQuery, Role, SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
+    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery, GetThemeQuery,
+    ItemKind, Limits, ListFolderQuery, NewPairing, NextUp, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
+    PreviewLookQuery, Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role,
+    SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
-pub use modroutes::ModuleRoutes;
 pub use views::{Operation, ViewInfo};
+pub use modroutes::ModuleRoutes;
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
 use crate::connect::reach;
 use crate::device;
+use crate::system::conditions::{self, Conditions as _};
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
-use crate::system::conditions::{self, Conditions as _};
 
 pub(crate) mod away;
 /// Kilobits a second asked for at most on a connection that is counted, or saves data.
@@ -42,41 +42,41 @@ fn metered_most() -> Option<i32> {
 }
 
 mod connect;
-mod drawn;
-pub mod extras;
 pub(crate) mod games;
+pub mod music;
 mod livetv;
 mod modroutes;
-pub mod music;
 mod notes;
 mod ops;
-pub mod pages;
 mod party;
+mod drawn;
+pub mod extras;
+pub mod pages;
 mod people;
+mod style;
 mod photos;
 mod playing;
 mod queue;
 mod streams;
-mod style;
 pub use streams::PlayAsk;
-mod filters;
 mod reading;
-mod remote;
 mod search;
+mod tasks;
 mod sharing;
 mod sheets;
-mod tasks;
-mod television;
+mod filters;
+mod remote;
 mod views;
+mod television;
 
 pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
-pub use livetv::Set;
 pub use reading::{Closed, level};
-pub use search::Kinds;
 pub use sharing::What;
 pub use sheets::Loaded;
+pub use livetv::Set;
+pub use search::Kinds;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
@@ -91,9 +91,7 @@ impl Here {
     }
 
     fn is_server(&self, asked: &Uri) -> bool {
-        self.0
-            .as_ref()
-            .is_some_and(|server| server.scheme() == asked.scheme() && server.authority() == asked.authority())
+        self.0.as_ref().is_some_and(|server| server.scheme() == asked.scheme() && server.authority() == asked.authority())
     }
 }
 
@@ -337,9 +335,7 @@ impl Api {
                 log::warn!("No answer from the server: {error}");
                 let words = match error.downcast_ref::<ureq::Error>() {
                     Some(error) => reach::silent(error, &self.server),
-                    None => {
-                        "The server didn't answer. Check that it's on and that you're on the same network.".to_owned()
-                    }
+                    None => "The server didn't answer. Check that it's on and that you're on the same network.".to_owned(),
                 };
                 Failed { words, status: 0, code: String::new(), field: None, current: None }
             }
@@ -729,8 +725,7 @@ impl Api {
         self.wanting(&mut body, want);
         // From away, or on a counted connection, it starts small. Whoever chose a quality gets that one.
         if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
-            body.max_bitrate_kbps =
-                [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
+            body.max_bitrate_kbps = [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
         }
         // A relay may allow no taller picture than so many lines.
         if body.quality.is_none() {
@@ -906,12 +901,7 @@ impl Api {
                 .map(str::to_owned),
         };
         let bytes = sent.map_err(refused)?;
-        Answer::read(&bytes).map(Box::new).map_err(|words| Refused {
-            words,
-            status: 0,
-            code: String::new(),
-            control: None,
-        })
+        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, code: String::new(), control: None })
     }
 
     /// The same, from a page. The server runs only what it offered on the page it sent last, so where that was another
@@ -924,9 +914,7 @@ impl Api {
     ) -> Result<Box<Answer>, Refused> {
         let sent = self.command(op, request);
         match (&sent, again) {
-            (Err(refused), Some((target, window)))
-                if refused.code == "not_offered" && target.page == request.screen =>
-            {
+            (Err(refused), Some((target, window))) if refused.code == "not_offered" && target.page == request.screen => {
                 match self.screen_or_kept(None, target, *window) {
                     Ok(_) => self.command(op, request),
                     Err(_) => sent,

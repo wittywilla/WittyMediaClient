@@ -56,9 +56,7 @@ impl Covers {
     }
 
     fn wants_more(&self) -> bool {
-        !self.flying
-            && self.problem.is_none()
-            && (!self.asked || self.next.is_some() && self.now() + NEAR >= self.covers.len())
+        !self.flying && self.problem.is_none() && (!self.asked || self.next.is_some() && self.now() + NEAR >= self.covers.len())
     }
 
     fn route(&self) -> Option<String> {
@@ -94,17 +92,7 @@ impl Covers {
         let mut added: Vec<Node> = Vec::new();
         let mut add = |key: String, rect: Rect, paint: Paint| {
             let id = NodeId::of(&key);
-            added.push(Node {
-                id,
-                rect,
-                scroller,
-                paint,
-                look: Default::default(),
-                when: When::Always,
-                focus: None,
-                action: None,
-                access: None,
-            });
+            added.push(Node { id, rect, scroller, paint, look: Default::default(), when: When::Always, focus: None, action: None, access: None });
         };
         let line = |size: f32, weight: u16, color: Rgba| TextStyle {
             size,
@@ -152,11 +140,7 @@ impl Covers {
             add(format!("{COVER}{index}"), at, paint);
             if cover.picture.is_none() {
                 let words = Rect::new(at.x + 8.0, at.y + size / 2.0 - small, size - 16.0, small * 1.4);
-                add(
-                    format!("{COVER}name/{index}"),
-                    words,
-                    Paint::Text { text: cover.title.clone(), style: line(small, 600, theme.text) },
-                );
+                add(format!("{COVER}name/{index}"), words, Paint::Text { text: cover.title.clone(), style: line(small, 600, theme.text) });
             }
             if near > 0.0 {
                 let fill = Fill::Solid(Rgba([0, 0, 0, (110.0 * near) as u8]));
@@ -168,17 +152,7 @@ impl Covers {
         }
         let mut add = |key: &str, rect: Rect, paint: Paint| {
             let id = NodeId::of(&format!("{COVER}{key}"));
-            added.push(Node {
-                id,
-                rect,
-                scroller,
-                paint,
-                look: Default::default(),
-                when: When::Always,
-                focus: None,
-                action: None,
-                access: None,
-            });
+            added.push(Node { id, rect, scroller, paint, look: Default::default(), when: When::Always, focus: None, action: None, access: None });
         };
         let cover = &self.covers[now];
         let below = top + side + body * 0.6;
@@ -242,8 +216,9 @@ const PULL_COVERS: &str = "covers";
 /// The covers are for this node.
 fn is_cover(id: NodeId, covers: &Covers) -> bool {
     let now = covers.now();
-    (now.saturating_sub(SIDE)..=now + SIDE)
-        .any(|index| ["", "shade/", "name/"].iter().any(|part| id == NodeId::of(&format!("{COVER}{part}{index}"))))
+    (now.saturating_sub(SIDE)..=now + SIDE).any(|index| {
+        ["", "shade/", "name/"].iter().any(|part| id == NodeId::of(&format!("{COVER}{part}{index}")))
+    })
 }
 
 impl Api {
@@ -286,9 +261,7 @@ impl Client {
     /// Draws the covers into a page that has room for them, and asks for those it needs.
     pub(super) fn draw_covers(&mut self, scene: &mut Scene, viewport: &Viewport) {
         let library = scene.nodes.iter().find_map(|node| match &node.paint {
-            Paint::View { slot } => {
-                witty_page::native_view(slot).filter(|(name, _)| *name == VIEW).map(|(_, of)| of.to_owned())
-            }
+            Paint::View { slot } => witty_page::native_view(slot).filter(|(name, _)| *name == VIEW).map(|(_, of)| of.to_owned()),
             _ => None,
         });
         let covers = &mut self.paging.covers;
@@ -332,13 +305,11 @@ impl Client {
     pub(super) fn covers_keep(&self, from: NodeId, direction: Direction) -> bool {
         let covers = &self.paging.covers;
         let last = covers.covers.len().saturating_sub(1);
-        covers.node == Some(from)
-            && !self.page_asks()
-            && match self.along(direction) {
-                Some(true) => covers.now() < last,
-                Some(false) => covers.now() > 0,
-                None => false,
-            }
+        covers.node == Some(from) && !self.page_asks() && match self.along(direction) {
+            Some(true) => covers.now() < last,
+            Some(false) => covers.now() > 0,
+            None => false,
+        }
     }
 
     /// Whether an arrow goes on along the covers, or back.
@@ -369,10 +340,7 @@ impl Client {
     }
 
     pub(super) fn covers_hold(&self, id: NodeId) -> bool {
-        self.paging.covers.node.is_some()
-            && matches!(self.screen, Screen::Page)
-            && !self.page_asks()
-            && is_cover(id, &self.paging.covers)
+        self.paging.covers.node.is_some() && matches!(self.screen, Screen::Page) && !self.page_asks() && is_cover(id, &self.paging.covers)
     }
 
     /// Plays the album in the middle, from its first song.
@@ -427,8 +395,7 @@ mod tests {
     use super::*;
 
     fn some(count: usize) -> Covers {
-        let covers =
-            (0..count).map(|at| Cover { id: at.to_string(), title: format!("Album {at}"), year: None, picture: None });
+        let covers = (0..count).map(|at| Cover { id: at.to_string(), title: format!("Album {at}"), year: None, picture: None });
         Covers { covers: covers.collect(), asked: true, ..Covers::default() }
     }
 

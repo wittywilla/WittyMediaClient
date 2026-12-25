@@ -260,10 +260,7 @@ fn a_typed_code_signs_in_and_a_wrong_one_says_so() {
     tv.at_the_code();
     tv.type_in("Code", "ABCDEFGHJK");
     tv.until("the problem", |scene| said(scene, "That code doesn't work"));
-    assert!(
-        tv.server().asked_of_codes() == 1 && tv.server().redeemed().is_empty(),
-        "it was asked, and not told the code"
-    );
+    assert!(tv.server().asked_of_codes() == 1 && tv.server().redeemed().is_empty(), "it was asked, and not told the code");
     // The boxes are empty again, for another try.
     tv.type_in("Code", REDEEM_CODE);
     tv.until("Home", home);

@@ -19,15 +19,7 @@ impl Api {
     /// The titles these words find, a page at a time. `known` is what the libraries hold, as far as that was asked
     /// before; it comes back when a title of a library that isn't in it was found.
     pub fn search(&self, words: &str, cursor: Option<String>, known: &Kinds) -> Result<(Found, Option<Kinds>), String> {
-        let query = SearchItemsQuery {
-            q: words.to_owned(),
-            library: None,
-            kind: None,
-            module: None,
-            module_kind: None,
-            limit: Some(PAGE),
-            cursor,
-        };
+        let query = SearchItemsQuery { q: words.to_owned(), library: None, kind: None, module: None, module_kind: None, limit: Some(PAGE), cursor };
         let page = self.call(async |client| client.search_items(&query).await)?;
         let new = page.items.iter().any(|item| !known.contains_key(&item.library_id));
         let learnt = new.then(|| self.kinds(&page.items));

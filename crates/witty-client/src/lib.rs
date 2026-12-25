@@ -2,6 +2,9 @@
 #![cfg_attr(vega, allow(dead_code))] // What only a desk or a phone has.
 
 mod activity;
+mod colour;
+mod design;
+mod features;
 mod address;
 mod api;
 mod app;
@@ -10,14 +13,12 @@ mod authenticator;
 mod away;
 mod brand;
 mod built;
-mod colour;
 mod command;
 mod connect;
 mod corner;
 mod credits;
 mod credits_screens;
 mod customise;
-mod design;
 mod device;
 mod diagnostics;
 mod disc;
@@ -25,17 +26,16 @@ mod discover;
 mod downloads;
 pub mod engine;
 mod events;
-mod features;
 mod finish;
 mod first;
 mod frame;
 mod gallery;
-mod games;
 mod gameworld;
+mod games;
 mod given;
 mod habits;
-mod here;
 pub mod host;
+mod here;
 mod keep;
 mod keys_page;
 mod languages;
@@ -45,17 +45,17 @@ mod modform;
 mod modroutes;
 mod modview;
 mod music;
-pub mod notes;
 mod ops;
 mod party;
+pub mod notes;
 mod people;
 mod photo;
 mod picker;
 mod prefs;
 mod queue;
+mod recognise;
 mod range;
 mod readers;
-mod recognise;
 mod remote;
 mod roll;
 mod router;
@@ -63,34 +63,35 @@ mod screens;
 pub use screens::{comfortable, heavy};
 mod search;
 mod servers;
-mod settings;
-mod settings_home;
-mod settings_icons;
-mod settings_screens;
-#[cfg(test)]
-mod shots;
-mod spectrum;
-mod style;
 #[cfg(not(vega))]
 mod system;
 /// Public on Vega, where the engine and the platform are another crate's.
 #[cfg(vega)]
 pub mod system;
+mod settings;
+mod settings_home;
+mod settings_icons;
+mod style;
+mod settings_screens;
+#[cfg(test)]
+mod shots;
+mod spectrum;
 mod tracks;
 mod typefaces;
 mod updates;
+mod words;
 mod vault;
+mod watching;
+mod wipe;
 #[doc(hidden)]
 pub mod version;
 mod video;
 mod visualizer;
-mod watching;
-mod wipe;
-mod words;
 mod work;
 
 pub use app::Client;
 pub use app::GameNow;
+pub use games::shelf::{Shelf, ShelfGame};
 pub use app::outside::{
     ChannelNow, FilmNow, LyricNow, MemberNow, MusicNow, Now, PartyNow, Place, Run, Stereo3d, picture_nodes,
 };
@@ -105,7 +106,6 @@ pub use discover::Rules as FindRules;
 #[cfg(not(target_vendor = "apple"))]
 #[doc(hidden)]
 pub use discover::announcement;
-pub use games::shelf::{Shelf, ShelfGame};
 
 const TITLE: &str = "WittyMediaClient";
 

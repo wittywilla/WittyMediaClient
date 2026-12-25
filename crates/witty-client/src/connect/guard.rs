@@ -82,7 +82,8 @@ mod tests {
     use super::*;
 
     fn asks(url: &str) -> Error {
-        let config = ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_millis(300))).build();
+        let config =
+            ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_millis(300))).build();
         let agent = ureq::Agent::with_parts(
             config,
             ureq::unversioned::transport::DefaultConnector::default(),

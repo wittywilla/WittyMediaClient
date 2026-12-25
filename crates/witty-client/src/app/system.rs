@@ -7,8 +7,8 @@ use std::time::SystemTime;
 
 use super::away::inviting::Source;
 use super::*;
-use crate::remote::wire::Command as Asked;
 use crate::system::links::{self, Link};
+use crate::remote::wire::Command as Asked;
 use crate::system::prefs::Prefs as OwnPrefs;
 use crate::system::{self, Format, Heard, Inbox, Now, Shelf, System};
 use crate::updates;
@@ -378,12 +378,8 @@ impl Client {
     }
 
     pub(super) fn system_alarm(&self) -> Option<Instant> {
-        let look =
-            self.own.look_due.filter(|_| self.own.look.is_some() && self.own.looking.is_none() && self.may_look());
-        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until, self.own.saving_until, look]
-            .into_iter()
-            .flatten()
-            .min()
+        let look = self.own.look_due.filter(|_| self.own.look.is_some() && self.own.looking.is_none() && self.may_look());
+        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until, self.own.saving_until, look].into_iter().flatten().min()
     }
 
     /// Whether the device slept since the last look. What it was doing is taken up again then.
@@ -592,13 +588,9 @@ impl Client {
         let picture = self.own.art.as_ref().and_then(|(_, file)| file.clone());
         let next = self.film.as_ref().is_some_and(|film| {
             film.next.is_some()
-                || self
-                    .queue
-                    .as_ref()
-                    .is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next)
+                || self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next)
         });
-        let queue =
-            self.queue.as_ref().zip(self.film.as_ref()).filter(|(queue, film)| queue::is_playing(queue, &film.item));
+        let queue = self.queue.as_ref().zip(self.film.as_ref()).filter(|(queue, film)| queue::is_playing(queue, &film.item));
         let previous = queue.is_some_and(|(queue, _)| queue::steps(queue).previous);
         let queue = queue.and_then(|(queue, _)| {
             Some((u32::try_from(queue::current_index(queue)?).ok()?, u32::try_from(queue.items.len()).ok()?))
@@ -630,7 +622,9 @@ impl Client {
             .map(|now| (now, matches!(self.screen, Screen::Player), "film".to_owned()))
             .or_else(|| self.live_on_card())
             .or_else(|| self.disc_on_card())
-            .or_else(|| has.session.then(|| self.game_playing()).flatten().map(|now| (now, true, "game".to_owned())));
+            .or_else(|| {
+                has.session.then(|| self.game_playing()).flatten().map(|now| (now, true, "game".to_owned()))
+            });
         let (playing, on_player, source) = match found {
             Some((now, on_player, source)) => (Some(now), on_player, Some(source)),
             None => (None, false, None),
@@ -639,8 +633,7 @@ impl Client {
             (None, None) => true,
             (Some((told, when)), Some(playing)) => {
                 // The system counts on by itself from the place it was told.
-                let gone =
-                    if told.playing { now.saturating_duration_since(*when).as_secs_f64() * told.speed } else { 0.0 };
+                let gone = if told.playing { now.saturating_duration_since(*when).as_secs_f64() * told.speed } else { 0.0 };
                 (playing.position - told.position - gone).abs() < 2.5
                     && Now { position: told.position, ..playing.clone() } == *told
             }
@@ -683,9 +676,7 @@ impl Client {
         self.own.held = film && on_player && self.own.turned.unwrap_or(turns && wide);
         self.own.system.sideways(self.own.held);
         // A film with nothing over it, and karaoke, have the whole screen.
-        let bare = self.only_picture()
-            || self.live_only_picture()
-            || on_player && (self.karaoke_on() || film && self.fullscreen);
+        let bare = self.only_picture() || self.live_only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
         self.own.system.bars_hidden(bare);
         let dark = matches!(self.screen, Screen::Game) || film && on_player;
         let [red, green, blue, _] = self.theme.background.0;

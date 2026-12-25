@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use crate::engine::{Engine, Kind, State, Status};
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    FolderListing, FormFactor, NextUp, Pairing, PersonalFor, Playback, Profile, Queue, QueueAdvance, QueueCurrent,
-    QueueDirection, QueueEntry, QueueSummary, Track,
+    FolderListing, FormFactor, NextUp, Pairing, PersonalFor, Playback, Profile, Queue, QueueAdvance, QueueDirection,
+    QueueCurrent, QueueEntry, QueueSummary, Track,
 };
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Typefaces, Views};
@@ -26,9 +26,9 @@ use crate::visualizer::{self, Show};
 
 mod airplaying;
 mod artist_hint;
+mod headset;
 mod cast;
 mod credits;
-mod headset;
 mod pref;
 
 use crate::address::{self, host_of};
@@ -49,14 +49,15 @@ use crate::modform::{Change, Do, Form, Pick};
 use crate::party::wire::Command as PartyCommand;
 use crate::queue::{self, Edit};
 use crate::router;
-use crate::screens::face::{At, Face};
 use crate::screens::{
-    self, BAR_COLLAPSE, BAR_CONTINUE, BAR_DISMISS, BAR_EXPAND, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS,
-    BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton,
-    FOR_EVERYONE, FOR_ME, FORWARD, FOUND, Field, HIDE, MORE_OF, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN,
-    PLAY_PAUSE, PREVIOUS, PROFILE, Playing, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK,
-    SEEK_PARTS, SETTINGS, SHEET, SHUFFLE, SIGN_OUT, SIZES, Secrecy, Tab, UNDO, UP, UP_NEXT, VERIFY,
+    self, Secrecy, BAR_COLLAPSE, BAR_CONTINUE, BAR_DISMISS, BAR_EXPAND, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE,
+    BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
+    CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
+    FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
+    MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
 };
+use crate::screens::face::{At, Face};
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
 use crate::typefaces;
@@ -75,35 +76,35 @@ mod dressing;
 mod filtering;
 mod games;
 pub use games::GameNow;
-mod access;
-mod around;
-mod arranging;
-mod gallery;
-mod gameworld;
-mod homing;
 mod keeping;
+mod arranging;
 mod listening;
 mod livetv;
 mod modules;
-mod paging;
+mod homing;
+mod gallery;
+mod gameworld;
 mod party;
+mod paging;
 mod photos;
-mod playing;
 mod readers;
+mod playing;
+mod access;
+mod around;
 mod saver;
 mod searching;
 mod shortcuts;
 use shortcuts::KEYS_TITLE;
-mod noting;
-#[path = "outside.rs"]
-pub(crate) mod outside;
-mod reach;
-mod remote;
 mod sharing;
 mod streams;
+mod reach;
+mod remote;
 pub(crate) mod sure;
 mod system;
 pub mod television;
+mod noting;
+#[path = "outside.rs"]
+pub(crate) mod outside;
 pub(crate) use connecting::{Outcome, verify};
 pub(crate) mod leaving;
 mod tabs;
@@ -319,12 +320,7 @@ struct Named {
 
 impl Named {
     fn of(entry: &QueueEntry) -> Self {
-        Self {
-            title: entry.title.clone(),
-            subtitle: entry.subtitle.clone(),
-            picture: entry.picture.clone(),
-            series: None,
-        }
+        Self { title: entry.title.clone(), subtitle: entry.subtitle.clone(), picture: entry.picture.clone(), series: None }
     }
 
     fn next(next: &NextUp) -> Self {
@@ -1575,8 +1571,7 @@ impl Client {
     fn remember_server(&mut self, api: &Api) {
         let (id, name) = api.identity().cloned().unwrap_or_default();
         let look = self.connect.looks.get(api.server()).cloned();
-        let gone =
-            self.book.remember(Saved { url: api.server().to_owned(), name, id, look, ..Saved::default() }, now());
+        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, look, ..Saved::default() }, now());
         if let Some(folder) = &self.folder {
             self.book.save(folder);
             for old in gone.entries {
@@ -2719,13 +2714,7 @@ impl Client {
         // These cover the page they were opened from: the order of their own stops says where focus goes.
         if matches!(
             self.screen,
-            Screen::Photo(_)
-                | Screen::Module(_)
-                | Screen::Reader(_)
-                | Screen::Gallery(_)
-                | Screen::GameWorld(_)
-                | Screen::Live
-                | Screen::Game
+            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::GameWorld(_) | Screen::Live | Screen::Game
                 | Screen::Who { .. }
         ) {
             return None;
@@ -2762,9 +2751,7 @@ impl Client {
         if found.is_some_and(below) {
             return found;
         }
-        let at_end = |node: &witty_scene::Node| {
-            node.focus.as_ref().is_some_and(|focus| matches!(focus.group.as_deref(), Some("foot" | "page/foot")))
-        };
+        let at_end = |node: &witty_scene::Node| node.focus.as_ref().is_some_and(|focus| matches!(focus.group.as_deref(), Some("foot" | "page/foot")));
         let lower = scene.nodes.iter().filter(|node| at_end(node) && below(node.id)).map(|node| node.id);
         // Last of all the view in the corner, which nothing else on the page may lead to.
         let in_corner = |node: &witty_scene::Node| {
@@ -2773,9 +2760,7 @@ impl Client {
         let corner = scene.nodes.iter().filter(|node| in_corner(node));
         let corner = corner.min_by_key(|node| node.focus.as_ref().map(|focus| focus.order));
         lower
-            .min_by(|a, b| {
-                (rect(*a).y, rect(*a).x).partial_cmp(&(rect(*b).y, rect(*b).x)).unwrap_or(std::cmp::Ordering::Equal)
-            })
+            .min_by(|a, b| (rect(*a).y, rect(*a).x).partial_cmp(&(rect(*b).y, rect(*b).x)).unwrap_or(std::cmp::Ordering::Equal))
             .or_else(|| self.bar_nodes.first().copied())
             .or_else(|| corner.map(|node| node.id).filter(|_| !scene.node(from).is_some_and(in_corner)))
             .or(found.map(|_| from))
@@ -2800,13 +2785,14 @@ impl Client {
                 .or_else(|| {
                     // Out of the frame, into the page it lies beside.
                     let out = chrome.edge().and_then(against) == Some(direction);
-                    out.then(|| self.tv_into(scene, direction).or_else(|| page.towards(scene, rect(from), direction)))
-                        .flatten()
+                    out.then(|| self.tv_into(scene, direction).or_else(|| page.towards(scene, rect(from), direction))).flatten()
                 })
                 .or_else(stay),
             None => page
                 .next(scene, from, direction)
-                .or_else(|| chrome.leads(direction).then(|| chrome.enter_towards(rect(from), direction)).flatten())
+                .or_else(|| {
+                    chrome.leads(direction).then(|| chrome.enter_towards(rect(from), direction)).flatten()
+                })
                 .or_else(|| page.stray(scene, from, direction))
                 .or_else(stay),
         }
@@ -2843,11 +2829,7 @@ impl Client {
                 picture: picture(&film.picture),
                 paused: film.status.state == State::Paused,
                 steps,
-                done: film
-                    .status
-                    .duration
-                    .or(film.duration)
-                    .filter(|all| *all > 0.0)
+                done: film.status.duration.or(film.duration).filter(|all| *all > 0.0)
                     .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
                 extras: self.hear_bar_extras(),
             });
@@ -3292,8 +3274,7 @@ impl Client {
 
     /// A television that is switched off, or left, may end the app: the film is noted so as to come back to it.
     fn note_place(&mut self) {
-        let Some(film) =
-            self.film.as_ref().filter(|film| !film.audio_only && film.local.is_none() && !film.item.is_empty())
+        let Some(film) = self.film.as_ref().filter(|film| !film.audio_only && film.local.is_none() && !film.item.is_empty())
         else {
             return;
         };
@@ -3346,11 +3327,7 @@ impl Client {
         let duration = film.status.duration;
         let to = (before + by).clamp(0.0, duration.unwrap_or(f64::MAX));
         let allowed = film.view.filterer.allowed(to, by < 0.0, duration);
-        if allowed == to {
-            player.step(by)
-        } else {
-            player.seek(allowed)
-        }
+        if allowed == to { player.step(by) } else { player.seek(allowed) }
         film.status.position = allowed;
         film.view.sent(before, allowed, Instant::now());
         film.show_controls();
@@ -3422,10 +3399,7 @@ impl Client {
             Tab::More => viewing::more_rows(film, kept, player, sleep),
             Tab::Audio => {
                 let shown = Self::shown_tracks(film, &sheet.audio);
-                Self::find_row(film, &sheet.audio)
-                    .into_iter()
-                    .chain(shown.iter().map(|at| row(&sheet.audio[*at])))
-                    .collect()
+                Self::find_row(film, &sheet.audio).into_iter().chain(shown.iter().map(|at| row(&sheet.audio[*at]))).collect()
             }
             Tab::Subtitles => {
                 let off = Row {
@@ -3516,13 +3490,9 @@ impl Client {
         // On a television choosing a track is the end of it: a size is often tried against another, so it stays.
         let sizes_from = self.film.as_ref().and_then(|film| {
             let sheet = film.sheet.as_ref().filter(|sheet| sheet.tab == Tab::Subtitles)?;
-            Some(
-                1 + usize::from(Self::find_row(film, &sheet.subtitles).is_some())
-                    + Self::shown_tracks(film, &sheet.subtitles).len(),
-            )
+            Some(1 + usize::from(Self::find_row(film, &sheet.subtitles).is_some()) + Self::shown_tracks(film, &sheet.subtitles).len())
         });
-        if self.tv
-            && sizes_from.is_none_or(|sizes| at < sizes)
+        if self.tv && sizes_from.is_none_or(|sizes| at < sizes)
             && let Some(film) = &mut self.film
             && film.sheet.as_ref().is_some_and(|sheet| matches!(sheet.tab, Tab::Audio | Tab::Subtitles))
         {
@@ -4030,16 +4000,12 @@ impl App for Client {
             || self.page_keeps(from, direction)
             || self.arrange_keeps(from, direction)
             || self.web_keeps(from)
-            || matches!(self.screen, Screen::Disc)
-                && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
+            || matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
             || self.live_keeps(scene, from, direction)
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        self.reader_pointed(id, (x, y), ask)
-            || self.search_pointed(id, ask)
-            || self.picture_tapped(id, (x, y), ask)
-            || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, (x, y), ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
     fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
@@ -4059,10 +4025,7 @@ impl App for Client {
         if self.frame_held(id, done, ask) || self.corner_held(id, x, y, done, ask) {
             return;
         }
-        if !self.arrange_dragged(id, y, done, ask)
-            && !self.remote_grabbed(x, y, done, ask)
-            && !self.covers_pulled(id, x, done, ask)
-        {
+        if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
     }
@@ -4268,19 +4231,12 @@ impl App for Client {
             self.page_focus = Some(id);
             // A shelf that shows what has focus under itself is drawn again.
             let shown = stop.is_none()
-                && self
-                    .trail
-                    .iter_mut()
-                    .rev()
-                    .find_map(|entry| entry.page.as_deref_mut())
-                    .is_some_and(|page| page.focused(scene, id));
+                && self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()).is_some_and(|page| page.focused(scene, id));
             // The keyboard of a phone takes half its window: the bar makes way for it.
             let field = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
             let typing = matches!(field, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField))
                 && self.viewport.as_ref().is_some_and(|viewport| form_for(viewport) == FormFactor::Phone);
-            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop))
-                || highlighted
-                || shown;
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop)) || highlighted || shown;
         }
         highlighted
     }
@@ -4332,8 +4288,7 @@ impl App for Client {
         self.pull_frame();
         // A television's strip of keys stands over the foot: the app's own screens end above it.
         let mut roomy = *viewport;
-        let others =
-            matches!(self.screen, Screen::Page | Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
+        let others = matches!(self.screen, Screen::Page | Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
         if self.tv && !others {
             let room = screens::television::legend_room(viewport, self.television.hand);
             roomy.insets.bottom = roomy.insets.bottom.max(room);
@@ -4376,11 +4331,7 @@ impl App for Client {
                 self.live.tools = tools;
             }
             let entry = &mut self.trail[at];
-            entry.world = document
-                .layout
-                .as_ref()
-                .and_then(|layout| layout.shell.as_ref())
-                .is_some_and(|shell| shell.world.is_some());
+            entry.world = document.layout.as_ref().and_then(|layout| layout.shell.as_ref()).is_some_and(|shell| shell.world.is_some());
             if let Some(chrome) = &mut self.chrome {
                 chrome.set_world(&document, text);
             }
@@ -4424,7 +4375,9 @@ impl App for Client {
             return over;
         }
         let signing = self.signing();
-        let at = signing.as_ref().map(|(face, print, reach)| At { face, fingerprint: print.as_deref(), reach: *reach });
+        let at = signing
+            .as_ref()
+            .map(|(face, print, reach)| At { face, fingerprint: print.as_deref(), reach: *reach });
         let logs = self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder();
         let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
@@ -4452,11 +4405,7 @@ impl App for Client {
                             profile.display_name.as_deref().unwrap_or(&profile.name),
                             profile.picture.as_ref(),
                         ),
-                        signs_in_as: profile
-                            .display_name
-                            .as_ref()
-                            .filter(|shown| **shown != profile.name)
-                            .map(|_| &*profile.name),
+                        signs_in_as: profile.display_name.as_ref().filter(|shown| **shown != profile.name).map(|_| &*profile.name),
                         kind: match profile.role {
                             witty_client_api::types::Role::Kids => Some("Kids"),
                             witty_client_api::types::Role::Guest => Some("Guest"),
@@ -4473,12 +4422,7 @@ impl App for Client {
                     server: at,
                     switching: *switching,
                     sign_out: !self.kept_on_device,
-                    view: self
-                        .here
-                        .get(HERE, "whoView")
-                        .and_then(serde_json::Value::as_str)
-                        .and_then(screens::WhoView::of)
-                        .unwrap_or_default(),
+                    view: self.here.get(HERE, "whoView").and_then(serde_json::Value::as_str).and_then(screens::WhoView::of).unwrap_or_default(),
                 };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::who(viewport, theme, text, &tiles, &page)
@@ -4638,9 +4582,9 @@ impl App for Client {
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
             Screen::Party(_) => self.party_scene(viewport, before, text),
             Screen::Away(_) => self.away_scene(viewport, before, text),
-            Screen::Loading => {
-                screens::own(&viewport.comfort, &self.theme, text, |theme, _| screens::skeleton(viewport, theme))
-            }
+            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                screens::skeleton(viewport, theme)
+            }),
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 let again = self.play_failed.as_ref() == Some(words);
                 screens::message(viewport, theme, text, words, true, again)
@@ -4859,8 +4803,7 @@ impl App for Client {
                 });
                 // A page with a way back of its own keeps that one only.
                 let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
-                if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back)))
-                {
+                if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
                     let side = 44.0 * viewport.comfort.text_scale.max(1.0);
                     let rtl = space(viewport, 0).right_to_left;
                     let x = if rtl { viewport.size.0 - here.insets.right - side - 8.0 } else { here.insets.left + 8.0 };
@@ -4932,10 +4875,8 @@ impl App for Client {
                     .map(|sheet| Self::rows(film, sheet, &self.viewing, self.player.as_deref(), self.playing.sleep))
                     .map(|mut rows| {
                         for row in &mut rows {
-                            row.picture = row
-                                .picture
-                                .take()
-                                .and_then(|id| self.api.as_ref().and_then(|api| api.picture_url(&id)));
+                            row.picture =
+                                row.picture.take().and_then(|id| self.api.as_ref().and_then(|api| api.picture_url(&id)));
                         }
                         rows
                     })
@@ -4975,8 +4916,9 @@ impl App for Client {
                     .map(|at| (at / all) as f32)
                     .or(self.playing.aim.filter(|_| all > 0.0));
                 let aimed_at = aim_at.map(|at| all * f64::from(at));
-                let aim_name =
-                    aimed_at.filter(|_| film.view.served.scenes.len() > 1).and_then(|at| film.view.scene_words(at));
+                let aim_name = aimed_at
+                    .filter(|_| film.view.served.scenes.len() > 1)
+                    .and_then(|at| film.view.scene_words(at));
                 let aim_picture = aimed_at
                     .and_then(|at| film.view.served.scene_at(at))
                     .and_then(|at| film.view.served.scenes.get(at))
@@ -5055,11 +4997,7 @@ impl App for Client {
                     // With no queue, what the server offers next is the show's next episode.
                     next_episode: queue.map_or(film.next.is_some(), queue::next_is_episode),
                     ladder: film.view.served.ladder.clone(),
-                    source_kbps: film
-                        .view
-                        .served
-                        .source
-                        .as_ref()
+                    source_kbps: film.view.served.source.as_ref()
                         .and_then(|source| source.bitrate_kbps)
                         .and_then(|kbps| u32::try_from(kbps).ok()),
                 };
@@ -5171,9 +5109,7 @@ impl App for Client {
         self.someone_there();
         // Over the list of keys, only its way back and the title bar are pressed.
         if self.keys_sheet && !matches!(action, Action::App(name) if name.starts_with("titlebar/")) {
-            if matches!(action, Action::Back)
-                || matches!(action, Action::App(name) if name == crate::settings_screens::BACK)
-            {
+            if matches!(action, Action::Back) || matches!(action, Action::App(name) if name == crate::settings_screens::BACK) {
                 self.keys_sheet = false;
                 ask.refresh();
             }
@@ -5238,10 +5174,7 @@ impl App for Client {
         if self.tv_event(&event, ask) || !over && self.web_event(&event) {
             return true;
         }
-        if self.live_event(&event, ask)
-            || self.disc.is_some() && self.disc_event(&event, ask)
-            || self.search_event(&event, ask)
-        {
+        if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
         // What an on-screen keyboard types is for what is under it.
@@ -5286,7 +5219,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
-            Event::Left | Event::Right | Event::SetValue(..) if playing && !sheet && self.volume_bar(&event, ask) => {}
+            Event::Left | Event::Right | Event::SetValue(..)
+                if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
             Event::Key { ref key, ctrl: false, .. } if self.notice_key(key, ask) => {}
@@ -5668,11 +5602,7 @@ impl Client {
             Action::Back => drop(self.back()),
             Action::App(witty_page::LEAVE_WORLD) => self.leave_world(),
             Action::Control { node, part } if node == crate::readers::NODE => {
-                _ = self.share_act(&part, ask)
-                    || self.reader_act(&part, ask)
-                    || self.gallery_act(&part, ask)
-                    || self.gameworld_act(&part, ask)
-                    || self.photo_part(&part);
+                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.gameworld_act(&part, ask) || self.photo_part(&part);
             }
             Action::Control { node, part } => self.control(&node, &part, ask),
             Action::App(paging::MENU) => self.open_page_menu(ask),
@@ -5926,7 +5856,9 @@ fn from_the_end(scene: &Scene, from: NodeId, direction: Direction) -> Option<Nod
             let apart = |rect: Rect| (rect.x + rect.w / 2.0 - mine.x - mine.w / 2.0).abs();
             above
                 .filter(|(_, rect)| rect.y < mine.y - 1.0)
-                .max_by(|(_, a), (_, b)| a.y.total_cmp(&b.y).then_with(|| apart(*b).total_cmp(&apart(*a))))
+                .max_by(|(_, a), (_, b)| {
+                    a.y.total_cmp(&b.y).then_with(|| apart(*b).total_cmp(&apart(*a)))
+                })
                 .map(|(id, _)| id)
         }
         _ => None,
@@ -6007,10 +5939,7 @@ mod logos {
         assert_eq!(super::logo_for(logo, true), "/api/v2/logos/7/image?variant=dark");
         assert_eq!(super::logo_for(logo, false), logo);
         assert_eq!(super::logo_for("/api/v2/items/7/image", true), "/api/v2/items/7/image");
-        assert!(
-            super::light(witty_scene::Rgba([245, 245, 245, 255]))
-                && !super::light(witty_scene::Rgba([20, 20, 24, 255]))
-        );
+        assert!(super::light(witty_scene::Rgba([245, 245, 245, 255])) && !super::light(witty_scene::Rgba([20, 20, 24, 255])));
     }
 }
 

@@ -20,7 +20,8 @@ struct CMTime {
 
 // SAFETY: CoreMedia's own struct, field for field.
 unsafe impl Encode for CMTime {
-    const ENCODING: Encoding = Encoding::Struct("?", &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING]);
+    const ENCODING: Encoding =
+        Encoding::Struct("?", &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING]);
 }
 // SAFETY: a pointer to the above.
 unsafe impl RefEncode for CMTime {

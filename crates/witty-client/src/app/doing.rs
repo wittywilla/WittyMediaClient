@@ -6,8 +6,8 @@ use std::sync::Arc;
 use witty_scene::{Access, Action, Fill, Focus, Paint, Rect, Role, TextMeasure, TextStyle};
 
 use super::*;
-use crate::activity::{self, Do, Kept, Task};
 use crate::built::stage;
+use crate::activity::{self, Do, Kept, Task};
 use crate::features::Features;
 use crate::settings::Page as Place;
 
@@ -126,8 +126,9 @@ impl Client {
             Do::Tell(id, what) => {
                 // The buttons aren't there for anybody else. The server has the last word.
                 let Some(api) = self.api.clone().filter(Api::admin) else { return };
-                self.work
-                    .start(move || Done::Tasks(Arrived::Told(api.tell_task(&id, what).map_err(|failed| failed.words))));
+                self.work.start(move || {
+                    Done::Tasks(Arrived::Told(api.tell_task(&id, what).map_err(|failed| failed.words)))
+                });
             }
         }
         self.show_doing(ask);
@@ -266,16 +267,13 @@ impl Client {
         x = left;
         let tall = size * 2.4;
         for (nth, (key, label, to)) in
-            [("foot/legal", "Legal notice", LEGAL), ("foot/credits", "Open-source credits", CREDITS)]
-                .into_iter()
-                .enumerate()
+            [("foot/legal", "Legal notice", LEGAL), ("foot/credits", "Open-source credits", CREDITS)].into_iter().enumerate()
         {
             let label = crate::words::tr(label);
             let style = TextStyle::new(size * 0.85, theme.text_secondary).lines(1).centered();
             let wide = text.measure(&label, &style, 1_000.0).width + size * 1.6;
             let rect = Rect::new(x, y, wide, tall);
-            let paint =
-                Paint::Box { fill: Fill::Solid(theme.card), radius: tall / 2.0, border: Some((1.0, theme.border)) };
+            let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: tall / 2.0, border: Some((1.0, theme.border)) };
             let node = scene.push(key, rect, Some(0), paint);
             node.focus = Some(Focus { order: u32::MAX - 10 + nth as u32, group: Some("foot".into()) });
             node.action = Some(Action::Navigate(to.into()));

@@ -20,12 +20,7 @@ use crate::readers::{
 };
 
 /// A page is never drawn from more dots than this: a phone has little room, and no screen shows more.
-const MOST_DOTS: f32 =
-    if cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) {
-        4.0e6
-    } else {
-        8.0e6
-    };
+const MOST_DOTS: f32 = if cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) { 4.0e6 } else { 8.0e6 };
 /// The field words are looked for with, and the one a note is written in.
 const QUERY: &str = "reader/query";
 const NOTE: &str = "reader/note-words";
@@ -148,9 +143,9 @@ fn chapter(api: &Api, item: &str, path: &str) -> Result<book::Chapter, String> {
         let file = if let Some(path) = src.strip_prefix("wkres:") {
             api.book_part(item, &plain(path)).ok()
         } else {
-            src.strip_prefix("data:")
-                .and_then(|data| data.split_once(";base64,"))
-                .and_then(|(_, data)| base64::engine::general_purpose::STANDARD.decode(data.trim()).ok())
+            src.strip_prefix("data:").and_then(|data| data.split_once(";base64,")).and_then(|(_, data)| {
+                base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()
+            })
         };
         if let Some(file) = file
             && let Some(size) = size_of(&file)
@@ -176,8 +171,11 @@ fn piece(picture: &image::DynamicImage, (at, of): (usize, usize), width: u32, he
     let fill = fill.min((MOST_DOTS / (wide as f32 * long as f32)).sqrt());
     let side = |side: u32| (side as f32 * fill).ceil().max(1.0) as u32;
     let part = picture.view(0, top, wide, long).to_image();
-    let part =
-        if fill < 1.0 { imageops::resize(&part, side(wide), side(long), imageops::FilterType::Triangle) } else { part };
+    let part = if fill < 1.0 {
+        imageops::resize(&part, side(wide), side(long), imageops::FilterType::Triangle)
+    } else {
+        part
+    };
     Pictures::from_rgba(part.width(), part.height(), &part)
 }
 
@@ -315,8 +313,7 @@ impl Client {
                     let (api, item, shelf) = (api.clone(), item.clone(), Arc::clone(&reader.shelf));
                     jobs.push(Box::new(move || {
                         let size = shelf.file(&api, &item, at, true).and_then(|file| {
-                            size_of(&file)
-                                .ok_or_else(|| "This page's picture is of a kind that can't be read.".to_owned())
+                            size_of(&file).ok_or_else(|| "This page's picture is of a kind that can't be read.".to_owned())
                         });
                         Arrived::Page(at, size)
                     }));
@@ -351,9 +348,7 @@ impl Client {
                     Some(pdf) if of == 1 => pdf.draw(page, width, height),
                     Some(pdf) => pdf.draw(page, width, height * of as u32).and_then(|page| cut(&page, at, of)),
                     None => shelf.file(&api, &item, page, !small).ok().and_then(|file| {
-                        if small {
-                            decode(&file, width, height)
-                        } else {
+                        if small { decode(&file, width, height) } else {
                             piece(&*shelf.picture(page, &file)?, (at, of), width, height)
                         }
                     }),
@@ -506,11 +501,7 @@ impl Client {
                     _ => (0, 1),
                 };
                 let turned = comic.arrow(dx, dy).is_some();
-                let on = if dx != 0 {
-                    (dx > 0) != comic.right_to_left || comic.mode == comic::Mode::Strip && dx > 0
-                } else {
-                    dy > 0
-                };
+                let on = if dx != 0 { (dx > 0) != comic.right_to_left || comic.mode == comic::Mode::Strip && dx > 0 } else { dy > 0 };
                 self.reader_turned(turned, on, ask);
             }
             (_, Event::Button(Button::RightTrigger)) => self.reader_turn(true, ask),
@@ -702,8 +693,7 @@ impl Client {
     }
 
     pub(super) fn reader_pans(&self) -> bool {
-        matches!(&self.screen, Screen::Photo(photo) if photo.zoomed())
-            || matches!(&self.screen, Screen::Reader(reader)
+        matches!(&self.screen, Screen::Photo(photo) if photo.zoomed()) || matches!(&self.screen, Screen::Reader(reader)
             if reader.bare() && matches!(&reader.body, Body::Comic(comic) if comic.zoom > 1.0))
     }
 
@@ -829,8 +819,7 @@ impl Client {
                 self.reader_tend();
             }
             "hit" => {
-                let hit =
-                    rest.parse::<usize>().ok().and_then(|at| reader.found.as_ref()?.as_ref().ok()?.get(at).cloned());
+                let hit = rest.parse::<usize>().ok().and_then(|at| reader.found.as_ref()?.as_ref().ok()?.get(at).cloned());
                 if let (Some(Hit { chapter, quote, prefix, .. }), Body::Book(book)) = (hit, &mut reader.body) {
                     book.go(chapter, book::Target::Quote { quote, prefix });
                     (reader.menu, reader.panel) = (false, None);
@@ -838,8 +827,7 @@ impl Client {
                 self.reader_tend();
             }
             "note-go" => {
-                let note =
-                    rest.parse().ok().and_then(|id: i64| reader.notes.iter().find(|note| note.id == id).cloned());
+                let note = rest.parse().ok().and_then(|id: i64| reader.notes.iter().find(|note| note.id == id).cloned());
                 if let Some(note) = note {
                     match &mut reader.body {
                         Body::Book(book) if note.kind == "bookmark" => {
@@ -857,8 +845,7 @@ impl Client {
                 self.reader_tend();
             }
             "note-edit" | "note-remove" => {
-                let note =
-                    rest.parse().ok().and_then(|id: i64| reader.notes.iter().find(|note| note.id == id).cloned());
+                let note = rest.parse().ok().and_then(|id: i64| reader.notes.iter().find(|note| note.id == id).cloned());
                 if note.is_some() {
                     reader.note = note;
                     reader.panel = Some(if name == "note-edit" { Panel::Note } else { Panel::Remove });
@@ -1026,7 +1013,9 @@ impl Client {
         let mut scene = match &mut reader.body {
             Body::Opening => readers::sheet::message(viewport, &theme, "Opening…", Role::Status),
             Body::Closed(words) => readers::sheet::message(viewport, &theme, words, Role::Alert),
-            Body::Book(book) => book::scene(book, viewport, &theme, &title, &reader.values, &reader.notes, bare, text),
+            Body::Book(book) => {
+                book::scene(book, viewport, &theme, &title, &reader.values, &reader.notes, bare, text)
+            }
             Body::Comic(comic) => comic::scene(comic, viewport, &theme, &title, bare),
         };
         readers::dim(&mut scene, viewport, &reader.values);
@@ -1143,8 +1132,7 @@ impl Reader {
                         lines.push(Line::Words(format!("Nothing in this book says “{asked}”.")));
                     }
                     (Some(Ok(hits)), _) => {
-                        let many =
-                            if hits.len() == 1 { "1 place".to_owned() } else { format!("{} places", hits.len()) };
+                        let many = if hits.len() == 1 { "1 place".to_owned() } else { format!("{} places", hits.len()) };
                         lines.push(Line::Title(many));
                         lines.extend(hits.iter().enumerate().map(|(at, hit)| Line::Row {
                             label: hit.snippet.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -1201,8 +1189,7 @@ impl Reader {
                     Body::Book(book) => book.chosen().map(|note| note.quote).unwrap_or_default(),
                     _ => String::new(),
                 };
-                let mut lines =
-                    vec![colors("mark", ""), Line::row("Write a note", "note-new"), Line::row("Copy", "copy")];
+                let mut lines = vec![colors("mark", ""), Line::row("Write a note", "note-new"), Line::row("Copy", "copy")];
                 if self.define && self.query_word().is_some() {
                     lines.push(Line::row("Look it up", "look-up"));
                 }
@@ -1251,10 +1238,7 @@ impl Reader {
                 let Some(note) = &self.note else { return };
                 let what = if note.quote.is_empty() { self.where_of(note) } else { format!("“{}”", note.quote) };
                 let words = format!("Remove the mark at {what}? It can't be brought back.");
-                (
-                    "Remove",
-                    vec![Line::Words(words), Line::row("Keep it", "close"), Line::row("Remove it", "note-removed")],
-                )
+                ("Remove", vec![Line::Words(words), Line::row("Keep it", "close"), Line::row("Remove it", "note-removed")])
             }
         };
         sheet::draw(scene, viewport, before, text, theme, readers::letters(viewport), title, &lines);

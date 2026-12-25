@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::customise::{load_mine, save_mine};
-use crate::screens::{CARRY, GROUPED, MINE, MINE_IMPORT, MINE_KEEP, REDO, RESET_ALL, SCROLLS, TAB, TOP};
+use crate::screens::{
+    CARRY, GROUPED, MINE, MINE_IMPORT, MINE_KEEP, REDO, RESET_ALL, SCROLLS, TAB, TOP,
+};
 
 /// A section being dragged by its "Move" button.
 #[derive(Clone, Copy)]
@@ -58,9 +60,9 @@ impl Client {
     /// The "Move" button of a section can also be dragged: the section goes a place for each card's height moved.
     pub(super) fn arrange_grabs(&self, scene: &Scene, id: NodeId) -> bool {
         let Screen::Customise(view) = &self.screen else { return false };
-        let Some(at) = (0..view.now.rows.len())
-            .find(|at| screens::row_name(CARRY, *at).is_some_and(|name| NodeId::of(name) == id))
-        else {
+        let Some(at) = (0..view.now.rows.len()).find(|at| {
+            screens::row_name(CARRY, *at).is_some_and(|name| NodeId::of(name) == id)
+        }) else {
             return false;
         };
         let card = scene.node(NodeId::of(&format!("customise/row/{at}"))).map_or(96.0, |card| card.rect.h);
@@ -207,13 +209,7 @@ impl Client {
                 });
             }
             // What is carried is where it is meant to be.
-            DONE if {
-                view.put_down(true);
-                !view.changed()
-            } =>
-            {
-                self.settle()
-            }
+            DONE if { view.put_down(true); !view.changed() } => self.settle(),
             DONE => {
                 (view.busy, view.note) = (true, None);
                 let (page, scope, personal) = (view.page.clone(), view.scope, view.personal());

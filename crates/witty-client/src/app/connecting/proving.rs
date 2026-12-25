@@ -108,8 +108,7 @@ mod tests {
             for known in ["mine", "other", "gone", ""] {
                 for id in ["mine", "other", "new", ""] {
                     for key in ["one", "two", "three"] {
-                        let right = (known, id, key) == ("mine", "mine", "one")
-                            || (known, id, key) == ("other", "other", "two");
+                        let right = (known, id, key) == ("mine", "mine", "one") || (known, id, key) == ("other", "other", "two");
                         assert_eq!(judged(known, id, key, at_home) == Judged::Fine, right, "{known} {id} {key}");
                     }
                 }
@@ -140,9 +139,7 @@ mod tests {
 
     #[test]
     fn nobody_is_asked_about_a_server_from_away() {
-        for (known, id, key) in
-            [("mine", "mine", "three"), ("mine", "new", "three"), ("mine", "other", "two"), ("", "mine", "one")]
-        {
+        for (known, id, key) in [("mine", "mine", "three"), ("mine", "new", "three"), ("mine", "other", "two"), ("", "mine", "one")] {
             assert_eq!(judged(known, id, key, false), Judged::Refuse);
         }
     }
@@ -164,8 +161,6 @@ mod tests {
         assert!(matches!(verify(mock.url(), &seen.id, &trusted).1, Outcome::Ask { was: Some(_), same: true, .. }));
         mock.identity("AAAA-BBBB-CCCC-DDDD", 1, Challenge::Lies);
         assert!(matches!(verify(mock.url(), &seen.id, &trusted).1, Outcome::Refused(_)));
-        assert!(
-            mock.seen().iter().all(|asked| asked.ends_with("/api/v2/server") || asked.ends_with("/api/v2/identity"))
-        );
+        assert!(mock.seen().iter().all(|asked| asked.ends_with("/api/v2/server") || asked.ends_with("/api/v2/identity")));
     }
 }

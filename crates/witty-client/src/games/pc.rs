@@ -269,11 +269,10 @@ pub fn controls() -> Controls {
         control("start", 3, "Start", "meta"),
     ];
     // Each of our bits, and the button of a controller in standard order that presses it.
-    let buttons =
-        [(0, 0), (8, 1), (1, 2), (9, 3), (10, 4), (11, 5), (12, 6), (13, 7), (2, 8), (3, 9), (14, 10), (15, 11)]
-            .into_iter()
-            .chain([(4, 12), (5, 13), (6, 14), (7, 15)])
-            .map(|(id, b): (u8, u8)| (id.to_string(), Some(Binding { b: Some(b), ..Binding::default() })));
+    let buttons = [(0, 0), (8, 1), (1, 2), (9, 3), (10, 4), (11, 5), (12, 6), (13, 7), (2, 8), (3, 9), (14, 10), (15, 11)]
+        .into_iter()
+        .chain([(4, 12), (5, 13), (6, 14), (7, 15)])
+        .map(|(id, b): (u8, u8)| (id.to_string(), Some(Binding { b: Some(b), ..Binding::default() })));
     let sticks = (0u8..8).map(|half| {
         let d = if half % 2 == 0 { -1 } else { 1 };
         ((16 + half).to_string(), Some(Binding { a: Some(half / 2), d, b: None }))

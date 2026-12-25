@@ -8,12 +8,7 @@ use resvg::{tiny_skia, usvg};
 use witty_paint::{Pictures, Pixmap};
 
 /// Decoded pictures kept, in bytes. The design's budget: half on phones and TV boxes.
-const KEEP: usize =
-    if cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) {
-        32
-    } else {
-        64
-    } << 20;
+const KEEP: usize = if cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) { 32 } else { 64 } << 20;
 /// The largest side a picture from the server may have.
 const LARGEST: u32 = 8192;
 
@@ -56,12 +51,8 @@ impl Artwork {
 
     /// The wide pictures that are here now, for the screen saver.
     pub fn backdrops(&self) -> Vec<String> {
-        let mut found: Vec<String> = self
-            .known
-            .keys()
-            .filter(|url| url.contains("backdrop") && !url.starts_with("local:") && self.pictures.contains(url))
-            .cloned()
-            .collect();
+        let mut found: Vec<String> =
+            self.known.keys().filter(|url| url.contains("backdrop") && !url.starts_with("local:") && self.pictures.contains(url)).cloned().collect();
         found.sort();
         found
     }
@@ -91,11 +82,7 @@ impl Artwork {
 
         let mut total: usize = self.known.values().map(|entry| entry.bytes).sum();
         while total > self.keep {
-            let oldest = self
-                .known
-                .iter()
-                .filter(|(url, entry)| entry.bytes > 0 && !url.starts_with(KEPT_LOGO))
-                .min_by_key(|(_, entry)| entry.last);
+            let oldest = self.known.iter().filter(|(url, entry)| entry.bytes > 0 && !url.starts_with(KEPT_LOGO)).min_by_key(|(_, entry)| entry.last);
             let Some((url, bytes)) = oldest.map(|(url, entry)| (url.clone(), entry.bytes)) else { break };
             self.known.remove(&url);
             total -= bytes;

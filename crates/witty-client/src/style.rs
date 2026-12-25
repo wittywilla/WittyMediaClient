@@ -154,10 +154,7 @@ pub enum Ask {
 impl Ask {
     /// Whether what is on the screens is different once it's done.
     pub fn changes(&self) -> bool {
-        !matches!(
-            self,
-            Self::Colours(_) | Self::Regions(_) | Self::Menu(_) | Self::Policy | Self::Make(..) | Self::Bring(..)
-        )
+        !matches!(self, Self::Colours(_) | Self::Regions(_) | Self::Menu(_) | Self::Policy | Self::Make(..) | Self::Bring(..))
     }
 }
 
@@ -695,7 +692,9 @@ impl Room {
                     false => Ask::SetColours(self.whose, colours.now.clone()),
                 })
             }
-            Page::Regions => self.placed.as_ref().map(|placed| Ask::SaveRegions(self.place_of(), placed.now.clone())),
+            Page::Regions => {
+                self.placed.as_ref().map(|placed| Ask::SaveRegions(self.place_of(), placed.now.clone()))
+            }
             Page::Menu => self.menu.as_ref().map(|menu| Ask::SaveMenu(self.whose, Box::new(menu.now.clone()))),
             Page::Policy => self.policy.as_ref().map(|policy| Ask::SavePolicy(Box::new(policy.now.clone()))),
             _ => None,
@@ -728,12 +727,10 @@ impl Room {
             (File::NameColour(_), Ok(_)) => Turn::None,
             // Looked through here by the rules the server has, without anything being written anywhere: its size, its
             // names (none that leaves the package) and what each file is. The server checks it again.
-            (File::Theme(whose), Ok((name, _, data))) => {
-                match witty_screens::themes::ThemePackage::read(&data, &name) {
-                    Ok(_) => Turn::Ask(Ask::Bring(whose, name, data.into())),
-                    Err(wrong) => Turn::Say(format!("That theme can't be added: {wrong}."), true),
-                }
-            }
+            (File::Theme(whose), Ok((name, _, data))) => match witty_screens::themes::ThemePackage::read(&data, &name) {
+                Ok(_) => Turn::Ask(Ask::Bring(whose, name, data.into())),
+                Err(wrong) => Turn::Say(format!("That theme can't be added: {wrong}."), true),
+            },
             (File::Logo, Ok((_, _, data))) if data.len() > LARGEST_LOGO => say("A logo may be up to 2 MB."),
             (File::Logo, Ok((_, "image/gif", _))) => say("A logo is a PNG, JPEG, WebP or SVG picture."),
             (File::Logo, Ok((_, kind, data))) => Turn::Ask(Ask::Logo(kind, data.into())),

@@ -91,12 +91,7 @@ impl Reach {
 /// The state of a server used before. `heard` is what is on the network now, by id and address; `away`, that there is
 /// a way to it from away; `down`, that it didn't answer at the address it is kept by. That address is the one at home,
 /// so its silence says nothing of one that has moved, or that is reached from away.
-pub fn reach_of<'a>(
-    saved: &Saved,
-    heard: impl IntoIterator<Item = (&'a str, &'a str)>,
-    away: bool,
-    down: bool,
-) -> Reach {
+pub fn reach_of<'a>(saved: &Saved, heard: impl IntoIterator<Item = (&'a str, &'a str)>, away: bool, down: bool) -> Reach {
     let found = heard.into_iter().find(|(id, url)| {
         // Anyone can say they are a server: one that is known over HTTPS isn't found over plain HTTP.
         *url == saved.url || (!saved.id.is_empty() && *id == saved.id && crate::keep::may_carry(&saved.url, url))

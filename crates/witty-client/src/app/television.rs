@@ -34,8 +34,7 @@ fn note(computer: bool) -> &'static str {
 }
 
 /// Whether this system is one whose windows can be a television or not: the rest always are one, or never.
-pub const CHOOSES: bool =
-    !cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega));
+pub const CHOOSES: bool = !cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega));
 
 /// Whether the desktop this runs in is one for a television or a controller, as Plasma Bigscreen is.
 pub fn made_for_tv() -> bool {
@@ -180,8 +179,7 @@ impl Client {
             return false;
         }
         // Search and the app's own screens have no menu to go on from.
-        let page =
-            |tab: &String| super::router::resolve(&self.routes, tab).is_some_and(|target| target.page != "search");
+        let page = |tab: &String| super::router::resolve(&self.routes, tab).is_some_and(|target| target.page != "search");
         let tabs: Vec<String> = self.tabs().into_iter().filter(page).collect();
         let here = self.tab_now().and_then(|tab| tabs.iter().position(|each| *each == tab));
         let beside = here.and_then(|at| tabs.get(if after { at + 1 } else { at.checked_sub(1)? }));
@@ -596,7 +594,8 @@ impl Client {
     fn list_places(&mut self) -> bool {
         let Some(chrome) = &self.chrome else { return false };
         let entries = chrome.menu().items.iter().filter(|entry| !entry.route.is_empty() && entry.route != "/more");
-        let lines: Vec<_> = entries.map(|entry| (entry.label.clone(), Action::Navigate(entry.route.clone()))).collect();
+        let lines: Vec<_> =
+            entries.map(|entry| (entry.label.clone(), Action::Navigate(entry.route.clone()))).collect();
         if lines.is_empty() {
             return false;
         }
@@ -644,9 +643,9 @@ impl Client {
         let (rest, part) = route.split_once('#').map_or((route, None), |(rest, part)| (rest, Some(part)));
         let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
         // How this app asks for it is nothing to another.
-        let kept = query
-            .split('&')
-            .filter(|pair| !pair.is_empty() && !pair.starts_with("tv=") && !pair.starts_with("client="));
+        let kept = query.split('&').filter(|pair| {
+            !pair.is_empty() && !pair.starts_with("tv=") && !pair.starts_with("client=")
+        });
         let query = kept.collect::<Vec<_>>().join("&");
         let mut address = format!("{server}{path}");
         if !query.is_empty() {
@@ -804,10 +803,7 @@ impl Client {
                 {
                     scene.claim = scene.claim.or(Some(id));
                 }
-                let plays = matches!(
-                    self.screen,
-                    Screen::Player | Screen::Disc | Screen::Live | Screen::Photo(_) | Screen::Module(_)
-                );
+                let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Live | Screen::Photo(_) | Screen::Module(_));
                 // A server's page has its hints in it.
                 let told = matches!(self.screen, Screen::Page);
                 // Where the layout is arranged the keys mean other things, and the strip says which for as long as it is up.
@@ -822,14 +818,7 @@ impl Client {
                 if let Some(what) = arranging.filter(|_| self.tv) {
                     television::arranging_legend(&mut scene, viewport, &theme, text, self.television.hand, what);
                 } else if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
-                    television::legend(
-                        &mut scene,
-                        viewport,
-                        &theme,
-                        text,
-                        self.television.hand,
-                        self.playable().is_some(),
-                    );
+                    television::legend(&mut scene, viewport, &theme, text, self.television.hand, self.playable().is_some());
                 }
                 return scene;
             }

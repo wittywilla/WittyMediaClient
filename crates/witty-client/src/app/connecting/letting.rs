@@ -99,7 +99,9 @@ impl Client {
         }
         let (password, code) = (Secret::new(confirming.password.clone()), confirming.code.clone().unwrap_or_default());
         (approving.busy, approving.problem) = (true, None);
-        self.work.start(move || Done::Connect(Box::new(Arrived::Confirmed(api.confirm(password.expose(), &code)))));
+        self.work.start(move || {
+            Done::Connect(Box::new(Arrived::Confirmed(api.confirm(password.expose(), &code))))
+        });
     }
 
     /// Whether the password was right. Then what was asked for goes on by itself.

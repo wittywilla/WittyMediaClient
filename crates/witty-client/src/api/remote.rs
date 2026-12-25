@@ -84,7 +84,10 @@ impl Api {
             device_id: Some(before.to_owned()).filter(|id| !id.is_empty()),
             name: Some(device::name().to_owned()),
             kind: Some(kind.to_owned()),
-            capabilities: Some(RemoteCapabilities { media_kinds: Some(can.media_kinds), features: Some(can.features) }),
+            capabilities: Some(RemoteCapabilities {
+                media_kinds: Some(can.media_kinds),
+                features: Some(can.features),
+            }),
         };
         let known = self.attempt_within(PATIENCE, async |client| client.announce_remote_device(&body).await)?;
         Ok(Announced { device_id: known.device_id })

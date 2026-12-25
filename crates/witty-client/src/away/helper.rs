@@ -280,9 +280,7 @@ mod tests {
             panic!("not an answer")
         };
         assert_eq!((answer.ok, answer.number.as_str()), (false, "123456"));
-        assert!(
-            read(r#"{"type":"ready","id":"x","protocol":3,"version":"1","port":1,"secret":"s"}"#) == Heard::Ready {}
-        );
+        assert!(read(r#"{"type":"ready","id":"x","protocol":3,"version":"1","port":1,"secret":"s"}"#) == Heard::Ready {});
         assert!(read(r#"{"type":"taken"}"#) == Heard::Taken {});
         assert!(read(r#"{"type":"nearbyOff"}"#) == Heard::NearbyOff {});
         assert!(read(r#"{"type":"something new","x":1}"#) == Heard::Other);

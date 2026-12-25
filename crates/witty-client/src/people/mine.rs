@@ -92,9 +92,7 @@ mod tests {
 
     #[test]
     fn what_the_server_did_not_allow_is_off() {
-        let mine =
-            Mine::read(br#"{"limited":true,"role":"kids","features":{"games":true,"sharing":false,"away":"yes"}}"#)
-                .unwrap();
+        let mine = Mine::read(br#"{"limited":true,"role":"kids","features":{"games":true,"sharing":false,"away":"yes"}}"#).unwrap();
         assert!(mine.may("games"));
         for off in ["sharing", "away", "downloads", "liveTv", "somethingNew"] {
             assert!(!mine.may(off), "{off}");
@@ -121,7 +119,10 @@ mod tests {
             channels(r#"{"liveTv":true,"libraryChannels":true,"tunerChannels":false}"#),
             ChannelLimit { library: true, tuner: false }
         );
-        assert_eq!(channels(r#"{"liveTv":true,"tunerChannels":"yes"}"#), ChannelLimit { library: true, tuner: false });
+        assert_eq!(
+            channels(r#"{"liveTv":true,"tunerChannels":"yes"}"#),
+            ChannelLimit { library: true, tuner: false }
+        );
         for none in [r#"{}"#, r#"{"tunerChannels":true}"#, r#"{"liveTv":false,"libraryChannels":true}"#] {
             assert_eq!(channels(none), ChannelLimit { library: false, tuner: false }, "{none}");
         }
@@ -129,8 +130,7 @@ mod tests {
 
     #[test]
     fn asking_for_time_gives_none_and_allows_nothing_more() {
-        let answer =
-            br#"{"features":{"games":false},"timeAsked":{"minutes":30,"askedAt":"2030-01-01T18:00:00Z","given":60}}"#;
+        let answer = br#"{"features":{"games":false},"timeAsked":{"minutes":30,"askedAt":"2030-01-01T18:00:00Z","given":60}}"#;
         let mine = Mine::read(answer).unwrap();
         assert_eq!(mine.time_asked, Some(Asked { minutes: 30, given: Some(60) }));
         assert!(!mine.may("games"));
@@ -151,8 +151,7 @@ mod tests {
 
     #[test]
     fn a_grown_up_without_limits_may_do_everything() {
-        let features: BTreeMap<&str, bool> =
-            FEATURES.iter().map(|(name, _)| (*name, true)).chain([("liveTv", true)]).collect();
+        let features: BTreeMap<&str, bool> = FEATURES.iter().map(|(name, _)| (*name, true)).chain([("liveTv", true)]).collect();
         let answer = serde_json::json!({"limited": false, "features": features, "pinToLeave": false}).to_string();
         let limits = Mine::read(answer.as_bytes()).unwrap().as_limits();
         assert_eq!(limits.off, Some(Vec::new()));
@@ -162,11 +161,7 @@ mod tests {
     #[test]
     fn titles_may_be_asked_for_only_when_the_server_says_so() {
         assert!(Mine::read(br#"{"features":{},"mayAskForTitles":true}"#).unwrap().may_ask_for_titles());
-        for no in [
-            r#"{"features":{}}"#,
-            r#"{"features":{},"mayAskForTitles":false}"#,
-            r#"{"features":{},"mayAskForTitles":"yes"}"#,
-        ] {
+        for no in [r#"{"features":{}}"#, r#"{"features":{},"mayAskForTitles":false}"#, r#"{"features":{},"mayAskForTitles":"yes"}"#] {
             assert!(Mine::read(no.as_bytes()).is_none_or(|mine| !mine.may_ask_for_titles()), "{no}");
         }
         assert!(!Mine::default().may_ask_for_titles());

@@ -56,8 +56,7 @@ impl Tray {
             item("quit", "Quit", true),
         );
         let lines = [PredefinedMenuItem::separator(), PredefinedMenuItem::separator()];
-        menu.append_items(&[&show, &lines[0], &play, &previous, &next, &lines[1], &quit])
-            .map_err(|error| error.to_string())?;
+        menu.append_items(&[&show, &lines[0], &play, &previous, &next, &lines[1], &quit]).map_err(|error| error.to_string())?;
         listen();
         TrayIconEvent::set_event_handler(Some(|event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {

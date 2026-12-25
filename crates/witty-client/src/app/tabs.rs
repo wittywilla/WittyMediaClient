@@ -101,9 +101,7 @@ impl Client {
         let url = serde_json::from_str::<serde_json::Value>(params)
             .ok()
             .and_then(|params| params.get("url")?.as_str().map(str::to_owned));
-        let (Some(url), Some(api)) = (url.filter(|url| url.starts_with("/api/")), self.api.clone()) else {
-            return true;
-        };
+        let (Some(url), Some(api)) = (url.filter(|url| url.starts_with("/api/")), self.api.clone()) else { return true };
         let Some(entry) = self.trail.last_mut() else { return true };
         if !entry.asked.insert(url.clone()) {
             return true;

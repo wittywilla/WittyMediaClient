@@ -21,7 +21,8 @@ impl Api {
         body: Option<&serde_json::Value>,
     ) -> Result<Bytes, Refused> {
         let none = |words: String| Refused { status: 0, words, body: serde_json::Value::Null };
-        let mut request = Request::builder().method(method).uri(path).header("Accept", "application/json, */*;q=0.1");
+        let mut request =
+            Request::builder().method(method).uri(path).header("Accept", "application/json, */*;q=0.1");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }

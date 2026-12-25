@@ -51,13 +51,7 @@ pub(super) struct Control<'a> {
 }
 
 impl<'a> Control<'a> {
-    pub(super) fn chip(
-        key: &'static str,
-        icon: Option<&'static str>,
-        words: Option<&str>,
-        spoken: &'a str,
-        u: f32,
-    ) -> Self {
+    pub(super) fn chip(key: &'static str, icon: Option<&'static str>, words: Option<&str>, spoken: &'a str, u: f32) -> Self {
         let letters = words.map_or(0.0, |words| words.chars().count() as f32 * u * 0.54);
         let pictured = if icon.is_some() { u * 1.125 } else { 0.0 };
         let between = if icon.is_some() && words.is_some() { u * 0.25 } else { 0.0 };
@@ -76,13 +70,7 @@ impl<'a> Control<'a> {
 
     pub(super) fn draw(self, scene: &mut Scene, theme: &Theme, u: f32, x: f32, middle: f32, group: &str) {
         let round = self.on && !self.boxed;
-        let tall = if round {
-            u * 3.0
-        } else if self.boxed {
-            u * 2.35
-        } else {
-            u * 2.5
-        };
+        let tall = if round { u * 3.0 } else if self.boxed { u * 2.35 } else { u * 2.5 };
         let rect = Rect::new(x, middle - tall / 2.0, self.wide, tall);
         let fade = |colour: Rgba| if self.off { colour.with_opacity(0.5) } else { colour };
         let (fill, color) = if self.on { (theme.accent, theme.on_accent) } else { (black(133), WHITE) };
@@ -97,13 +85,7 @@ impl<'a> Control<'a> {
         node.focus = Some(Focus { order: self.order, group: Some(group.to_owned()) });
         node.action = (!self.off).then_some(Action::App(self.key));
         node.access = Some(Access::new(Role::Button, self.spoken).disabled(self.off));
-        let side = u * if round {
-            1.75
-        } else if self.boxed {
-            1.125
-        } else {
-            1.375
-        };
+        let side = u * if round { 1.75 } else if self.boxed { 1.125 } else { 1.375 };
         let style = TextStyle::new(u * 0.875, fade(color)).bold().centered();
         let line = u * 0.875 * 1.3;
         let mut inside = Rect::new(rect.x, middle - line / 2.0, rect.w, line);
@@ -324,7 +306,8 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let paint = Paint::Text { text: elapsed.clone(), style: TextStyle::new(u * 0.875, WHITE) };
     scene.push("time", Rect::new(left, row - u * 0.57, time_w, u * 1.15), None, paint).access =
         Some(Access::new(Role::Text, elapsed));
-    let (mark, spoken) = if view.hushed { (MUTED, "Turn the sound on") } else { (SOUND, "Turn the sound off") };
+    let (mark, spoken) =
+        if view.hushed { (MUTED, "Turn the sound on") } else { (SOUND, "Turn the sound off") };
     let hush = Rect::new(left + time_w + u * 0.5, row - side / 2.0, side, side);
     Key::icon(playing::HUSH, mark, spoken).draw(scene, theme, hush, u, 4, "player/row");
     let mut left_end = hush.right();
@@ -406,8 +389,9 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     title(scene, letters * 1.3, Rect::new(left, inset.top, right - left, letters * 3.4), playing);
 
     let sized = |key: &str| if key == PLAY_PAUSE { main_side } else { side };
-    let wide =
-        |row: &[Key]| row.iter().map(|one| sized(one.key)).sum::<f32>() + gap * row.len().saturating_sub(1) as f32;
+    let wide = |row: &[Key]| {
+        row.iter().map(|one| sized(one.key)).sum::<f32>() + gap * row.len().saturating_sub(1) as f32
+    };
     let (middle, end) = (transport(playing), ends(playing));
     let mut order = 0;
     let groups = [((width - wide(&middle)) / 2.0, middle), (right - wide(&end), end)];

@@ -265,8 +265,7 @@ mod tests {
             read(r#"{"type":"state","path":"relayed"}"#),
             Heard::State { path: Path::Relayed, error: String::new(), reason: String::new(), limits: None }
         );
-        let Heard::Enrol(answer) =
-            read(r#"{"type":"enrol","ok":false,"reason":"expired","addrs":[],"relayReady":false}"#)
+        let Heard::Enrol(answer) = read(r#"{"type":"enrol","ok":false,"reason":"expired","addrs":[],"relayReady":false}"#)
         else {
             panic!("not an answer")
         };

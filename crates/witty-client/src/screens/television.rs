@@ -4,8 +4,8 @@
 use std::sync::OnceLock;
 
 use witty_scene::{
-    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
-    TextMeasure, TextStyle, Theme,
+    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
+    TextStyle, Theme,
 };
 use witty_shell::{Hand, Pad, Viewport};
 
@@ -454,13 +454,7 @@ pub fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, banner: &Ba
         let rect = Rect::new(x, y, size * (words.chars().count() as f32 * 0.62 + 2.4), size * 2.3);
         x = rect.right() + size * 0.6;
         let (group, lit) = (Some("tv/banner"), false);
-        press(
-            scene,
-            theme,
-            size,
-            &mut order,
-            &Press { key, words, spoken: words, rect, scroller, group, lit, list: false },
-        );
+        press(scene, theme, size, &mut order, &Press { key, words, spoken: words, rect, scroller, group, lit, list: false });
     }
     if code > 0.0 {
         let rect = Rect::new(whole.right() - code - size * 0.5, whole.y + (whole.h - code) / 2.0, code, code);

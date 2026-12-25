@@ -354,9 +354,7 @@ impl Layer<'_> {
             let mut keys: Vec<usize> = columns.keys().copied().collect();
             keys.sort_unstable();
             for key in keys {
-                if let Some((height, _, more, more_words)) =
-                    columns.get_mut(&key).and_then(|lines| lines.get_mut(number))
-                {
+                if let Some((height, _, more, more_words)) = columns.get_mut(&key).and_then(|lines| lines.get_mut(number)) {
                     high = high.max(*height);
                     bits.append(more);
                     found.append(more_words);
