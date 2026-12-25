@@ -38,7 +38,7 @@ struct Item {
     /// The channel, how much of it is seen, how it is drawn (0 as white light, 1 as green), and one more than what comes after
     /// its point (0: nothing does).
     channel: vec4f,
-    /// How strong the band of interference is; the rest is free.
+    /// How strong the band of interference is, and 1 for a remote; the rest is free.
     more: vec4f,
     /// The floor's shade: how far it reaches, and how dark it is.
     shade: vec4f,
@@ -62,6 +62,10 @@ struct Item {
 @group(1) @binding(7) var numbers: texture_2d<f32>;
 
 const PI: f32 = 3.14159265;
+/// How light the set's own key, fill and back light are.
+const KEY: f32 = 0.85;
+const FILL: f32 = 0.30;
+const RIM: f32 = 0.40;
 
 struct Point {
     @location(0) at: vec3f,
@@ -315,6 +319,34 @@ fn lighten(seen: Seen, front: bool) -> vec4f {
     let narrow = rough + 0.04;
     light += lamp * (matte / PI * max(nl, 0.0) + lamp_mirrored(normal, v, l, narrow, f0));
 
+    // A soft key and fill of the set's own, so that its materials can be read in any room: from before it, high to the
+    // left and low to the right, and a little from behind for who walks round it. A remote has them from the eye's side,
+    // however it is held. Nothing else in the room gets them.
+    var ahead = normalize(item.place[2].xyz);
+    var side = normalize(item.place[0].xyz);
+    if item.more.y > 0.5 {
+        ahead = v;
+        side = normalize(cross(vec3f(0.0, 1.0, 0.0), v) + vec3f(1e-4, 0.0, 0.0));
+    }
+    let up = vec3f(0.0, 1.0, 0.0);
+    let soft_narrow = max(rough, 0.34);
+    var comes = array<vec3f, 3>(
+        ahead * 0.80 - side * 0.70 + up * 0.70,
+        ahead * 0.70 + side * 0.90 + up * 0.10,
+        -ahead * 0.80 + side * 0.35 + up * 0.60,
+    );
+    var strong = array<vec3f, 3>(
+        vec3f(1.0, 0.93, 0.83) * KEY,
+        vec3f(0.84, 0.90, 1.0) * FILL,
+        vec3f(1.0, 0.96, 0.92) * RIM,
+    );
+    for (var k = 0; k < 3; k++) {
+        let to = normalize(comes[k]);
+        // Wrapped a little past the edge, as light from something wide is.
+        let wide = clamp((dot(normal, to) + 0.25) / 1.25, 0.0, 1.0);
+        light += strong[k] * (matte * wide + lamp_mirrored(normal, v, to, soft_narrow, f0)) * open;
+    }
+
     // The picture.
     light += seen.shine * (matte + f0 * 0.35 * (1.0 - rough));
 
@@ -360,7 +392,7 @@ fn hash(p: vec3f) -> f32 {
 // as light as it was. Where the grains are too small to be told apart they are that even light.
 fn snow(uv: vec2f) -> vec3f {
     let wide = item.screen_half.x / item.screen_half.y;
-    let on = uv * vec2f(170.0 * wide, 190.0);
+    let on = uv * vec2f(120.0 * wide, 135.0);
     let cell = floor(on);
     let own = hash(vec3f(cell, 7.0));
     let time = frame.least.w * 7.0 + own * 5.0;
@@ -369,7 +401,7 @@ fn snow(uv: vec2f) -> vec3f {
     let next = hash(vec3f(cell, (step_ + 1.0) % 211.0));
     let grain = mix(one, next, smoothstep(0.0, 1.0, time - step_));
     let small = clamp(1.5 - max(fwidth(on.x), fwidth(on.y)) * 1.1, 0.0, 1.0);
-    return mix(vec3f(0.92, 1.0, 1.08), vec3f(1.0), item.screen.y) * (0.15 + (grain - 0.5) * 0.24 * small);
+    return mix(vec3f(0.92, 1.0, 1.08), vec3f(1.0), item.screen.y) * (0.15 + (grain - 0.5) * 0.62 * small);
 }
 
 // How near a point of a row of numbers is to a line of theirs. `many` of them, from the left.
@@ -424,7 +456,9 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         let rolled = fract(uv.y + frame.least.w * 0.125) - 0.5;
         let band = item.more.x * exp(-rolled * rolled * 60.0);
         let leans = vec2f(band * 0.006 * sin(uv.y * 90.0), 0.0);
-        var film = textureSampleLevel(picture, once, clamp(whole + leans, vec2f(0.0), vec2f(1.0)), 0.0).rgb * item.screen_half.z;
+        // What the app paints is as a screen is sent it; the light it stands for is what is added up here.
+        let sent = textureSampleLevel(picture, once, clamp(whole + leans, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+        var film = pow(sent, vec3f(2.2)) * item.screen_half.z;
         film *= 1.0 - 0.16 * band;
         let grey = dot(film, vec3f(0.25, 0.65, 0.10));
         film = mix(film, grey * vec3f(0.90, 1.0, 1.10), item.screen.y);
@@ -439,7 +473,7 @@ fn glass(seen: Seen) -> @location(0) vec4f {
         film *= mix(vec3f(1.0), 0.35 + 1.3 * three, near);
         let edge = 1.0 - 0.30 * item.screen.z * smoothstep(0.55, 1.35, dot(off, off));
         // The powder is never quite black while the beam is on.
-        light += (film * 1.7 + grain * item.screen_half.w * 1.4 + vec3f(0.010, 0.012, 0.014) * item.screen.z) * edge * on * in_line;
+        light += (film * 1.35 + grain * item.screen_half.w * 1.4 + vec3f(0.010, 0.012, 0.014) * item.screen.z) * edge * on * in_line;
 
         if item.channel.y > 0.0 {
             // The number, at the upper right.

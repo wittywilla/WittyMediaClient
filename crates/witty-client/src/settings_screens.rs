@@ -247,6 +247,10 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
     let mut foot = if at_top || show.leaving.is_empty() { viewport.size.1 - viewport.insets.bottom } else { bar_y };
+    // In a headset the way back at the foot has room of its own: a ray that means what is over it doesn't meet it.
+    if crate::host::in_headset() && !at_top && !show.leaving.is_empty() {
+        foot -= size;
+    }
     let said = match (show.note, show.busy) {
         (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, note.bad)),
         (None, true) => Some(("Working…", theme.text_secondary, false)),
@@ -718,7 +722,8 @@ impl Laying<'_> {
 
     fn words(&mut self, key: &str, words: &str, style: TextStyle, role: Role, level: u8) -> f32 {
         // A centred sentence keeps to about 60 letters a line, however wide the page is.
-        let width = if style.align == witty_scene::Align::Center { self.width.min(self.size * 30.0) } else { self.width };
+        let most = if crate::host::in_headset() { 26.0 } else { 30.0 };
+        let width = if style.align == witty_scene::Align::Center { self.width.min(self.size * most) } else { self.width };
         let height = self.text.measure(words, &style, width).height;
         let rect = Rect::new((self.width - width) / 2.0, self.top, width, height);
         let node = self.scene.push(key, rect, self.scroller, Paint::Text { text: words.to_owned(), style });

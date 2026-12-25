@@ -196,7 +196,10 @@ impl Prefs {
     /// What the system asks, with what this device says instead.
     pub fn comfort(&self, system: Comfort) -> Comfort {
         Comfort {
-            text_scale: self.text.map_or(system.text_scale, |size| size.clamp(0.5, MOST_TEXT)),
+            // In a headset nothing goes under the size it was made legible at.
+            text_scale: self
+                .text
+                .map_or(system.text_scale, |size| size.clamp(if crate::host::in_headset() { 1.0 } else { 0.5 }, MOST_TEXT)),
             // A finger needs room; a mouse doesn't. A television takes none of it (`space`).
             min_target: match () {
                 () if system.min_target > 0.0 => system.min_target,

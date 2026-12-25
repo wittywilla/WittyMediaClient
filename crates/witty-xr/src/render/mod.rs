@@ -49,6 +49,8 @@ pub enum Held {
     Controller { grip: Pose, left: bool },
     /// The 26 joints of `XR_EXT_hand_tracking` in its order, and the radius of each.
     Hand { joints: Box<[(Vec3, f32); 26]> },
+    /// A television's remote is drawn there with the sets, so only the ray is.
+    Remote,
     /// A computer's mouse, which points from the eyes: only the dot where it meets something is drawn.
     Nothing,
 }
