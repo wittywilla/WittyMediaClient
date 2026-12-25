@@ -5,7 +5,7 @@ use witty_shell::{Button, NamedKey};
 
 /// Whether the library's first film is on the screen.
 fn film_one(scene: &Scene) -> bool {
-    words(scene).iter().any(|words| words.starts_with("Film 1,"))
+    words(scene).iter().any(|words| words.starts_with("Movie 1,"))
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn a_page_a_television_only_shows_says_so_at_its_top() {
     let mut sam = Person::framed(TV, "lumen");
     sam.server().libraries_on_tv("view");
     sam.press("Movies");
-    sam.until("the note", |scene| words(scene).iter().any(|w| w.starts_with("Films: shown only")));
+    sam.until("the note", |scene| words(scene).iter().any(|w| w.starts_with("Movies: shown only")));
     assert!(film_one(&sam.scene), "the page is still there to look at");
 }
 

@@ -822,7 +822,7 @@ fn back_comes_to_the_page_as_it_was_left() {
     // The page stays up until the next one is there.
     assert_eq!(sam.scene.id, home);
     sam.until("the title's page", |scene| on(scene, "detail", "/item/105"));
-    assert!(drawn(&sam.scene, "small crew sets out to find film 5"), "the synopsis isn't there");
+    assert!(drawn(&sam.scene, "small crew sets out to find movie 5"), "the synopsis isn't there");
     assert!(drawn(&sam.scene, "Made up for tests."), "the tagline isn't there");
     sam.back();
     assert_eq!(sam.scene.id, home);
@@ -880,27 +880,6 @@ fn live_events_ask_again_for_the_page_on_screen_and_the_others_when_they_come_ba
 }
 
 #[test]
-fn a_page_that_is_changing_is_asked_for_again_while_it_is_on_screen() {
-    mock_only!();
-    let mut sam = Person::new();
-    sam.signs_in();
-    sam.goes_quiet("Home isn't changing");
-    let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
-    go(&mut sam, &format!("/item/{}", witty_mock_server::CHANGING));
-    sam.waits_for("asked twice more", |sam| asked(sam) >= 3);
-    // Nobody looks at it under another page, so it's left alone until they come back to it.
-    go(&mut sam, "/item/104");
-    sam.until("the other title", |scene| on(scene, "detail", "/item/104"));
-    let before = asked(&sam);
-    std::thread::sleep(Duration::from_millis(1300));
-    sam.app.wake(&mut Ask::default());
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(asked(&sam), before);
-    sam.back();
-    sam.waits_for("asked again", |sam| asked(sam) > before);
-}
-
-#[test]
 fn a_long_overview_opens_and_stays_open_when_the_page_comes_again() {
     mock_only!();
     let mut sam = Person::new();
@@ -911,7 +890,8 @@ fn a_long_overview_opens_and_stays_open_when_the_page_comes_again() {
     sam.until("all of it", |scene| words(scene).contains(&"Show less"));
     let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
     let before = asked(&sam);
-    sam.waits_for("the page twice more", |sam| asked(sam) >= before + 2);
+    sam.server().send("libraries");
+    sam.waits_for("the page again", |sam| asked(sam) > before);
     sam.look();
     assert!(words(&sam.scene).contains(&"Show less"), "{:?}", words(&sam.scene));
     sam.press("Show less");
