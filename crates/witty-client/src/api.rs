@@ -867,6 +867,26 @@ impl Api {
         Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, code: String::new(), control: None })
     }
 
+    /// The same, from a page. The server runs only what it offered on the page it sent last, so where that was another
+    /// one, this one is asked for once more (`again`) and the command sent again.
+    pub fn command_on(
+        &self,
+        again: Option<&(crate::router::Target, Window)>,
+        op: &str,
+        request: &CommandRequest,
+    ) -> Result<Box<Answer>, Refused> {
+        let sent = self.command(op, request);
+        match (&sent, again) {
+            (Err(refused), Some((target, window))) if refused.code == "not_offered" && target.page == request.screen => {
+                match self.screen_or_kept(None, target, *window) {
+                    Ok(_) => self.command(op, request),
+                    Err(_) => sent,
+                }
+            }
+            _ => sent,
+        }
+    }
+
     /// What is at an address the server's page gives: a picture, or more of the page.
     pub fn fetch(&self, path: &str) -> Result<Vec<u8>, String> {
         let mut request = self.agent.get(self.url(path));

@@ -210,7 +210,7 @@ impl Client {
             }
             "command" if action.op == CUSTOMISE_OP => _ = self.customise(),
             "command" => {
-                let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
+                let screen = self.top_screen();
                 let pending = Pending {
                     op: deed.action.op,
                     item: deed.action.item,
@@ -296,7 +296,7 @@ impl Client {
         if !crate::picker::takes(&accept) {
             return self.say("This device can only choose pictures. Do this from a computer.", true, ask);
         }
-        let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
+        let screen = self.top_screen();
         let action = format!("{screen}/{}", params.text("name"));
         let (sender, waker) = (self.work.sender(), self.waker.clone());
         let taken = accept.clone();
