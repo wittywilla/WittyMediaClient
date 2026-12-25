@@ -39,6 +39,8 @@ const CLIP: u64 = 64 << 20;
 const SAID: Duration = Duration::from_secs(5);
 /// How long the words stay where someone scrolled them, before they follow the song again.
 const HELD: Duration = Duration::from_secs(6);
+/// How far down a finger pulls the full player to close it, in points.
+const PULL_CLOSED: f32 = 96.0;
 /// How far the buttons go in a book or a podcast.
 const BACK: f64 = 15.0;
 const ON: f64 = 30.0;
@@ -241,6 +243,8 @@ pub(super) struct State {
     on: bool,
     /// Only the visualizer is seen.
     alone: bool,
+    /// How far a finger has pulled the full player down, and when it last did.
+    pub(super) pulled: Option<(f32, Instant)>,
     kept: Kept,
     levels: Levels,
     voice: voice::Values,
@@ -327,6 +331,7 @@ impl State {
             spare: None,
             on: false,
             alone: false,
+            pulled: None,
             levels: kept.levels.sane(),
             voice: voice::sane(&kept.voice),
             face: kept.face,
@@ -1495,6 +1500,31 @@ impl Client {
             Do::Field(field) if NodeId::of(drawn::do_name(at)) == node => Some(*field),
             _ => None,
         })
+    }
+
+    /// A finger pulls the full player down: it closes, as its button does. `true` while it does.
+    pub(super) fn hear_pulled(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
+        let now = Instant::now();
+        let before = self.listening.pulled.filter(|(_, last)| now - *last < Duration::from_millis(400));
+        // What is left of the pull that closed it isn't for the page under it.
+        if before.is_some_and(|(far, _)| far.is_infinite()) {
+            self.listening.pulled = Some((f32::INFINITY, now));
+            return true;
+        }
+        let full = matches!(self.screen, Screen::Player)
+            && self.film.as_ref().is_some_and(|film| film.audio_only && !film.options)
+            && !self.listening.alone
+            && self.listening.panels.is_empty();
+        if !full || dy <= 0.0 || dx.abs() > dy {
+            return false;
+        }
+        let far = before.map_or(0.0, |(far, _)| far) + dy;
+        self.listening.pulled = Some((far, now));
+        if far > PULL_CLOSED {
+            self.listening.pulled = Some((f32::INFINITY, now));
+            self.hear_act(&Action::App(drawn::COLLAPSE), ask);
+        }
+        true
     }
 
     /// How far the buttons go back and on.

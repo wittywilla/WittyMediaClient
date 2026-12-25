@@ -3893,6 +3893,7 @@ impl App for Client {
     fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
         self.someone_there();
         self.live_touched();
+        self.listening.pulled = None;
         self.pointed(pointer);
     }
 
@@ -4003,7 +4004,11 @@ impl App for Client {
     }
 
     fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.photo_drag(dx, dy) || self.reader_drag(dx, dy) || self.live_drag(dx, dy) || self.page_pulled(dx, dy, ask);
+        let used = self.hear_pulled(dx, dy, ask)
+            || self.photo_drag(dx, dy)
+            || self.reader_drag(dx, dy)
+            || self.live_drag(dx, dy)
+            || self.page_pulled(dx, dy, ask);
         if used {
             ask.refresh();
         }
@@ -5016,6 +5021,8 @@ impl App for Client {
             }
             // The media key works for what is in the bar, too.
             Event::PlayPause if self.film.is_some() => self.play_pause(),
+            // On a television the same key plays the title that has focus.
+            Event::PlayPause if self.play_card(ask) => {}
             Event::Key { ref key, ctrl: false, .. } if !playing && self.bar_key(key, ask) => {}
             Event::Up | Event::Down | Event::Left | Event::Right
                 if playing

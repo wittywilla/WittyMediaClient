@@ -2,6 +2,7 @@
 //! the console's own ways and the person's profiles, and the shortcuts among them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 use witty_game::Pad;
 use witty_shell::Held;
@@ -23,6 +24,8 @@ const TARGETS: u8 = 24;
 const DEAD: f32 = 0.15;
 const PRESSED: f32 = 0.5;
 const TURBO_HZ: f32 = 12.0;
+/// How long Start is held to open the game's menu.
+const HOLD: Duration = Duration::from_secs(1);
 
 /// One controller's, or the keyboard's, way to the game's pad.
 #[derive(Clone, Debug, Default)]
@@ -248,6 +251,49 @@ pub fn asks_menu(held: &Held) -> bool {
     on(8) && on(9) || on(16)
 }
 
+/// Whether Start (Options) is held on a controller.
+pub fn holds_start(held: &Held) -> bool {
+    held.buttons[9] > 0.5
+}
+
+/// Start held down long enough opens the game's menu; a press is still the game's Start.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StartHold {
+    down: bool,
+    due: Option<Instant>,
+}
+
+impl StartHold {
+    /// Whether Start is down now. Only one that goes down while the game plays is counted.
+    pub fn seen(&mut self, down: bool, playing: bool, now: Instant) {
+        if !down {
+            self.due = None;
+        } else if !self.down && playing {
+            self.due = Some(now + HOLD);
+        }
+        self.down = down;
+    }
+
+    /// Whether it was held long enough, which is said once.
+    pub fn over(&mut self, now: Instant) -> bool {
+        let over = self.due.is_some_and(|due| due <= now);
+        if over {
+            self.due = None;
+        }
+        over
+    }
+
+    /// When to look again.
+    pub fn due(&self) -> Option<Instant> {
+        self.due
+    }
+
+    /// What is held now counts no more, until it is let go and pressed again.
+    pub fn spent(&mut self) {
+        (self.down, self.due) = (true, None);
+    }
+}
+
 /// Something a shortcut does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hot {
@@ -421,6 +467,27 @@ mod tests {
         assert_eq!(hot.filter(0, left, &mut fired), 0);
         assert_eq!(hot.filter(0, 0, &mut fired), 0);
         assert_eq!(fired, [(Hot::Rewind, true), (Hot::Rewind, false)]);
+    }
+
+    #[test]
+    fn start_held_for_a_second_asks_once() {
+        let (now, second) = (Instant::now(), Duration::from_secs(1));
+        let mut hold = StartHold::default();
+        hold.seen(true, true, now);
+        assert!(!hold.over(now + second / 2));
+        hold.seen(true, true, now + second / 2);
+        assert!(hold.over(now + second));
+        hold.seen(true, true, now + second);
+        assert!(!hold.over(now + second * 3));
+        // A press that is let go is the game's alone.
+        hold.seen(false, true, now);
+        hold.seen(true, true, now);
+        hold.seen(false, true, now + second / 2);
+        assert!(!hold.over(now + second * 2));
+        // What closed the menu and is still held doesn't open it again.
+        hold.spent();
+        hold.seen(true, true, now);
+        assert_eq!(hold.due(), None);
     }
 
     #[test]
