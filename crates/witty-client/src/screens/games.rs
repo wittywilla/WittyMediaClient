@@ -211,7 +211,9 @@ pub fn game(
             buttons.push((LEAVE, "Back"));
             let mut words = vec![plan.message.clone()];
             if game.setup_shown {
-                words.extend(plan.setup.iter().enumerate().map(|(at, step)| format!("{}. {step}", at + 1)));
+                words.extend(numbered_steps(&plan.setup));
+            } else if !game.how.is_empty() {
+                words.extend(numbered_steps(&game.how));
             } else {
                 words.extend(plan.methods.iter().map(|method| method.note.clone()));
             }
@@ -242,7 +244,8 @@ pub fn game(
         Stage::Over(words) => {
             let buttons = [(AGAIN, "Play again"), (LEAVE, "Back")];
             let buttons = if game.seat.is_some() || game.apart.is_some() { &buttons[1..] } else { &buttons[..] };
-            told(&mut scene, viewport, theme, text, &words, "", None, buttons);
+            let how = numbered_steps(&game.how).collect::<Vec<_>>().join("\n");
+            told(&mut scene, viewport, theme, text, &words, &how, None, buttons);
         }
         Stage::Again => told(&mut scene, viewport, theme, text, "Reconnecting…", "The game waits for you.", None, &[(LEAVE, "Leave the game")]),
         Stage::Playing => {
@@ -258,6 +261,7 @@ pub fn game(
                     let layout = game.layout.clone();
                     pad(&mut scene, theme, size, game, &layout, None);
                 }
+                batteries(&mut scene, size, whole, game);
                 if viewport.tv {
                     // Something for OK to press, out of sight: without it OK opens the menu, and the game never gets it.
                     let node = scene.push(OK, Rect::new(-64.0, -64.0, 1.0, 1.0), None, Paint::None);
@@ -304,6 +308,42 @@ pub fn game(
         toast(&mut scene, viewport, theme, words, *bad);
     }
     scene
+}
+
+fn numbered_steps(steps: &[String]) -> impl Iterator<Item = String> + '_ {
+    steps.iter().enumerate().map(|(at, step)| format!("{}. {step}", at + 1))
+}
+
+/// A chip's words and what is read out: who it is, and how full.
+fn battery_chip(player: Option<u8>, full: u8, charging: bool) -> (String, String) {
+    let (short, long) = match player {
+        Some(port) => (format!("P{}", port + 1), format!("Player {}", port + 1)),
+        None => ("Device".to_owned(), "This device".to_owned()),
+    };
+    let bolt = if charging { "⚡ " } else { "" };
+    let more = if charging { ", charging" } else { "" };
+    (format!("{short} {bolt}{full}%"), format!("{long}: battery {full}%{more}"))
+}
+
+/// How full each player's controller and this device are, always in sight in the top right corner while a game plays.
+fn batteries(scene: &mut Scene, size: f32, whole: Rect, game: &Game) {
+    let pads = game.hooked().into_iter().filter_map(|(_, port, full)| Some((Some(port), full?)));
+    let chips: Vec<_> = pads.chain(game.power.map(|full| (None, full))).collect();
+    let (wide, high, gap) = (size * 5.6, size * 1.6, size * 0.3);
+    // Right to left, so this device's own is in the corner.
+    for (at, (player, (full, charging))) in chips.into_iter().rev().enumerate() {
+        let (words, said) = battery_chip(player, full, charging);
+        let x = whole.right() - size * 0.4 - (at as f32 + 1.0) * wide - at as f32 * gap;
+        let rect = Rect::new(x, whole.y + size * 0.4, wide, high);
+        let key = format!("game/battery/{at}");
+        let fill = Paint::Box { fill: Fill::Solid(black(110)), radius: high / 2.0, border: None };
+        scene.push(&key, rect, None, fill).access = Some(Access::new(Role::Text, said));
+        let low = full <= 20 && !charging;
+        let color = if low { Rgba([0xff, 0xcf, 0x70, 255]) } else { WHITE.with_opacity(0.8) };
+        let style = TextStyle::new(size * 0.75, color).centered();
+        let inside = Rect::new(rect.x, rect.y + (high - size) / 2.0, wide, size);
+        scene.push(&format!("{key}/words"), inside, None, Paint::Text { text: words, style });
+    }
 }
 
 /// A few words in the middle, with how far it is and what can be done.

@@ -101,7 +101,7 @@ impl Tile {
 }
 
 /// How long ago, in words.
-fn ago(at: i64, now: i64) -> String {
+pub(crate) fn ago(at: i64, now: i64) -> String {
     // The module counts in milliseconds, or in seconds for what an older game was kept with.
     let at = if at > 100_000_000_000 { at / 1000 } else { at };
     let some = |count: i64, one: &str| format!("{count} {one}{} ago", if count == 1 { "" } else { "s" });
@@ -114,7 +114,7 @@ fn ago(at: i64, now: i64) -> String {
     }
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64)
 }
 

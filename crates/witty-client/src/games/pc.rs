@@ -70,11 +70,21 @@ pub struct Named {
     pub title: String,
 }
 
+/// The PC a game is on.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Rig {
+    pub id: i64,
+    pub name: String,
+    /// It sleeps, and the server knows how to wake it.
+    pub can_wake: bool,
+}
+
 /// What a device can do about a game.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Plan {
-    pub rig: Named,
+    pub rig: Rig,
     pub game: Named,
     pub away: bool,
     pub ready: bool,
@@ -185,13 +195,25 @@ impl Pc {
         }
     }
 
-    /// Starts the game on the PC, to be picked up there or in another app.
-    pub fn start(&self, step: &dyn Fn(Step) -> bool) -> Result<String, Problem> {
+    /// Sends a sleeping PC the wake-up signal, and says what the module says of it.
+    pub fn wake(&self, rig: i64) -> Result<String, Problem> {
+        self.may(|| {
+            let path = format!("/rigs/{rig}/wake");
+            let done: Value = self.ask("POST", &path, None, USUAL).map_err(|no| Self::problem(&no))?;
+            let note = done.get("note").and_then(Value::as_str).unwrap_or_default();
+            Ok(if note.is_empty() { "A wake-up signal was sent.".into() } else { note.to_owned() })
+        })
+    }
+
+    /// Starts the game on the PC, to be picked up there or in another app: what is said of it, and the steps to take.
+    pub fn start(&self, step: &dyn Fn(Step) -> bool) -> Result<(String, Vec<String>), Problem> {
         self.may(|| {
             let path = format!("/games/{}/start", encode(&self.item));
             let (done, _) = self.waited(path, json!({}), step).map_err(|no| Self::problem(&no))?;
             let note = done.get("note").and_then(Value::as_str).unwrap_or_default();
-            Ok(if note.is_empty() { "The game is starting on the PC.".into() } else { note.to_owned() })
+            let note = if note.is_empty() { "The game is starting on the PC.".into() } else { note.to_owned() };
+            let steps = done.get("steps").and_then(Value::as_array).into_iter().flatten();
+            Ok((note, steps.filter_map(Value::as_str).map(str::to_owned).collect()))
         })
     }
 

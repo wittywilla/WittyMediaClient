@@ -1,7 +1,7 @@
 //! The world's "All games": a grid of cartridges, a page at a time, and the dock that leads between the world's screens.
 
 use serde_json::Value;
-use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, TextStyle, Theme};
+use witty_scene::{Access, Fill, NodeId, Paint, Rect, Rgba, Role, Scene, TextStyle, Theme};
 use witty_shell::Viewport;
 
 use super::consoles::Lack;
@@ -165,6 +165,13 @@ fn mark(draw: &mut Drawing, key: &str, cover: Rect) {
     draw.scene.push(&format!("{key}/arrow"), words, Some(0), Paint::Text { text: "↓".into(), style });
 }
 
+/// The letter a game stands under from A to Z: `#` for those that start with no letter.
+fn initial(game: &Game) -> char {
+    let name = game.sort_title.as_deref().unwrap_or(&game.title);
+    let first = name.chars().find(|c| !c.is_whitespace()).filter(|c| c.is_alphabetic());
+    first.and_then(|c| c.to_uppercase().next()).unwrap_or('#')
+}
+
 /// The choices of favorites, kind and order, and the grid under them from `y` on. `view` is the part of the screen
 /// that scrolls. Returns where it all ends, and the key of the first game, if there is one.
 pub(super) fn grid(
@@ -217,19 +224,51 @@ pub(super) fn grid(
     let high = tile * 1.4;
     let pitch = high + size * 0.4 + small * 4.2 + size * 1.6;
     let columns = 6;
-    let rows = items.len().div_ceil(columns);
-    let end = y + rows as f32 * pitch;
+    // From A to Z the games stand under their first letters, each letter starting a row of its own.
+    let lettered = list.order == 0;
+    let head = if lettered { size * 2.2 } else { 0.0 };
+    let mut places = Vec::with_capacity(items.len());
+    let mut heads = Vec::new();
+    let (mut top, mut column, mut letter) = (y, 0, None);
+    for game in items {
+        let first = lettered.then(|| initial(game));
+        if first != letter {
+            if column > 0 {
+                (top, column) = (top + pitch, 0);
+            }
+            if let Some(first) = first {
+                heads.push((top, first));
+                top += head;
+            }
+            letter = first;
+        }
+        places.push((top, column));
+        column += 1;
+        if column == columns {
+            (top, column) = (top + pitch, 0);
+        }
+    }
+    let end = if column > 0 { top + pitch } else { top };
     // Only the rows near what is seen are drawn: a library can hold thousands.
     let offset = list.offset.clamp(0.0, (end + size * 2.0 - view.h).max(0.0));
     let (from, to) = (offset - view.h, offset + view.h * 2.0);
     let mut left_out = false;
-    for (at, game) in items.iter().enumerate() {
-        let top = y + (at / columns) as f32 * pitch;
+    for (at, (top, letter)) in heads.into_iter().enumerate() {
+        if top + head < from || top > to {
+            continue;
+        }
+        let style = TextStyle::new(size * 1.25, ACCENT).bold();
+        let rect = Rect::new(left, top, room, size * 1.8);
+        let paint = Paint::Text { text: letter.to_string(), style };
+        draw.scene.push(&format!("gameworld/letter/{at}"), rect, scroller, paint).access =
+            Some(Access::new(Role::Heading, letter.to_string()));
+    }
+    for (game, (top, column)) in items.iter().zip(places) {
         if top + pitch < from || top > to {
             left_out = true;
             continue;
         }
-        let rect = Rect::new(left + (at % columns) as f32 * (tile + gap), top, tile, high);
+        let rect = Rect::new(left + column as f32 * (tile + gap), top, tile, high);
         let key = format!("gameworld/game/{}", game.id);
         let console = consoles.iter().find(|console| console.id == game.console);
         let name = console.map_or_else(|| game.console.to_uppercase(), |console| console.short.clone());

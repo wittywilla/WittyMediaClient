@@ -74,6 +74,7 @@ pub enum Apart {
 pub enum Choice {
     Method(usize),
     Start,
+    Wake,
     Setup,
     Get,
     Again,
@@ -138,7 +139,8 @@ enum Done {
     Left(Result<(), Refused>, bool),
     Planned(Result<Box<Plan>, Problem>),
     PcBegun(Result<Session, Problem>),
-    PcStarted(Result<String, Problem>),
+    PcStarted(Result<(String, Vec<String>), Problem>),
+    Woken(Result<String, Problem>),
     Emulating(Result<Box<Emulated>, Problem>),
     /// The game's own save, to be kept on this device.
     CardOut(Result<Vec<u8>, Refused>),
@@ -193,6 +195,8 @@ pub struct Game {
     /// The last plan of a PC's game, and whether its setup steps are shown.
     plan: Option<Box<Plan>>,
     pub setup_shown: bool,
+    /// The steps for playing a PC's game from another app, while they stand on the panel.
+    pub how: Vec<String>,
     /// The module's view may be used to play here.
     web: bool,
     pub item: Item,
@@ -326,6 +330,7 @@ impl Game {
             apart: None,
             plan: None,
             setup_shown: false,
+            how: Vec::new(),
             web: false,
             item: Item::default(),
             session: Session::default(),
@@ -405,6 +410,7 @@ impl Game {
     }
 
     fn begin(&mut self) {
+        self.how.clear();
         self.stage = Stage::Coming(Step::new("Getting the game ready…"));
         let (api, want, device) = (self.api.clone(), self.want.clone(), self.device);
         if let Some(Apart::Pc(pc)) = &self.apart {
@@ -434,6 +440,7 @@ impl Game {
     fn pc_start(&mut self, stream: bool) {
         let Some(Apart::Pc(pc)) = &self.apart else { return };
         let (pc, screen, step) = (pc.clone(), self.screen, self.stepper());
+        self.how.clear();
         self.stage = Stage::Coming(Step::new("Starting the game on the PC…"));
         self.turned = true;
         if stream {
@@ -462,6 +469,9 @@ impl Game {
             .collect();
         let rig = if plan.rig.name.is_empty() { "the PC" } else { &plan.rig.name };
         choices.push((Choice::Start, format!("Start it on {rig}")));
+        if plan.rig.can_wake {
+            choices.push((Choice::Wake, "Wake PC".into()));
+        }
         if !plan.setup.is_empty() {
             let words = if self.setup_shown { "Hide the setup steps" } else { "How to set up Moonlight" };
             choices.push((Choice::Setup, words.into()));
@@ -489,7 +499,10 @@ impl Game {
                         self.next.push(Next::Module(to));
                     }
                     "client" => self.pc_start(true),
-                    "steps" => self.say(method.steps.join(" "), false),
+                    "steps" => {
+                        self.how = if self.how.is_empty() { method.steps.clone() } else { Vec::new() };
+                        (self.setup_shown, self.turned) = (false, true);
+                    }
                     _ => match moonlight::open(method) {
                         Ok(()) => self.say("Moonlight is opening.".into(), false),
                         Err(words) => self.say(words, true),
@@ -497,7 +510,13 @@ impl Game {
                 }
             }
             Choice::Start => self.pc_start(false),
+            Choice::Wake => {
+                let Some(Apart::Pc(pc)) = &self.apart else { return };
+                let (pc, rig) = (pc.clone(), plan.rig.id);
+                self.work.start(move || Done::Woken(pc.wake(rig)));
+            }
             Choice::Setup => {
+                self.how.clear();
                 self.setup_shown = !self.setup_shown;
                 self.turned = true;
             }
@@ -788,7 +807,10 @@ impl Game {
                 self.stage = Stage::Trouble(problem);
             }
             Done::PcBegun(Ok(session)) => self.came_apart(session),
-            Done::PcStarted(Ok(note)) => {
+            Done::Woken(Ok(note)) => self.say(note, false),
+            Done::Woken(Err(problem)) => self.say(problem.body, true),
+            Done::PcStarted(Ok((note, steps))) => {
+                self.how = steps;
                 (self.stage, self.turned) = (Stage::Over(note), true);
             }
             Done::PcStarted(Err(problem)) => self.stage = Stage::Trouble(problem),
@@ -1901,7 +1923,7 @@ impl Game {
         if self.save(slot).is_some() {
             return self.open_page(Page::Sure(Sure::Replace(slot)));
         }
-        self.open_page(Page::Name { slot, new: true, words: String::new() });
+        self.open_page(Page::Name { slot, new: true, words: suggested_name(today()) });
     }
 
     pub fn new_save(&mut self) {
@@ -2007,7 +2029,8 @@ impl Game {
             }
             Sure::Load(slot) => self.load_now(slot),
             Sure::Replace(slot) => {
-                let words = self.save(slot).map(|save| save.name.clone()).unwrap_or_default();
+                let kept = self.save(slot).map(|save| save.name.clone()).filter(|name| !name.is_empty());
+                let words = kept.unwrap_or_else(|| suggested_name(today()));
                 self.open_page(Page::Name { slot, new: true, words });
             }
             Sure::Delete(slot) => {
@@ -2338,10 +2361,26 @@ fn is_remote(held: &Held) -> bool {
     held.name.contains("Remote")
 }
 
+fn today() -> jiff::ZonedDateTime {
+    jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system())
+}
+
+/// What a new save is called until the person says otherwise: the day and the time.
+fn suggested_name(now: jiff::ZonedDateTime) -> String {
+    let time = crate::frame::time_of_day(now.hour().into(), now.minute().into());
+    format!("{}, {time}", now.strftime("%-d %b %Y"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use super::wire::Target;
+
+    #[test]
+    fn a_new_save_is_named_by_the_day_and_time() {
+        let at = "2026-12-25T14:05:09+00:00[UTC]".parse().unwrap();
+        assert_eq!(suggested_name(at), "25 Dec 2026, 14:05");
+    }
 
     /// A game that plays, on a TV, whose server is never there.
     fn playing(remote: serde_json::Value) -> Game {
