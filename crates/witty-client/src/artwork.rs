@@ -143,6 +143,10 @@ pub fn decode(bytes: &[u8], width: u32, height: u32) -> Option<Arc<Pixmap>> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(LARGEST);
     limits.max_image_height = Some(LARGEST);
+    // A Fire TV stick has 420 MB for the whole app, so one picture may not take much of it while it is opened.
+    if cfg!(vega) {
+        limits.max_alloc = Some(128 * 1024 * 1024);
+    }
     reader.limits(limits);
     let picture = reader.decode().map_err(|error| log::warn!("A picture that can't be read: {error}")).ok()?;
     let fill = (width as f32 / picture.width() as f32).max(height as f32 / picture.height() as f32);
