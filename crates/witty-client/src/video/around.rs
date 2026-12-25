@@ -85,7 +85,7 @@ pub fn faded(volume: f64, left: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use std::io::{BufRead, Read, Write};
 
     use super::*;
 
@@ -108,7 +108,17 @@ mod tests {
         let address = format!("http://{}", listener.local_addr().unwrap());
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let _ = stream.read(&mut [0; 8192]);
+            // All of the request is taken first: an answer that closes on the rest of it is lost to the one asking.
+            let mut asked = std::io::BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            let mut line = String::new();
+            while asked.read_line(&mut line).is_ok_and(|read| read > 2) {
+                if let Some(said) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = said.trim().parse().unwrap_or(0);
+                }
+                line.clear();
+            }
+            let _ = asked.read_exact(&mut vec![0; length]);
             let body = r#"{"type":"about:blank","status":403,"code":"episode_limit","title":"No more","detail":"Good night."}"#;
             let _ = write!(
                 stream,
