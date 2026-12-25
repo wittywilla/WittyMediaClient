@@ -79,6 +79,8 @@ struct Kept {
     read: bool,
     /// Which of the app's own visualisers is shown, where the server has none.
     style: Style,
+    /// One of the built-in styles was picked: only then does it move behind the cover.
+    own: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1991,6 +1993,7 @@ impl Client {
             }
             Do::Own(style) => {
                 (state.kept.backdrop, state.kept.style) = (Backdrop::Visualizer, style);
+                state.kept.own = true;
                 self.hear_keep();
                 if let Some(film) = &mut self.film {
                     film.declined = false;
@@ -2715,7 +2718,7 @@ impl Client {
         let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
         let out = self.hear_slide(viewport);
-        let shapes = self.spectrum_shapes(viewport, self.listening.kept.style);
+        let shapes = if self.listening.kept.own { self.spectrum_shapes(viewport, self.listening.kept.style) } else { None };
         // Karaoke that follows a playing song has only its words once nothing was pressed for a while.
         let state = &mut self.listening;
         state.bare = state.face == Face::Karaoke

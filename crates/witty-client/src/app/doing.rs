@@ -231,7 +231,37 @@ impl Client {
         }
         let room = (width - (x - left)).max(size * 6.0);
         let height = text.measure(&words, &style, room).height;
-        let node = scene.push("foot/version", Rect::new(x, y, room, height), Some(0), Paint::Text { text: words.clone(), style });
+        // A name its owner coloured is drawn in those colours here too, and the rest of the line follows it.
+        let styled = self.server.parts.iter().any(|part| part.accent || part.bold || part.color.is_some());
+        let (mut rest, mut at) = (words.clone(), Rect::new(x, y, room, height));
+        if styled && let Some(after) = words.strip_prefix(self.server.name.as_str()) {
+            let line = text.measure(&self.server.name, &small, 1_000.0).height;
+            let dot = text.measure(".", &small, 1_000.0).width;
+            let mut left = x;
+            for (number, run) in crate::brand::runs(&self.server, &self.page_theme).into_iter().enumerate() {
+                let mut style = small.lines(1);
+                style.color = witty_scene::Rgba(run.colour);
+                if run.bold {
+                    style.weight = 800;
+                }
+                // Measured with a dot after it, so that a space at its end counts.
+                let wide = text.measure(&format!("{}.", run.text), &style, 10_000.0).width - dot;
+                let place = Rect::new(left, y, wide + 2.0, line);
+                scene.push(&format!("foot/name/{number}"), place, Some(0), Paint::Text { text: run.text, style });
+                left += wide;
+            }
+            rest = after.to_owned();
+            let used = left - x;
+            if used + text.measure(&rest, &small, 10_000.0).width <= room {
+                at = Rect::new(left, y, room - used, line);
+            } else {
+                let tall = text.measure(&rest, &style, room).height;
+                at = Rect::new(x, y + line, room, tall);
+                y += line;
+            }
+        }
+        let height = at.h;
+        let node = scene.push("foot/version", at, Some(0), Paint::Text { text: rest, style });
         node.access = Some(Access::new(Role::Text, words));
         y += height.max(size * 1.3) + size * 0.5;
         x = left;

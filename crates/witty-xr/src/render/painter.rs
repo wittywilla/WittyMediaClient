@@ -147,6 +147,7 @@ pub struct Painter {
     staged: Vec<u8>,
     steps: Vec<(Step, u32)>,
     cost: Cost,
+    shadow: Cost,
 }
 
 /// One thing to draw, in their order. `group` is the picture it is drawn with.
@@ -591,6 +592,7 @@ impl Painter {
             staged: Vec::new(),
             steps: Vec::new(),
             cost: Cost::default(),
+            shadow: Cost::default(),
         }
     }
 
@@ -654,6 +656,16 @@ impl Painter {
     /// What one eye of the last frame took.
     pub fn cost(&self) -> Cost {
         self.cost
+    }
+
+    /// What the last frame's shadows took, once for both eyes.
+    pub fn shadow_cost(&self) -> Cost {
+        self.shadow
+    }
+
+    /// Whether everything is made for a phone's chip.
+    pub fn is_light(&self) -> bool {
+        self.light
     }
 
     /// Hands a room to the card once it is built.
@@ -798,6 +810,7 @@ impl Painter {
         let mut staged = std::mem::take(&mut self.staged);
         steps.clear();
         staged.clear();
+        self.shadow = Cost::default();
         let mut put = |step: Step, pair: [Item; 2]| {
             let first = staged.len() / SLOT as usize;
             if first + 2 > ITEMS {
@@ -836,7 +849,9 @@ impl Painter {
         {
             let back = world.room.inverse();
             let from = [0, 1].map(|k: usize| (sights[k] * world.room, back.transform_point3(eyes[k].pose.at)));
-            sets.prepare(device, queue, encoder, &from, &Light { whole: light.whole * shown, ..*light }, standing);
+            let lit = Light { whole: light.whole * shown, ..*light };
+            let took = sets.prepare(device, queue, encoder, &from, &lit, standing);
+            self.shadow = Cost { triangles: took.triangles, draws: took.draws };
             put(Step::Sets { group: plain }, [Item::default(); 2]);
         }
 

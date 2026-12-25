@@ -62,11 +62,13 @@ pub struct Giving {
     /// The server may be given the code when the television isn't on this network: this device is signed in there, it is
     /// reached from away, and it is that server's invitation which is given.
     server_too: bool,
+    /// A file with a password was handed over. It is no longer held here, so it can't be given again.
+    pub spent: bool,
 }
 
 impl Giving {
     pub fn new(server_too: bool) -> Self {
-        Self { step: Step::Looking, name: "the TV".into(), server_too }
+        Self { step: Step::Looking, name: "the TV".into(), server_too, spent: false }
     }
 
     fn fail(&mut self, words: &str) -> Next {

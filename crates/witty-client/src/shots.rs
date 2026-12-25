@@ -250,8 +250,9 @@ fn all(
     if viewport.tv {
         out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
         out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
-        out.push(("world-home".into(), game_world(viewport, theme, false)));
-        out.push(("world-game".into(), game_world(viewport, theme, true)));
+        for (name, view) in [("home", ""), ("games", "games"), ("consoles", "consoles"), ("console-core", "n64"), ("console-bios", "ps1"), ("game", "game")] {
+            out.push((format!("world-{name}"), game_world(viewport, theme, view)));
+        }
     }
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
     let view = pairing::Pair {
@@ -419,12 +420,12 @@ fn invitations(
         (
             "invite-offer",
             "Connect to this server?",
-            invites::opened(&Opened::Offer { offer: offer(&[], false), open: true }, &typed, &out_there),
+            invites::opened(&Opened::Offer { offer: offer(&[], false) }, &typed, &out_there),
         ),
         (
             "invite-offer-alike",
             "Connect to this server?",
-            invites::opened(&Opened::Offer { offer: offer(&mine, true), open: false }, &typed, &out_there),
+            invites::opened(&Opened::Offer { offer: offer(&mine, true) }, &typed, &out_there),
         ),
         ("invite-number", "Waiting to be let in", invites::asking(&Entry::Waiting("482913".into()), "Sam")),
         ("invite-turned-away", "Not connected", invites::asking(&failed, "Sam")),
@@ -1223,9 +1224,9 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
 }
 
 /// A page of the server as a television draws it.
-/// WittyPlay's Home on a television, with made-up games.
-fn game_world(viewport: &Viewport, theme: &Theme, one: bool) -> Scene {
-    use crate::gameworld::{self, Top, World};
+/// WittyPlay's screens on a television, with made-up games: Home, "games", "consoles" or a console by its id.
+fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
+    use crate::gameworld::{self, Top, View, World};
     let game = |id: u32, title: &str, console: &str| serde_json::json!({ "id": id, "title": title, "console": console });
     let home = serde_json::json!({
         "continue": [
@@ -1238,8 +1239,37 @@ fn game_world(viewport: &Viewport, theme: &Theme, one: bool) -> Scene {
     });
     let console = |id: &str, short: &str, ready: bool| serde_json::json!({ "id": id, "short": short, "name": short, "ready": ready, "totalGames": 3 });
     let consoles = serde_json::json!([console("gba", "GBA", true), console("nes", "NES", true), console("gb", "GB", true), console("n64", "N64", false)]);
-    let mut world = World { home: Some(gameworld::read(&home, &consoles)), ..World::default() };
-    if one {
+    let machine = |id: &str, name: &str, games: u32, launched: u32, lacks: &str| {
+        serde_json::json!({
+            "id": id, "short": id.to_uppercase(), "name": name, "totalGames": games, "launched": launched,
+            "ready": lacks.is_empty(), "reason": lacks, "biosMissing": if id == "ps1" { "made-up-bios.bin" } else { "" },
+            "cores": [{ "id": "made_up", "name": "Lantern", "license": "GPL-3.0" }],
+        })
+    };
+    let machines = serde_json::json!([
+        machine("gb", "Pocket", 6, 1989, ""), machine("nes", "Eight Bit", 12, 1983, ""), machine("gba", "Handheld", 3, 2001, ""),
+        machine("n64", "Sixty-four", 3, 1996, "core"), machine("ps1", "Disc Box", 2, 1994, ""),
+        machine("dc", "Spiral", 0, 1998, "gpu"), machine("ps2", "Disc Box Two", 0, 2000, "emulator"),
+    ]);
+    let mut world = World {
+        home: Some(gameworld::read(&home, &consoles)),
+        machines: Some(gameworld::consoles::read(&machines)),
+        ..World::default()
+    };
+    match view {
+        "" | "game" => {}
+        "games" => world.go(View::Games),
+        "consoles" => world.go(View::Consoles),
+        id => world.go(View::Console(id.into())),
+    }
+    let names = ["Harbor Run", "Attic Blocks", "Lantern Maze", "Quiet Trains", "Paper Planes", "A Very Long Name of a Second Adventure"];
+    let list: Vec<_> = (0..24u32).map(|at| game(at + 1, names[at as usize % 6], ["gb", "nes", "gba", "n64"][at as usize % 4])).collect();
+    if let Some(list_of) = world.list()
+        && let Some(query) = list_of.start()
+    {
+        list_of.take(&query, Ok(gameworld::games::read(&serde_json::json!({ "items": list, "total": 24 }))));
+    }
+    if view == "game" {
         let item = serde_json::json!({ "id": 1, "title": "Harbor Run", "console": "gba", "year": 2019,
             "overview": "A small boat, a long harbor and the tide coming in. Made up for these pictures." });
         let saves = serde_json::json!([{ "slot": 0, "updatedAt": 9 }, { "slot": 1, "updatedAt": 5, "name": "Before the lighthouse" }]);
@@ -1249,7 +1279,7 @@ fn game_world(viewport: &Viewport, theme: &Theme, one: bool) -> Scene {
         page.detail = gameworld::game::read(&item, &none, &saves, &metadata, &none, Some("Game Boy Advance"));
         world.open = Some(Box::new(page));
     }
-    let top = Top { person: "Robin", server: "Harbor House", clock: "04:58" };
+    let top = Top { person: "Robin", server: "Harbor House", clock: "04:58", admin: true };
     gameworld::scene(&mut world, viewport, theme, &top, &|_, _| None)
 }
 

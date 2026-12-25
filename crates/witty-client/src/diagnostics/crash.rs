@@ -1,6 +1,6 @@
 //! Crash reports: when the app panics, a report is written in the app's own folder before it goes, and the next start finds
 //! it. On a computer a small helper process also watches for the crashes a panic hook can't see (a memory fault, a signal)
-//! and writes a minidump; see `native`.
+//! and writes a minidump; see `native`. An iPhone, Apple TV or Vision Pro allows no helper: see `signals`.
 //!
 //! A report is a text file, `crash-<time>.txt` in `crashes/`, that says what happened, where, the app's facts and the last
 //! lines of the log, with the secrets out. Once it was sent to the server it becomes `crash-<time>.sent.txt`.
@@ -20,6 +20,8 @@ const LOG_LINES: usize = 40;
 
 #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))]
 pub mod native;
+#[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos", all(test, target_os = "macos")))]
+pub mod signals;
 
 pub fn folder_of(app: &Path) -> PathBuf {
     app.join(FOLDER)
@@ -151,6 +153,8 @@ pub fn install_hook(app: PathBuf) {
             std::backtrace::Backtrace::force_capture()
         );
         write(&app, &said, &detail);
+        #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
+        signals::panicked();
         log::warn!("The app panicked: {said}");
         before(info);
     }));
