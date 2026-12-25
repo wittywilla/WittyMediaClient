@@ -840,6 +840,12 @@ impl Api {
         self.call(async |client| client.get_item(item).await).ok().map(|item| item.title)
     }
 
+    /// The picture that stands for a title, for the system's card of what plays.
+    pub fn art(&self, item: &str) -> Option<String> {
+        let pictures = self.call(async |client| client.get_item(item).await).ok()?.pictures?;
+        pictures.poster.or(pictures.thumbnail).or(pictures.backdrop)
+    }
+
     /// The series an episode is of: what its season is in. Nothing for a title that is not an episode.
     pub fn series(&self, item: &str) -> Option<String> {
         let own = self.call(async |client| client.get_item(item).await).ok()?;

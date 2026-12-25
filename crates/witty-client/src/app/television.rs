@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use witty_client_api::types::TvSummary;
 use witty_scene::{Action, Direction, NodeId, Scene};
 use witty_screens::catalogue::catalogue;
-use witty_screens::{Document, Node, TvLevel, tv_level_of, tv_part_level, tv_screen_for};
+use witty_screens::{Document, Node, PropsExt, TvLevel, tv_level_of, tv_part_level, tv_screen_for};
 use witty_shell::{App, Ask, Button, Event, Hand, Key, NamedKey, Viewport};
 
 use super::{Client, Done, Screen};
@@ -298,6 +298,17 @@ impl Client {
             return false;
         };
         chrome.list_open() || self.tv && self.tab_now().is_none_or(|tab| chrome.tabs().next() != Some(tab.as_str()))
+    }
+
+    /// A television's Play/Pause on a title card plays the title. `false` when there is no such card with focus.
+    pub(super) fn play_card(&mut self, ask: &mut Ask) -> bool {
+        if !self.tv || !matches!(self.screen, Screen::Page) || self.page_asks() {
+            return false;
+        }
+        let card = self.page_focus.and_then(|id| self.page()?.node_at(id));
+        let Some(action) = card.and_then(card_play) else { return false };
+        self.act(action, ask);
+        true
     }
 
     /// What can be done with something of the page besides pressing it.
@@ -975,8 +986,27 @@ impl Client {
     }
 }
 
+/// What the "Play" of a title card's menu does, where it has one.
+fn card_play(node: &Node) -> Option<Action> {
+    if node.component != "Card" {
+        return None;
+    }
+    let item = node.props.id("playId");
+    (!item.is_empty()).then(|| Action::Play { item, resume: true, queue: Vec::new(), start: None })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_card_with_something_to_play_is_played() {
+        let card = |props| {
+            let node = serde_json::json!({"id": "one", "type": "Card", "props": props});
+            super::card_play(&serde_json::from_value(node).expect("a node"))
+        };
+        assert!(card(serde_json::json!({"playId": 7})).is_some());
+        assert!(card(serde_json::json!({"itemId": "7"})).is_none());
+    }
+
     #[test]
     fn a_television_is_offered_no_download() {
         let page = witty_mock_server::page("detail", "tv", "101").expect("a page");

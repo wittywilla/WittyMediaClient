@@ -32,7 +32,7 @@ mod pref;
 
 use crate::address::{self, host_of};
 use crate::api::{Api, Left, Loaded, Refused, SignIn, Switch, Window};
-use crate::artwork::{Artwork, decode};
+use crate::artwork::{Artwork, decode, decode_reflection};
 use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
@@ -2470,6 +2470,10 @@ impl Client {
                 if playback.has_video && named.series.is_none() {
                     named.series = api.series(&item);
                 }
+                // A title started from its page comes with no picture, and the lock screen shows one.
+                if named.picture.is_none() {
+                    named.picture = api.art(&item);
+                }
                 (playback, named)
             });
             // Read on the page of a book says play as well, and the server has nothing to play for it.
@@ -2700,9 +2704,12 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
-        let asked = logo_for(&url, light(self.theme.background));
+        let of = url.strip_prefix(crate::screens::music::MIRROR);
+        let mirrored = of.is_some();
+        let asked = logo_for(of.unwrap_or(&url), light(self.theme.background));
         self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let decode = if mirrored { decode_reflection } else { decode };
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -3891,6 +3898,7 @@ impl App for Client {
     fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
         self.someone_there();
         self.live_touched();
+        self.listening.pulled = None;
         self.pointed(pointer);
     }
 
@@ -3899,7 +3907,8 @@ impl App for Client {
     }
 
     fn bare(&self) -> bool {
-        self.only_picture()
+        // A game has an iPhone's and an iPad's whole screen; elsewhere the pointer stays for it.
+        self.only_picture() || cfg!(target_os = "ios") && matches!(self.screen, Screen::Game)
     }
 
     fn plain_typing(&self, field: NodeId) -> bool {
@@ -3965,6 +3974,10 @@ impl App for Client {
         self.game_plays()
     }
 
+    fn game_pads(&self) -> Option<witty_shell::GamePads> {
+        self.game_wants_pads()
+    }
+
     fn played(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {
         self.game_hand(input, ask)
     }
@@ -3996,7 +4009,11 @@ impl App for Client {
     }
 
     fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.photo_drag(dx, dy) || self.reader_drag(dx, dy) || self.live_drag(dx, dy) || self.page_pulled(dx, dy, ask);
+        let used = self.hear_pulled(dx, dy, ask)
+            || self.photo_drag(dx, dy)
+            || self.reader_drag(dx, dy)
+            || self.live_drag(dx, dy)
+            || self.page_pulled(dx, dy, ask);
         if used {
             ask.refresh();
         }
@@ -4051,6 +4068,7 @@ impl App for Client {
         let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
         self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
         self.live_focus_on(id);
+        self.hear_focused(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film
@@ -5009,6 +5027,8 @@ impl App for Client {
             }
             // The media key works for what is in the bar, too.
             Event::PlayPause if self.film.is_some() => self.play_pause(),
+            // On a television the same key plays the title that has focus.
+            Event::PlayPause if self.play_card(ask) => {}
             Event::Key { ref key, ctrl: false, .. } if !playing && self.bar_key(key, ask) => {}
             Event::Up | Event::Down | Event::Left | Event::Right
                 if playing

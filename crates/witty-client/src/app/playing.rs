@@ -1018,6 +1018,9 @@ impl Client {
         if !matches!(self.screen, Screen::Player) {
             return;
         }
+        if self.hear_stir() {
+            ask.refresh();
+        }
         let Some(film) = self.film.as_mut().filter(|film| film.sheet.is_none() && !film.audio_only) else { return };
         let hidden = !film.visible();
         film.show_controls();

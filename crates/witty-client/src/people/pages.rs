@@ -286,6 +286,7 @@ impl Room {
         vec![
             self.line(Line::Name, "Name to sign in with"),
             self.line(Line::Shown, "Name to show, if it's another one"),
+            switch("Show the name to sign in with too", self.show_username, idle, Do::ShowUsername),
             Item::Chips(vec![chip("Save", Do::SaveNames).main().works(idle)]),
         ]
     }
