@@ -4163,16 +4163,14 @@ impl App for Client {
         }
         if matches!(self.screen, Screen::Page) {
             self.page_focus = Some(id);
-            if stop.is_none()
-                && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
-            {
-                page.focused(scene, id);
-            }
+            // A shelf that shows what has focus under itself is drawn again.
+            let shown = stop.is_none()
+                && self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()).is_some_and(|page| page.focused(scene, id));
             // The keyboard of a phone takes half its window: the bar makes way for it.
             let field = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
             let typing = matches!(field, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField))
                 && self.viewport.as_ref().is_some_and(|viewport| form_for(viewport) == FormFactor::Phone);
-            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop)) || highlighted;
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop)) || highlighted || shown;
         }
         highlighted
     }
