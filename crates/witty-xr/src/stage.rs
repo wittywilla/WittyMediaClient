@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use witty_client::engine::ThreeD;
-use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
+use witty_client::{Client, FilmNow, Now, Place as Where, Run, comfortable, heavy, picture_nodes};
 use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
 use witty_shell::hosted::{Held as Keys, Hosted, Wish};
@@ -253,6 +253,8 @@ pub struct Stage {
     put_away: Option<NodeId>,
     keys: Board,
     keys_new: bool,
+    /// What the person asks of how things are shown, as the app has it.
+    comfort: Comfort,
     menu: Menu,
     menu_open: bool,
     hint: bool,
@@ -434,6 +436,7 @@ impl Stage {
             put_away: None,
             keys: Board::new(Which::Keyboard, 1.4),
             keys_new: false,
+            comfort: Comfort::USUAL,
             menu,
             menu_open: false,
             hint,
@@ -573,7 +576,8 @@ impl Stage {
         }
         let size = (size.0.round(), size.1.round());
         let pixels = if self.on_screen() { PANEL.0 } else { PANEL.0 * share };
-        self.hosted.set_viewport(Viewport { size, scale: SHARP * pixels / size.0, ..Self::viewport() });
+        let comfort = self.comfort;
+        self.hosted.set_viewport(Viewport { size, scale: SHARP * pixels / size.0, comfort, ..Self::viewport() });
     }
 
     /// A flat film is on the cinema's screen.
@@ -632,10 +636,12 @@ impl Stage {
             }
         }
         let far = self.spot.far.min(1.9);
+        // Larger text is asked for: the headset's own cards come larger whole, so nothing on them is cut.
+        let big = self.comfort.text_scale.clamp(1.0, 1.25);
         if self.cards.is_shown() {
             let (w, h) = self.cards.size();
             let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (self.spot.turn, self.spot.rise) };
-            let wide = w * plate::DEGREES;
+            let wide = w * plate::DEGREES * big;
             all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
         }
         if self.keys.is_shown() {
@@ -643,7 +649,7 @@ impl Stage {
             // Low and near, tipped up to the eyes, as a keyboard on a lap is.
             let pose = cinema::facing(turn, -0.50, keyboard::AWAY);
             let (w, h) = keyboard::SIZE;
-            let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w);
+            let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w) * big;
             all.push((Which::Keyboard, pose, Shape::Panel { size, radius: keyboard::AWAY }));
         }
         all
@@ -688,6 +694,11 @@ impl Stage {
 
     /// Learns what plays now.
     fn look_around(&mut self) {
+        let comfort = self.hosted.app().comfort();
+        if comfort != self.comfort {
+            self.telly.set.still = comfort.reduce_motion;
+            (self.comfort, self.changed, self.cards_new, self.keys_new) = (comfort, true, true, true);
+        }
         let changed = self.hosted.app().now_changed();
         if self.now.as_ref().is_none_or(|(at, _)| *at != changed) {
             let now = self.hosted.app().now();
@@ -1511,23 +1522,28 @@ impl Stage {
 
     fn draw_cards(&mut self, kit: &mut Kit<'_>) -> Result<(), String> {
         let theme = match &self.now {
-            Some((_, now)) => now.theme.clone(),
+            Some((_, now)) => comfortable(&self.comfort, &now.theme),
             None => return Ok(()),
         };
+        let comfort = self.comfort;
+        let weighed = |mut scene: Scene| {
+            heavy(&comfort, &mut scene);
+            scene
+        };
         if std::mem::take(&mut self.keys_new) && self.typing.is_some() {
-            self.keys.show(self.keyboard.scene(&theme, &mut self.text));
+            self.keys.show(weighed(self.keyboard.scene(&theme, &mut self.text)));
         }
         if std::mem::take(&mut self.cards_new) {
             if self.menu_open {
                 self.menu.prefs = self.prefs.clone();
-                self.cards.show(self.menu.scene(&theme, &mut self.text));
+                self.cards.show(weighed(self.menu.scene(&theme, &mut self.text)));
             } else if self.hint {
-                self.cards.show(plate::first_steps(self.hint_bare, self.prefs.left_handed, &theme));
+                self.cards.show(weighed(plate::first_steps(self.hint_bare, self.prefs.left_handed, &theme)));
             }
             if self.on_screen() || self.hidden {
                 self.bar.hide();
             } else {
-                self.bar.show(bar::scene(&theme, &mut self.text));
+                self.bar.show(weighed(bar::scene(&theme, &mut self.text)));
             }
         }
         let shapes = self.places();

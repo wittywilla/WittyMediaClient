@@ -248,6 +248,8 @@ fn load(era: Era, remote: Era) -> Option<Box<Loaded>> {
 
 /// The set, whether it is there or not.
 pub struct Tv {
+    /// Less movement was asked for: a knock on the cabinet doesn't shake it.
+    pub still: bool,
     glass: Glass,
     aerial: Aerial,
     on: bool,
@@ -301,6 +303,7 @@ impl Default for Tv {
             turned: Vec::new(),
             flap: false,
             shaken: 0.0,
+            still: false,
             time: 0.0,
             said: None,
             painter: None,
@@ -625,7 +628,7 @@ impl Tv {
         // A set that isn't there costs nothing.
         if !choice.stands {
             let stand_in = self.stand_in.take();
-            *self = Self { given: None, stand_in, ..Self::default() };
+            *self = Self { given: None, stand_in, still: self.still, ..Self::default() };
             return;
         }
         let wanted = (choice.era, choice.remote_era());
@@ -892,7 +895,7 @@ impl Tv {
         let back = room.origin.inverse();
         let shown = self.glass.shown();
         // A thump: a small shake that dies away at once.
-        let shake = (self.shaken / SHAKES).powi(2) * 0.012 * ((SHAKES - self.shaken) * 55.0).sin();
+        let shake = if self.still { 0.0 } else { 0.012 } * (self.shaken / SHAKES).powi(2) * ((SHAKES - self.shaken) * 55.0).sin();
         let place = spot.matrix(floor, choice.scale()) * Mat4::from_rotation_z(shake);
         let moved = self.moves(*era, touch);
         let grey = if era.tube_is_grey() { 1.0 } else { 1.0 - choice.colour };

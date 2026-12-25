@@ -461,6 +461,12 @@ impl Client {
         self.waker.wake();
     }
 
+    /// How this person asks to be shown things: the app's own settings over the usual ones. For what a host draws beside
+    /// the app, so that it is as large, as plain and as still as the app.
+    pub fn comfort(&self) -> witty_shell::Comfort {
+        self.prefs.comfort(witty_shell::Comfort::USUAL)
+    }
+
     pub fn casting(&self) -> bool {
         self.host.casting
     }
