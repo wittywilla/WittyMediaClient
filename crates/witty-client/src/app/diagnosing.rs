@@ -62,6 +62,8 @@ impl Client {
         if !matches!(
             self.screen,
             Screen::Connect { .. }
+                | Screen::Servers(_)
+                | Screen::Status(_)
                 | Screen::Page
                 | Screen::Failed
                 | Screen::Diagnostics(_)
