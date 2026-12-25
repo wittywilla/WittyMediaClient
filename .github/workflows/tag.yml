@@ -97,9 +97,10 @@ jobs:
           if at android/app/build.gradle.kts >/dev/null; then
             says android/app/build.gradle.kts "$(at android/app/build.gradle.kts | sed -n 's/^ *versionName = "\(.*\)"/\1/p' | head -1)"; found=1
           fi
-          for p in package.json desktop/package.json; do
-            if at "$p" >/dev/null; then says "$p" "$(at "$p" | json /dev/stdin)"; found=1; fi
-          done
+          if at package.json >/dev/null; then says package.json "$(at package.json | json /dev/stdin)"; found=1; fi
+          if at Cargo.toml >/dev/null; then
+            says Cargo.toml "$(at Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)"; found=1
+          fi
           [ "$found" = 1 ] || { echo "::error::no file here says what version this is"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             echo "::error::$tag already exists, and tags never move. A published version is never reused: release the next one."

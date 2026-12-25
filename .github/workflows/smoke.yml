@@ -28,8 +28,7 @@ concurrency:
 env:
   SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
 
-# A pull request runs a light set: each app's unit tests, the desktop checks and one phone smoke. The rest (other systems'
-# packages, FreeBSD, Flatpak and Snap, the TV smoke, installing over the last release) runs after the merge, by hand,
+# A pull request runs a light set: each app's unit tests and one phone smoke. The rest (the TV smoke, installing over the last release) runs after the merge, by hand,
 # or on a pull request labelled full-ci or with [full-ci] in its title. GitHub's queue is shared by every repository.
 jobs:
   server:
@@ -73,80 +72,6 @@ jobs:
             ${{ runner.temp }}/smoke-build/bin
             ${{ runner.temp }}/smoke-build/catalog
           retention-days: 3
-
-  desktop:
-    needs: server
-    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          ref: ${{ needs.server.outputs.ref }}
-          path: .server
-          sparse-checkout: scripts
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: smoke-server
-          path: ${{ runner.temp }}/smoke-build
-      # FFmpeg: the server's pinned static build, cached (its scripts/smoke/ffmpeg.sh), else apt; the rest from apt.
-      # Every apt call has a time limit, as a stalled Ubuntu mirror once held a smoke job until its own limit.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/smoke-ffmpeg
-          key: smoke-ffmpeg-${{ hashFiles('.server/scripts/ffmpeg.lock', '.server/scripts/smoke/ffmpeg.sh') }}
-      - name: FFmpeg, socat and a virtual screen
-        timeout-minutes: 10
-        run: |
-          apt() { sudo rm -f /var/lib/man-db/auto-update; timeout 300 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 "$@"; }
-          apt update -qq
-          apt install -y -qq socat xvfb >/dev/null
-          if [ -f .server/scripts/smoke/ffmpeg.sh ]; then bash .server/scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"; else apt install -y -qq ffmpeg >/dev/null; fi
-      - name: The app
-        working-directory: desktop
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node node_modules/electron/install.js
-          sudo chown root:root node_modules/electron/dist/chrome-sandbox
-          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-          npm run sync
-      - name: Start and set up the server
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
-          # On this machine's network too, so the app finds it there.
-          SMOKE_LISTEN: 0.0.0.0
-        run: |
-          chmod +x "$RUNNER_TEMP"/smoke-build/bin/*
-          bash .server/scripts/smoke/media.sh "$RUNNER_TEMP/smoke-media"
-          bash .server/scripts/smoke/server.sh "$RUNNER_TEMP/smoke-build" "$RUNNER_TEMP/smoke-media"
-      - name: Every way of adding a server, a film, TV mode, from away
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
-          SERVER_SRC: .server
-        run: bash scripts/smoke/desktop.sh "$RUNNER_TEMP/smoke-build/bin/wittyconnect"
-      - name: Stop the server
-        if: always()
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
-        run: bash .server/scripts/smoke/stop.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: smoke-desktop
-          path: |
-            ${{ runner.temp }}/smoke-out/*.log
-            ${{ runner.temp }}/smoke-out/*.txt
-            ${{ runner.temp }}/smoke-out/desktop-*/*.png
-            ${{ runner.temp }}/smoke-out/data/logs
-          retention-days: 14
 
   android:
     needs: server

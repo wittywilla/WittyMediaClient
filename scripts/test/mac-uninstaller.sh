@@ -8,7 +8,7 @@
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPT="$(ls "$HERE"/../../desktop/build/mac/Uninstall*.command)"
+SCRIPT="$(ls "$HERE"/../../packaging/macos/Uninstall*.command)"
 APP=WittyMediaClient
 ID=com.wittywilla.wittymediaclient
 EXTRA=("Library/Application Support/WittyMedia/state.json")

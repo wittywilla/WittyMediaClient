@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The connect screen as the apps carry it (desktop/scripts/sync-shared.mjs): its files, the wording as a
+// The connect screen as the apps carry it: its files, the wording as a
 // script and the family's marks, served on 127.0.0.1 for the browser tests. `node serve.mjs <port>`.
 import { createServer } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
