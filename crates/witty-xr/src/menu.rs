@@ -429,7 +429,7 @@ impl Menu {
                 self.changed(|p| p.tv.reception = reception)
             }
             "aerial" => Some(Did::ResetAerial),
-            "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], 1.0)),
+            "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], crate::tv::USUAL_SIZE)),
             "close" => Some(Did::Close),
             "hide" => Some(Did::HidePanel),
             "leave" => Some(Did::Leave),

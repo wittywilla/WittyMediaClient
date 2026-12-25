@@ -323,8 +323,9 @@ fn television(look: &mut Looking) -> Result<(), String> {
     look.stage.back();
     // The window beside an empty set, and with something cast: the set says how, the window has the button.
     for (name, cast) in [("empty", None), ("cast", Some("Harbour at Dusk"))] {
-        look.head = Pose::new(EYE, Quat::IDENTITY);
-        look.input.hands = hands.clone();
+        // Turned a little to the window, with no hands in the way of either.
+        look.head = Pose::new(EYE, Quat::from_rotation_y(0.28));
+        look.input.hands = Default::default();
         look.prefs(|prefs| {
             (prefs.room, prefs.calm) = (Kind::Living, true);
             (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, crate::sets::Era::Seventies, Reception::Clean);
