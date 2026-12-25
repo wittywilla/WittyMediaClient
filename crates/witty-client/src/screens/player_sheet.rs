@@ -175,6 +175,7 @@ pub fn rows(playing: &Playing<'_>, tv: bool) -> Vec<OptionRow> {
         (playing::HUSH, sound, None, true),
         (playing::ROTATE, "Rotate the picture", None, film && view.turns),
         (playing::SMALL, "Picture in picture", None, film && view.pip),
+        (playing::AIRPLAY, "AirPlay", None, film && view.airplay),
         (MINI, "Mini player", None, film),
         (REMOTE_OPEN, "Remote", None, view.can_remote),
         (PARTY_OPEN, "Watch party", party, view.party.is_some()),

@@ -110,6 +110,8 @@ pub struct View<'a> {
     pub turns: bool,
     /// Picture in picture can be asked for by a button.
     pub pip: bool,
+    /// It can be handed to the system's player, for AirPlay.
+    pub airplay: bool,
     pub scenes: bool,
     pub served: bool,
     /// The title isn't one of a queue, though something follows it.

@@ -56,6 +56,19 @@ fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
         .collect()
 }
 
+/// What can be handed to the system's player and on to a television: MP4 and HLS, with H.264 or HEVC, and the sound
+/// every Apple TV takes.
+pub fn for_airplay() -> PlaybackDevice {
+    PlaybackDevice {
+        containers: containers(&["mp4", "mov", "m4v"]),
+        video: vec![video("h264", 8, 52), video("hevc", 10, 0)],
+        audio: audio(&["aac", "ac3", "eac3"], 8),
+        subtitles: Vec::new(),
+        hls: true,
+        ..plays()
+    }
+}
+
 fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
     VideoSupport {
         codec: codec.into(),
