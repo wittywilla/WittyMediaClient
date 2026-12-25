@@ -78,7 +78,7 @@ pub fn read(game: &Value, check: &Value, saves: &Value, metadata: &Value, meta: 
 }
 
 /// Draws the page under the top bar, from `top` down. `left` and `room` are the column it stands in.
-pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, left: f32, room: f32, top: f32) {
+pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, (left, room): (f32, f32), view: Rect) {
     let size = draw.size;
     let (width, height) = viewport.size;
     let Some(detail) = &page.detail else {
@@ -93,7 +93,6 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
         draw.button("gameworld/page-back", at, None, words, true, "hero", part.into());
         return;
     };
-    let view = Rect::new(0.0, top, width, height - top);
     draw.scene.scrollers.push(Scroller {
         id: NodeId::of("gameworld/page"),
         parent: None,
@@ -139,7 +138,7 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
     let high = size * 2.4;
     let mut at = x;
     let mut button = |draw: &mut Drawing, key: &str, words: &str, main: bool, part: String| {
-        let wide = words.chars().count() as f32 * size * 0.56 + size * 2.4;
+        let wide = words.chars().count() as f32 * super::SMALL * 0.6 + size * 2.4;
         draw.button(key, Rect::new(at, row, wide, high), list, words, main, "hero", part);
         at += wide + size;
     };

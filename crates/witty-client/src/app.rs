@@ -258,7 +258,7 @@ enum Done {
     Offer(String, Result<Offer, String>),
     /// What a job for a photo library brought.
     Gallery(String, Box<gallery::Brought>),
-    GameWorld(Box<gameworld::Brought>),
+    GameWorld(Box<crate::gameworld::Brought>),
     /// What was asked about a photo went well, or it didn't.
     PhotoSaid(String, Result<String, String>),
     /// What the server said about share links.
@@ -2303,8 +2303,7 @@ impl Client {
             return self.gallery_back();
         }
         if matches!(self.screen, Screen::GameWorld(_)) {
-            self.gameworld_back();
-            return true;
+            return self.gameworld_back();
         }
         if self.photo_back() {
             return true;
@@ -4625,6 +4624,11 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                // The round Back has a row of its own, except over a picture that fills the top of the page.
+                let first = page.document().root.children.first().map(|node| node.component.as_str());
+                if goes_back && !matches!(first, Some("Hero" | "DetailHeader")) {
+                    here.insets.top += 44.0 * viewport.comfort.text_scale.max(1.0) + 8.0;
+                }
                 if crate::host::in_headset() {
                     here.insets.top += headset::under_menu(page.document());
                 }
@@ -4717,7 +4721,10 @@ impl App for Client {
                     }
                 }
                 if let Some((words, bad, _)) = &self.toast {
-                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                    // Above the menu's own bar at the foot.
+                    let mut above = viewport.clone();
+                    above.size.1 -= here.insets.bottom;
+                    screens::toast(&mut scene, &above, &self.theme, words, *bad);
                 }
                 let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
@@ -4782,11 +4789,12 @@ impl App for Client {
                     self.cast_strip()
                 });
                 // A page with a way back of its own keeps that one only.
-                if goes_back && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
+                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
+                if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
                     let side = 44.0 * viewport.comfort.text_scale.max(1.0);
                     let rtl = space(viewport, 0).right_to_left;
                     let x = if rtl { viewport.size.0 - here.insets.right - side - 8.0 } else { here.insets.left + 8.0 };
-                    screens::page_back(&mut scene, &self.theme, (x, here.insets.top + 8.0), side, rtl);
+                    screens::page_back(&mut scene, &self.theme, (x, self.television.top + 8.0), side, rtl);
                     ringed(&mut scene, NodeId::of(screens::PAGE_BACK), &self.theme);
                 }
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
