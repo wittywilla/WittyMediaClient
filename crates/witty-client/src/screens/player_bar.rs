@@ -380,8 +380,12 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     let shade = Rect::new(0.0, height * 0.6, width, height * 0.4);
     let paint = Paint::Box { fill: Fill::Vertical(black(0), black(225)), radius: 0.0, border: None };
     scene.push("shade", shade, None, paint);
-    let paint = Paint::Box { fill: Fill::Vertical(black(180), black(0)), radius: 0.0, border: None };
-    scene.push("shade/top", Rect::new(0.0, 0.0, width, inset.top + side * 2.0), None, paint);
+    // Behind the title, dark enough to read it over a white picture, and only then fading.
+    let held = height * 170.0 / 1080.0;
+    let paint = Paint::Box { fill: Fill::Solid(black(165)), radius: 0.0, border: None };
+    scene.push("shade/top", Rect::new(0.0, 0.0, width, held), None, paint);
+    let paint = Paint::Box { fill: Fill::Vertical(black(165), black(0)), radius: 0.0, border: None };
+    scene.push("shade/under-title", Rect::new(0.0, held, width, side * 1.5), None, paint);
     title(scene, letters * 1.3, Rect::new(left, inset.top, right - left, letters * 3.4), playing);
 
     let sized = |key: &str| if key == PLAY_PAUSE { main_side } else { side };
