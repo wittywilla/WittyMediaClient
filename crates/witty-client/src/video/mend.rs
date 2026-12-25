@@ -17,6 +17,8 @@ pub const STALLED_FOR: Duration = Duration::from_secs(15);
 pub enum Cause {
     /// The server can't be reached, or stopped sending.
     Lost,
+    /// The server answers, and has nothing of this to send.
+    Missing,
     /// The server has too much to do.
     Busy,
     /// The person may not play it, or not now.
@@ -44,6 +46,8 @@ impl Cause {
         let has = |some: &[&str]| some.iter().any(|one| words.contains(one));
         if has(&[&witty_player::UNPLAYABLE.to_lowercase()]) {
             Self::Unplayable
+        } else if has(&["404", "410", "not found", "no such"]) {
+            Self::Missing
         } else if has(&["403", "forbidden", "not allowed", "may not", "screen time", "turned off", "limit"]) {
             Self::Refused
         } else if has(&["429", "503", "busy", "too many"]) {
@@ -60,6 +64,7 @@ impl Cause {
     pub const fn words(self) -> &'static str {
         match self {
             Self::Lost => "The server stopped answering.",
+            Self::Missing => "Not found: the server has nothing to play for this.",
             Self::Busy => "The server is busy with other titles.",
             Self::Refused => "This title can't be played on this profile now.",
             Self::Away(fault) => fault.words(),
@@ -149,7 +154,9 @@ impl Mending {
         if self.last.is_some_and(|last| now.saturating_duration_since(last) > WELL_AFTER) {
             self.tried = 0;
         }
-        let wait = WAITS.get(self.tried).filter(|_| cause.mends())?;
+        // What isn't there a second time won't be there in a minute.
+        let most = if cause == Cause::Missing { 1 } else { WAITS.len() };
+        let wait = WAITS[..most].get(self.tried).filter(|_| cause.mends())?;
         self.tried += 1;
         let due = now + Duration::from_secs(*wait);
         (self.due, self.last) = (Some(due), Some(due));

@@ -5,6 +5,7 @@
 use std::time::{Duration, Instant};
 
 use serde_json::json;
+use witty_page::Deed;
 use witty_page::timegrid::{self, DAY, STEP};
 use witty_scene::{Direction, NodeId, Rect, Scene, TextMeasure};
 use witty_shell::{Ask, Button, Event, Key, NamedKey, Viewport};
@@ -1861,25 +1862,13 @@ impl Client {
         }
         let Some(page) = self.page() else { return };
         let Some(places) = page.grid_places() else { return };
-        // The buttons of time stand over the channels' names, beside the times.
-        let mut buttons = vec![(EARLIER, "◀", "Half an hour earlier"), (NOW, "Now", "Now"), (LATER, "▶", "Half an hour later")];
+        // The page draws the times' own buttons; the rest of its tools are behind one button beside them.
         let preview = page.grid_preview();
-        if preview.is_none() && places.head.w > 220.0 {
-            buttons.push((draw::PREVIEW_SHOW, "Preview", "Show preview"));
-        }
-        let gap = 4.0;
-        let each = (places.head.w - gap * buttons.len() as f32) / buttons.len() as f32;
-        let mut x = places.head.x;
-        let placed: Vec<timegrid::Button<'_>> = buttons
-            .iter()
-            .map(|(key, words, spoken)| {
-                let at = Rect::new(x, places.head.y, each, places.head.h);
-                x += each + gap;
-                timegrid::Button { key, words, spoken, at }
-            })
-            .collect();
-        timegrid::buttons(scene, &theme, "live/guide/times", &placed);
-        let mut nodes: Vec<NodeId> = buttons.iter().map(|(key, ..)| NodeId::of(key)).collect();
+        let each = (places.head.h * 1.6).max(places.head.w / 4.0);
+        let at = Rect::new(places.head.x + places.head.w - each, places.head.y, each, places.head.h);
+        let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
+        timegrid::buttons(scene, &theme, "live/guide/times", &[tools]);
+        let mut nodes = vec![NodeId::of(draw::TOOLS)];
         // Its box is empty while something else plays in the corner, which has the engine.
         if let Some(preview) = preview.filter(|_| self.film.is_none() && self.disc.is_none() && !self.live_in_corner()) {
             let watch = self.live.watch.as_ref().filter(|watch| watch.place == Place::Preview);
@@ -1888,24 +1877,22 @@ impl Client {
             let name = name.map_or("this channel", |channel| channel.name.as_str());
             let refused = watch.and_then(|watch| watch.refusal.as_ref()).map(|refusal| refusal.heading().to_owned());
             let words = refused.or_else(|| watch.and_then(|watch| watch.between())).unwrap_or_default();
-            let (rect, controls, scroller) = if preview.corner {
+            let (rect, scroller) = if preview.corner {
                 let wide = (viewport.size.0 * 0.26).clamp(220.0, 480.0);
                 let high = wide * 9.0 / 16.0;
                 let x = viewport.size.0 - viewport.insets.right - wide - 16.0;
                 // Never over the bar at the top, however much the foot of the window takes.
                 let y = (viewport.size.1 - viewport.insets.bottom.max(lift) - high - 56.0).max(places.head.y);
-                (Rect::new(x, y, wide, high), Rect::new(x, y + high + 6.0, wide, 44.0), None)
+                (Rect::new(x, y, wide, high), None)
             } else {
-                (preview.rect, preview.controls, Some(0))
+                (preview.rect, Some(0))
             };
             if watch.is_some() || !preview.corner {
                 let shown = draw::Preview {
                     rect,
-                    controls,
                     scroller,
                     playing: on && watch.is_some_and(|watch| watch.started),
                     muted: preview.muted,
-                    off: false,
                     words: &words,
                     name,
                 };
@@ -2360,6 +2347,39 @@ impl Client {
     }
 
     /// One of live TV's own buttons. `false` when it is another's.
+    /// The guide's menu: the tools its page has, and what there is to say about the preview.
+    fn live_tools_menu(&mut self, ask: &mut Ask) {
+        let mut entries = self.live.tools.clone();
+        let shown = self.page().and_then(witty_page::Page::grid_preview).is_some();
+        let own: &[(&str, &str)] = if shown {
+            &[("Larger preview", "larger"), ("Smaller preview", "smaller"), ("Hide the preview", "hide")]
+        } else {
+            &[("Show the preview", "show"), ("Hide the preview", "hide")]
+        };
+        entries.extend(own.iter().map(|(label, what)| {
+            let action = witty_screens::Action::command("app.guide", *what);
+            ((*label).to_owned(), Deed { action, ..Deed::default() })
+        }));
+        if self.page().is_some_and(|page| page.document().personal.as_ref().is_some_and(|info| info.editable)) {
+            let action = witty_screens::Action::command(super::CUSTOMISE_OP, "");
+            entries.push(("Customise this page".into(), Deed { action, ..Deed::default() }));
+        }
+        let action = witty_screens::Action::command("refresh", "");
+        entries.push(("Ask for this page again".into(), Deed { action, ..Deed::default() }));
+        self.open_menu("Guide".into(), entries, ask);
+    }
+
+    /// An entry of the guide's menu about the preview.
+    pub(super) fn live_guide_own(&mut self, what: &str, ask: &mut Ask) {
+        let name = match what {
+            "larger" => draw::PREVIEW_LARGER,
+            "smaller" => draw::PREVIEW_SMALLER,
+            "hide" => draw::PREVIEW_HIDE,
+            _ => draw::PREVIEW_SHOW,
+        };
+        self.live_act(name, ask);
+    }
+
     pub(super) fn live_act(&mut self, name: &'static str, ask: &mut Ask) -> bool {
         let full = matches!(self.screen, Screen::Live);
         if full && let Some(at) = screens::numbered_by(name, screens::CHOOSE) {
@@ -2392,6 +2412,7 @@ impl Client {
                     self.live_watch(&channel, When::Now, Place::Full);
                 }
             }
+            draw::TOOLS => self.live_tools_menu(ask),
             draw::PREVIEW_SHOW => self.live_setting("guidePreview", json!("highlight")),
             draw::PREVIEW_HIDE => {
                 self.live_stop();
@@ -2597,4 +2618,37 @@ fn guide_settings(to: &str) -> Option<&str> {
     let page = to.strip_prefix("/settings/")?;
     let own = page.strip_prefix(MODULE).is_some_and(|rest| rest.starts_with('-'));
     (own && !page.contains(['/', '?'])).then_some(page)
+}
+
+/// Whether a page is the TV guide.
+pub(super) fn is_guide(document: &witty_screens::Document) -> bool {
+    fn guide(node: &witty_screens::Node) -> bool {
+        node.component == "TimeGrid" || node.children.iter().any(guide)
+    }
+    guide(&document.root)
+}
+
+/// A guide page sends its tools as a bar of buttons of its own, which takes rows from the guide: the buttons are taken
+/// out of it, to be offered from one menu. `None`: it isn't a guide.
+pub(super) fn guide_tools(document: &mut witty_screens::Document) -> Option<Vec<(String, Deed)>> {
+    fn take(node: &mut witty_screens::Node, in_dock: bool, tools: &mut Vec<(String, Deed)>) {
+        let in_dock = in_dock || node.component == "Dock";
+        node.children.retain_mut(|node| {
+            take(node, in_dock, tools);
+            if node.component == "Dock" {
+                return !node.children.is_empty();
+            }
+            if !in_dock || node.component != "Button" {
+                return true;
+            }
+            let Some(action) = &node.action else { return true };
+            let label = node.props.get("label").and_then(serde_json::Value::as_str).unwrap_or_default();
+            tools.push((label.to_owned(), Deed { action: (**action).clone(), ..Deed::default() }));
+            false
+        });
+    }
+    is_guide(document).then_some(())?;
+    let mut tools = Vec::new();
+    take(&mut document.root, false, &mut tools);
+    Some(tools)
 }
