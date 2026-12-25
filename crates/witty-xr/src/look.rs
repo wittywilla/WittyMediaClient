@@ -390,27 +390,11 @@ fn television(look: &mut Looking) -> Result<(), String> {
     look.wait(0.5)
 }
 
-const DEMO_HOME: &str = r#"{"continue": [{"item": {"id": "1", "title": "Harbor Run", "console": "gba"}, "lastPlayed": 100,
-"save": {"slot": 0}}, {"item": {"id": "2", "title": "Paper Knight", "console": "nes"}, "lastPlayed": 90},
-{"item": {"id": "3", "title": "Comet Post", "console": "ps1"}, "lastPlayed": 80}],
-"recent": [{"id": "4", "title": "Night Gardener", "console": "gb"}, {"id": "5", "title": "Tin Robot", "console": "snes"},
-{"id": "6", "title": "Moth Racer", "console": "gba"}, {"id": "7", "title": "Star Tide", "console": "ps1"}],
-"favourites": [], "shelves": []}"#;
-const DEMO_CONSOLES: &str = r#"[{"id": "gba", "short": "GBA", "name": "Wide handheld", "ready": true, "totalGames": 12, "media": "pocket"},
-{"id": "nes", "short": "NES", "name": "Eight bit", "ready": true, "totalGames": 30, "media": "cart"},
-{"id": "ps1", "short": "PS1", "name": "First disc", "ready": true, "totalGames": 8, "media": "disc"},
-{"id": "n64", "short": "N64", "name": "Sixty-four", "ready": false, "totalGames": 4, "media": "cart"}]"#;
-
-/// The set's knobs and remote keys at work, and WittyPlay's world on the window, each from the seat.
+/// The set's knobs and remote keys at work, each from the seat.
 fn controls_and_world(look: &mut Looking) -> Result<(), String> {
     use crate::sets::Era;
     use crate::tv::{Deed, Knob, Reception};
     look.settle()?;
-    look.stage.show_demo_world(DEMO_HOME, DEMO_CONSOLES);
-    look.input.hands[0] = None;
-    look.wait(2.0)?;
-    look.settle()?;
-    look.take("world-home", false)?;
     let room = Kind::Living;
     let mut see = |look: &mut Looking, name: &str, era: Era, deeds: &[Deed], behind: bool| -> Result<(), String> {
         look.prefs(|prefs| {

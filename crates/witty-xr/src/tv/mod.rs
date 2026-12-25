@@ -289,8 +289,6 @@ pub struct Tv {
     drawn: Option<(u64, Vec<String>, Option<String>)>,
     tag: Board,
     tagged: Option<(&'static str, Vec3)>,
-    /// How much larger the person asks text to be: the names of what is pointed at grow with it.
-    large: f32,
 }
 
 impl Default for Tv {
@@ -325,7 +323,6 @@ impl Default for Tv {
             drawn: None,
             tag: Board::new(Which::Bar, TAG_SCALE),
             tagged: None,
-            large: 1.0,
         }
     }
 }
@@ -880,9 +877,7 @@ impl Tv {
         aim: Option<(&Aim, Vec3)>,
         choice: &Choice,
         room: &Room,
-        large: f32,
     ) -> Result<(), String> {
-        self.large = large.clamp(1.0, 1.5);
         let found =
             aim.map(|(aim, _)| aim).filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
         let Some(aim) = found else {
@@ -1035,7 +1030,7 @@ impl Tv {
         }
         let light = Light { time: self.time, ..place::light(room.behind, at, choice.scale(), lamps) };
         painter.stand(Some((light, standing)));
-        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size, self.large));
+        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size));
         painter.tag(tag);
     }
 }

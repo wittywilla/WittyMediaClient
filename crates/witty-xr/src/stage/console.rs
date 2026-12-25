@@ -14,7 +14,7 @@ use crate::hands::{Edge, Input};
 use crate::render::Painter;
 use crate::sets;
 use crate::sets::draw::Standing;
-use crate::space::{Pose, Which};
+use crate::space::Pose;
 use crate::tv;
 
 /// Where the console's table stands: to the set's right by this share of the set's half width and a little more, and
@@ -76,11 +76,6 @@ impl Stage {
     /// A game was put in and its own screen is there.
     pub(super) fn console_runs(&self) -> bool {
         self.console.running.is_some()
-    }
-
-    /// A game plays on the app's own window, with no console: it was started there.
-    pub(super) fn window_plays(&self) -> bool {
-        !self.console_runs() && self.hosted.app().game_stage() == Some(GameNow::Playing)
     }
 
     /// Its picture is coming, and what the hands do is the game's.
@@ -229,11 +224,8 @@ impl Stage {
         out: &mut Out,
     ) -> bool {
         self.console.aim[at] = None;
-        if self.menu_open || self.hint || self.typing.is_some() {
+        if self.console.stand.model().is_none() || self.menu_open || self.hint || self.typing.is_some() {
             return false;
-        }
-        if self.console.stand.model().is_none() {
-            return self.window_hand(at, menu, out);
         }
         let reach = self.console_reach(at);
         let mut came = Came::default();
@@ -278,24 +270,9 @@ impl Stage {
         true
     }
 
-    /// A hand while a game plays on the window: it is the game's unless it points at the row under the window, at the
-    /// set or at the keyboard. Returns whether the game has it.
-    fn window_hand(&mut self, at: usize, menu: bool, out: &mut Out) -> bool {
-        let elsewhere = self.hands[at].on.is_some_and(|(which, _)| which != Which::App);
-        if !self.window_plays() || elsewhere || self.telly.aim[at].is_some() || self.hands[at].hold.is_some() {
-            return false;
-        }
-        if menu {
-            self.toggle_menu();
-        }
-        self.point(at, out);
-        true
-    }
-
     /// The two controllers, and a paired gamepad, as the one controller the game has.
     pub(super) fn console_pads(&mut self, input: &Input) {
-        let window = self.window_plays();
-        if !self.console_plays() && !window {
+        if !self.console_plays() {
             self.console.sent = None;
             self.console.keys = [0.0; 17];
             return;
@@ -306,7 +283,7 @@ impl Stage {
                 && !self.hint
                 && self.console.aim[at].is_none()
                 && self.telly.aim[at].is_none()
-                && self.hands[at].on.is_none_or(|(which, _)| window && which == Which::App)
+                && self.hands[at].on.is_none()
                 && self.hands[at].hold.is_none()
         };
         let mut press = |button: usize, by: f32| pad.buttons[button] = pad.buttons[button].max(by);
