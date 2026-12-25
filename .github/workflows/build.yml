@@ -6,12 +6,8 @@
 #   Android phones and Android TV       android: the same APKs serve both
 #   iPhone and iPad, Apple TV           apple
 #
-# The iOS and tvOS results are "AltStore-style" IPAs. An .ipa is only a zip whose top folder is
-# Payload/<App>.app. AltStore, SideStore and Sideloadly take an unsigned IPA like that and sign it
-# themselves on install, with the user's own Apple ID, so no provisioning profile, _CodeSignature or
-# SwiftSupport folder needs to be in it. The archive is made with code signing switched off and the
-# Payload is zipped by hand: xcodebuild -exportArchive isn't used, because it insists on signing.
-# apple/scripts/package-ipas.sh does it, here and in the release.
+# The iOS and tvOS results are unsigned IPAs of the Rust app, made by apple.yml, here and in the release: AltStore,
+# SideStore and Sideloadly sign one on install, with the user's own Apple ID.
 #
 # What the release workflow signs and publishes is the owner's job.
 name: build
@@ -88,100 +84,11 @@ jobs:
         working-directory: apple/WittyKit
         run: swift test
 
-  # iPhone/iPad and Apple TV, archived with signing off and packed into AltStore-style IPAs (see the top of
-  # this file). The iOS one is a single file for iPhone and iPad. The tvOS one is the sideload artifact for
-  # an Apple TV; AltStore itself installs only to iOS/iPadOS, so on tvOS it needs a tool that can sign and
-  # install there (Xcode, or a developer account), and it isn't in the AltStore source.
   apple:
     if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
-    runs-on: macos-latest
-    timeout-minutes: 60
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; else version="dev-${GITHUB_SHA::8}"; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Building $version"
-      - name: Xcode version
-        run: xcodebuild -version
-      - name: Install XcodeGen
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
-          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
-      # Wittyconnect, which reaches a server from away, is built from the server's source: the apps build
-      # without it when that isn't to be had, and then can't connect from away. Before the project is
-      # generated, which picks up the notices file written beside the library.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          repository: wittywilla/WittyMediaServer
-          # The server's branch of the same name as this release branch (v0.8.0-alpha), else its default.
-          ref: ${{ startsWith(github.base_ref, 'v0.') && github.base_ref || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v0.') && github.ref_name) || '' }}
-          path: .server
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: .server/go.mod
-          cache: false
-      - name: Build Wittyconnect from the server's source
-        env:
-          WITTYMEDIASERVER_SRC: .server
-        run: bash apple/scripts/build-wittyconnect.sh --if-available
-      - name: Generate the Xcode project
-        run: bash apple/scripts/generate.sh
-      - name: Resolve Swift packages
-        working-directory: apple
-        run: xcodebuild -resolvePackageDependencies -project WittyMedia.xcodeproj -scheme WittyMedia-iOS -skipPackagePluginValidation -skipMacroValidation
-      # Archives both apps with signing off, packs each as Payload/<App>.app, and checks the files: one
-      # IPA for iPhone and iPad together, one for Apple TV with its Top Shelf extension.
-      - name: Archive and pack the AltStore-style IPAs
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: bash apple/scripts/package-ipas.sh "$VERSION" "$RUNNER_TEMP"
-      # The release publishes this as apps.json. Here it only proves the script on a real build: its
-      # download address points at a release that doesn't exist.
-      - name: Write the AltStore source
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          node scripts/altstore-source.mjs \
-            --ipa "apple/build/wittymediaclient-$VERSION-ios.ipa" --tag "v$VERSION" \
-            --info apple/build/ios-Info.json --entitlements apple/build/ios-entitlements.json \
-            --project apple/project.yml --out apple/build/apps.json
-          cat apple/build/apps.json
-      - name: Zip the archives
-        working-directory: apple/build
-        run: |
-          for a in *.xcarchive; do zip -qry "${a%.xcarchive}.xcarchive.zip" "$a"; done
-          ls -la ./*.xcarchive.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-apple-ipa
-          path: |
-            apple/build/*.ipa
-            apple/build/apps.json
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-apple-archives
-          path: apple/build/*.xcarchive.zip
-          if-no-files-found: warn
-          retention-days: 7
-      - name: Keep the build logs on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-apple-logs
-          path: ${{ runner.temp }}/archive-*.log
-          if-no-files-found: ignore
-          retention-days: 7
+    uses: ./.github/workflows/apple.yml
 
   summary:
     needs: [desktop, android, wittykit-linux, apple]
