@@ -993,7 +993,8 @@ mod tests {
         let touch = Touch::of(era, &set);
         let tv =
             Tv { here: Some((era, touch)), held_remote: era, turned: vec![0.0; parts(era).len()], ..Tv::default() };
-        let choice = Choice { stands: true, era, ..Choice::default() };
+        // The tests reach for its knobs in its own measures.
+        let choice = Choice { stands: true, era, size: 1.0, ..Choice::default() };
         (tv, choice, Room { behind: Behind::Real, origin: Pose::IDENTITY, floor: 0.0, hand: None })
     }
 
