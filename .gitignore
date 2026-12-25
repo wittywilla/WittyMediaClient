@@ -1,6 +1,4 @@
 node_modules/
-desktop/connect/
-desktop/out/
 android/.gradle/
 android/build/
 android/app/build/
@@ -17,11 +15,9 @@ go.work
 go.work.sum
 .claude/
 .dev-modules
-desktop/out-upgrade/
 apple/build-logs/
 apple/build/
 *.bundle
-desktop/bin/
 apple/Frameworks/
 apple/WittyKit/Tests/WittyKitTests/Fixtures/sdui/
 shared/connect/e2e/test-results/

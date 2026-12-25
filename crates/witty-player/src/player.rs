@@ -135,6 +135,8 @@ pub struct Player {
     /// Heard on the sound device, or played in silence.
     heard: bool,
     agent: Agent,
+    /// For module streams: the start of their addresses, and an agent that signs in.
+    signed: Option<(String, Agent)>,
     shared: Arc<Shared>,
     /// The picture last handed to the window.
     frame: Option<Arc<VideoFrame>>,
@@ -162,6 +164,7 @@ impl Player {
             engine: None,
             heard,
             agent: remote::agent(),
+            signed: None,
             shared: Arc::new(Shared::default()),
             frame: None,
             volume: 1.0,
@@ -210,6 +213,22 @@ impl Player {
         *lock(&self.shared.wake) = Some(Arc::from(wake));
     }
 
+    /// Who is signed in, and where. A module's stream (a live channel) is only given to them, so the sign-in goes
+    /// with what is asked of those, and of nothing else.
+    pub fn sign_in(&mut self, sign_in: Option<(&str, &str)>) {
+        self.signed = sign_in.map(|(server, token)| {
+            (format!("{}/api/v2/module-transcodes/", server.trim_end_matches('/')), remote::agent_as(token))
+        });
+    }
+
+    /// What this address is asked with.
+    fn agent_for(&self, url: &str) -> ureq::Agent {
+        match &self.signed {
+            Some((streams, agent)) if url.starts_with(streams.as_str()) => agent.clone(),
+            _ => self.agent.clone(),
+        }
+    }
+
     /// Opens an address, `file://` for a copy on this device, and plays it from `start` seconds.
     pub fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         let engine = self.engine();
@@ -239,7 +258,7 @@ impl Player {
         }
         url::Url::parse(url).map_err(|error| format!("The film's address is wrong: {error}."))?;
         lock(&self.shared.opened).asking = true;
-        let (agent, shared, url) = (self.agent.clone(), self.shared.clone(), url.to_owned());
+        let (agent, shared, url) = (self.agent_for(url), self.shared.clone(), url.to_owned());
         std::thread::Builder::new()
             .name("witty-open".into())
             .spawn(move || {
@@ -288,7 +307,7 @@ impl Player {
             *opened = Opened { generation: opened.generation + 1, asking: true, ..Opened::default() };
             opened.generation
         };
-        let (agent, shared, url) = (self.agent.clone(), self.shared.clone(), url.to_owned());
+        let (agent, shared, url) = (self.agent_for(url), self.shared.clone(), url.to_owned());
         std::thread::Builder::new()
             .name("witty-live".into())
             .spawn(move || {

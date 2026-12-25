@@ -22,7 +22,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES = [('android', '.kt'), ('apple', '.swift'), ('desktop', '.html')]
+SOURCES = [('android', '.kt'), ('apple', '.swift')]
 SKIP_DIRS = {'build', '.gradle', 'DerivedData', '.build', 'Pods', 'node_modules'}
 
 

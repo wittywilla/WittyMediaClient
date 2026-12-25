@@ -97,6 +97,7 @@ pub fn agent_as(token: &str) -> Agent {
                 next.handle(request)
             },
         )
+        .middleware(crate::way::ByWay)
         .build()
         .into()
 }

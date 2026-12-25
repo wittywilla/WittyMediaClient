@@ -116,6 +116,10 @@ impl Engine for Wmp {
         self.player.open_live(url, from)
     }
 
+    fn sign_in(&mut self, sign_in: Option<(&str, &str)>) {
+        self.player.sign_in(sign_in);
+    }
+
     fn live(&self) -> Option<LiveWindow> {
         self.player.live()
     }
