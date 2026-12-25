@@ -233,7 +233,8 @@ impl Client {
         let Some(film) = &mut self.film else { return };
         let place = film.view.place;
         film.status.position = place;
-        if film.local.is_some() {
+        // A module's stream is no title of the server's to ask for again: its own address is opened once more.
+        if film.local.is_some() || film.item.is_empty() {
             let place = film.view.filterer.allowed(place, false, film.duration);
             film.view.sent(film.status.position, place, Instant::now());
             if let Some(player) = &mut self.player {
