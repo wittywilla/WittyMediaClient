@@ -11,6 +11,8 @@ import android.app.PictureInPictureParams;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -31,11 +33,28 @@ import java.util.ArrayList;
 public final class Main extends NativeActivity {
     private static final int MICROPHONE = 8;
 
+    /** Another network, such as Wi-Fi after mobile data: what waited for it goes on. */
+    private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
+        private boolean first = true;
+
+        @Override
+        public void onAvailable(Network now) {
+            // The one the app started on is no news.
+            if (!first) {
+                Playing.heard("network", 0);
+            }
+            first = false;
+        }
+    };
+
     @Override
     protected void onCreate(Bundle saved) {
         // Java's own native methods are looked for in libraries Java loaded.
         System.loadLibrary("witty_client");
+        // Before the library opens the list of downloads: a job that was carrying them on ends.
+        FetchJob.stop(getApplicationContext());
         super.onCreate(saved);
+        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(network);
         NotesJob.plan(getApplicationContext());
         getWindow().getDecorView().setOnDragListener(this::dragged);
         // From Android 17 a server on the local network is reached only with the person's leave.
@@ -260,6 +279,7 @@ public final class Main extends NativeActivity {
     @Override
     protected void onDestroy() {
         forget();
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network);
         super.onDestroy();
     }
 

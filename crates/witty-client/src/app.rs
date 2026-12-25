@@ -1673,6 +1673,7 @@ impl Client {
         (top.flying, top.form, top.problem) = (true, Some(form), None);
         let window = self.window(&viewport);
         let folder = self.folder.clone();
+        let can_keep = !viewport.tv && self.downloads.allowed();
         self.work.start(move || {
             let mut from_here = false;
             let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
@@ -1687,6 +1688,9 @@ impl Client {
                 name_page(&mut document);
                 if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
                     api.add_album_extras(item, &mut document);
+                }
+                if can_keep && !from_here {
+                    downloads::add_download_button(&mut document);
                 }
                 document
             });
@@ -1828,6 +1832,13 @@ impl Client {
         if router::resolve(&self.routes, to).is_none() {
             if self.server_route(to) {
                 return;
+            }
+            // A module's notice may name a page only the web has: the module's own page here, or the list.
+            if to.starts_with("/modules/") {
+                return match self.routes.stand_in(to) {
+                    Some(page) => self.go(&page),
+                    None => self.open_notifications(),
+                };
             }
             log::warn!("Nothing opens {} yet", to.split('#').next().unwrap_or_default());
             return;
@@ -2501,6 +2512,7 @@ impl Client {
         self.film = None;
         self.show = None;
         self.hear_ended();
+        self.tend_downloads();
         if matches!(self.screen, Screen::Player) {
             self.settle();
         }

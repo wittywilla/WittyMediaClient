@@ -373,6 +373,7 @@ impl Client {
         }
         self.tell_system();
         self.own.system.fetching(self.downloads.current());
+        self.own.system.fetch_later(self.downloads.plan());
         self.fill_shelf();
     }
 
@@ -396,6 +397,7 @@ impl Client {
     /// The device woke, or the app came back on the screen: what the network took away is asked for again.
     fn awake_again(&mut self) {
         self.mend_now();
+        self.downloads.nudge();
         // The way in from away is looked at again: the network may not be the one it was.
         self.away_lost();
         if let Some(offline) = &mut self.offline {

@@ -5,7 +5,7 @@ use witty_client_api::types::PlaybackWork;
 /// What to say when it doesn't keep up. Nothing when it does, or when the server is still getting going.
 pub fn falling_behind(work: &PlaybackWork, speed: f64) -> Option<String> {
     let pace = &work.pace;
-    if pace.keeping_up || pace.speed_percent <= 0 {
+    if pace.keeping_up || pace.preparing || pace.speed_percent <= 0 {
         return None;
     }
     let makes = f64::from(pace.speed_percent) / 100.0;
@@ -32,7 +32,7 @@ pub enum Step {
 /// smaller size while there is one, and after that the fastest of `speeds` it makes, but not under the usual speed.
 pub fn answer(work: &PlaybackWork, speed: f64, again: bool, smaller: bool, speeds: &[f64]) -> Option<Step> {
     let pace = &work.pace;
-    if !again || pace.keeping_up || pace.speed_percent <= 0 || !pace.fastest {
+    if !again || pace.keeping_up || pace.preparing || pace.speed_percent <= 0 || !pace.fastest {
         return None;
     }
     if smaller {
@@ -68,6 +68,14 @@ mod tests {
             "pace": {"speedPercent": makes, "ratePercent": 200, "leadSeconds": 0, "keepingUp": false, "fastest": fastest, "preparing": false},
         });
         serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn a_first_piece_still_being_made_changes_nothing() {
+        let mut starting = behind(50, true);
+        starting.pace.preparing = true;
+        assert_eq!(falling_behind(&starting, 1.0), None);
+        assert_eq!(answer(&starting, 1.0, true, true, &[1.0]), None);
     }
 
     #[test]

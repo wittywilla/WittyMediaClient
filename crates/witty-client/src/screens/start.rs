@@ -41,17 +41,17 @@ const QR: &str = "outline:M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8zM15 5v4h4V5zM3 13h8
 /// What the code that this device shows is for.
 const SHOWN_CODE: &str = "With your phone, or a server away from here.";
 const INVITED_BY_FILE: &str = "Use an invitation you were sent.";
-const LOOKING: &str = "Servers on your network show up here as they answer.";
+const LOOKING: &str = "Servers show up here as they answer.";
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
 /// What to do when no server is found.
-const TO_TRY: &str = "Check that your server is on and on the same network as this device; a guest Wi-Fi often keeps devices apart. A server elsewhere is reached by its address.";
+const TO_TRY: &str = "Check the server is on and on this Wi-Fi, or type its address.";
 /// What to do about a server on the list that doesn't answer.
 const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
 /// What the first start says under its heading, where there is no server at all yet.
-const FIRST_LEAD: &str = "This app plays the movies, shows and music kept on a WittyMediaServer. You need one to start.";
-const OWN_SERVER: &str = "Install WittyMediaServer on a computer at home and add your media to it. It then appears on this page.";
-const THEIR_SERVER: &str = "Ask the person who runs it for an invitation, its address or a code. Then use it below.";
+const FIRST_LEAD: &str = "Plays the movies, shows and music on your WittyMediaServer.";
+const OWN_SERVER: &str = "Install it on a computer at home. It then shows up here.";
+const THEIR_SERVER: &str = "Ask its owner for an invitation, address or code.";
 /// The button that opens the server project's own page, and where that is.
 pub const GET_SERVER: &str = "start/get-server";
 pub const SERVER_PAGE: &str = "https://github.com/wittywilla/WittyMediaServer";

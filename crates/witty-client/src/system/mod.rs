@@ -304,6 +304,9 @@ pub trait System {
     /// behind is asked to keep this one, and shows it quietly.
     fn fetching(&mut self, _what: Option<(String, Option<u8>)>) {}
 
+    /// What is still to be fetched or looked after, for a system that carries on with the app closed.
+    fn fetch_later(&mut self, _plan: crate::downloads::Plan) {}
+
     /// Where the pictures named in the rows are, for a system that has to copy them.
     fn shelf_pictures(&mut self, _folder: &std::path::Path) {}
 }
