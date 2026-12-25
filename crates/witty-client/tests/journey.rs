@@ -583,6 +583,12 @@ fn live_events_ask_for_home_again() {
 }
 
 /// Whether the frame's menu is drawn.
+fn dbg_walk(tag: &str, scene: &Scene, reached: &std::collections::HashSet<NodeId>) {
+    for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
+        eprintln!("WALK {tag} {} {:?} {:?} {:?} {:?}", reached.contains(&node.id), node.id, node.access.as_ref().map(|a| &a.label), node.focus.as_ref().map(|f| &f.group), (node.rect.x as i32, node.rect.y as i32, node.rect.w as i32, node.rect.h as i32));
+    }
+}
+
 fn has_frame(scene: &Scene) -> bool {
     scene.nodes.iter().any(|node| {
         node.focus.as_ref().is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
@@ -1869,6 +1875,7 @@ fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
                 todo.extend(sam.app.next(&sam.scene, from, direction));
             }
         }
+        if !(seen.contains(&open) && seen.contains(&close)) { dbg_walk(look, &sam.scene, &seen); }
         assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons");
     }
 }
@@ -2413,6 +2420,7 @@ fn focus_walks_between_the_page_and_the_menu_for_every_shape_of_window() {
         // From the page, the keys come to the menu; from the menu, back to the page.
         let from_page = sam.reachable_from(start);
         let menu: Vec<NodeId> = from_page.iter().copied().filter(|id| sam.in_frame(*id)).collect();
+        if menu.is_empty() { dbg_walk(name, &sam.scene, &from_page); }
         assert!(!menu.is_empty(), "{name}: the keys never reach the menu");
         let from_menu = sam.reachable_from(menu[0]);
         assert!(from_menu.iter().any(|id| !sam.in_frame(*id)), "{name}: the keys never leave the menu");
@@ -2764,6 +2772,7 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
             focusable && label.is_some_and(|label| !label.is_empty()),
             "{id:?} can't be used with keys or a screen reader"
         );
+        if !reached.contains(&id) { dbg_walk("tiles", &sam.scene, &reached); }
         assert!(reached.contains(&id), "keys never reach {id:?}");
     }
 }

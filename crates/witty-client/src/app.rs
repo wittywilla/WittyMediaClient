@@ -5310,6 +5310,11 @@ impl App for Client {
     }
 
     fn alarm(&self) -> Option<Instant> {
+        if std::env::var_os("WITTY_ALARMS").is_some() {
+            let now = Instant::now();
+            macro_rules! say { ($($e:expr),*) => { $( if let Some(at) = $e { if at < now + std::time::Duration::from_millis(900) { eprintln!("ALARM {} {:?}", stringify!($e), at.saturating_duration_since(now)); } } )* } }
+            say!(self.saver_alarm(), self.world_alarm(), self.airing_alarm(), self.keeping_alarm(), self.connect_alarm(), self.remote_alarm(), self.party_alarm(), self.away_alarm(), self.playing_alarm(), self.streams_alarm(), self.system_alarm(), self.doing_alarm(), self.clock_due, self.notes_alarm(), self.page_due(), self.modules_alarm(), self.photo_alarm(), self.reader_alarm(), self.live_alarm(), self.search_alarm(), self.page_alarm(), self.hear_alarm(), self.tv_alarm(), self.time_alarm(), self.toast.as_ref().map(|(.., until)| *until), self.show.as_ref().and_then(Show::alarm), self.film.as_ref().map(|film| film.next_tick));
+        }
         let saver = self.saver_alarm();
         let screen = match &self.screen {
             Screen::Pair(code) => code.alarm(),
