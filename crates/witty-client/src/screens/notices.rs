@@ -95,10 +95,17 @@ pub fn count(scene: &mut Scene, theme: &Theme, bell: NodeId, unread: i64) {
     let side = (at.h * 0.42).clamp(14.0, 30.0);
     let width = side + (words.len() as f32 - 1.0) * side * 0.4;
     // On a row of a list the count stands on the row, at its far end; on a bell of its own, on the bell's corner.
-    let row = at.w > at.h * 2.0;
+    let row = at.w > at.h * 3.5;
     let in_from = if row { side * 0.6 } else { 0.0 };
-    let x = if crate::words::mirrored() { at.x + in_from } else { at.right() - width - in_from };
-    let y = if row { at.y + (at.h - side) / 2.0 } else { at.y };
+    // A bell with its name beside it is wider than it is high: the count hangs over the corner, clear of the word.
+    let over = !row && at.w > at.h * 1.2;
+    let inside = if over { width * 0.45 } else { width };
+    let x = if crate::words::mirrored() { at.x + in_from - (width - inside) } else { at.right() - inside - in_from };
+    let y = match () {
+        () if row => at.y + (at.h - side) / 2.0,
+        () if over => (at.y - side * 0.4).max(0.0),
+        () => at.y,
+    };
     let rect = Rect::new(x, y, width, side);
     let paint = Paint::Box { fill: Fill::Solid(theme.danger), radius: side / 2.0, border: None };
     scene.push("bell/count", rect, None, paint);

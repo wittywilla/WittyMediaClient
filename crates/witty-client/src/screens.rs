@@ -1381,8 +1381,8 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         playing::stopped(&mut scene, viewport, theme, size, stopped);
         return scene;
     }
-    if playing.view.waiting {
-        playing::waiting(&mut scene, viewport, size);
+    if let Some(waited) = playing.view.waiting {
+        playing::waiting(&mut scene, viewport, size, waited);
     }
     if let Some(card) = &playing.next {
         next_card(&mut scene, viewport, theme, size, card);
