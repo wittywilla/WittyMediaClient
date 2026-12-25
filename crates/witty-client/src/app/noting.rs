@@ -217,12 +217,18 @@ impl Client {
         let Some(card) = self.cards.close() else { return true };
         let Some(button) = card.actions.get(at).cloned() else { return true };
         if let Some(api) = self.api.clone() {
-            let (ids, action) = (card.ids.clone(), button.action);
+            let (ids, action, answer) = (card.ids.clone(), button.action, button.answer.clone());
             self.work.start(move || {
                 for id in ids {
                     match action {
                         Action::Later => drop(api.note_later(id)),
                         Action::Dismiss => drop(api.note_dismissed(id)),
+                        Action::Answer => {
+                            if let Some(answer) = answer.as_deref() {
+                                drop(api.note_answer(id, answer));
+                            }
+                            api.note_read(id);
+                        }
                         _ => api.note_read(id),
                     }
                 }

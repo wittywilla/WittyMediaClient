@@ -6431,7 +6431,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.101.0",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -9007,7 +9007,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -11159,7 +11159,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5fb17c13842e0978816d89000eca9e23c2ca7411#5fb17c13842e0978816d89000eca9e23c2ca7411"
 dependencies = [
  "bytes",
  "http",
@@ -11376,7 +11376,7 @@ dependencies = [
 [[package]]
 name = "witty-voice"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5fb17c13842e0978816d89000eca9e23c2ca7411#5fb17c13842e0978816d89000eca9e23c2ca7411"
 dependencies = [
  "realfft",
 ]
@@ -11454,7 +11454,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5fb17c13842e0978816d89000eca9e23c2ca7411#5fb17c13842e0978816d89000eca9e23c2ca7411"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -11665,7 +11665,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5fb17c13842e0978816d89000eca9e23c2ca7411#5fb17c13842e0978816d89000eca9e23c2ca7411"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -11677,7 +11677,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=b5f2b3abeccf60e41aa7212665fd6ef44f267cf3#b5f2b3abeccf60e41aa7212665fd6ef44f267cf3"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5fb17c13842e0978816d89000eca9e23c2ca7411#5fb17c13842e0978816d89000eca9e23c2ca7411"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -12280,7 +12280,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.30.1",
+ "nix 0.31.4",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",

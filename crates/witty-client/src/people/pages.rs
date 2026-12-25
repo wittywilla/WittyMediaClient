@@ -4,6 +4,7 @@ use witty_client_api::types::{Account, Picture, RatedKind, RatingSystem, Role, S
 
 use super::avatar::{self, Avatar, COLOURS, SHAPES};
 use super::limits::{self, AGES, Clock, Day, Draft, FEATURES, Genres, Kind, Named, Treat, age_words};
+use super::titles;
 use super::{Do, EXTRA, Line, Page, Read, Room, role_words, when};
 use crate::settings::{Chip, Field, Item, LEAST_PASSWORD, Press, Tile, Tone};
 use crate::settings_icons;
@@ -56,6 +57,7 @@ impl Room {
                 items
             }
             Page::Over => self.over(),
+            Page::AskTitle => self.ask_title(idle),
             Page::Parent => self.parent(idle),
             Page::LeaveByPin => vec![
                 quiet("This profile is kept on this device. A parent lets it go with the PIN."),
@@ -121,8 +123,30 @@ impl Room {
         if asks && asked.is_none_or(|asked| asked.given.is_some()) {
             chips.push(chip("Ask for more time", Do::AskMore));
         }
+        // Only where the limits say a child may ask for a title.
+        if self.mine.may_ask_for_titles() {
+            chips.push(chip("Ask for a title", Do::Open(Page::AskTitle)));
+        }
         chips.push(chip("Switch profile", Do::SwitchProfile));
         items.push(Item::Chips(chips));
+        items
+    }
+
+    /// Asks a parent for one title. Nothing is offered unless the limits say a child may; what was asked is listed
+    /// with its state, and a state that can't be read is shown as waiting, never as yes.
+    fn ask_title(&self, idle: bool) -> Vec<Item> {
+        if !self.mine.may_ask_for_titles() {
+            return vec![quiet("Titles can't be asked for on this profile.")];
+        }
+        let mut items = vec![
+            quiet("Say the title as you call it. A parent answers yes, no, or not in time."),
+            self.line(Line::Words, "The title"),
+            Item::Chips(vec![
+                chip("Ask", Do::SendTitle).works(idle),
+                chip("Check the answers", Do::CheckTitles).works(idle),
+            ]),
+        ];
+        items.extend(self.asked_titles.iter().map(|one| quiet(format!("{}: {}", one.words, title_state(one)))));
         items
     }
 
@@ -731,4 +755,15 @@ pub fn today(time: &ScreenTime) -> Vec<String> {
         }
     }
     words
+}
+
+/// What a request for a title says, in the child's words.
+fn title_state(one: &titles::Request) -> &'static str {
+    match one.state {
+        titles::State::Yes if one.once == Some(true) => "yes, for one viewing",
+        titles::State::Yes => "yes",
+        titles::State::No => "no, not this time",
+        titles::State::Ended => "ended, nobody answered in time",
+        titles::State::Waiting | titles::State::Unknown => "waiting for a parent",
+    }
 }

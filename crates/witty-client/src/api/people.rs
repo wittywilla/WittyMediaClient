@@ -12,7 +12,7 @@ use super::{Api, Failed, SignIn};
 use crate::people::history;
 use crate::people::limits::Named;
 use crate::people::mine::Mine;
-use crate::people::{Ask, Choices, Parent, Told, report, switches};
+use crate::people::{Ask, Choices, Parent, Told, report, switches, titles};
 
 /// How long the server has to answer a call that the generated ones don't have yet.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -96,6 +96,8 @@ impl Api {
                     Told::Asked(crate::people::mine::Asked { minutes: asked.minutes, given: asked.given })
                 })
             }
+            Ask::TitleRequests => self.title_requests().map(Told::Titles),
+            Ask::RequestTitle(words, item) => self.request_title(words, item.as_deref()).map(Told::TitleAsked),
             Ask::Mine => self.mine().map(Told::Mine),
             Ask::History(want) => self.history(want).map(Told::History),
             Ask::ClearHistory(None) => {
@@ -197,6 +199,36 @@ impl Api {
             log::warn!("The server didn't hear that the parent is done: {error}");
         }
         given
+    }
+
+    /// Refused before any call unless this profile may ask for titles, as its limits say.
+    fn may_ask_titles(&self) -> Result<(), Failed> {
+        if self.mine()?.may_ask_for_titles() {
+            Ok(())
+        } else {
+            Err(said("Titles can't be asked for on this profile."))
+        }
+    }
+
+    /// What this profile has asked for, as the server keeps it. A state that can't be read is left out.
+    fn title_requests(&self) -> Result<Vec<titles::Request>, Failed> {
+        self.may_ask_titles()?;
+        let answer = self.within(LIMIT, "GET", "/api/v2/me/title-requests", None)?;
+        titles::read(&answer).ok_or_else(|| said(UNREAD))
+    }
+
+    /// Asks a parent for one title. Refused here, not sent, when the words don't fit or titles can't be asked for.
+    fn request_title(&self, words: &str, item: Option<&str>) -> Result<titles::Request, Failed> {
+        if !titles::words_fit(words) {
+            return Err(said("Say the title in up to 200 letters."));
+        }
+        self.may_ask_titles()?;
+        let body = titles::ask_body(words, item);
+        let answer = self.within(LIMIT, "POST", "/api/v2/me/title-requests", Some(&body))?;
+        serde_json::from_slice::<titles::Request>(&answer).map_err(|error| {
+            log::warn!("The title request can't be read: {error}");
+            said(UNREAD)
+        })
     }
 
     /// Signs out every device of this account but this one. One that couldn't be is an error: "everywhere" is never said

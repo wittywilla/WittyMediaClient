@@ -395,6 +395,8 @@ impl Api {
                     auth: self.token().map(|token| format!("Bearer {}", token.expose())),
                 }))
             }
+            // It is not coming: said as a failure, never as one still in progress.
+            OfflineState::Failed => Err("The server couldn't make this copy.".to_owned()),
             OfflineState::Making | OfflineState::Queued | OfflineState::Unknown => Ok(Prepared::Making {
                 progress: copy.progress,
                 position: copy.position,

@@ -34,6 +34,9 @@ pub struct Mine {
     /// What was asked for in more time today, if anything.
     #[serde(default)]
     pub time_asked: Option<Asked>,
+    /// Whether titles may be asked for from this profile. Missing, or anything but true, is no.
+    #[serde(rename = "mayAskForTitles", default)]
+    may_ask_for_titles: Option<bool>,
     /// Leaving this profile takes that PIN. `None`: the server didn't say, which counts as yes.
     #[serde(default)]
     pin_to_leave: Option<bool>,
@@ -57,6 +60,11 @@ impl Mine {
 
     pub fn may(&self, feature: &str) -> bool {
         self.features.get(feature).and_then(Value::as_bool) == Some(true)
+    }
+
+    /// Whether a child may ask a parent for a title. Unknown is not.
+    pub fn may_ask_for_titles(&self) -> bool {
+        self.may_ask_for_titles == Some(true)
     }
 
     pub fn pin_to_leave(&self) -> bool {
@@ -148,5 +156,14 @@ mod tests {
         let limits = Mine::read(answer.as_bytes()).unwrap().as_limits();
         assert_eq!(limits.off, Some(Vec::new()));
         assert_eq!(limits.kept_on_device, Some(false));
+    }
+
+    #[test]
+    fn titles_may_be_asked_for_only_when_the_server_says_so() {
+        assert!(Mine::read(br#"{"features":{},"mayAskForTitles":true}"#).unwrap().may_ask_for_titles());
+        for no in [r#"{"features":{}}"#, r#"{"features":{},"mayAskForTitles":false}"#, r#"{"features":{},"mayAskForTitles":"yes"}"#] {
+            assert!(Mine::read(no.as_bytes()).is_none_or(|mine| !mine.may_ask_for_titles()), "{no}");
+        }
+        assert!(!Mine::default().may_ask_for_titles());
     }
 }
