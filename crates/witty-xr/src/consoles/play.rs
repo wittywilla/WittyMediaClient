@@ -4,7 +4,7 @@
 
 use glam::{Quat, Vec3};
 
-use super::{Button, Control, Dock, Door, Medium, Model, home};
+use super::{Button, Control, Dock, Door, Medium, Model, home, places};
 
 /// How near the slot a game is let go and still goes in, in metres.
 pub const SNAP: f32 = 0.075;
@@ -40,8 +40,8 @@ pub struct Game {
     /// Where it is drawn.
     pub pos: Vec3,
     pub turn: Quat,
-    /// Its number in the rack, among those of its width.
-    place: usize,
+    /// Its row and column in the rack.
+    place: (usize, usize),
     /// How it is held: from the hand to it.
     grip: (Vec3, Quat),
 }
@@ -93,17 +93,13 @@ pub struct Play {
 impl Play {
     /// A console with these games beside it, `id` and medium, as far as the rack holds them.
     pub fn new(model: Model, games: impl IntoIterator<Item = (String, Medium)>) -> Self {
-        let mut taken = [0_usize; 2];
+        let games: Vec<_> = games.into_iter().filter(|(_, medium)| model.accepts(*medium)).collect();
+        let media: Vec<Medium> = games.iter().map(|game| game.1).collect();
         let games = games
             .into_iter()
-            .filter(|(_, medium)| model.accepts(*medium))
-            .filter_map(|(id, medium)| {
-                let wide = usize::from(medium.size().x > 0.125);
-                let place = taken[wide];
-                taken[wide] += 1;
-                if place >= if wide == 1 { 3 } else { 6 } {
-                    return None;
-                }
+            .zip(places(&media))
+            .filter_map(|((id, medium), place)| {
+                let place = place?;
                 let (pos, turn) = home(medium, place);
                 Some(Game { id, medium, at: Where::Rack, pos, turn, place, grip: (Vec3::ZERO, Quat::IDENTITY) })
             })
@@ -404,7 +400,7 @@ mod tests {
         play.release(1);
         pass(&mut play, 1.0);
         assert_eq!(play.games[0].at, Where::Rack);
-        assert_eq!(play.games[0].pos, home(Medium::Cartridge, 0).0);
+        assert_eq!(play.games[0].pos, home(Medium::Cartridge, (0, 0)).0);
     }
 
     #[test]

@@ -210,13 +210,41 @@ impl Model {
     }
 }
 
-/// Where the `n`th game stands in the rack: in front first, two beside each other where they are small.
-pub fn home(medium: Medium, n: usize) -> (Vec3, Quat) {
+/// The rack's rows.
+const ROWS: usize = 3;
+
+/// Too wide to have another beside it.
+fn alone(medium: Medium) -> bool {
+    medium.size().x > 0.125
+}
+
+/// Which row and column each of these gets, in their order: the low ones in front, so that nothing hides a label, two beside
+/// each other where they are narrow, and none for what the rack has no room for.
+pub fn places(media: &[Medium]) -> Vec<Option<(usize, usize)>> {
+    let mut order: Vec<usize> = (0..media.len()).collect();
+    order.sort_by(|&a, &b| media[a].size().y.total_cmp(&media[b].size().y));
+    let mut places = vec![None; media.len()];
+    let (mut row, mut column) = (0, 0);
+    for k in order {
+        if alone(media[k]) && column > 0 {
+            (row, column) = (row + 1, 0);
+        }
+        if row >= ROWS {
+            continue;
+        }
+        places[k] = Some((row, column));
+        column += 1;
+        if alone(media[k]) || column == 2 {
+            (row, column) = (row + 1, 0);
+        }
+    }
+    places
+}
+
+/// Where a game stands in its place in the rack.
+pub fn home(medium: Medium, (row, column): (usize, usize)) -> (Vec3, Quat) {
     let size = medium.size();
-    let columns = if size.x > 0.125 { 1 } else { 2 };
-    let (row, column) = (n / columns, n % columns);
-    let row = row.min(2);
-    let x = RACK_X + if columns == 2 { (column as f32 - 0.5) * 0.135 } else { 0.0 };
+    let x = RACK_X + if alone(medium) { 0.0 } else { (column as f32 - 0.5) * 0.135 };
     let step = kit::step(row);
     // Leaning back a little, on its step.
     let turn = Quat::from_rotation_x(-0.16);
@@ -261,9 +289,17 @@ mod tests {
     }
 
     #[test]
+    fn the_low_ones_stand_in_front() {
+        let places = places(&[Medium::Box, Medium::Disc, Medium::Card]);
+        assert_eq!(places, [Some((1, 0)), Some((0, 1)), Some((0, 0))]);
+    }
+
+    #[test]
     fn games_in_the_rack_keep_apart() {
         for medium in Medium::ALL {
-            let spots: Vec<Vec3> = (0..3).map(|n| home(medium, n).0).collect();
+            let media = [medium, Medium::Box, medium, Medium::Card, medium];
+            let spots: Vec<Vec3> =
+                places(&media).iter().zip(media).filter_map(|(place, m)| place.map(|p| home(m, p).0)).collect();
             for (k, a) in spots.iter().enumerate() {
                 assert!(spots[k + 1..].iter().all(|b| a.distance(*b) > 0.05), "{medium:?}");
             }

@@ -91,9 +91,9 @@ fn build(form: &mut Form) {
     let brow = towards(Vec3::new(X, TOP + 0.0875, 0.118), Vec3::new(0.0, 0.94, 0.34));
     form.at(brow, |form| {
         form.skin(CHROME, Lay::Grain(0));
-        form.slab(Vec3::new(0.104, 0.017, 0.006), 0.003, 0.001);
+        form.slab(Vec3::new(0.090, 0.017, 0.006), 0.003, 0.001);
     });
-    plate(form, 0, brow * at(0.0, 0.0, 0.0032), 0.098);
+    plate(form, 0, brow * at(0.0, 0.0, 0.0032), 0.086);
     // The power lever in its gate.
     let lever = Vec3::new(X + 0.075, TOP + 0.082, 0.098);
     form.skin(CHROME, Lay::Grain(0));
@@ -113,8 +113,11 @@ fn build(form: &mut Form) {
         });
     });
     // Two knobs on the left.
-    for (k, x) in [-0.092, -0.052].into_iter().enumerate() {
-        let knob = towards(Vec3::new(X + x, TOP + 0.082, 0.100 + k as f32 * 0.012), Vec3::new(x * 2.0, 0.85, 0.45));
+    for (k, x) in [-0.103, -0.074].into_iter().enumerate() {
+        let knob = towards(
+            Vec3::new(X + x, TOP + 0.082, 0.100 + k as f32 * 0.012),
+            Vec3::new(x * 2.0, 0.85, 0.45).normalize(),
+        );
         form.at(knob, |form| {
             form.skin(ACCENT, Lay::Around);
             form.fluted(&[(0.016, 0.0), (0.015, 0.012), (0.013, 0.014), (0.0, 0.014)], 96, |n, a| {

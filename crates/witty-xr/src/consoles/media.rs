@@ -292,7 +292,7 @@ fn sheet(medium: Medium, label: &Label<'_>) -> Canvas {
     let (title_at, title_room) = if disc {
         (Vec2::new(0.5, 0.205), Vec2::new(0.64, 0.19))
     } else if strip {
-        (Vec2::new(0.5, 0.50), Vec2::new(0.88, 0.62))
+        (Vec2::new(0.5, 0.50), Vec2::new(if medium == Medium::Tape { 0.70 } else { 0.74 }, 0.62))
     } else {
         (Vec2::new(0.5, 0.185), Vec2::new(0.88, 0.27))
     };
@@ -497,6 +497,7 @@ fn shape(form: &mut Form, medium: Medium) {
                 let y = h - 0.008 - 0.0046 * k as f32;
                 plate(form, EDGE, 0.0, y, d, Vec3::new(0.060, 0.0022, 0.0016), 0.001);
             }
+            back(form, w - 0.014, h - 0.030, d);
             front(form, medium, d + 0.0003);
         }
         Medium::CartridgeNotched => {
@@ -524,6 +525,11 @@ fn shape(form: &mut Form, medium: Medium) {
                     plate(form, EDGE, x * (w - 0.0055), y, d, Vec3::new(0.007, 0.0034, 0.0016), 0.0012);
                 }
             }
+            for k in 0..11 {
+                let x = -0.0375 + 0.0075 * k as f32;
+                plate(form, GOLD, x, -h + 0.008, d, Vec3::new(0.0042, 0.012, 0.0006), 0.0002);
+            }
+            back(form, w - 0.020, h - 0.016, d);
             front(form, medium, d + 0.0003);
         }
         Medium::CartridgeWide => {
@@ -545,6 +551,7 @@ fn shape(form: &mut Form, medium: Medium) {
             for x in [-1.0, 1.0] {
                 form.at(at(x * (w - 0.009), h - 0.022, d), |form| kit::screw(form, 0.0, 0.0, 0.0, 0.0028));
             }
+            back(form, w - 0.024, h - 0.022, d);
             front(form, medium, d + 0.0003);
         }
         Medium::Card => {
@@ -593,6 +600,7 @@ fn shape(form: &mut Form, medium: Medium) {
             // The thicker lip the tape runs through.
             outlined_lip(form, w, h, d);
             front(form, medium, d + 0.0003);
+            back(form, w - 0.0055, h - 0.0055, d);
             // The window, with its two reels and the brown tape on them.
             plate(form, DARK, 0.0, -0.0105, d, Vec3::new(0.066, 0.019, 0.0006), 0.009);
             for (x, wound) in [(-0.021, 0.0090), (0.021, 0.0062)] {
@@ -644,6 +652,32 @@ fn shape(form: &mut Form, medium: Medium) {
             });
         }
     }
+}
+
+/// The back of a shell: a screw in each corner, `x` and `y` from the middle, and a plate with its ridges.
+fn back(form: &mut Form, x: f32, y: f32, d: f32) {
+    form.at(at(0.0, 0.0, -d) * Affine3A::from_rotation_y(PI), |form| {
+        for sx in [-1.0, 1.0] {
+            for sy in [-1.0, 1.0] {
+                kit::screw(form, sx * x, sy * y, 0.0, 0.0028);
+            }
+        }
+        plate(form, PALE, 0.0, y * 0.30, 0.0, Vec3::new(x * 1.3, y * 0.70, 0.0007), 0.002);
+        for k in 0..4 {
+            plate(
+                form,
+                DARK,
+                0.0,
+                y * 0.30 + y * 0.20 - y * 0.13 * k as f32,
+                0.0004,
+                Vec3::new(x, 0.0012, 0.0004),
+                0.0004,
+            );
+        }
+        for k in 0..3 {
+            plate(form, EDGE, 0.0, -y * 0.45 - 0.005 * k as f32, 0.0, Vec3::new(x * 1.1, 0.0022, 0.0016), 0.001);
+        }
+    });
 }
 
 fn outlined_lip(form: &mut Form, w: f32, h: f32, d: f32) {

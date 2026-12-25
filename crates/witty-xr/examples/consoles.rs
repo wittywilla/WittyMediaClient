@@ -11,10 +11,10 @@ use std::path::Path;
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use witty_xr::consoles::play::{Play, Where};
 use witty_xr::consoles::{Art, Label, Medium, Model, TOP, media};
+use witty_xr::sets;
 use witty_xr::sets::draw::{Light, Sets, Standing};
 use witty_xr::sets::form::{Form, Lay, at};
 use witty_xr::sets::probe::Probe;
-use witty_xr::sets;
 use witty_xr::sets::skin;
 use witty_xr::sets::{Set, Skin, Tube, from_forms};
 
@@ -198,7 +198,7 @@ fn main() {
         let console = sets.put(&card.device, &card.queue, &console, false);
         let about = model.about();
         let kinds: Vec<Medium> = about.docks.iter().map(|d| d.medium).collect();
-        let games = (0..4).map(|k| (k.to_string(), kinds[k % kinds.len()]));
+        let games = (0..5).map(|k| (k.to_string(), kinds[k % kinds.len()]));
         let play = Play::new(model, games);
         let dvd = model == Model::Today;
         let media_sets: Vec<usize> = play
@@ -243,7 +243,11 @@ fn main() {
                 held.tick(1.0 / 60.0);
             }
         }
-        let near = View { eye: Vec3::new(0.12, 0.98, 0.66), to: Vec3::new(-0.15, 0.58, 0.0), open: 36.0 };
+        let near = if model == Model::Cabinet {
+            View { eye: Vec3::new(0.20, 1.18, 0.92), to: Vec3::new(-0.15, 0.75, 0.0), open: 36.0 }
+        } else {
+            View { eye: Vec3::new(0.12, 0.98, 0.66), to: Vec3::new(-0.15, 0.58, 0.0), open: 36.0 }
+        };
         take(&card, &mut sets, &near, &shown(&held), folder, &format!("{name}-insert"));
 
         // In, shut and switched on.
@@ -284,7 +288,7 @@ fn main() {
                 let pos = Vec3::new(column as f32 * 0.21 - 0.42 + row as f32 * 0.10, 0.92 - row as f32 * 0.23, 0.0);
                 shown.push(carried(set, pos, Quat::from_rotation_y(turned + 0.12) * Quat::from_rotation_x(-0.06)));
             }
-            let view = View { eye: Vec3::new(0.0, 0.83, 1.12), to: Vec3::new(0.0, 0.805, 0.0), open: 29.0 };
+            let view = View { eye: Vec3::new(0.0, 0.83, 1.12), to: Vec3::new(0.0, 0.805, 0.0), open: 37.0 };
             take(&card, &mut sets, &view, &shown, folder, name);
         }
     }

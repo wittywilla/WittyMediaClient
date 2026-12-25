@@ -10,7 +10,7 @@ use crate::sets::form::{Form, Lay, at};
 use crate::sets::skin::Canvas;
 
 const DECK: f32 = TOP + 0.066;
-const TRAY: f32 = TOP + 0.030;
+const TRAY: f32 = TOP + 0.0312;
 /// How far the tray comes out.
 const OUT: f32 = 0.138;
 /// The reader's middle.
@@ -105,6 +105,9 @@ fn build(form: &mut Form) {
         form.skin(BODY, Lay::Grain(0));
         block(form, middle, size, 0.012, 0.003);
     }
+    form.skin(DARK, Lay::Grain(0));
+    block(form, Vec3::new(X - 0.043, TOP + 0.0234, 0.028), Vec3::new(0.200, 0.0008, 0.160), 0.004, 0.0003);
+    block(form, Vec3::new(X - 0.043, TOP + 0.036, -0.050), Vec3::new(0.200, 0.026, 0.002), 0.001, 0.0005);
     form.skin(WOOD, Lay::Grain(0));
     block(form, Vec3::new(X, TOP + 0.058, 0.0), Vec3::new(0.385, 0.016, 0.220), 0.050, 0.005);
     // The tray, with its front.

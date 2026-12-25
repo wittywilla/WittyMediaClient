@@ -13,14 +13,14 @@ use crate::sets::skin::Canvas;
 const BACK: f32 = TOP + 0.078;
 /// The middle of the tape well.
 const WELL: Vec3 = Vec3::new(X + 0.085, BACK, -0.055);
-const HINGE: Vec3 = Vec3::new(X + 0.085, BACK + 0.016, -0.096);
+const HINGE: Vec3 = Vec3::new(X + 0.085, BACK + 0.008, -0.096);
 /// Where the floppy goes in.
 const SLOT: Vec3 = Vec3::new(X + 0.100, TOP + 0.030, 0.131);
 
 const DOCKS: &[Dock] = &[
     Dock {
         medium: Medium::Tape,
-        at: Vec3::new(WELL.x, BACK + 0.008, WELL.z),
+        at: Vec3::new(WELL.x, BACK - 0.0015, WELL.z),
         turn: LYING,
         approach: Vec3::new(0.0, 0.07, 0.0),
         door: true,
@@ -112,7 +112,7 @@ fn build(form: &mut Form) {
     }
     // The tape door: a frame with a window, on a hinge at the back.
     form.part(DOOR, |form| {
-        let y = BACK + 0.020;
+        let y = BACK + 0.009;
         for (middle, size) in [
             (Vec3::new(WELL.x, y, -0.088), Vec3::new(0.122, 0.008, 0.016)),
             (Vec3::new(WELL.x, y, -0.014), Vec3::new(0.122, 0.008, 0.022)),
@@ -142,12 +142,14 @@ fn build(form: &mut Form) {
     form.skin(SECOND, Lay::Grain(0));
     block(form, Vec3::new(X - 0.030, TOP + 0.038, 0.106), Vec3::new(0.120, 0.010, 0.0150), 0.004, 0.0028);
     // The floppy drive: a bulge on the right front with its slot.
-    form.skin(SECOND, Lay::Grain(0));
+    form.skin(EXTRA, Lay::Grain(0));
     block(form, Vec3::new(SLOT.x + 0.004, SLOT.y + 0.004, 0.070), Vec3::new(0.114, 0.030, 0.124), 0.006, 0.004);
     form.skin(DARK, Lay::Grain(0));
     form.at(at(SLOT.x, SLOT.y, 0.1328), |form| form.slab(Vec3::new(0.100, 0.007, 0.0015), 0.003, 0.0005));
     plate(form, 0, place(Vec3::new(X - 0.072, BACK + 0.0004, -0.035), Quat::IDENTITY) * kit::up(), 0.160);
     plate(form, 1, at(X - 0.075, TOP + 0.022, 0.1348), 0.150);
+    form.skin(ACCENT, Lay::Grain(0));
+    form.at(at(SLOT.x, TOP + 0.043, 0.1325), |form| form.slab(Vec3::new(0.100, 0.0045, 0.0012), 0.002, 0.0004));
     // Vents.
     form.skin(DARK, Lay::Grain(0));
     for k in 0..12 {
