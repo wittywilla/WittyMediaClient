@@ -583,7 +583,7 @@ impl Client {
         self.open_menu(title.trim().to_owned(), entries, ask);
     }
 
-    /// The window's title bar goes with the theme.
+    /// The window's title bar, or an iPhone's clock and battery, go with the theme.
     fn dress_window(&mut self, ask: &mut Ask) {
         let page = pref::surfaces(&self.page_theme).first().map(|(_, colour)| colour.map(u32::from));
         let Some([r, g, b]) = page else { return };
