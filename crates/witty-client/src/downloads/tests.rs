@@ -53,6 +53,8 @@ fn spec(item: &str, quality: &str) -> Spec {
         label: "Original".into(),
         bytes: None,
         position_ms: 0,
+        show: None,
+        watched: false,
     }
 }
 
@@ -352,4 +354,129 @@ fn what_a_title_marks_is_kept_with_its_copy_without_the_words_about_it() {
     // Filters nobody has read aren't kept as if they were, and aren't "off".
     setup.downloads.keep_filters(&setup.api);
     assert_eq!(setup.downloads.filters(), Rules::Unread);
+}
+
+fn episode(item: &str, watched: bool) -> remote::Child {
+    remote::Child {
+        item: item.into(),
+        title: item.into(),
+        kind: "episode".into(),
+        runtime_ms: Some(20_000),
+        position_ms: 0,
+        watched,
+    }
+}
+
+#[test]
+fn the_next_episodes_are_the_ones_after_the_last_watched() {
+    let next = |watched: &[bool]| -> Vec<String> {
+        let all: Vec<_> = watched.iter().enumerate().map(|(at, seen)| episode(&at.to_string(), *seen)).collect();
+        remote::upcoming(&all, NEXT).map(|one| one.item.clone()).collect()
+    };
+    assert_eq!(next(&[false; 5]), ["0", "1", "2"]);
+    // One skipped early on stays behind.
+    assert_eq!(next(&[true, false, true, false, false]), ["3", "4"]);
+    assert!(next(&[true, true]).is_empty());
+}
+
+#[test]
+fn a_season_has_the_sizes_all_its_episodes_have() {
+    let choice = |quality: &str, bytes| Choice { quality: quality.into(), label: quality.into(), bytes };
+    let part = |sizes| remote::Part {
+        item: "1".into(),
+        title: "1".into(),
+        kind: "episode".into(),
+        runtime_ms: None,
+        has_video: true,
+        position_ms: 0,
+        watched: false,
+        sizes,
+    };
+    let parts =
+        [part(vec![choice("original", Some(10)), choice("low", Some(4))]), part(vec![choice("low", Some(5))])];
+    assert_eq!(remote::shared_sizes(&parts), [choice("low", Some(9))]);
+}
+
+#[test]
+fn several_titles_are_added_at_once_and_what_is_there_is_left() {
+    let setup = setup();
+    setup.downloads.add(spec("101", "original")).unwrap();
+    done(&setup, "101");
+    assert_eq!(setup.downloads.add_all(vec![spec("101", "original"), spec("102", "low")]), Ok(1));
+    done(&setup, "102");
+    let mut huge = spec("103", "low");
+    huge.bytes = Some(u64::MAX / 2);
+    let why = setup.downloads.add_all(vec![huge, spec("104", "low")]).unwrap_err();
+    assert!(why.starts_with("There isn't room for them"), "{why}");
+    assert_eq!(setup.downloads.snapshot().rows.len(), 2);
+}
+
+#[test]
+fn watched_copies_go_only_when_that_is_chosen_and_the_server_knows_the_place() {
+    let setup = setup();
+    setup.downloads.add(spec("101", "original")).unwrap();
+    done(&setup, "101");
+    let id = id_for(&setup, "101");
+    setup.downloads.played(&id, 19.9);
+    setup.downloads.synced(&id, 19.9);
+    setup.downloads.clear_watched(&[], None);
+    assert!(state_of(&setup, &id).is_some(), "not chosen");
+    setup.downloads.set_remove_watched(true);
+    setup.downloads.played(&id, 19.9);
+    setup.downloads.clear_watched(&[], None);
+    assert!(state_of(&setup, &id).is_some(), "the place isn't sent yet");
+    setup.downloads.synced(&id, 19.9);
+    setup.downloads.clear_watched(&[], Some(&id));
+    assert!(state_of(&setup, &id).is_some(), "it is playing");
+    setup.downloads.clear_watched(&[], None);
+    assert_eq!(state_of(&setup, &id), None);
+    assert!(only_files(&setup.folder).iter().all(|name| name == "index.json"));
+}
+
+#[test]
+fn a_counted_connection_is_waited_out_when_only_wifi_is_chosen() {
+    let setup = setup();
+    let counted = std::sync::Arc::new(AtomicBool::new(true));
+    let said = counted.clone();
+    let downloads =
+        Downloads::with_connection(Some(setup.folder.clone()), &Waker::new(|| {}), move || said.load(Ordering::Relaxed));
+    downloads.set_wifi_only(true);
+    let who = Who { server: setup.mock.url(), name: NAME.to_owned() };
+    downloads.set_account(Some(who), Some(setup.api.clone()));
+    downloads.add(spec("101", "original")).unwrap();
+    until("the wait", || downloads.snapshot().rows[0].line.starts_with("Waiting for Wi-Fi"));
+    assert!(!downloads.snapshot().busy);
+    assert_eq!(downloads.plan(), Plan { pending: true, tend: false, wifi_only: true });
+    counted.store(false, Ordering::Relaxed);
+    downloads.nudge();
+    until("the file", || downloads.snapshot().rows[0].buttons.contains(&Button::Play));
+}
+
+#[test]
+fn a_shows_next_episodes_can_be_stopped() {
+    let setup = setup();
+    setup.downloads.keep_series("7", "Show 1", "low", "Smaller");
+    assert!(setup.downloads.plan().tend);
+    let row = setup.downloads.snapshot().rows[0].clone();
+    assert_eq!((row.line.as_str(), row.buttons.as_slice()), ("Keeps the next 3 episodes", [Button::Stop].as_slice()));
+    setup.downloads.remove(&row.id);
+    assert!(setup.downloads.snapshot().rows.is_empty());
+}
+
+#[test]
+fn a_shows_page_gets_a_download_button_once() {
+    let page = |kind: &str| -> witty_screens::Document {
+        serde_json::from_value(serde_json::json!({"version": 9, "page": {"id": "detail", "kind": "detail", "title": "Show 1"},
+            "root": {"type": "Page", "id": "page", "children": [{"type": "DetailHeader", "id": "header",
+                "props": {"kind": kind, "itemId": "7", "actions": []}}]}}))
+        .unwrap()
+    };
+    let actions = |document: &witty_screens::Document| document.root.children[0].props["actions"].as_array().map(Vec::len);
+    let mut document = page("show");
+    add_download_button(&mut document);
+    add_download_button(&mut document);
+    assert_eq!(actions(&document), Some(1));
+    let mut document = page("film");
+    add_download_button(&mut document);
+    assert_eq!(actions(&document), Some(0));
 }
