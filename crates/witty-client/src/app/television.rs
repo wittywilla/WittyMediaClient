@@ -204,7 +204,7 @@ impl Client {
         self.go(tab);
         let chrome = self.chrome.as_ref();
         if let Some(stop) = chrome.and_then(|chrome| chrome.stop_for(tab).or_else(|| chrome.enter(self.focus_rect))) {
-            ask.focus(stop);
+            self.focus_on(stop, ask);
         }
     }
 
@@ -240,7 +240,7 @@ impl Client {
                 page.to_top();
             }
             let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_for(&tab)).unwrap_or(stop);
-            ask.focus(stop);
+            self.focus_on(stop, ask);
             return Some(());
         }
         if tab != first {
@@ -367,6 +367,8 @@ impl Client {
     pub(super) fn tv_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
         let taken = match event {
             Event::Back if self.tv_over() => {
+                // A list of places that was closed led nowhere: focus stays where it was.
+                self.television.enter = false;
                 self.close_over();
                 true
             }

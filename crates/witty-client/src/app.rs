@@ -831,6 +831,12 @@ pub struct Client {
     sharing: Option<sharing::Sharing>,
     /// The photo whose video clip plays: the player goes back to it.
     photo_under: Option<Box<crate::photo::Photo>>,
+    /// The screen that opened the page of what this device does with the app, which Back returns to.
+    own_under: Option<Box<Screen>>,
+    /// What a sheet of the player was opened from, which focus goes back to once it has closed.
+    sheet_from: Option<NodeId>,
+    /// Where the app asked for focus, which the next scene tells it that it got.
+    asked_focus: Option<NodeId>,
     /// Where the pointer was when something was last asked about.
     pointing: (f32, f32),
     /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
@@ -1094,6 +1100,9 @@ impl Client {
             gallery_under: None,
             sharing: None,
             photo_under: None,
+            own_under: None,
+            sheet_from: None,
+            asked_focus: None,
             pointing: (0.0, 0.0),
             slot_failed: HashSet::new(),
             tv_part: None,
@@ -2277,6 +2286,13 @@ impl Client {
             && let Some(film) = &mut self.film
             && std::mem::take(&mut film.options)
         {
+            return true;
+        }
+        // From a page that the diagnostics opened, to them again.
+        if matches!(self.screen, Screen::Own)
+            && let Some(under) = self.own_under.take()
+        {
+            self.screen = *under;
             return true;
         }
         if self.hear_back() || self.tv_part.take().is_some() {
@@ -4110,6 +4126,9 @@ impl App for Client {
             return self.disc_focused(id);
         }
         self.remote.focus = Some(id);
+        if let Screen::Preferences(view) = &mut self.screen {
+            view.focused = Some(id);
+        }
         let highlighted = self.highlighting(id);
         let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
         self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
@@ -5502,7 +5521,9 @@ impl Client {
                     {
                         self.settle();
                     }
-                    self.television.enter = self.tv && matches!(action, Action::Navigate(_));
+                    // Only a page is gone into. A screen of the app's own has the focus, and Back its way back to here.
+                    self.television.enter = self.tv
+                        && matches!(&action, Action::Navigate(to) if to == "/more" || router::resolve(&self.routes, to).is_some());
                     return self.act(action, ask);
                 }
             }

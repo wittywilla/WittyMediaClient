@@ -181,7 +181,11 @@ impl Client {
     /// Does what a button of the diagnostics asked.
     pub(super) fn diagnose(&mut self, what: Do, ask: &mut Ask) {
         if what == Do::ThisApp {
-            return self.go(super::system::ROUTE);
+            let under = matches!(self.screen, Screen::Diagnostics(_))
+                .then(|| Box::new(std::mem::replace(&mut self.screen, Screen::Loading)));
+            self.go(super::system::ROUTE);
+            self.own_under = under;
+            return;
         }
         if !matches!(self.screen, Screen::Diagnostics(_)) {
             if let Do::Show(page) = what {

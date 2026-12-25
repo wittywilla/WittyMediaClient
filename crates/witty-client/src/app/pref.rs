@@ -619,7 +619,8 @@ impl Client {
         }
         // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
         if fresh {
-            scene.claim = scene.claim.or(scene.default_focus);
+            let returning = view.returning.take().filter(|id| scene.node(*id).is_some_and(|node| node.focus.is_some()));
+            scene.claim = scene.claim.or(returning).or(scene.default_focus);
         }
         scene
     }
