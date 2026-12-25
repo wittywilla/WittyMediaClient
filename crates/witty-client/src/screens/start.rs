@@ -151,6 +151,8 @@ impl Page<'_> {
         let (fill, ink, under, border) = match press.kind {
             Kind::Main => (theme.accent, theme.on_accent, theme.on_accent, None),
             Kind::Other => (theme.card, theme.text, theme.text_secondary, Some((1.0, theme.border))),
+            // The list's order is something to do here, so it says so; the links under the page stay out of the way.
+            Kind::Quiet if press.key == SAVED_FIRST => (Rgba([0; 4]), accent_text(theme), theme.text_secondary, None),
             Kind::Quiet => (Rgba([0; 4]), theme.text_secondary, theme.text_secondary, None),
         };
         let radius = theme.button_radius(rect.h.min(self.size * 2.8), self.far);
