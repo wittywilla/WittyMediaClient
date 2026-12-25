@@ -114,6 +114,8 @@ const ADDRESS: &str = "address";
 const NAME: &str = "name";
 /// Where this app keeps its own device settings among the modules'.
 const HERE: &str = "witty-client";
+/// How long after leaving a film the app, started again, goes back to it.
+const BACK_TO_IT: u64 = 12 * 60 * 60 * 1000;
 const PASSWORD: &str = "password";
 /// The player's clock, and its controls going away.
 const TICK: Duration = Duration::from_secs(1);
@@ -746,6 +748,8 @@ pub struct Client {
     doing: doing::Doing,
     /// The pages of the places of the menu that aren't open.
     waiting: tabs::Waiting,
+    /// The title that is to start paused: the one come back to.
+    waits_paused: Option<String>,
     screen: Screen,
     /// The places Back goes through, the oldest first. The last is where this is.
     trail: Vec<Entry>,
@@ -1021,6 +1025,7 @@ impl Client {
             },
             doing: Default::default(),
             waiting: Default::default(),
+            waits_paused: None,
             listening: listening::State::new(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
@@ -1449,6 +1454,7 @@ impl Client {
         let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(&self.routes, route).is_some());
         self.push(opens.as_deref().unwrap_or("/"));
         self.settle();
+        self.back_to_place();
         self.pull_queue();
         self.pull_others();
         self.remote_ask();
@@ -2387,6 +2393,7 @@ impl Client {
             player.stop();
         }
         self.end();
+        self.forget_place();
         self.film = None;
         self.show = None;
         self.hear_ended();
@@ -2510,6 +2517,14 @@ impl Client {
                     options: false,
                 });
                 let corner = self.resumed();
+                // Coming back to where one was: it stands paused there until OK is pressed.
+                if self.waits_paused.take().is_some_and(|item| self.film.as_ref().is_some_and(|film| film.item == item))
+                    && let (Some(film), Some(player)) = (&mut self.film, &mut self.player)
+                {
+                    player.pause();
+                    film.status = player.status();
+                    film.show_controls();
+                }
                 // Sound alone has no picture for a set.
                 self.host.casting &= !audio_only;
                 let cast = self.host.casting;
@@ -3074,6 +3089,38 @@ impl Client {
     fn keep_habits(&self) {
         if let Some(folder) = &self.folder {
             habits::save(folder, &self.habits);
+        }
+    }
+
+    /// A television that is switched off, or left, may end the app: the film is noted so as to come back to it.
+    fn note_place(&mut self) {
+        let Some(film) = self.film.as_ref().filter(|film| !film.audio_only && film.local.is_none() && !film.item.is_empty())
+        else {
+            return;
+        };
+        if !self.tv {
+            return;
+        }
+        let Some(name) = self.api.as_ref().and_then(|api| api.name()) else { return };
+        let left = serde_json::json!({"item": film.item, "who": name, "at": now()});
+        self.here.set(self.folder.as_deref(), HERE, "leftAt", left);
+    }
+
+    fn forget_place(&mut self) {
+        if self.here.get(HERE, "leftAt").is_some_and(|left| !left.is_null()) {
+            self.here.set(self.folder.as_deref(), HERE, "leftAt", serde_json::Value::Null);
+        }
+    }
+
+    /// The app was ended while a film was up: the same person, within half a day, is taken back to it.
+    fn back_to_place(&mut self) {
+        let Some(left) = self.here.get(HERE, "leftAt").filter(|left| !left.is_null()).cloned() else { return };
+        self.forget_place();
+        let name = self.api.as_ref().and_then(|api| api.name()).unwrap_or_default();
+        let recent = left["at"].as_u64().is_some_and(|at| now().saturating_sub(at) < BACK_TO_IT);
+        if let Some(item) = left["item"].as_str().filter(|_| recent && left["who"].as_str() == Some(name)) {
+            self.waits_paused = Some(item.to_owned());
+            self.play(item.to_owned(), true, None);
         }
     }
 
@@ -4812,6 +4859,7 @@ impl App for Client {
             // Before anything below takes the event: live TV stops its picture and says it was its own.
             if event == Event::Hidden {
                 self.save();
+                self.note_place();
             }
             if event == Event::Shown {
                 self.party_shown();
