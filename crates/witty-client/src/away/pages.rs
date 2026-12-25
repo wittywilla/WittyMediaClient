@@ -4,10 +4,10 @@
 
 use witty_away::{Limits, Path};
 
+use super::wire::{Device, Info, Invite};
 use super::invite_pages::{Ending, Made};
 use super::making::{Form, Lock};
 use super::said;
-use super::wire::{Device, Info, Invite};
 use crate::settings::{Act, Chip, Item, Note, Press, Tone};
 
 /// A television's code is this many letters and digits.
@@ -63,10 +63,7 @@ pub enum Do {
     TurnAway(String, String),
     /// Ask once more before an invitation is taken back, or not.
     Ending(Option<Ending>),
-    End {
-        id: String,
-        devices: bool,
-    },
+    End { id: String, devices: bool },
     EndAll,
     /// The page for setting up a television.
     SetUpTv,
@@ -241,8 +238,7 @@ pub fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
         return vec![quiet("Sign in to a server first.")];
     }
     // Pressing it asks the server again.
-    let mut out =
-        vec![Item::Row { label: state(cx).into(), value: "Check again".into(), press: Press::Away(Do::Show) }];
+    let mut out = vec![Item::Row { label: state(cx).into(), value: "Check again".into(), press: Press::Away(Do::Show) }];
     if !cx.me.is_empty() {
         out.push(quiet(format!("This device's ID ends in {}", ending(cx.me))));
     }
@@ -360,11 +356,19 @@ pub(super) fn whose(view: &View, cx: &Cx<'_>, words: &str, out: &mut Vec<Item>) 
 #[cfg(test)]
 mod tests {
     use super::super::invite_pages::{halves, invite};
-    use super::*;
     use crate::settings::Field;
+    use super::*;
 
     fn cx<'a>(info: Option<&'a Info>, people: &'a [Person]) -> Cx<'a> {
-        Cx { signed_in: true, admin: true, info, on: true, people, can_copy: true, ..Cx::empty() }
+        Cx {
+            signed_in: true,
+            admin: true,
+            info,
+            on: true,
+            people,
+            can_copy: true,
+            ..Cx::empty()
+        }
     }
 
     fn on() -> Info {

@@ -95,8 +95,7 @@ pub fn recognise(typed: &str) -> Option<Recognised> {
 fn code(text: &str) -> Option<scan::Link> {
     let halves: Vec<usize> = text.split([' ', '-']).map(str::len).collect();
     let letters: String = text.chars().filter(|char| !matches!(char, ' ' | '-')).collect();
-    let fits =
-        letters.len() == pad::LENGTH && letters.chars().all(|char| pad::KEYS.contains(char.to_ascii_uppercase()));
+    let fits = letters.len() == pad::LENGTH && letters.chars().all(|char| pad::KEYS.contains(char.to_ascii_uppercase()));
     let looks = !letters.chars().any(|char| char.is_ascii_lowercase())
         || halves == [pad::LENGTH / 2; 2]
         || letters.chars().filter(char::is_ascii_digit).count() >= 3;

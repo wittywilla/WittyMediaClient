@@ -8,8 +8,8 @@ use serde_json::{Map, Value};
 use ureq::http::Request;
 use witty_client_api::types::{
     EpisodeLayout, EpisodeLayoutChoice, GetMenuPersonalQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery,
-    SaveMenuPersonalQuery, SavedView, SavedViewChange, SavedViewInput, SettingsChange, UpdateStatus,
-    UploadForCommandQuery, UploadMade, ViewFilter,
+    SaveMenuPersonalQuery, SavedView, SavedViewChange, SavedViewInput, SettingsChange, UpdateStatus, UploadForCommandQuery,
+    UploadMade, ViewFilter,
 };
 use witty_screens::Personal;
 
@@ -45,15 +45,14 @@ impl Api {
         let query = UploadForCommandQuery { action: action.to_owned() };
         let path = self.call(async |client| client.upload_for_command_path(&query))?;
         let request = Request::builder().method("POST").uri(path).header("Content-Type", content_type(accept, &data));
-        let sent =
-            self.exchange_by(Some(SENDING), request, Bytes::from(data)).map_err(|failed| match failed.status {
-                403 => "This page no longer offers that. Open it again.".to_owned(),
-                413 => "That file is bigger than the server takes.".to_owned(),
-                415 => "The server doesn't take that kind of file.".to_owned(),
-                429 => "Too many files are waiting on the server. Try again in a little while.".to_owned(),
-                404 | 501 => "This server can't take files yet. It may need an update.".to_owned(),
-                _ => failed.words,
-            })?;
+        let sent = self.exchange_by(Some(SENDING), request, Bytes::from(data)).map_err(|failed| match failed.status {
+            403 => "This page no longer offers that. Open it again.".to_owned(),
+            413 => "That file is bigger than the server takes.".to_owned(),
+            415 => "The server doesn't take that kind of file.".to_owned(),
+            429 => "Too many files are waiting on the server. Try again in a little while.".to_owned(),
+            404 | 501 => "This server can't take files yet. It may need an update.".to_owned(),
+            _ => failed.words,
+        })?;
         serde_json::from_slice::<UploadMade>(&sent.0)
             .map(|made| made.upload)
             .map_err(|_| "The server's answer can't be read.".to_owned())
@@ -168,9 +167,7 @@ fn content_type<'a>(accept: &'a [String], data: &[u8]) -> &'a str {
     };
     let takes = || accept.iter().map(String::as_str);
     let wanted = |known: &str| {
-        takes().any(|each| {
-            each == known || each == "*/*" || each.strip_suffix('*').is_some_and(|of| known.starts_with(of))
-        })
+        takes().any(|each| each == known || each == "*/*" || each.strip_suffix('*').is_some_and(|of| known.starts_with(of)))
     };
     known
         .filter(|known| wanted(known))

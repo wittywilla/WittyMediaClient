@@ -3,8 +3,8 @@
 
 use std::collections::VecDeque;
 
-use ffm::{ChannelLayout, filter, format, frame};
 use ffmpeg_next as ffm;
+use ffm::{ChannelLayout, filter, format, frame};
 
 pub(crate) struct Tempo {
     graph: filter::Graph,
@@ -61,7 +61,8 @@ impl Tempo {
     pub fn push(&mut self, block: &[f32], at: f64) -> Vec<Piece> {
         let n = block.len() / 2;
         self.marks.push_back((self.fed as f64, at));
-        let mut frame = frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), n, ChannelLayout::STEREO);
+        let mut frame =
+            frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), n, ChannelLayout::STEREO);
         frame.set_rate((f64::from(self.rate) * 2f64.powf(self.key / 12.0)).round() as u32);
         frame.set_pts(Some(self.fed));
         self.fed += n as i64;
@@ -89,8 +90,10 @@ impl Tempo {
                 return pieces;
             }
             let bytes = frame.samples() * 8;
-            let mut sound: Vec<f32> =
-                frame.data(0)[..bytes].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let mut sound: Vec<f32> = frame.data(0)[..bytes]
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
             // One title can end inside this and the next begin, so it is cut where a mark is.
             while !sound.is_empty() {
                 while self.marks.len() > 1 && self.marks[1].0 <= self.done + 0.5 {

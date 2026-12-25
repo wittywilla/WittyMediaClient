@@ -218,12 +218,7 @@ impl Tapping {
     }
 
     pub fn text(&self) -> String {
-        self.times
-            .iter()
-            .zip(&self.lines)
-            .map(|(ms, line)| format!("{}{line}", stamp(*ms)))
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.times.iter().zip(&self.lines).map(|(ms, line)| format!("{}{line}", stamp(*ms))).collect::<Vec<_>>().join("\n")
     }
 }
 

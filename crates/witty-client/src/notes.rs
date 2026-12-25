@@ -166,26 +166,13 @@ impl News {
         let now = jiff::Timestamp::now();
         let shown = if self.older { list.notifications.len() } else { list.notifications.len().min(NEWEST) };
         for note in &list.notifications[..shown] {
-            let what =
-                if self.removing { Do::Remove(note.id) } else { Do::Open(note.id, note.page().map(str::to_owned)) };
+            let what = if self.removing { Do::Remove(note.id) } else { Do::Open(note.id, note.page().map(str::to_owned)) };
             items.push(Item::Tile(Tile {
                 icon: crate::settings_icons::named("Bell"),
                 tint: if note.read { "#5d6474" } else { "#c9302f" }.into(),
                 label: note.title.clone(),
-                value: if self.removing {
-                    "Remove".into()
-                } else if note.read {
-                    String::new()
-                } else {
-                    "New".into()
-                },
-                detail: note
-                    .body
-                    .iter()
-                    .cloned()
-                    .chain(crate::people::when::ago(&note.created_at, now))
-                    .collect::<Vec<_>>()
-                    .join(" · "),
+                value: if self.removing { "Remove".into() } else if note.read { String::new() } else { "New".into() },
+                detail: note.body.iter().cloned().chain(crate::people::when::ago(&note.created_at, now)).collect::<Vec<_>>().join(" · "),
                 press: Some(Press::Notes(what)),
                 ..Tile::default()
             }));
@@ -194,10 +181,7 @@ impl News {
             items.push(Item::Chips(vec![Chip::new("Show older", Press::Notes(Do::Older))]));
         }
         if self.clears {
-            items.push(Item::Text(
-                "All of them are removed, also those that aren't in this list. This can't be undone.".into(),
-                Tone::Bad,
-            ));
+            items.push(Item::Text("All of them are removed, also those that aren't in this list. This can't be undone.".into(), Tone::Bad));
             items.push(Item::Chips(vec![
                 Chip::new("Remove all", Press::Notes(Do::ClearGo)).danger().works(idle),
                 Chip::new("Keep them", Press::Notes(Do::Clear(false))),
@@ -206,10 +190,7 @@ impl News {
         }
         items.push(Item::Chips(vec![
             Chip::new("Mark all as read", Press::Notes(Do::ReadAll)).works(idle && list.unread > 0),
-            Chip::new(
-                if self.removing { "Done removing" } else { "Remove some" },
-                Press::Notes(Do::Removing(!self.removing)),
-            ),
+            Chip::new(if self.removing { "Done removing" } else { "Remove some" }, Press::Notes(Do::Removing(!self.removing))),
             Chip::new("Remove all…", Press::Notes(Do::Clear(true))).danger().works(idle),
         ]));
     }
@@ -238,16 +219,12 @@ impl Shows {
 fn kind_words(kind: &str) -> (String, &'static str) {
     let (name, about) = match kind {
         "titles" => ("New titles", "When new movies, albums, books and the like are there."),
-        "downloads" => {
-            ("Copies for your devices", "When a copy for one of your devices is ready, or could not be made.")
-        }
+        "downloads" => ("Copies for your devices", "When a copy for one of your devices is ready, or could not be made."),
         "invites" => ("Invites to watch together", "When someone invites you to watch with them."),
         "signins" => ("New sign-ins", "When a new device signs in as you."),
         "episodes" => ("New episodes", "When new episodes of a show you can watch are there."),
         "recordings" => ("Recordings", "When a recording you set up is finished, or fails."),
-        "requests" => {
-            ("Requests for titles", "When someone asks for a title, or one you asked for is answered or here.")
-        }
+        "requests" => ("Requests for titles", "When someone asks for a title, or one you asked for is answered or here."),
         "people" => ("From people here", "What someone here sent you, or did for you."),
         "scans" => ("Failed scans", "When looking through a library stops on an error."),
         "weekly" => ("A weekly letter", "On Friday evening: what is new this week, and what you are part way through."),
@@ -326,21 +303,11 @@ fn more_items(more: &Value, zone: Option<&str>, idle: bool, items: &mut Vec<Item
             let words = if value == lock { format!("✓ {words}") } else { words.to_owned() };
             Chip::new(words, Press::Notes(Do::Put(false, serde_json::json!({ "lockScreen": value })))).works(idle)
         };
-        items.push(Item::Chips(vec![
-            chip("Everything", "all"),
-            chip("Only the kind", "kind"),
-            chip("Nothing", "nothing"),
-        ]));
+        items.push(Item::Chips(vec![chip("Everything", "all"), chip("Only the kind", "kind"), chip("Nothing", "nothing")]));
     }
 }
 
-pub fn items(
-    more: Option<&Value>,
-    shows: Shows,
-    news: &News,
-    choices: Option<Option<&[Choice]>>,
-    idle: bool,
-) -> Vec<Item> {
+pub fn items(more: Option<&Value>, shows: Shows, news: &News, choices: Option<Option<&[Choice]>>, idle: bool) -> Vec<Item> {
     let mut items = Vec::new();
     news.items(idle, &mut items);
     if system::THERE {
@@ -484,13 +451,13 @@ impl Watch {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_invitations_page_is_known_with_or_without_its_waiting_query() {
-        assert!(is_invited(Some("/settings/p2p")));
-        assert!(is_invited(Some("/settings/p2p?waiting")));
-        assert!(!is_invited(Some("/settings/p2pish")));
-        assert!(!is_invited(None));
-    }
+#[test]
+fn the_invitations_page_is_known_with_or_without_its_waiting_query() {
+    assert!(is_invited(Some("/settings/p2p")));
+    assert!(is_invited(Some("/settings/p2p?waiting")));
+    assert!(!is_invited(Some("/settings/p2pish")));
+    assert!(!is_invited(None));
+}
 
     #[test]
     fn only_the_servers_own_pages_are_opened() {
@@ -529,8 +496,7 @@ mod tests {
         };
         let never = serde_json::json!({"person": {"choices": []}, "device": {}});
         let items = shown(never.clone(), Some("Europe/Berlin"));
-        let Some(Item::Switch { label, on: false, press: Press::Notes(Do::Put(false, change)), .. }) = items.first()
-        else {
+        let Some(Item::Switch { label, on: false, press: Press::Notes(Do::Put(false, change)), .. }) = items.first() else {
             panic!("a switch, off");
         };
         assert_eq!(label, "Quiet from 22:00 to 07:00");

@@ -459,7 +459,12 @@ impl Client {
             && let Some(target) = router::resolve(&self.routes, "/search")
         {
             let session = self.search.session;
-            let window = Window { form: form_for(viewport), size: viewport.size, scale: viewport.scale, views: false };
+            let window = Window {
+                form: form_for(viewport),
+                size: viewport.size,
+                scale: viewport.scale,
+                views: false,
+            };
             self.work.start(move || {
                 let takes = api.screen(&target, window).is_ok_and(|page| drawn::takes_wishes(&page));
                 Done::Search(Box::new(Arrived::Wishes(session, takes)))
@@ -469,8 +474,7 @@ impl Client {
             && let Some(api) = self.api.clone()
         {
             let session = self.search.session;
-            self.work
-                .start(move || Done::Search(Box::new(Arrived::Notice(session, api.legal_notice("searchResults")))));
+            self.work.start(move || Done::Search(Box::new(Arrived::Notice(session, api.legal_notice("searchResults")))));
             // Asked once; an empty one is not shown.
             self.search.notice = Some(String::new());
         }

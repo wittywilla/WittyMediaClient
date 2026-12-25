@@ -58,8 +58,7 @@ impl Api {
             Ask::Colours(whose) => {
                 let query = GetColoursQuery { r#for: *whose, module: None };
                 let colours = self.attempt(async |client| client.get_colours(&query).await)?.colours;
-                let texts =
-                    colours.into_iter().filter_map(|(token, colour)| Some((token, colour.as_str()?.to_owned())));
+                let texts = colours.into_iter().filter_map(|(token, colour)| Some((token, colour.as_str()?.to_owned())));
                 return Ok(Told::Colours(texts.collect(), Box::new(self.appearance()?)));
             }
             Ask::SetColours(whose, colours) => {
@@ -126,7 +125,9 @@ impl Api {
                 return Ok(Told::Policy(Box::new(policy), Box::new(self.appearance()?), people));
             }
             Ask::SavePolicy(policy) => self.attempt(async |client| client.set_look_policy(policy).await),
-            Ask::Logo(kind, data) => self.attempt(async |client| client.upload_server_logo(kind, data.clone()).await),
+            Ask::Logo(kind, data) => {
+                self.attempt(async |client| client.upload_server_logo(kind, data.clone()).await)
+            }
             Ask::NoLogo => self.attempt(async |client| client.remove_server_logo().await),
         };
         done.map(|()| Told::Done)

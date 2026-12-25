@@ -218,10 +218,7 @@ fn module_switches_that_were_shown_are_saved_after_the_limits() {
 #[test]
 fn a_child_whose_time_is_up_is_told_with_a_picture_and_two_words() {
     let mut room = Room::new(false);
-    room.time_over(
-        serde_json::from_value(json!({"allowed": false, "reason": "bedtime", "usedSeconds": 600, "extraSeconds": 0}))
-            .unwrap(),
-    );
+    room.time_over(serde_json::from_value(json!({"allowed": false, "reason": "bedtime", "usedSeconds": 600, "extraSeconds": 0})).unwrap());
     let items = room.items(Page::Over, true);
     assert!(matches!(items[0], crate::settings::Item::Big { words: "Good night", .. }));
     assert_eq!(items.len(), 2, "the picture and the buttons, and nothing else to read");
@@ -230,10 +227,7 @@ fn a_child_whose_time_is_up_is_told_with_a_picture_and_two_words() {
 #[test]
 fn a_child_asks_for_more_time_sees_it_was_asked_and_gets_none_by_it() {
     let mut room = Room::new(false);
-    room.time_over(
-        serde_json::from_value(json!({"allowed": false, "reason": "allowance", "usedSeconds": 600, "extraSeconds": 0}))
-            .unwrap(),
-    );
+    room.time_over(serde_json::from_value(json!({"allowed": false, "reason": "allowance", "usedSeconds": 600, "extraSeconds": 0})).unwrap());
     room.items(Page::Over, true);
     let Turn::Ask(ask) = room.press(Do::AskMore) else { panic!("it is asked for") };
     assert!(matches!(ask, Ask::Request(30)));
@@ -268,10 +262,7 @@ fn asks_for_titles(room: &mut Room, may: bool) {
 #[test]
 fn a_child_not_allowed_to_ask_for_a_title_has_no_page_or_chip_for_it() {
     let mut room = Room::new(false);
-    room.time_over(
-        serde_json::from_value(json!({"allowed": false, "reason": "allowance", "usedSeconds": 600, "extraSeconds": 0}))
-            .unwrap(),
-    );
+    room.time_over(serde_json::from_value(json!({"allowed": false, "reason": "allowance", "usedSeconds": 600, "extraSeconds": 0})).unwrap());
     asks_for_titles(&mut room, false);
     let over = format!("{:?}", room.items(Page::Over, true));
     assert!(!over.contains("Ask for a title"), "{over}");
@@ -299,3 +290,4 @@ fn a_title_is_asked_only_with_words_and_its_answer_shows_as_its_state() {
     assert!(page.contains("Heat: yes, for one viewing"), "{page}");
     assert!(room.text(Line::Words).is_empty(), "the words are cleared once asked");
 }
+

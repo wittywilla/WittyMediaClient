@@ -2,10 +2,7 @@
 
 use std::time::Instant;
 
-use witty_client_api::types::{
-    GetSpeedTestQuery, GetTopShelfQuery, ListRecommendedQuery, PlaybackRate, PlaybackRequest, PlaybackWork,
-    StreamingMode,
-};
+use witty_client_api::types::{GetSpeedTestQuery, GetTopShelfQuery, ListRecommendedQuery, PlaybackRate, PlaybackRequest, PlaybackWork, StreamingMode};
 
 use super::Api;
 use crate::system::links::SCHEME;

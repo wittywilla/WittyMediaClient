@@ -1,8 +1,8 @@
 //! H.264 decoded by Apple's VideoToolbox, which spares the battery and the heat of doing it on the processor.
 
 use ffmpeg_next::ffi::{
-    AVCodecContext, AVHWDeviceType, AVPixelFormat, av_frame_copy_props, av_hwdevice_ctx_create,
-    av_hwframe_transfer_data, av_pix_fmt_desc_get,
+    AVCodecContext, AVHWDeviceType, AVPixelFormat, av_frame_copy_props, av_hwdevice_ctx_create, av_hwframe_transfer_data,
+    av_pix_fmt_desc_get,
 };
 use ffmpeg_next::{codec, frame};
 

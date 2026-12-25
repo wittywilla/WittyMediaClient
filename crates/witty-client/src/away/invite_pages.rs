@@ -82,8 +82,7 @@ fn at(time: Timestamp, here: TimeZone) -> String {
 }
 
 fn at_seconds(seconds: i64) -> String {
-    Timestamp::from_second(seconds)
-        .map_or_else(|_| "a time that can't be read".into(), |time| at(time, TimeZone::system()))
+    Timestamp::from_second(seconds).map_or_else(|_| "a time that can't be read".into(), |time| at(time, TimeZone::system()))
 }
 
 fn at_words(time: &str) -> String {
@@ -214,9 +213,10 @@ pub fn code(showing: &Showing) -> Vec<Item> {
             out.push(quiet("The code works once, for a quarter of an hour, and only while this is open."));
             out
         }
-        Now::Compare { picture, digits } => {
-            vec![plain("Answer on your phone."), Item::Compare { picture: picture.clone(), digits: digits.clone() }]
-        }
+        Now::Compare { picture, digits } => vec![
+            plain("Answer on your phone."),
+            Item::Compare { picture: picture.clone(), digits: digits.clone() },
+        ],
         Now::Opening(_) => vec![quiet("Opening the file. This takes a moment.")],
         Now::Offer { said: Some(true), .. } => vec![quiet("Finishing on the phone…")],
         Now::Offer { said: Some(false), .. } => vec![quiet("Turned down. Telling the phone…")],
@@ -247,9 +247,7 @@ pub fn code(showing: &Showing) -> Vec<Item> {
 /// Which button has the focus first, where that isn't simply the first one: never the yes to something that is new.
 pub fn starts_on(showing: Option<&Showing>, giving: Option<&Giving>, file: Option<&Opened>) -> Option<Do> {
     match (showing.map(|showing| &showing.now), giving.map(|giving| &giving.step), file) {
-        (Some(Now::Offer { offered: Offered::File(offer), said: None }), ..) => {
-            unsure(offer).then_some(Do::Answer(false))
-        }
+        (Some(Now::Offer { offered: Offered::File(offer), said: None }), ..) => unsure(offer).then_some(Do::Answer(false)),
         (Some(Now::Offer { said: None, .. }), ..) => Some(Do::Answer(false)),
         (_, Some(Step::Compare { .. }), _) => Some(Do::Same(false)),
         (_, _, Some(Opened::Offer { offer, .. })) => unsure(offer).then_some(Do::Leave),
@@ -277,9 +275,10 @@ pub fn give(giving: Option<&Giving>, view: &View, cx: &Cx<'_>, own: bool) -> Vec
     let Some(giving) = giving else { return find(view, cx, own) };
     let name = &giving.name;
     match &giving.step {
-        Step::Looking => {
-            vec![plain("Looking for the TV on this network…"), Item::Chips(vec![chip("Cancel", Do::Leave)])]
-        }
+        Step::Looking => vec![
+            plain("Looking for the TV on this network…"),
+            Item::Chips(vec![chip("Cancel", Do::Leave)]),
+        ],
         Step::Compare { picture, digits } => vec![
             plain(format!("Does {name} show this too?")),
             Item::Compare { picture: picture.clone(), digits: digits.clone() },
@@ -299,9 +298,7 @@ pub fn give(giving: Option<&Giving>, view: &View, cx: &Cx<'_>, own: bool) -> Vec
         }
         Step::Asking => vec![quiet("The TV isn't on this network. Giving its code to the server…")],
         Step::Waiting => vec![
-            plain(
-                "The TV isn't on this network, so the server has its code now and waits for it. It signs in by itself.",
-            ),
+            plain("The TV isn't on this network, so the server has its code now and waits for it. It signs in by itself."),
             Item::Chips(vec![chip("Done", Do::Leave).main(), chip("Set up another", Do::SetUpTv)]),
         ],
         Step::Failed(words) if giving.spent => vec![
@@ -312,9 +309,10 @@ pub fn give(giving: Option<&Giving>, view: &View, cx: &Cx<'_>, own: bool) -> Vec
             ),
             Item::Chips(vec![chip("Close", Do::Leave).main()]),
         ],
-        Step::Failed(words) => {
-            vec![bad(words.clone()), Item::Chips(vec![chip("Try again", Do::SetUpTv).main(), chip("Close", Do::Leave)])]
-        }
+        Step::Failed(words) => vec![
+            bad(words.clone()),
+            Item::Chips(vec![chip("Try again", Do::SetUpTv).main(), chip("Close", Do::Leave)]),
+        ],
     }
 }
 
@@ -367,9 +365,7 @@ pub fn invite(view: &View, cx: &Cx<'_>, list: Option<&[P2pInvitation]>) -> Vec<I
     }
     if !enabled(cx) {
         return vec![match (cx.info, cx.failed) {
-            (Some(_), _) => {
-                quiet("Private connections are turned off on this server, so nobody can be invited from here.")
-            }
+            (Some(_), _) => quiet("Private connections are turned off on this server, so nobody can be invited from here."),
             (None, Some(words)) => bad(words),
             (None, None) => quiet("Asking the server…"),
         }];
@@ -431,8 +427,9 @@ fn file(form: &Form, administrator: bool, view: &View, out: &mut Vec<Item>) {
     // An administrator's works once and always asks.
     if !administrator {
         out.push(plain("How many devices"));
-        let uses = USES
-            .map(|uses| chip(uses.to_string(), Do::Uses(uses)).spoken(making::devices(uses)).chosen(form.uses == uses));
+        let uses = USES.map(|uses| {
+            chip(uses.to_string(), Do::Uses(uses)).spoken(making::devices(uses)).chosen(form.uses == uses)
+        });
         out.push(Item::Chips(uses.into()));
         out.push(Item::Switch {
             label: "Ask before a device gets in".into(),
@@ -485,8 +482,7 @@ fn file(form: &Form, administrator: bool, view: &View, out: &mut Vec<Item>) {
 }
 
 fn made_file(made: &Made, view: &View) -> Vec<Item> {
-    let mut out =
-        vec![plain(format!("The file {} is ready. It works until {}.", shown(&made.file_name), at_words(&made.until)))];
+    let mut out = vec![plain(format!("The file {} is ready. It works until {}.", shown(&made.file_name), at_words(&made.until)))];
     if let Some(password) = &made.password {
         out.push(plain("Its password. It is shown only now, so write it down:"));
         out.push(Item::Mono(vec![password.clone()]));
@@ -619,7 +615,9 @@ fn invitations(view: &View, list: Option<&[P2pInvitation]>, out: &mut Vec<Item>)
             chips.push(chip("Keep it", Do::Ending(None)));
             out.push(Item::Chips(chips));
         } else if open(&one) || !names.is_empty() {
-            out.push(Item::Chips(vec![chip("Take back…", Do::Ending(Some(mine))).spoken(format!("Take {name} back"))]));
+            out.push(Item::Chips(vec![
+                chip("Take back…", Do::Ending(Some(mine))).spoken(format!("Take {name} back")),
+            ]));
         }
     }
     if list.iter().filter(open).count() > 1 {
@@ -650,8 +648,7 @@ mod tests {
     }
 
     fn words(items: &[Item]) -> String {
-        let all =
-            items.iter().filter_map(|item| if let Item::Text(words, _) = item { Some(words.as_str()) } else { None });
+        let all = items.iter().filter_map(|item| if let Item::Text(words, _) = item { Some(words.as_str()) } else { None });
         all.collect::<Vec<_>>().join("\n")
     }
 
@@ -663,7 +660,11 @@ mod tests {
     fn a_file_is_only_connected_to_by_the_button_that_says_so() {
         let view = View::new(For::File);
         let cx = Cx::empty();
-        for shut in [Opened::Reading, Opened::Locked { wrong: None, working: false }, Opened::Refused("No.".into())] {
+        for shut in [
+            Opened::Reading,
+            Opened::Locked { wrong: None, working: false },
+            Opened::Refused("No.".into()),
+        ] {
             assert!(!presses(&opened(&shut, &view, &cx)).contains(&Do::Accept));
         }
         let mine = Opened::Offer { offer: offer(&[]) };
@@ -704,8 +705,7 @@ mod tests {
 
     #[test]
     fn a_television_starts_on_no_and_a_phone_too() {
-        let mut showing =
-            Showing { now: Now::Offer { offered: Offered::File(offer(&[])), said: None }, ..Showing::default() };
+        let mut showing = Showing { now: Now::Offer { offered: Offered::File(offer(&[])), said: None }, ..Showing::default() };
         assert_eq!(starts_on(Some(&showing), None, None), Some(Do::Answer(false)));
         assert!(presses(&code(&showing)).contains(&Do::Answer(true)));
         showing.answer(true);
@@ -731,9 +731,7 @@ mod tests {
                 (code(&showing), starts_on(Some(&showing), None, None), Do::Answer(true), Do::Answer(false)),
                 (opened(&file, &view, &Cx::empty()), starts_on(None, None, Some(&file)), Do::Accept, Do::Leave),
             ];
-            for (tv, (items, starts, yes, no)) in
-                [(true, &pages[0]), (false, &pages[0]), (true, &pages[1]), (false, &pages[1])]
-            {
+            for (tv, (items, starts, yes, no)) in [(true, &pages[0]), (false, &pages[0]), (true, &pages[1]), (false, &pages[1])] {
                 let main: Vec<Do> = items
                     .iter()
                     .filter_map(|item| if let Item::Chips(chips) = item { Some(chips) } else { None })

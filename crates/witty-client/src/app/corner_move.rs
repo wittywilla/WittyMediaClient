@@ -35,15 +35,7 @@ impl Client {
         access.hidden = true;
         grip.access = Some(access);
         let mark = Rect::new(at.x + 6.0, at.y + 6.0, SIDE - 12.0, SIDE - 12.0);
-        scene.push(
-            "",
-            mark,
-            None,
-            Paint::Icon {
-                name: "outline:M12 2l4 4h-3v5h5V8l4 4-4 4v-3h-5v5h3l-4 4-4-4h3v-5H6v3l-4-4 4-4v3h5V6H8z".into(),
-                color: theme.text,
-            },
-        );
+        scene.push("", mark, None, Paint::Icon { name: "outline:M12 2l4 4h-3v5h5V8l4 4-4 4v-3h-5v5h3l-4 4-4-4h3v-5H6v3l-4-4 4-4v3h5V6H8z".into(), color: theme.text });
     }
 
     pub(super) fn corner_grabs(id: NodeId) -> bool {

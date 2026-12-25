@@ -289,12 +289,8 @@ pub fn mini(scene: &mut Scene, viewport: &Viewport, theme: &Theme, mini: &Mini<'
     let pad = size * 0.5;
     let named = size * if mini.subtitle.is_some() { 2.4 } else { 1.4 };
     let card_h = picture_h + named + tall + pad * 4.0;
-    let card = Rect::new(
-        width - inset.right - size - wide,
-        height - inset.bottom.max(lift) - card_h - size * 0.6,
-        wide,
-        card_h,
-    );
+    let card =
+        Rect::new(width - inset.right - size - wide, height - inset.bottom.max(lift) - card_h - size * 0.6, wide, card_h);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let node = scene.push("mini", card, None, paint);
     node.access = Some(Access::new(Role::Region, format!("Playing in the corner: {}", mini.title)));
@@ -412,13 +408,7 @@ mod tests {
     fn the_small_player_has_a_picture_and_three_buttons_inside_the_window() {
         let viewport = viewport();
         let mut scene = Scene::new("Page", viewport.size, &theme());
-        let (picture, ids) = mini(
-            &mut scene,
-            &viewport,
-            &theme(),
-            &Mini { title: "Made-up movie", subtitle: Some("Part 2"), paused: false },
-            0.0,
-        );
+        let (picture, ids) = mini(&mut scene, &viewport, &theme(), &Mini { title: "Made-up movie", subtitle: Some("Part 2"), paused: false }, 0.0);
         assert_eq!(ids.len(), 3);
         assert!(picture.w > 0.0 && picture.right() <= viewport.size.0 && picture.bottom() <= viewport.size.1);
         assert!(scene.nodes.iter().any(|node| node.paint == Paint::Video));

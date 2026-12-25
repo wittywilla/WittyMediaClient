@@ -55,16 +55,10 @@ pub(super) fn advice(lacks: &str, admin: bool) -> Option<&'static str> {
     Some(match (lack, admin) {
         (Lack::Core, true) => "Press Set it up, then Get it.",
         (Lack::Core, false) => "Ask the person who looks after your server to get it.",
-        (Lack::Bios, true) => {
-            "It needs a file copied from a console you own. On your phone, open your server in the web browser, then WittyPlay’s settings."
-        }
-        (Lack::Emulator, true) => {
-            "It needs an extra program, an emulator. On your phone, open your server in the web browser, then WittyPlay’s settings."
-        }
+        (Lack::Bios, true) => "It needs a file copied from a console you own. On your phone, open your server in the web browser, then WittyPlay’s settings.",
+        (Lack::Emulator, true) => "It needs an extra program, an emulator. On your phone, open your server in the web browser, then WittyPlay’s settings.",
         (Lack::Bios, false) => "The person who looks after your server has to add a file for this console.",
-        (Lack::Emulator, false) => {
-            "The person who looks after your server has to set up an extra program, an emulator."
-        }
+        (Lack::Emulator, false) => "The person who looks after your server has to set up an extra program, an emulator.",
         _ => "The computer your server runs on needs a graphics card for this one. Nothing on this TV changes that.",
     })
 }
@@ -195,13 +189,7 @@ fn tile(draw: &mut Drawing, machine: &Machine, rect: Rect) -> String {
     let many = if machine.games == 0 { "No games yet".to_owned() } else { count(machine.games as usize, "game") };
     let said = format!("{}, {many}, {state}", machine.name);
     draw.press(&key, rect, Some(0), fill, "machines", format!("console/{}", machine.id), &said);
-    draw.machine(
-        &key,
-        Rect::new(rect.x + 20.0, rect.y + 16.0, rect.w - 40.0, 210.0),
-        Some(0),
-        &machine.id,
-        &machine.media,
-    );
+    draw.machine(&key, Rect::new(rect.x + 20.0, rect.y + 16.0, rect.w - 40.0, 210.0), Some(0), &machine.id, &machine.media);
     let (x, across) = (rect.x + 28.0, rect.w - 40.0);
     let line = |y: f32, high: f32| Rect::new(x, rect.y + y, across, high);
     draw.words(&format!("{key}/short"), line(232.0, 58.0), Some(0), &machine.short, TextStyle::new(46.0, TEXT).bold());
@@ -226,13 +214,7 @@ pub(super) fn scene(
     let size = draw.size;
     draw.scroller(view, size * 3.0);
     let (left, room, mut y) = (place.left, place.room, 4.0);
-    draw.words(
-        "gameworld/head",
-        Rect::new(left, y, room, 62.0),
-        Some(0),
-        "Consoles",
-        TextStyle::new(46.0, TEXT).bold(),
-    );
+    draw.words("gameworld/head", Rect::new(left, y, room, 62.0), Some(0), "Consoles", TextStyle::new(46.0, TEXT).bold());
     y += 80.0;
     let mut first = None;
     match world.machines.as_deref() {
@@ -317,24 +299,12 @@ pub(super) fn one(
         draw.finish(end, view, &mut world.one.offset);
         return draw.scene;
     };
-    draw.words(
-        "gameworld/head",
-        Rect::new(left, y, size * 24.0, 62.0),
-        Some(0),
-        &machine.name,
-        TextStyle::new(46.0, TEXT).bold(),
-    );
+    draw.words("gameworld/head", Rect::new(left, y, size * 24.0, 62.0), Some(0), &machine.name, TextStyle::new(46.0, TEXT).bold());
     let many = if machine.games == 0 { "No games yet".to_owned() } else { count(machine.games as usize, "game") };
     let ready = machine.lack == Lack::Nothing;
     let line = if ready { format!("Ready · {many}") } else { many };
     let ink = if ready { ACCENT } else { MUTED };
-    draw.words(
-        "gameworld/line",
-        Rect::new(left + machine.name.chars().count() as f32 * 46.0 * 0.58 + 40.0, y + 14.0, size * 16.0, 44.0),
-        Some(0),
-        &line,
-        TextStyle::new(SMALL, ink),
-    );
+    draw.words("gameworld/line", Rect::new(left + machine.name.chars().count() as f32 * 46.0 * 0.58 + 40.0, y + 14.0, size * 16.0, 44.0), Some(0), &line, TextStyle::new(SMALL, ink));
     y += 80.0;
 
     let mut first = None;
@@ -348,13 +318,7 @@ pub(super) fn one(
         draw.card("gameworld/fix", card, Some(0), Fill::Solid(RAISED), size);
         let (x, across) = (card.x + size, card.w - size * 2.0);
         let head = if failed.is_some() { "That didn't work" } else { machine.lack.word() };
-        draw.words(
-            "gameworld/lack",
-            Rect::new(x, y + size * 0.7, across, size * 1.6),
-            Some(0),
-            head,
-            TextStyle::new(size * 1.4, WARN).bold(),
-        );
+        draw.words("gameworld/lack", Rect::new(x, y + size * 0.7, across, size * 1.6), Some(0), head, TextStyle::new(size * 1.4, WARN).bold());
         let words = match offer {
             Some(offer) if installing => format!("Getting {}. This can take a few minutes.", offer.name),
             _ => failed.map_or(words, str::to_owned),
@@ -371,10 +335,7 @@ pub(super) fn one(
     }
     if machine.games == 0 {
         let words = if top.admin {
-            format!(
-                "Put {} games of your own in your games folder. They are here after the next look through it. Add only games you own or that are free to share.",
-                machine.short
-            )
+            format!("Put {} games of your own in your games folder. They are here after the next look through it. Add only games you own or that are free to share.", machine.short)
         } else {
             "Games are here once the person who looks after this server adds some.".to_owned()
         };

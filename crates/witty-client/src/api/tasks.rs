@@ -44,10 +44,7 @@ fn task_of(task: witty_client_api::types::Task) -> Task {
         can_resume: task.can_pause && task.state == TaskState::Paused,
         can_cancel: None,
         can_retry: task.can_retry,
-        state: serde_json::to_value(task.state)
-            .ok()
-            .and_then(|state| state.as_str().map(str::to_owned))
-            .unwrap_or_default(),
+        state: serde_json::to_value(task.state).ok().and_then(|state| state.as_str().map(str::to_owned)).unwrap_or_default(),
         id: task.id,
         kind: task.kind,
         title: task.title,

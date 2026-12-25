@@ -486,14 +486,13 @@ pub fn menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reader: &Read
     }
     let title_top = y + high + pad * 0.4;
     let bar = Rect::new(0.0, 0.0, width, title_top + size * 1.9);
-    scene
-        .push(
-            "reader/bar",
-            bar,
-            None,
-            Paint::Box { fill: Fill::Solid(theme.card), radius: 0.0, border: Some((1.0, theme.border)) },
-        )
-        .access = Some(Access::new(Role::Toolbar, "Reader"));
+    scene.push(
+        "reader/bar",
+        bar,
+        None,
+        Paint::Box { fill: Fill::Solid(theme.card), radius: 0.0, border: Some((1.0, theme.border)) },
+    )
+    .access = Some(Access::new(Role::Toolbar, "Reader"));
     // What is pressed on the bar itself doesn't go through to the page.
     if let Some(bar) = scene.nodes.last_mut() {
         bar.action = Some(does("nothing"));
@@ -503,8 +502,7 @@ pub fn menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reader: &Read
     }
     let title = Rect::new(insets.left + pad, title_top, width - insets.left - insets.right - pad * 2.0, size * 1.4);
     let words = reader.reading.title.clone();
-    scene
-        .push("reader/title", title, None, Paint::Text { text: words, style: TextStyle::new(size, theme.text).bold() })
+    scene.push("reader/title", title, None, Paint::Text { text: words, style: TextStyle::new(size, theme.text).bold() })
         .access = Some(Access::new(Role::Heading, words.clone()));
 
     // How far.
@@ -514,8 +512,7 @@ pub fn menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reader: &Read
     let foot_node = scene.push("reader/foot", Rect::new(0.0, top, width, foot_high), None, ground);
     foot_node.action = Some(does("nothing"));
     foot_node.access = Some(Access::new(Role::Group, "Reading controls"));
-    let line =
-        Rect::new(insets.left + pad, top + size * 0.5, width - insets.left - insets.right - pad * 2.0, size * 1.4);
+    let line = Rect::new(insets.left + pad, top + size * 0.5, width - insets.left - insets.right - pad * 2.0, size * 1.4);
     let style = TextStyle::new(size * 0.9, theme.text_secondary).centered();
     scene.push("reader/where", line, None, Paint::Text { text: foot.words.clone(), style });
     let track = Rect::new(line.x, line.bottom() + size * 0.3, line.w, size * 1.2);
@@ -539,17 +536,7 @@ pub fn menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reader: &Read
     for (at, (part, words)) in foot.steps.into_iter().enumerate() {
         let x = if at == 0 { line.x } else { line.right() - each };
         let rect = Rect::new(x, y, each, size * 1.8);
-        sheet::button(
-            scene,
-            theme,
-            size * 0.9,
-            &format!("reader/{part}"),
-            words,
-            rect,
-            part,
-            false,
-            (50 + at as u32, "foot"),
-        );
+        sheet::button(scene, theme, size * 0.9, &format!("reader/{part}"), words, rect, part, false, (50 + at as u32, "foot"));
     }
 }
 

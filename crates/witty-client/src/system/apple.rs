@@ -10,9 +10,9 @@ use objc2_foundation::NSString;
 use objc2_ui_kit::UIApplication;
 use raw_window_handle::RawWindowHandle;
 
+use super::apple_now::Card;
 #[cfg(target_os = "tvos")]
 use super::Format;
-use super::apple_now::Card;
 use super::{Has, Heard, Inbox, Now, System};
 
 #[derive(Default)]

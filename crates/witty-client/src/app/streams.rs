@@ -120,7 +120,9 @@ impl Client {
             let Some(api) = self.api.clone() else { return };
             let item = (!action.item.is_empty()).then(|| action.item.clone());
             let body = ModulePlay { module: module.to_owned(), item, key: Some(key.to_owned()), at: None };
-            self.work.start(move || Done::Streamed(Came::Opened(api.module_play(&body).map(|bytes| bytes.to_vec()))));
+            self.work.start(move || {
+                Done::Streamed(Came::Opened(api.module_play(&body).map(|bytes| bytes.to_vec())))
+            });
             return;
         }
         let (list, place) = streams(action);
@@ -265,8 +267,9 @@ impl Client {
         if playing.renew_at.is_some_and(|due| due <= now) {
             playing.renew_at = None;
             let (api, opened) = (api.clone(), opened.clone());
-            self.work
-                .start(move || Done::Streamed(Came::Renewed(opened, api.play_ask(&renew).map(|bytes| bytes.to_vec()))));
+            self.work.start(move || {
+                Done::Streamed(Came::Renewed(opened, api.play_ask(&renew).map(|bytes| bytes.to_vec())))
+            });
         }
         let Some(playing) = self.stream_mut() else { return };
         if playing.now_at.is_some_and(|due| due <= now) {
@@ -312,15 +315,12 @@ impl Client {
             }
             Came::Opened(Err(problem)) => self.say(problem, true, ask),
             Came::Renewed(opened, answer) => {
-                let fresh = answer
-                    .and_then(|bytes| serde_json::from_slice::<Stream>(&bytes).map_err(|error| error.to_string()));
-                let Some(url) = self
-                    .api
-                    .as_ref()
-                    .zip(fresh.as_ref().ok())
-                    .filter(|(_, one)| ours(&one.url))
-                    .map(|(api, one)| api.url(&one.url))
-                else {
+                let fresh = answer.and_then(|bytes| {
+                    serde_json::from_slice::<Stream>(&bytes).map_err(|error| error.to_string())
+                });
+                let Some(url) = self.api.as_ref().zip(fresh.as_ref().ok()).filter(|(_, one)| ours(&one.url)).map(
+                    |(api, one)| api.url(&one.url),
+                ) else {
                     log::warn!("No fresh address for what plays: {:?}", fresh.err());
                     if let Some(playing) = self.stream_mut().filter(|playing| playing.opened == opened) {
                         playing.renew_at = Some(Instant::now() + AGAIN);
@@ -330,9 +330,8 @@ impl Client {
                 let Some(playing) = self.stream_mut().filter(|playing| playing.opened == opened) else { return };
                 let one = fresh.unwrap_or_default();
                 playing.fresh = Some(url);
-                playing.renew_at = (one.ttl > 0).then(|| {
-                    Instant::now() + Duration::from_secs(one.ttl.saturating_sub(RENEW_BEFORE).max(RENEW_BEFORE))
-                });
+                playing.renew_at = (one.ttl > 0)
+                    .then(|| Instant::now() + Duration::from_secs(one.ttl.saturating_sub(RENEW_BEFORE).max(RENEW_BEFORE)));
                 let kept = &mut playing.list[playing.place];
                 if ours(&one.renew) {
                     kept.renew = one.renew;

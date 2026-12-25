@@ -101,14 +101,6 @@ mod tests {
     fn a_games_list_is_read_with_what_each_came_on() {
         let answer = json!({"items": [{"id": 7, "title": "Star Tide", "form": "cartridge", "poster": "/api/v2/pictures/p1"}, {"title": "No name"}]});
         let games = read(&answer);
-        assert_eq!(
-            games,
-            [ShelfGame {
-                id: "7".into(),
-                title: "Star Tide".into(),
-                form: "cartridge".into(),
-                poster: "/api/v2/pictures/p1".into()
-            }]
-        );
+        assert_eq!(games, [ShelfGame { id: "7".into(), title: "Star Tide".into(), form: "cartridge".into(), poster: "/api/v2/pictures/p1".into() }]);
     }
 }

@@ -49,9 +49,7 @@ impl Put {
             Self::Beside(Why::Unsigned) => {
                 "This copy of the app isn't signed, so it can't use the keychain. Your sign-in is kept in the app's own sealed file."
             }
-            Self::Lost => {
-                "This device couldn't keep your sign-in. You will have to sign in again the next time the app starts."
-            }
+            Self::Lost => "This device couldn't keep your sign-in. You will have to sign in again the next time the app starts.",
         })
     }
 }

@@ -91,8 +91,7 @@ pub fn open(method: &Method) -> Result<(), String> {
         if !ours {
             return Err(REFUSED.into());
         }
-        let extras: Vec<(&str, &str)> =
-            method.extras.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
+        let extras: Vec<(&str, &str)> = method.extras.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
         return witty_shell::system::open_app(&method.package, &method.activity, &extras).map_err(|_| NOT_THERE.into());
     }
     if !valid(&method.args) {
@@ -121,9 +120,7 @@ mod tests {
         let args = |all: &[&str]| all.iter().map(|each| (*each).to_owned()).collect::<Vec<_>>();
         assert!(valid(&args(&["stream", "192.168.1.5:47990", "A game"])));
         assert!(valid(&args(&["pair", "[fe80::1]", "--pin", "0123"])));
-        for bad in
-            [&["stream", "-h", "x"][..], &["stream", "pc", "--quit"], &["quit", "pc"], &["pair", "pc", "--pin", "1"]]
-        {
+        for bad in [&["stream", "-h", "x"][..], &["stream", "pc", "--quit"], &["quit", "pc"], &["pair", "pc", "--pin", "1"]] {
             assert!(!valid(&args(bad)), "{bad:?}");
         }
     }

@@ -296,20 +296,9 @@ fn back_from_the_bell_and_the_profiles_comes_to_what_opened_them() {
 fn no_screen_is_a_dead_end() {
     mock_only!();
     let routes = [
-        "/item/105",
-        "/library/1",
-        "/search",
-        "/settings",
-        "native:notifications",
-        "native:profiles",
-        "native:diagnostics",
-        "native:away",
-        "native:party",
-        "native:remote",
-        "native:credits",
-        "native:downloads",
-        "/settings/network",
-        "/settings/playback",
+        "/item/105", "/library/1", "/search", "/settings", "native:notifications", "native:profiles",
+        "native:diagnostics", "native:away", "native:party", "native:remote", "native:credits", "native:downloads",
+        "/settings/network", "/settings/playback",
     ];
     for route in routes {
         let mut remote = arrive(route);

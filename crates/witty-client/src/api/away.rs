@@ -73,12 +73,7 @@ impl Api {
     }
 
     /// Lets a waiting device in with the number it shows. Without one it is turned away.
-    pub(crate) fn answer_waiting(
-        &self,
-        invitation: &str,
-        device: String,
-        number: Option<String>,
-    ) -> Result<(), Failed> {
+    pub(crate) fn answer_waiting(&self, invitation: &str, device: String, number: Option<String>) -> Result<(), Failed> {
         let body = P2pInvitationAnswer { device, number };
         self.attempt_within(PATIENCE, async |client| client.answer_p2p_invitation(invitation, &body).await)
     }

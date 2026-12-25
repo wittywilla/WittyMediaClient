@@ -44,22 +44,8 @@ impl Client {
     /// The titles the app's own screens go by inside, said as what they are when a screen reader comes to them.
     fn say_title(scene: &mut Scene) {
         const INSIDE: [&str; 16] = [
-            "Who",
-            "Pair",
-            "Connect",
-            "Servers",
-            "Customize",
-            "Settings",
-            "PickColour",
-            "PickFolder",
-            "KeepSizes",
-            "WittyMediaClient",
-            "Player",
-            "Photo",
-            "Reader",
-            "Book",
-            "Comic",
-            "Disc",
+            "Who", "Pair", "Connect", "Servers", "Customize", "Settings", "PickColour", "PickFolder", "KeepSizes",
+            "WittyMediaClient", "Player", "Photo", "Reader", "Book", "Comic", "Disc",
         ];
         if !INSIDE.contains(&scene.title.as_str()) {
             return;
@@ -76,8 +62,11 @@ impl Client {
     /// Names, chosen marks, solid panels, forced colours and lines made to fit, for any screen.
     pub(super) fn ease(&mut self, scene: &mut Scene, viewport: &Viewport, text: &mut Text) {
         let comfort = viewport.comfort;
-        let ease =
-            Ease { mark: self.theme.text, reduce_transparency: comfort.reduce_transparency, forced: comfort.forced };
+        let ease = Ease {
+            mark: self.theme.text,
+            reduce_transparency: comfort.reduce_transparency,
+            forced: comfort.forced,
+        };
         Self::say_title(scene);
         scene.ease(&ease, text);
     }

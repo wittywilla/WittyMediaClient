@@ -78,7 +78,8 @@ impl Client {
     fn sheet_closed(&mut self, scene: &mut Scene) {
         let player = matches!(self.screen, Screen::Player);
         let open = player
-            && (self.hear_panel_open() || self.film.as_ref().is_some_and(|film| film.sheet.is_some() || film.options));
+            && (self.hear_panel_open()
+                || self.film.as_ref().is_some_and(|film| film.sheet.is_some() || film.options));
         if open {
             self.sheet_from = self.sheet_from.or(self.remote.focus);
         } else if let Some(id) = self.sheet_from.take()
@@ -90,8 +91,7 @@ impl Client {
     }
 
     fn places(&mut self, scene: &Scene) {
-        let mut stops: Vec<_> =
-            scene.nodes.iter().filter_map(|node| Some((node.focus.as_ref()?.order, node))).collect();
+        let mut stops: Vec<_> = scene.nodes.iter().filter_map(|node| Some((node.focus.as_ref()?.order, node))).collect();
         stops.sort_by_key(|(order, _)| *order);
         let region = |id: NodeId| {
             if self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()) {
@@ -173,8 +173,7 @@ impl Client {
     pub(super) fn delete_saved(&mut self, ask: &mut Ask) -> bool {
         let Some(id) = self.remote.focus.filter(|_| matches!(self.screen, Screen::Servers(_))) else { return false };
         let card = |at: &usize| NodeId::of(&format!("{}{at}", screens::SAVED)) == id;
-        let Some(saved) = (0..self.book.list().len()).find(card).and_then(|at| self.book.list().get(at).cloned())
-        else {
+        let Some(saved) = (0..self.book.list().len()).find(card).and_then(|at| self.book.list().get(at).cloned()) else {
             return false;
         };
         self.remove_servers(vec![saved]);

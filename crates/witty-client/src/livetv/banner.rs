@@ -66,7 +66,10 @@ impl Banner {
             line: line.join("  ·  "),
             times: now.map(times).unwrap_or_default(),
             part: now.map(|now| now.part(at)),
-            next: watch.next(channel).map(|next| format!("Next: {} · {}", next.title, times(next))).unwrap_or_default(),
+            next: watch
+                .next(channel)
+                .map(|next| format!("Next: {} · {}", next.title, times(next)))
+                .unwrap_or_default(),
             badges,
             clock: wall(watch.server_now() as i64).unwrap_or_default(),
         }

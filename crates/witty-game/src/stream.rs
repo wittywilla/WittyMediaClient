@@ -88,16 +88,8 @@ pub struct Stats {
 
 pub(crate) enum Came {
     /// H.264, or with `whole` a JPEG. `time` is the module's clock, 90 a millisecond.
-    Video {
-        data: Vec<u8>,
-        key: bool,
-        time: Option<u32>,
-        whole: bool,
-    },
-    Vp8 {
-        data: Vec<u8>,
-        key: bool,
-    },
+    Video { data: Vec<u8>, key: bool, time: Option<u32>, whole: bool },
+    Vp8 { data: Vec<u8>, key: bool },
     /// Part of the picture was lost.
     Hole,
     Opus(Vec<u8>),

@@ -12,7 +12,7 @@ use witty_client_api::types::{
 use super::{Api, Failed};
 use crate::notes::outbox::{self, Did};
 use crate::notes::system::{Action, Button};
-use crate::notes::{Ask, Changes, Choice, List, Note, is_invited};
+use crate::notes::{is_invited, Ask, Changes, Choice, List, Note};
 
 const LIMIT: Duration = Duration::from_secs(20);
 

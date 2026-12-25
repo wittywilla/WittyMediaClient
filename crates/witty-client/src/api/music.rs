@@ -2,11 +2,12 @@
 //! what follows a song. The server's answers about words and karaoke are put into this app's own types.
 
 use serde_json::Value;
-use witty_client_api::types::QueueCurrentInput;
 use witty_client_api::types::{
-    CollectionInput, CollectionKind, CollectionPreviewInput, CollectionRule, CollectionTitles, GetPictureQuery, Item,
-    ItemKind, LibraryKind, ListItemsQuery, MusicLinks, Queue, Reaction, SetQueueCurrentQuery, ViewEvent,
+    CollectionInput, CollectionKind, CollectionPreviewInput, CollectionRule, CollectionTitles,
+    GetPictureQuery, Item, ItemKind, LibraryKind, ListItemsQuery, MusicLinks, Queue, Reaction,
+    SetQueueCurrentQuery, ViewEvent,
 };
+use witty_client_api::types::QueueCurrentInput;
 use witty_client_api::types::{
     GetKaraokeQuery, GetLyricsQuery, KaraokePrepare, KaraokeState, LyricsChoice, LyricsOffset, LyricsSearch,
     PlayStemQuery,
@@ -94,11 +95,7 @@ fn karaoke_of(answer: KaraokeState) -> Status {
         state: answer.state,
         quality: answer.quality,
         mix: answer.mix,
-        stems: answer
-            .stems
-            .into_iter()
-            .map(|part| Stem { name: part.name, role: part.role, mime: part.mime })
-            .collect(),
+        stems: answer.stems.into_iter().map(|part| Stem { name: part.name, role: part.role, mime: part.mime }).collect(),
         version: answer.version,
         improving: answer.improving,
         progress: answer.progress.map(f64::from),
@@ -227,10 +224,10 @@ impl Api {
         let place = own.progress.as_ref().filter(|progress| !progress.watched && progress.position_ms > 0);
         let place = place.map(|progress| progress.position_ms as f64 / 1000.0);
         let mut known = Known { place, genres: own.genres.clone().unwrap_or_default(), ..Known::default() };
-        known.canvas = own
-            .canvas
-            .as_ref()
-            .map(|canvas| Canvas { id: canvas.id.clone(), url: canvas.url.clone().filter(|_| canvas.ready) });
+        known.canvas = own.canvas.as_ref().map(|canvas| Canvas {
+            id: canvas.id.clone(),
+            url: canvas.url.clone().filter(|_| canvas.ready),
+        });
         let mut picture = own.pictures.as_ref().and_then(|pictures| pictures.poster.clone());
         let mut next = above(&own);
         while let Some(item) = next {
@@ -263,17 +260,15 @@ impl Api {
             .and_then(|all| all.libraries.into_iter().find(|each| each.id == library))
             .is_some_and(|library| matches!(library.kind, LibraryKind::Audiobooks | LibraryKind::Podcasts));
         let large = GetPictureQuery { w: Some(1200), h: Some(1200), strict: None };
-        known.cover = picture.and_then(|id| self.call(async |client| client.get_picture_path(&id, &large)).ok());
+        known.cover =
+            picture.and_then(|id| self.call(async |client| client.get_picture_path(&id, &large)).ok());
         // A server that says nothing of it leaves it to the app.
         known.max_speed = self
             .call(async |client| client.get_app_choices().await)
             .ok()
             .map(|choices| f64::from(choices.max_speed_percent) / 100.0)
             .filter(|fastest| *fastest >= 1.0);
-        if known.spoken
-            && watched
-            && let Some(book) = own.parent_id.clone()
-        {
+        if known.spoken && watched && let Some(book) = own.parent_id.clone() {
             let query = ListItemsQuery {
                 module: None,
                 module_kind: None,
@@ -287,20 +282,16 @@ impl Api {
                 cursor: None,
             };
             let chapters = self.call(async |client| client.list_items(&query).await);
-            known.finished = chapters.map_or_else(
-                |_| Vec::new(),
-                |page| {
-                    let done = |item: &Item| item.progress.as_ref().is_some_and(|progress| progress.watched);
-                    page.items.into_iter().filter(done).map(|item| item.id).collect()
-                },
-            );
+            known.finished = chapters.map_or_else(|_| Vec::new(), |page| {
+                let done = |item: &Item| item.progress.as_ref().is_some_and(|progress| progress.watched);
+                page.items.into_iter().filter(done).map(|item| item.id).collect()
+            });
         }
         if !known.spoken {
             known.liked = self.is_liked(item, &own.title);
             if let Ok(links) = self.music_links(item) {
                 let tied = links.tied.iter().find(|link| link.state != "refused");
-                known.video =
-                    tied.filter(|link| link.song_id == item).map(|link| (link.video_id.clone(), link.sync_ms));
+                known.video = tied.filter(|link| link.song_id == item).map(|link| (link.video_id.clone(), link.sync_ms));
                 known.song = tied.filter(|link| link.video_id == item).map(|link| link.song_id.clone());
             }
         }

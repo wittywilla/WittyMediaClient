@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::remote::uncovered;
 use super::*;
-use crate::diagnostics::outside;
 use crate::party::link::{Heard as Told, Link, clock_ms};
+use crate::diagnostics::outside;
 use crate::party::pages::{self, Cx, Guest, Offered, View};
 use crate::party::sync::{Keeper, Mine, Move, moving, place};
 use crate::party::wire::{Change, Command, Draft, Info, Join, Limits, Policy, Room};
@@ -537,8 +537,7 @@ impl Client {
             leaving: "Back",
         };
         // Beside the picture, where there is room for both.
-        let panel =
-            if beside { Viewport { size: (panel_of(viewport), viewport.size.1), ..*viewport } } else { *viewport };
+        let panel = if beside { Viewport { size: (panel_of(viewport), viewport.size.1), ..*viewport } } else { *viewport };
         let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(&panel, theme, text, &show)
         });
@@ -657,9 +656,7 @@ impl Client {
     pub(super) fn party_typed(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Party(over) = &mut self.screen else { return false };
         let line = over.view.drawn.iter().enumerate().find_map(|(at, act)| match act {
-            Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => {
-                Some(*field)
-            }
+            Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => Some(*field),
             _ => None,
         });
         let view = &mut over.view;
@@ -730,7 +727,9 @@ impl Client {
                 if let Some(view) = self.party_view() {
                     view.invited.push(id.clone());
                 }
-                self.party_seat_work(move |api, at| api.invite_to_party(at, &[id]).map(|_| Some("Invited".to_owned())));
+                self.party_seat_work(move |api, at| {
+                    api.invite_to_party(at, &[id]).map(|_| Some("Invited".to_owned()))
+                });
             }
             Asked::Host(id) => self.party_seat_work(move |api, at| api.hand_over_party(at, &id).map(|()| None)),
             Asked::Kick(id) => self.party_seat_work(move |api, at| api.kick_from_party(at, &id).map(|()| None)),
@@ -747,9 +746,7 @@ impl Client {
             | Asked::Letter(_)
             | Asked::Rub
             | Asked::Naming(_)
-            | Asked::Guests
-            | Asked::About(_)
-            | Asked::Ending(_) => {
+            | Asked::Guests | Asked::About(_) | Asked::Ending(_) => {
                 let Some(view) = self.party_view() else { return };
                 match what {
                     Asked::Open(open) => view.open = open,
@@ -912,11 +909,7 @@ impl Client {
             }
             Arrived::Offered(Ok(offered), true) => self.open_remote(Some(crate::remote::pages::Handed::of(offered))),
             Arrived::Offered(Ok(offered), false) if offered.disc.is_some() => {
-                self.party_say(
-                    "A disc can't be watched in a party. Play it here, or on another device from its page.".into(),
-                    true,
-                    ask,
-                );
+                self.party_say("A disc can't be watched in a party. Play it here, or on another device from its page.".into(), true, ask);
             }
             Arrived::Offered(Ok(offered), false) => {
                 self.open_party();

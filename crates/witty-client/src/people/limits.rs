@@ -484,8 +484,8 @@ impl Draft {
     }
 
     pub fn when(&self) -> String {
-        let limited =
-            self.now.time.as_ref().is_some_and(|time| *time != TimeRules::default()) && self.tidy().time.is_some();
+        let limited = self.now.time.as_ref().is_some_and(|time| *time != TimeRules::default())
+            && self.tidy().time.is_some();
         if limited { "Limited" } else { "No limit" }.into()
     }
 }

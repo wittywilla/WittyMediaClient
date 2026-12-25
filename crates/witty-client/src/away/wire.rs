@@ -2,4 +2,6 @@
 //!
 //! An invite's link is a way in for as long as it lasts, so an [`Invite`] is never written to the log.
 
-pub use witty_client_api::types::{P2pDevice as Device, P2pInfo as Info, P2pInvite as Invite, P2pJoin as Joining};
+pub use witty_client_api::types::{
+    P2pDevice as Device, P2pInfo as Info, P2pInvite as Invite, P2pJoin as Joining,
+};

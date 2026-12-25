@@ -13,9 +13,7 @@ use witty_screens::ServerName;
 use witty_shell::Viewport;
 
 use crate::brand;
-use crate::screens::{
-    Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed,
-};
+use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed};
 use crate::settings::{Act, Card, Chip, Field, Item, Letter, Note, Press, Tile, Tone};
 use crate::words::tr;
 
@@ -199,13 +197,7 @@ fn about(items: &[Item], at: usize) -> Option<&str> {
     }
 }
 
-fn drawn(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    show: &Show<'_>,
-    most_columns: usize,
-) -> Scene {
+fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>, most_columns: usize) -> Scene {
     let viewport = &safe(viewport);
     let title = tr(show.title);
     let size = base(viewport);
@@ -266,9 +258,9 @@ fn drawn(
     // The first time round, the way on is pinned at the foot: under more cards than a screen holds, a television
     // would show only the way out.
     let on = match show.items.last() {
-        Some(Item::Chips(chips)) => {
-            chips.first().filter(|chip| chips.len() == 1 && matches!(chip.press, Press::FirstNext | Press::FirstUse))
-        }
+        Some(Item::Chips(chips)) => chips.first().filter(|chip| {
+            chips.len() == 1 && matches!(chip.press, Press::FirstNext | Press::FirstUse)
+        }),
         _ => None,
     };
     let barred = on.is_some() || !(at_top || show.leaving.is_empty());
@@ -300,8 +292,7 @@ fn drawn(
             let wide = width.min(size * 34.0);
             // A television's remote goes back by itself, so its way on stands alone.
             let each = if on.is_some() && !at_top && !viewport.tv { (wide - size * 0.8) / 2.0 } else { wide };
-            let each =
-                if on.is_some() && show.leaving == "Follow the server" { (wide - size * 0.8) / 2.0 } else { each };
+            let each = if on.is_some() && show.leaving == "Follow the server" { (wide - size * 0.8) / 2.0 } else { each };
             Rect::new(x + (width - wide) / 2.0, bar_y, each, chip_h)
         },
         works: true,
@@ -471,9 +462,7 @@ fn drawn(
     if leaves && viewport.tv && first.is_some() && on.is_none() {
         let bar = scene.node(NodeId::of(BACK)).map(|node| node.rect);
         if let Some(bar) = bar {
-            scene
-                .nodes
-                .retain(|node| node.scroller.is_some() || node.rect.y < bar.y || node.rect.bottom() > bar.bottom());
+            scene.nodes.retain(|node| node.scroller.is_some() || node.rect.y < bar.y || node.rect.bottom() > bar.bottom());
             scene.scrollers[inside].viewport.h += bar.h + size * 0.6;
         }
     }
@@ -492,9 +481,7 @@ fn drawn(
     if asks(show.items) {
         for at in (0..show.items.len()).filter(|at| matches!(show.items[*at], Item::Text(..))) {
             let line = NodeId::of(&format!("pref/item/{at}"));
-            if let Some(Paint::Text { style, .. }) =
-                scene.nodes.iter_mut().find(|node| node.id == line).map(|node| &mut node.paint)
-            {
+            if let Some(Paint::Text { style, .. }) = scene.nodes.iter_mut().find(|node| node.id == line).map(|node| &mut node.paint) {
                 *style = style.clone().centered();
             }
         }
@@ -695,8 +682,7 @@ impl Laying<'_> {
         for column in (0..columns).rev() {
             let x = across * column as f32;
             let inside = |node: &&witty_scene::Node| node.rect.x >= x - 1.0 && node.rect.x < x + self.width;
-            let foot =
-                self.scene.nodes[from..].iter().filter(inside).map(|node| node.rect.bottom()).fold(0.0, f32::max);
+            let foot = self.scene.nodes[from..].iter().filter(inside).map(|node| node.rect.bottom()).fold(0.0, f32::max);
             if foot <= self.base {
                 continue;
             }
@@ -714,14 +700,7 @@ impl Laying<'_> {
     }
 
     /// Who is signed in: the picture, the names, and the buttons beside them, or under them where there is no room.
-    fn header(
-        &mut self,
-        at: usize,
-        avatar: &crate::people::avatar::Avatar,
-        label: &str,
-        value: &str,
-        buttons: &[Chip],
-    ) {
+    fn header(&mut self, at: usize, avatar: &crate::people::avatar::Avatar, label: &str, value: &str, buttons: &[Chip]) {
         let size = self.size;
         let (pad, side, high) = (size * 1.1, size * 3.4, size * 2.4);
         let style = TextStyle::new(size * 0.9, self.theme.text).bold();
@@ -745,8 +724,7 @@ impl Laying<'_> {
         let left = pad * 2.0 + side;
         let room = (self.width - left - pad - if beside { all + pad } else { 0.0 }).max(size * 4.0);
         let name = Rect::new(left, self.top + pad + size * 0.25, room, size * 1.6);
-        let paint =
-            Paint::Text { text: label.to_owned(), style: TextStyle::new(size * 1.2, self.theme.text).bold().lines(1) };
+        let paint = Paint::Text { text: label.to_owned(), style: TextStyle::new(size * 1.2, self.theme.text).bold().lines(1) };
         self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, paint).access =
             Some(Access::new(Role::Text, format!("{label}, {value}")));
         let style_under = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
@@ -843,8 +821,7 @@ impl Laying<'_> {
     fn words(&mut self, key: &str, words: &str, style: TextStyle, role: Role, level: u8) -> f32 {
         // A centred sentence keeps to about 60 letters a line, however wide the page is.
         let most = if crate::host::in_headset() { 26.0 } else { 30.0 };
-        let width =
-            if style.align == witty_scene::Align::Center { self.width.min(self.size * most) } else { self.width };
+        let width = if style.align == witty_scene::Align::Center { self.width.min(self.size * most) } else { self.width };
         let height = self.text.measure(words, &style, width).height;
         let rect = Rect::new((self.width - width) / 2.0, self.top, width, height);
         let node = self.scene.push(key, rect, self.scroller, Paint::Text { text: words.to_owned(), style });
@@ -873,19 +850,14 @@ impl Laying<'_> {
                 let style = TextStyle::new(size * 0.75, self.theme.text_secondary).bold().lines(2);
                 // Small capitals at the start of the column, but over a question, which stands in its middle.
                 let (shown, style) = match self.question {
-                    true => (
-                        words.clone(),
-                        TextStyle::new(size * 0.9, self.theme.text_secondary).bold().centered().lines(2),
-                    ),
+                    true => (words.clone(), TextStyle::new(size * 0.9, self.theme.text_secondary).bold().centered().lines(2)),
                     false => (words.to_uppercase(), style),
                 };
                 let key = format!("pref/item/{at}");
                 self.top += self.words(&key, &shown, style, Role::Heading, 2) + size * 0.4;
                 // A screen reader has the words as they are.
                 let id = NodeId::of(&key);
-                if let Some(access) =
-                    self.scene.nodes.iter_mut().find(|node| node.id == id).and_then(|node| node.access.as_mut())
-                {
+                if let Some(access) = self.scene.nodes.iter_mut().find(|node| node.id == id).and_then(|node| node.access.as_mut()) {
                     access.label.clone_from(words);
                 }
             }
@@ -901,8 +873,7 @@ impl Laying<'_> {
                 // A short quiet line under a group's heading is centred with it.
                 let style = if matches!(tone, Tone::Quiet | Tone::Lead) { style.centered() } else { style };
                 let role = Role::Text;
-                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0)
-                    + if *tone == Tone::Lead { size * 1.2 } else { size * 0.5 };
+                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + if *tone == Tone::Lead { size * 1.2 } else { size * 0.5 };
             }
             Item::Row { label, value, press: _ } => self.row(at, label, value, None, None),
             Item::Person { avatar, label, value, press: _ } => {
@@ -957,10 +928,7 @@ impl Laying<'_> {
                 let pad = self.scene.push(PAD, rect, self.scroller, paint);
                 pad.action = Some(Action::App(PAD));
                 pad.access = Some(Access::hidden());
-                let style = TextStyle {
-                    align: witty_scene::Align::Center,
-                    ..TextStyle::new(size * 0.9, self.theme.text_secondary)
-                };
+                let style = TextStyle { align: witty_scene::Align::Center, ..TextStyle::new(size * 0.9, self.theme.text_secondary) };
                 let words = Paint::Text { text: "Swipe to move, tap for OK".into(), style };
                 let middle = Rect::new(0.0, self.top + size * 5.3, self.width, size * 1.4);
                 self.scene.push("pref/pad/words", middle, self.scroller, words);
@@ -1000,8 +968,7 @@ impl Laying<'_> {
                 let node = self.scene.push(&format!("pref/item/{at}"), bar, self.scroller, paint(self.theme.border));
                 let mut access = Access::new(Role::Progress, what.clone());
                 access.value = percent.map(|percent| format!("{percent}%"));
-                access.range =
-                    percent.map(|now| witty_scene::Range { now: now.into(), min: 0.0, max: 100.0, step: None });
+                access.range = percent.map(|now| witty_scene::Range { now: now.into(), min: 0.0, max: 100.0, step: None });
                 node.access = Some(access);
                 if let Some(percent) = percent {
                     let done = Rect { w: self.width * (*percent).clamp(0, 100) as f32 / 100.0, ..bar };
@@ -1052,12 +1019,7 @@ impl Laying<'_> {
         let style = TextStyle::new(size * if self.tv { 2.4 } else { 2.0 }, self.theme.text).bold().centered().lines(2);
         let height = self.text.measure(words, &style, self.width).height;
         let rect = Rect::new(0.0, self.top, self.width, height);
-        let node = self.scene.push(
-            &format!("pref/item/{at}"),
-            rect,
-            self.scroller,
-            Paint::Text { text: words.to_owned(), style },
-        );
+        let node = self.scene.push(&format!("pref/item/{at}"), rect, self.scroller, Paint::Text { text: words.to_owned(), style });
         node.access = Some(Access::new(Role::Text, words));
         self.top += height + size * 0.6;
     }
@@ -1065,8 +1027,7 @@ impl Laying<'_> {
     /// Digits as large as they fit, heard one by one, after the word of a picture where there is one.
     fn digits(&mut self, at: usize, digits: &str, word: Option<&str>) {
         let size = self.size;
-        let mut style =
-            TextStyle::new(size * if self.tv { 3.6 } else { 3.0 }, self.theme.text).bold().centered().lines(1);
+        let mut style = TextStyle::new(size * if self.tv { 3.6 } else { 3.0 }, self.theme.text).bold().centered().lines(1);
         let wanted = self.text.measure(digits, &style, 10_000.0).width;
         if wanted > self.width {
             style.size *= self.width / wanted * 0.98;
@@ -1208,12 +1169,7 @@ impl Laying<'_> {
             self.scene.push(&format!("{name}/value"), value, self.scroller, paint);
         }
         if key.is_some() {
-            let arrow = Rect::new(
-                self.width - pad - size * 0.9,
-                self.top + (height - size * 0.9) / 2.0,
-                size * 0.9,
-                size * 0.9,
-            );
+            let arrow = Rect::new(self.width - pad - size * 0.9, self.top + (height - size * 0.9) / 2.0, size * 0.9, size * 0.9);
             let color = self.theme.text_secondary;
             let paint = Paint::Icon { name: "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z".into(), color };
             self.scene.push(&format!("{name}/more"), arrow, self.scroller, paint);
@@ -1370,8 +1326,7 @@ impl Laying<'_> {
         let all: f32 = chips.iter().map(|chip| self.inline_wide(chip, &small)).sum::<f32>()
             + gap * chips.len().saturating_sub(1) as f32;
         let beside = name + size * 0.75 + all <= self.width;
-        let place =
-            Rect::new(0.0, self.top + if beside { (height - size * 1.3) / 2.0 } else { 0.0 }, name + 2.0, size * 1.3);
+        let place = Rect::new(0.0, self.top + if beside { (height - size * 1.3) / 2.0 } else { 0.0 }, name + 2.0, size * 1.3);
         let paint = Paint::Text { text: label.to_string(), style };
         let node = self.scene.push(&format!("pref/item/{at}/label"), place, self.scroller, paint);
         node.access = Some(Access::new(Role::Text, &*label));

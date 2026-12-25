@@ -53,8 +53,9 @@ pub fn ask_body(words: &str, item_id: Option<&str>) -> serde_json::Value {
 
 /// The requests that can be read. A request whose state is unknown is kept out of the list.
 pub fn read(answer: &[u8]) -> Option<Vec<Request>> {
-    let all: Requests =
-        serde_json::from_slice(answer).map_err(|error| log::warn!("The title requests can't be read: {error}")).ok()?;
+    let all: Requests = serde_json::from_slice(answer)
+        .map_err(|error| log::warn!("The title requests can't be read: {error}"))
+        .ok()?;
     Some(all.requests.into_iter().filter(|one| one.state != State::Unknown).collect())
 }
 

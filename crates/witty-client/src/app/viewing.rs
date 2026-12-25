@@ -74,14 +74,7 @@ pub(super) fn more_rows(
                 Body::Text => (Look::Text, false),
                 Body::Field => (Look::Field, false),
             };
-            Row {
-                label: line.label,
-                chosen,
-                works: line.kind != Body::Text,
-                look,
-                detail: line.detail,
-                picture: line.picture,
-            }
+            Row { label: line.label, chosen, works: line.kind != Body::Text, look, detail: line.detail, picture: line.picture }
         })
         .collect()
 }
@@ -270,12 +263,7 @@ impl Client {
             film.sheet = None;
         }
         let item = film.item.clone();
-        let named = Named {
-            title: film.title.clone(),
-            subtitle: film.subtitle.clone(),
-            picture: film.picture.clone(),
-            series: film.series.clone(),
-        };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         film.view.asked = want;
         self.replaying = Some(Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         ask.announce("Asking the server again…");

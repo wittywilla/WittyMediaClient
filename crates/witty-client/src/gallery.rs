@@ -192,8 +192,7 @@ pub fn scene(
         _ => gallery.name.clone(),
     };
     let style = TextStyle::new(size * 1.5, theme.text).bold();
-    scene
-        .push("gallery/title", Rect::new(left, y, room, size * 2.1), None, Paint::Text { text: title, style })
+    scene.push("gallery/title", Rect::new(left, y, room, size * 2.1), None, Paint::Text { text: title, style })
         .access = Some(Access::new(Role::Heading, title.clone()));
     y += size * 2.4;
     let mut x = left;
@@ -256,8 +255,8 @@ pub fn scene(
                 let name = month_name(month.ym);
                 let style = TextStyle::new(size * 1.1, theme.text).bold();
                 let rect = Rect::new(left, top + size * 0.7, room, size * 1.5);
-                scene.push(&format!("gallery/month/{at}"), rect, list, Paint::Text { text: name, style }).access =
-                    Some(Access::new(Role::Heading, name.clone()));
+                scene.push(&format!("gallery/month/{at}"), rect, list, Paint::Text { text: name, style })
+                    .access = Some(Access::new(Role::Heading, name.clone()));
                 let shots = gallery.roll.as_ref().and_then(|roll| roll.loaded.get(&at));
                 for number in 0..shots.map_or(month.count, Vec::len) {
                     let (x, down) = grid.at(number);
@@ -318,14 +317,11 @@ pub fn scene(
                     true if !album.owner.is_empty() => format!("{} · shared by {}", many(album.count), album.owner),
                     _ => many(album.count),
                 };
-                let card =
-                    |album: &Album| (format!("album/{}", album.id), album.name.clone(), note(album), album.cover_id);
+                let card = |album: &Album| (format!("album/{}", album.id), album.name.clone(), note(album), album.cover_id);
                 albums.iter().map(card).collect()
             }),
             Tab::Folders => gallery.folders.as_ref().map(|folders| {
-                let name = |folder: &Folder| {
-                    if folder.folder.is_empty() { "Top folder".into() } else { folder.folder.clone() }
-                };
+                let name = |folder: &Folder| if folder.folder.is_empty() { "Top folder".into() } else { folder.folder.clone() };
                 let card = |(at, folder): (usize, &Folder)| {
                     (format!("folder/{at}"), name(folder), many(folder.count), folder.cover_id)
                 };
@@ -461,10 +457,7 @@ fn panel_lines(gallery: &Gallery, panel: Panel, may: &dyn Fn(&Album) -> bool) ->
                 "Delete the album “{}”? Its photos stay in the library. The album can't be brought back.",
                 gallery.album.name
             );
-            (
-                "Delete album",
-                vec![Line::Words(words), Line::row("Keep it", "close"), Line::row("Delete it", "album-deleted")],
-            )
+            ("Delete album", vec![Line::Words(words), Line::row("Keep it", "close"), Line::row("Delete it", "album-deleted")])
         }
     }
 }

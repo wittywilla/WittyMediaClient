@@ -31,8 +31,7 @@ fn install(api: &Api, core: &str) -> Result<(), String> {
     api.games_call(INSTALL, "POST", &path, None).map(drop).map_err(|refused| match refused.status {
         0 => UNREACHED.to_owned(),
         _ if refused.words.contains("not the build") => {
-            "What came from the download server is not the version this release was checked with, so it was not kept."
-                .to_owned()
+            "What came from the download server is not the version this release was checked with, so it was not kept.".to_owned()
         }
         _ if !refused.words.is_empty() => refused.words,
         _ => "It could not be installed. Look if the server reaches the internet, and try again.".to_owned(),
@@ -125,8 +124,7 @@ impl Client {
     pub(super) fn gameworld_install(&mut self, console: &str) {
         let Screen::GameWorld(world) = &mut self.screen else { return };
         if world.installing.is_some() {
-            world.failed =
-                Some((console.to_owned(), "Another core is being installed. Try again when it is done.".into()));
+            world.failed = Some((console.to_owned(), "Another core is being installed. Try again when it is done.".into()));
             return;
         }
         let machine = world.machines.as_deref().and_then(|all| all.iter().find(|m| m.id == console));

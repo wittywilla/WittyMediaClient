@@ -24,16 +24,7 @@ pub struct Strip {
     pub offer: Option<&'static str>,
 }
 
-fn button(
-    scene: &mut Scene,
-    theme: &Theme,
-    size: f32,
-    rect: Rect,
-    key: &'static str,
-    words: &str,
-    spoken: &str,
-    main: bool,
-) {
+fn button(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, key: &'static str, words: &str, spoken: &str, main: bool) {
     let (fill, ink) = if main { (theme.accent, theme.on_accent) } else { (black(153), WHITE) };
     let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
     let node = scene.push(key, rect, None, paint);
@@ -66,12 +57,7 @@ pub fn strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, strip: &Stri
     let inset = viewport.insets;
     let mut row: Vec<(&'static str, &str, &str, bool)> = Vec::new();
     if let Some((_, paused)) = &strip.on {
-        row.push((
-            PAUSE,
-            if *paused { "Play" } else { "Pause" },
-            if *paused { "Play on the TV" } else { "Pause the TV" },
-            false,
-        ));
+        row.push((PAUSE, if *paused { "Play" } else { "Pause" }, if *paused { "Play on the TV" } else { "Pause the TV" }, false));
         row.push((QUIETER, "Vol −", "Quieter", false));
         row.push((LOUDER, "Vol +", "Louder", false));
         row.push((STOP, "Stop casting", "Stop casting", false));
@@ -105,12 +91,7 @@ pub fn strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, strip: &Stri
     let middle = rect.y + extra + HIGH / 2.0;
     let what = TextStyle::new(size, WHITE);
     let words = if above {
-        vec![(
-            "cast/what",
-            format!("{first}: {second}"),
-            what,
-            Rect::new(rect.x + size, rect.y + size * 0.6, full - size * 2.0, size * 1.3),
-        )]
+        vec![("cast/what", format!("{first}: {second}"), what, Rect::new(rect.x + size, rect.y + size * 0.6, full - size * 2.0, size * 1.3))]
     } else {
         let at = |top| Rect::new(rect.x + size, top, room, size * 1.3);
         vec![

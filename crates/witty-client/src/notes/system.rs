@@ -90,8 +90,7 @@ impl Notice {
     /// The page it opens, saying whose it is.
     fn whose_route(&self) -> String {
         let route = self.route.as_deref().unwrap_or("/notifications");
-        let plain =
-            |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let plain = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
         let mut out = route.to_owned();
         for (name, id) in [("server", &self.server), ("profile", &self.profile)] {
             if plain(id) {
@@ -195,10 +194,7 @@ fn link(route: &str) -> String {
 }
 
 /// One was pressed.
-#[cfg_attr(
-    any(target_os = "android", vega),
-    allow(dead_code, reason = "Android opens the app with the link; Vega has none")
-)]
+#[cfg_attr(any(target_os = "android", vega), allow(dead_code, reason = "Android opens the app with the link; Vega has none"))]
 fn pressed(link: String) {
     use crate::system::{Heard, Inbox};
     Inbox::shared().put(Heard::Front);
@@ -255,9 +251,7 @@ mod imp {
             note.appname("WittyMediaClient")
                 .icon("com.wittywilla.wittymediaclient")
                 .hint(notify_rust::Hint::DesktopEntry("com.wittywilla.wittymediaclient".into()))
-                .summary(&title)
-                .body(&escaped(&body))
-                .action("default", "Open");
+                .summary(&title).body(&escaped(&body)).action("default", "Open");
             match note.show() {
                 Ok(shown) => shown.wait_for_action(|action| {
                     if action == "default" {
@@ -287,15 +281,12 @@ mod imp {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, Bool, ProtocolObject};
     use objc2::{AnyThread, define_class, msg_send, sel};
-    use objc2_foundation::{
-        NSArray, NSBundle, NSError, NSMutableDictionary, NSObject, NSObjectProtocol, NSSet, NSString, NSURL,
-    };
+    use objc2_foundation::{NSArray, NSBundle, NSError, NSMutableDictionary, NSObject, NSObjectProtocol, NSSet, NSString, NSURL};
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
         UNNotificationAction, UNNotificationActionOptions, UNNotificationAttachment, UNNotificationCategory,
         UNNotificationCategoryOptions, UNNotificationPresentationOptions, UNNotificationRequest,
-        UNNotificationResponse, UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
-        UNUserNotificationCenterDelegate,
+        UNNotificationResponse, UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
 
     use super::{Action, Button};
@@ -344,9 +335,7 @@ mod imp {
                     // Neither of these opens the app.
                     Action::Later => UNNotificationActionOptions::empty(),
                     Action::Dismiss => UNNotificationActionOptions::Destructive,
-                    Action::Open | Action::Play | Action::Accept | Action::Answer => {
-                        UNNotificationActionOptions::Foreground
-                    }
+                    Action::Open | Action::Play | Action::Accept | Action::Answer => UNNotificationActionOptions::Foreground,
                 };
                 UNNotificationAction::actionWithIdentifier_title_options(
                     &NSString::from_str(word(button.action)),
@@ -498,9 +487,9 @@ mod imp {
         use std::ptr::NonNull;
 
         use block2::RcBlock;
-        use objc2::msg_send;
         use objc2::rc::Retained;
         use objc2::runtime::{AnyClass, AnyObject, Bool};
+        use objc2::msg_send;
         use objc2_foundation::NSString;
 
         #[link(name = "BackgroundTasks", kind = "framework")]
@@ -564,7 +553,8 @@ mod imp {
             // SAFETY: the request's initialiser and properties, and the scheduler's submission.
             unsafe {
                 let request: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
-                let request: Retained<AnyObject> = msg_send![request, initWithIdentifier: &*NSString::from_str(TASK)];
+                let request: Retained<AnyObject> =
+                    msg_send![request, initWithIdentifier: &*NSString::from_str(TASK)];
                 let soonest: Retained<AnyObject> = msg_send![date, dateWithTimeIntervalSinceNow: AGAIN_SECONDS];
                 let () = msg_send![&*request, setEarliestBeginDate: &*soonest];
                 let _: Bool = msg_send![

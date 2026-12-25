@@ -15,7 +15,9 @@ const LARGEST: u64 = 512 * 1024 * 1024;
 
 /// Only a page that lists songs is asked about.
 fn has_songs(node: &Node) -> bool {
-    node.component == "Track" || node.props.text("kind") == "track" || node.children.iter().any(has_songs)
+    node.component == "Track"
+        || node.props.text("kind") == "track"
+        || node.children.iter().any(has_songs)
 }
 
 impl Api {

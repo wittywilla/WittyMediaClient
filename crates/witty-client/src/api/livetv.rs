@@ -28,7 +28,13 @@ pub struct Set {
 
 impl Api {
     /// Status and body, whatever the status is.
-    fn tv_call(&self, method: &str, path: &str, body: Option<&Value>, limit: Duration) -> Result<(u16, Bytes), String> {
+    fn tv_call(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        limit: Duration,
+    ) -> Result<(u16, Bytes), String> {
         let mut request = Request::builder().method(method).uri(path).header("Accept", "application/json");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
@@ -76,7 +82,8 @@ impl Api {
             }
             When::Past { from, .. } => format!("tv/{key}/startover?from={from}&{tail}"),
         };
-        let (status, body) = self.tv_call("GET", &Self::tv_path(&rest), None, TUNING).map_err(Refusal::Unreachable)?;
+        let (status, body) =
+            self.tv_call("GET", &Self::tv_path(&rest), None, TUNING).map_err(Refusal::Unreachable)?;
         if !(200..300).contains(&status) {
             return Err(Refusal::of(status, &body, when.past()));
         }
@@ -106,7 +113,8 @@ impl Api {
             When::Past { from, .. } if key.starts_with("tun-") => format!("&start={from}"),
             When::Past { .. } => "&shift=1".to_owned(),
         };
-        let rest = format!("tv/{}/leave?viewer={}&quality={}{part}", encode(key), encode(viewer), encode(quality));
+        let rest =
+            format!("tv/{}/leave?viewer={}&quality={}{part}", encode(key), encode(viewer), encode(quality));
         if let Err(error) = self.tv_call("POST", &Self::tv_path(&rest), None, ASKING) {
             log::warn!("The server didn't hear that a channel was left: {error}");
         }
@@ -116,7 +124,8 @@ impl Api {
     pub fn tv_quality(&self, key: &str, viewer: &str, from: &str, to: &str) -> bool {
         let rest =
             format!("tv/{}/quality?viewer={}&quality={}&to={}", encode(key), encode(viewer), encode(from), encode(to));
-        self.tv_call("POST", &Self::tv_path(&rest), None, ASKING).is_ok_and(|(status, _)| (200..300).contains(&status))
+        self.tv_call("POST", &Self::tv_path(&rest), None, ASKING)
+            .is_ok_and(|(status, _)| (200..300).contains(&status))
     }
 
     /// The channels of a set, with what is on each from one time to another. A set that has gone is every channel.

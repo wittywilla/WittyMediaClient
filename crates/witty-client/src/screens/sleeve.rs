@@ -60,15 +60,9 @@ fn glints(scene: &mut Scene, at: Rect, label: f32, turn: f32) {
 fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label: f32, turn: f32) {
     scene.push("hear/disc", at, None, circle(black(245), at.w, true));
     // The grooves: faint rings between the edge and the label.
-    for (step, key) in
-        ["hear/disc/groove/1", "hear/disc/groove/2", "hear/disc/groove/3", "hear/disc/groove/4"].into_iter().enumerate()
-    {
+    for (step, key) in ["hear/disc/groove/1", "hear/disc/groove/2", "hear/disc/groove/3", "hear/disc/groove/4"].into_iter().enumerate() {
         let wide = at.w - (at.w - label) * (step + 1) as f32 / 5.0;
-        let ring = Paint::Box {
-            fill: Fill::Solid(black(0)),
-            radius: wide / 2.0,
-            border: Some((1.0, WHITE.with_opacity(0.07))),
-        };
+        let ring = Paint::Box { fill: Fill::Solid(black(0)), radius: wide / 2.0, border: Some((1.0, WHITE.with_opacity(0.07))) };
         scene.push(key, middle(at, wide), None, ring);
     }
     glints(scene, at, label, turn);
@@ -79,20 +73,11 @@ fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label
 
 /// A cassette across the middle of `art`, the cover on its label: the tape goes from the left reel to the right as
 /// the song goes `through`, and the reels turn.
-fn cassette(
-    scene: &mut Scene,
-    theme: &Theme,
-    art: Rect,
-    cover: Option<&str>,
-    said: Option<Access>,
-    turn: f32,
-    through: f32,
-) {
+fn cassette(scene: &mut Scene, theme: &Theme, art: Rect, cover: Option<&str>, said: Option<Access>, turn: f32, through: f32) {
     let side = art.w.min(art.h);
     let high = side * 0.66;
     let shell = Rect::new(art.x + (art.w - side) / 2.0, art.y + (art.h - high) / 2.0, side, high);
-    let body =
-        Paint::Box { fill: Fill::Solid(black(245)), radius: side * 0.04, border: Some((1.0, WHITE.with_opacity(0.2))) };
+    let body = Paint::Box { fill: Fill::Solid(black(245)), radius: side * 0.04, border: Some((1.0, WHITE.with_opacity(0.2))) };
     scene.push("hear/cover", shell, None, body).access = said;
     let label = Rect::new(shell.x + side * 0.06, shell.y + side * 0.05, side * 0.88, side * 0.3);
     scene.push("hear/tape/label", label, None, picture(theme, cover, side * CORNER));
@@ -179,12 +164,7 @@ fn stack(scene: &mut Scene, theme: &Theme, art: Rect, cover: Option<&str>, said:
         if back == 0.0 {
             node.access = said.clone();
         } else {
-            scene.push(
-                dim,
-                at,
-                None,
-                Paint::Box { fill: Fill::Solid(black(shade)), radius: side * CORNER, border: None },
-            );
+            scene.push(dim, at, None, Paint::Box { fill: Fill::Solid(black(shade)), radius: side * CORNER, border: None });
         }
     }
 }

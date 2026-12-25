@@ -3,11 +3,11 @@
 //! What each of them decides is in `crate::video`; this puts it to the engine, the server and the screen.
 
 use super::*;
-use crate::video::around::{Patience, Said};
 use crate::video::limit::{self, Limit};
 use crate::video::mend::{Cause, Mending, STALLED_FOR};
 use crate::video::pages::{Page as More, Pick as Chosen};
 use crate::video::shortcuts::Command;
+use crate::video::around::{Patience, Said};
 use crate::video::sleep::Sleep;
 use crate::video::viewing::{PAD_SIZES, Pad};
 use crate::video::{Beside, Over, Request, Trouble, pace, sidecar};
@@ -308,12 +308,7 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let item = film.item.clone();
-        let named = Named {
-            title: film.title.clone(),
-            subtitle: film.subtitle.clone(),
-            picture: film.picture.clone(),
-            series: film.series.clone(),
-        };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         film.view.asked = want;
         self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         let at = (place * 1000.0) as i64;
@@ -333,10 +328,9 @@ impl Client {
         // Once, at the same place, the server is asked to convert it. A module's stream has no such question.
         let again = detail.as_deref().is_some_and(witty_player::unplayable)
             && self.stream_now().is_none()
-            && self
-                .film
-                .as_ref()
-                .is_some_and(|film| film.local.is_none() && !film.playback.is_empty() && !film.view.asked.transcode);
+            && self.film.as_ref().is_some_and(|film| {
+                film.local.is_none() && !film.playback.is_empty() && !film.view.asked.transcode
+            });
         let Some(film) = &mut self.film else { return };
         if again {
             film.view.asked.transcode = true;
@@ -363,10 +357,9 @@ impl Client {
             && broken
             && film.audio_only
             && self.listening.skipped < MOST_SKIPPED
-            && self
-                .queue
-                .as_ref()
-                .is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next);
+            && self.queue.as_ref().is_some_and(|queue| {
+                queue::is_playing(queue, &film.item) && queue::steps(queue).next
+            });
         if goes_on {
             self.listening.skipped += 1;
             self.advance(QueueDirection::Next);
@@ -712,9 +705,7 @@ impl Client {
 
     /// Tells the server how fast the title is watched now, when it is the one that makes it.
     pub(super) fn tell_rate(&mut self) {
-        let Some(film) = self.film.as_ref().filter(|film| film.by_server() && !film.playback.is_empty()) else {
-            return;
-        };
+        let Some(film) = self.film.as_ref().filter(|film| film.by_server() && !film.playback.is_empty()) else { return };
         let (playback, speed) = (film.playback.clone(), film.speed);
         let Some(api) = self.api.clone() else { return };
         self.playing.work_due = Some(Instant::now() + Duration::from_secs(5));
@@ -806,12 +797,8 @@ impl Client {
                     }
                     return true;
                 }
-                let named = Named {
-                    title: film.title.clone(),
-                    subtitle: film.subtitle.clone(),
-                    picture: film.picture.clone(),
-                    series: film.series.clone(),
-                };
+                let named =
+                    Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
                 let item = film.item.clone();
                 self.play(item, false, Some(named));
             }
@@ -1027,8 +1014,8 @@ impl Client {
             return false;
         }
         // Controls a finger has just brought up let its second tap through to the picture.
-        let through =
-            !self.playing.mouse && self.film.as_ref().is_some_and(|film| film.taps.lets_through(Instant::now()));
+        let through = !self.playing.mouse
+            && self.film.as_ref().is_some_and(|film| film.taps.lets_through(Instant::now()));
         if id != NodeId::of("picture") && !through {
             return false;
         }

@@ -67,8 +67,16 @@ pub enum ArtLook {
 }
 
 impl ArtLook {
-    pub const ALL: [Self; 8] =
-        [Self::Sleeve, Self::Cover, Self::Round, Self::Record, Self::Disc, Self::Cassette, Self::Player, Self::Stack];
+    pub const ALL: [Self; 8] = [
+        Self::Sleeve,
+        Self::Cover,
+        Self::Round,
+        Self::Record,
+        Self::Disc,
+        Self::Cassette,
+        Self::Player,
+        Self::Stack,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -193,9 +201,9 @@ impl Prefs {
     pub fn comfort(&self, system: Comfort) -> Comfort {
         Comfort {
             // In a headset nothing goes under the size it was made legible at.
-            text_scale: self.text.map_or(system.text_scale, |size| {
-                size.clamp(if crate::host::in_headset() { 1.0 } else { 0.5 }, MOST_TEXT)
-            }),
+            text_scale: self
+                .text
+                .map_or(system.text_scale, |size| size.clamp(if crate::host::in_headset() { 1.0 } else { 0.5 }, MOST_TEXT)),
             // A finger needs room; a mouse doesn't. A television takes none of it (`space`).
             min_target: match () {
                 () if system.min_target > 0.0 => system.min_target,

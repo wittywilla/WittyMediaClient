@@ -147,15 +147,9 @@ mod tests {
     const PICTURE: Rect = Rect { x: 300.0, y: 0.0, w: 400.0, h: 300.0 };
 
     fn made() -> (Controls, Layout) {
-        let control =
-            |key: &str, id, kind: &str| Control { key: key.into(), id, kind: kind.into(), ..Control::default() };
+        let control = |key: &str, id, kind: &str| Control { key: key.into(), id, kind: kind.into(), ..Control::default() };
         let controls = Controls {
-            controls: vec![
-                control("dpad", 4, "dpad"),
-                control("a", 8, "face"),
-                control("b", 0, "face"),
-                control("ls", 0, "stick"),
-            ],
+            controls: vec![control("dpad", 4, "dpad"), control("a", 8, "face"), control("b", 0, "face"), control("ls", 0, "stick")],
             ..Controls::default()
         };
         let at = |x, y, size| Placement { x, y, size, opacity: 1.0, hidden: false };

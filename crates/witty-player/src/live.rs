@@ -136,7 +136,8 @@ impl Live {
             url = url.join(&best.uri).map_err(|error| format!("A rung's address is wrong: {error}."))?;
             text = remote::text(agent, &url)?;
         }
-        let live = Self { agent: agent.clone(), url, held: Mutex::new(Held::default()), changed: Condvar::new() };
+        let live =
+            Self { agent: agent.clone(), url, held: Mutex::new(Held::default()), changed: Condvar::new() };
         live.take(&text)?;
         Ok(Arc::new(live))
     }
@@ -190,11 +191,7 @@ impl Live {
         let last = held.parts.last();
         LiveWindow {
             start: held.parts.first().map_or(0.0, |part| part.at),
-            end: if held.over {
-                last.map_or(0.0, |part| part.at + part.length)
-            } else {
-                end.map_or(0.0, |part| part.at)
-            },
+            end: if held.over { last.map_or(0.0, |part| part.at + part.length) } else { end.map_or(0.0, |part| part.at) },
             over: held.over,
         }
     }
@@ -418,8 +415,7 @@ impl Read for Run {
                 return Ok(0);
             }
         }
-        let found =
-            self.pieces.iter().find(|(starts, bytes)| (*starts..*starts + bytes.len() as u64).contains(&self.at));
+        let found = self.pieces.iter().find(|(starts, bytes)| (*starts..*starts + bytes.len() as u64).contains(&self.at));
         let (starts, bytes) = found.ok_or_else(|| io::Error::other("That part of the channel is no longer held."))?;
         let from = (self.at - starts) as usize;
         let read = out.len().min(bytes.len() - from);
@@ -469,10 +465,13 @@ mod tests {
     fn a_rolling_playlist_is_read() {
         let url = Url::parse("http://server/live/index.m3u8").unwrap();
         let parts = parts(&url, &list(ROLLING), &[]).unwrap();
-        assert_eq!(
-            parts.iter().map(|part| (part.number, part.run)).collect::<Vec<_>>(),
-            [(7, 2), (8, 2), (9, 3), (10, 3), (11, 3)]
-        );
+        assert_eq!(parts.iter().map(|part| (part.number, part.run)).collect::<Vec<_>>(), [
+            (7, 2),
+            (8, 2),
+            (9, 3),
+            (10, 3),
+            (11, 3)
+        ]);
         assert_eq!(parts[0].at, 1_700_000_000.0);
         assert_eq!(parts[4].at, 1_700_000_016.0);
         assert!(parts[3].init.as_ref().unwrap().path().ends_with("r3.mp4"));

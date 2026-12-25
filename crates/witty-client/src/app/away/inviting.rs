@@ -91,11 +91,8 @@ struct File {
 impl File {
     /// What a television is handed of it: nothing before it was read, or opened with its password.
     fn gift(self) -> Option<Gift> {
-        matches!(self.page, Page::Offer { .. }).then(|| Gift {
-            file: STANDARD.encode(&self.bytes),
-            password: self.password,
-            ..Gift::default()
-        })
+        matches!(self.page, Page::Offer { .. })
+            .then(|| Gift { file: STANDARD.encode(&self.bytes), password: self.password, ..Gift::default() })
     }
 }
 
@@ -155,9 +152,7 @@ fn gift(api: &Api, enabled: bool, proof: &Proof, name: String) -> Result<Gift, S
     }
     let address = api.server().to_owned();
     if !address::at_home(&address) || away::only_away(&address) {
-        return Err(
-            "The TV can't use this server's address. Turn on Away from home on the server, then try again.".into()
-        );
+        return Err("The TV can't use this server's address. Turn on Away from home on the server, then try again.".into());
     }
     let mut made = api.make_code(proof.user_id.clone());
     if made == Err(Answered::Confirm) {
@@ -430,8 +425,7 @@ impl Client {
 
     /// Shows a server an invitation. `home` is its address at home, where the invitation has one.
     fn inviting_ask(&mut self, pass: Pass, home: Option<String>) {
-        let made =
-            self.inviting_place(&pass.server, home).ok_or_else(|| "That invitation can't be used here.".to_owned());
+        let made = self.inviting_place(&pass.server, home).ok_or_else(|| "That invitation can't be used here.".to_owned());
         match made.and_then(|address| new_key().map(|key| (address, key))) {
             Ok((address, key)) => {
                 let waker = self.waker.clone();
@@ -457,9 +451,7 @@ impl Client {
                 Said::In { code, addrs } => return self.inviting_in(code, addrs),
                 Said::Entry(entry) => entry,
             },
-            Heard::Error { fatal: true, .. } => {
-                failed("This device couldn't start the connection. Close the app, then open it again.")
-            }
+            Heard::Error { fatal: true, .. } => failed("This device couldn't start the connection. Close the app, then open it again."),
             Heard::Over if !matches!(asking.entry, Entry::Failed { .. }) => failed("The connection ended. Try again."),
             _ => return,
         };
@@ -755,7 +747,9 @@ impl Client {
 
     fn inviting_list(&mut self) {
         self.away.inviting.listed = Some(Instant::now());
-        self.away_ask(|api| super::Arrived::Inviting(Arrived::List(api.invitations().map_err(|failed| failed.words))));
+        self.away_ask(|api| {
+            super::Arrived::Inviting(Arrived::List(api.invitations().map_err(|failed| failed.words)))
+        });
     }
 
     fn inviting_file(&mut self) {
@@ -778,8 +772,7 @@ impl Client {
         self.away_ask(move |api| {
             let made = api.make_invitation_file(&body).map_err(|failed| failed.words);
             let made = made.and_then(|made| {
-                let file =
-                    STANDARD.decode(made.file.expose()).map_err(|_| "The server's file can't be read.".to_owned())?;
+                let file = STANDARD.decode(made.file.expose()).map_err(|_| "The server's file can't be read.".to_owned())?;
                 Ok(Box::new(Made {
                     file_name: making::file_name(&made.file_name),
                     file,

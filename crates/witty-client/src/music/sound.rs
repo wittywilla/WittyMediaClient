@@ -16,21 +16,11 @@ pub const FADES: [f64; 6] = [0.0, 2.0, 4.0, 6.0, 8.0, 12.0];
 pub const SPEEDS: [f64; 13] = [0.25, 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
 
 pub fn hertz(frequency: f32) -> String {
-    if frequency >= 1000.0 {
-        format!("{} kHz", number(f64::from(frequency) / 1000.0))
-    } else {
-        format!("{frequency} Hz")
-    }
+    if frequency >= 1000.0 { format!("{} kHz", number(f64::from(frequency) / 1000.0)) } else { format!("{frequency} Hz") }
 }
 
 pub fn decibels(gain: f32) -> String {
-    let sign = if gain > 0.0 {
-        "+"
-    } else if gain < 0.0 {
-        "−"
-    } else {
-        ""
-    };
+    let sign = if gain > 0.0 { "+" } else if gain < 0.0 { "−" } else { "" };
     format!("{sign}{} dB", number(f64::from(gain.abs())))
 }
 

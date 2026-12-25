@@ -54,8 +54,8 @@ impl Say {
             ($($name:ident),*) => { $( if other.$name.is_some() { self.$name = other.$name; } )* };
         }
         take!(
-            hidden, bold, italic, mono, sans, underline, strike, capitals, pre, scale, raise, align, indent, left,
-            right, above, below, width, fresh_page
+            hidden, bold, italic, mono, sans, underline, strike, capitals, pre, scale, raise, align, indent, left, right,
+            above, below, width, fresh_page
         );
     }
 

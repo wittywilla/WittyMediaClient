@@ -9,8 +9,8 @@ use witty_client_api::types::RepeatMode;
 use witty_sound::{BANDS, Parts, Sound};
 
 use super::*;
-use crate::api::music::{Claimed, Known};
 use crate::engine::State as Going;
+use crate::api::music::{Claimed, Known};
 use crate::music::karaoke::{self, Levels};
 use crate::music::lyrics::{self, FURTHEST, Lyrics, Match, NUDGE, Tapping};
 use crate::music::sleep::{self, Sleep};
@@ -311,20 +311,9 @@ pub(super) enum Arrived {
     Versions(String, Result<Vec<Match>, String>),
     Karaoke(String, Result<karaoke::Status, String>),
     Clip(String, Result<Option<tempfile::TempPath>, String>),
-    Ahead {
-        from: String,
-        to: String,
-        item: String,
-        named: Named,
-        result: Result<Box<Playback>, String>,
-    },
+    Ahead { from: String, to: String, item: String, named: Named, result: Result<Box<Playback>, String> },
     Claimed(Result<Claimed, String>),
-    Again {
-        item: String,
-        at: f64,
-        named: Named,
-        result: Result<Box<Playback>, String>,
-    },
+    Again { item: String, at: f64, named: Named, result: Result<Box<Playback>, String> },
     Lists(Result<Vec<(String, String)>, String>),
     Liked(String, bool, Result<(), String>),
     /// An album's songs, all liked or all no longer.
@@ -359,8 +348,10 @@ fn hear_turn(viewport: &Viewport, position: f64) -> f32 {
 
 impl State {
     pub(super) fn new(here: &Here) -> Self {
-        let mut kept: Kept =
-            here.get(HERE, KEPT).and_then(|kept| serde_json::from_value(kept.clone()).ok()).unwrap_or_default();
+        let mut kept: Kept = here
+            .get(HERE, KEPT)
+            .and_then(|kept| serde_json::from_value(kept.clone()).ok())
+            .unwrap_or_default();
         kept.sound = kept.sound.sane();
         Self {
             moving: None,
@@ -456,8 +447,11 @@ fn answered<T>(result: Result<T, String>) -> Reply<T> {
 
 /// Writes the moving picture where the engine can open it. The file goes when it is no longer wanted.
 pub(super) fn on_disk(bytes: &[u8]) -> Result<tempfile::TempPath, String> {
-    let mut file =
-        tempfile::Builder::new().prefix("witty-clip").suffix(".mp4").tempfile().map_err(|error| error.to_string())?;
+    let mut file = tempfile::Builder::new()
+        .prefix("witty-clip")
+        .suffix(".mp4")
+        .tempfile()
+        .map_err(|error| error.to_string())?;
     std::io::Write::write_all(&mut file, bytes).map_err(|error| error.to_string())?;
     Ok(file.into_temp_path())
 }
@@ -653,7 +647,8 @@ impl Client {
     fn hear_level(&mut self, item: &str, turn: u64) {
         let kept = self.here.get(LOUDNESS, item).and_then(|kept| serde_json::from_value::<[f32; 2]>(kept.clone()).ok());
         if let (Some([db, peak]), Some(sound)) = (kept, &self.listening.sound) {
-            let loudness = witty_sound::Loudness { track_db: Some(db), track_peak: Some(peak), ..Default::default() };
+            let loudness =
+                witty_sound::Loudness { track_db: Some(db), track_peak: Some(peak), ..Default::default() };
             sound.level_by(turn, loudness);
         }
         // The server's own facts come after what was measured here, and take its place.
@@ -1086,12 +1081,7 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return false };
         let (item, at) = (film.item.clone(), film.status.position);
-        let named = Named {
-            title: film.title.clone(),
-            subtitle: film.subtitle.clone(),
-            picture: film.picture.clone(),
-            series: film.series.clone(),
-        };
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone(), series: film.series.clone() };
         log::warn!("A title failed at {at:.0} s and is asked for again");
         let mut want = Session::request(self.viewing.of(&item), &self.viewing);
         want.quality = crate::video::quality::Quality::P480;
@@ -1148,9 +1138,7 @@ impl Client {
                     }
                 };
             }
-            Arrived::Ahead { from, to, item, named, result } => {
-                return self.hear_ahead_here(from, to, item, named, result);
-            }
+            Arrived::Ahead { from, to, item, named, result } => return self.hear_ahead_here(from, to, item, named, result),
             Arrived::Claimed(Ok(Claimed::Ours(queue))) => self.take_queue(*queue),
             Arrived::Claimed(Ok(Claimed::Theirs(queue))) => {
                 // Two devices of one sign-in came to the end together. The other one goes on with the queue.
@@ -1302,8 +1290,7 @@ impl Client {
         if !served.is_empty() {
             return served.iter().enumerate().map(|(at, scene)| (scene.words(at), scene.start)).collect();
         }
-        let own =
-            self.player.as_ref().filter(|_| self.listening.on).map(|player| player.chapters()).unwrap_or_default();
+        let own = self.player.as_ref().filter(|_| self.listening.on).map(|player| player.chapters()).unwrap_or_default();
         let name = |at: usize, title: Option<String>| {
             title.filter(|title| !title.trim().is_empty()).unwrap_or_else(|| format!("Chapter {}", at + 1))
         };
@@ -1409,8 +1396,7 @@ impl Client {
     /// How far the record is out of its sleeve now. It comes out when a song starts or the sleeve is first shown, and
     /// goes back in when playback stops; while it moves, the next picture is asked for.
     fn hear_slide(&mut self, viewport: &Viewport) -> f32 {
-        let sleeve =
-            self.listening.face == Face::Cover && self.prefs.art.unwrap_or_default() == crate::prefs::ArtLook::Sleeve;
+        let sleeve = self.listening.face == Face::Cover && self.prefs.art.unwrap_or_default() == crate::prefs::ArtLook::Sleeve;
         let Some(film) = self.film.as_ref().filter(|_| sleeve) else {
             self.listening.slide = None;
             return 0.0;
@@ -1995,8 +1981,7 @@ impl Client {
             Do::SleepTitle => self.hear_sleep(Sleep::Title, ask),
             Do::SleepChapter => {
                 let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
-                let next =
-                    self.hear_chapters().into_iter().map(|(_, start)| start).find(|start| *start > position + 1.0);
+                let next = self.hear_chapters().into_iter().map(|(_, start)| start).find(|start| *start > position + 1.0);
                 self.hear_sleep(next.map_or(Sleep::Title, Sleep::Chapter), ask);
             }
             Do::Alone => {
@@ -2360,8 +2345,7 @@ impl Client {
                             };
                             let long = found.duration_ms.map(|ms| screens::clock(ms as f64 / 1000.0));
                             let parts = [Some(found.artist.clone()), found.album.clone(), long, Some(kind.into())];
-                            let detail: Vec<String> =
-                                parts.into_iter().flatten().filter(|part| !part.is_empty()).collect();
+                            let detail: Vec<String> = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect();
                             with(out, Look::Button, found.title.clone(), detail.join(" · "), Do::Use(at));
                         }
                     }
@@ -2406,12 +2390,7 @@ impl Client {
                 if let Some(photo) = known.and_then(|known| known.photo.clone()) {
                     add(out, Look::Picture, photo, Do::Nothing);
                 }
-                add(
-                    out,
-                    Look::Words,
-                    about.unwrap_or_else(|| "The server has nothing about them.".into()),
-                    Do::Nothing,
-                );
+                add(out, Look::Words, about.unwrap_or_else(|| "The server has nothing about them.".into()), Do::Nothing);
                 "About the artist"
             }
         };
@@ -2426,8 +2405,7 @@ impl Client {
         };
         let now = queue::current_index(queue).unwrap_or(0);
         let coming = queue.items.len().saturating_sub(now + 1);
-        let mut words =
-            if coming == 0 { "Nothing comes after this one".to_owned() } else { format!("{coming} to come") };
+        let mut words = if coming == 0 { "Nothing comes after this one".to_owned() } else { format!("{coming} to come") };
         // How long it all still takes, where every length is known.
         let here = self.film.as_ref().and_then(|film| {
             let all = film.status.duration.or(film.duration)?;
@@ -2489,9 +2467,7 @@ impl Client {
         add(out, Look::Choice(now == Backdrop::Cover), "Album art", Do::Behind(Backdrop::Cover));
         match self.hear_clip_not() {
             Some(why) => with(out, Look::Words, format!("Moving artwork. {why}."), "", Do::Nothing),
-            None => {
-                add(out, Look::Switch(!self.listening.kept.still), "Moving artwork, where a song has it", Do::Moving)
-            }
+            None => add(out, Look::Switch(!self.listening.kept.still), "Moving artwork, where a song has it", Do::Moving),
         }
         if self.pack.is_none() {
             for style in Style::ALL {
@@ -2746,8 +2722,7 @@ impl Client {
     pub(super) fn hear_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         // Where the lists were scrolled to is only in the scene on the screen.
         if let Some(before) = before.filter(|before| before.id == NodeId::of(drawn::SCENE)) {
-            let at =
-                |name: &str| before.scrollers.iter().find(|list| list.id == NodeId::of(name)).map(|list| list.offset);
+            let at = |name: &str| before.scrollers.iter().find(|list| list.id == NodeId::of(name)).map(|list| list.offset);
             if self.listening.panel_at.is_some() {
                 self.listening.panel_at = at("hear/panel/list");
             }
@@ -2769,8 +2744,7 @@ impl Client {
         let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
         let out = self.hear_slide(viewport);
-        let shapes =
-            if self.listening.kept.own { self.spectrum_shapes(viewport, self.listening.kept.style) } else { None };
+        let shapes = if self.listening.kept.own { self.spectrum_shapes(viewport, self.listening.kept.style) } else { None };
         // Karaoke that follows a playing song has only its words once nothing was pressed for a while.
         let state = &mut self.listening;
         state.bare = state.face == Face::Karaoke
@@ -2832,12 +2806,9 @@ impl Client {
             .unwrap_or_default();
         let chapter = chapters.iter().rev().find(|(_, start)| *start <= position + 0.01).map(|(name, _)| name.as_str());
         let queue = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item));
-        let from = state
-            .about
-            .known
-            .as_ref()
-            .and_then(|known| known.album.as_ref())
-            .map(|(_, name)| format!("{} \u{b7} {name}", if state.spoken() { "Book" } else { "Album" }));
+        let from = state.about.known.as_ref().and_then(|known| known.album.as_ref()).map(|(_, name)| {
+            format!("{} \u{b7} {name}", if state.spoken() { "Book" } else { "Album" })
+        });
         let shown = Listening {
             title: if film.title.is_empty() { "Playing" } else { &film.title },
             line: film.subtitle.as_deref(),

@@ -312,16 +312,8 @@ pub fn wittyvision() -> Vec<(Vec<Vec3>, bool)> {
         (0.62, -0.38),
         (1.06, 0.12),
     ];
-    let v: &[(f32, f32)] = &[
-        (-0.02, 0.66),
-        (0.10, 0.97),
-        (0.26, 0.86),
-        (0.68, 0.02),
-        (0.76, 0.03),
-        (1.0, 0.62),
-        (1.12, 1.04),
-        (1.30, 0.90),
-    ];
+    let v: &[(f32, f32)] =
+        &[(-0.02, 0.66), (0.10, 0.97), (0.26, 0.86), (0.68, 0.02), (0.76, 0.03), (1.0, 0.62), (1.12, 1.04), (1.30, 0.90)];
     let s: &[(f32, f32)] =
         &[(0.0, 0.40), (0.26, 0.80), (0.42, 1.12), (0.50, 0.80), (0.66, 0.36), (0.44, 0.02), (0.18, 0.12)];
     let o: &[(f32, f32)] = &[
@@ -374,7 +366,10 @@ pub fn wittyvision() -> Vec<(Vec<Vec3>, bool)> {
         lines.push((vec![Vec2::new(dot, 1.46), Vec2::new(dot + 0.03, 1.52)], false));
     }
     // Well clear of the small letters: any lower it joins them, and the two t's read as l's.
-    lines.push((vec![Vec2::new(bar - 0.08, 1.40), Vec2::new(bar + 0.7, 1.47), Vec2::new(bar + 1.62, 1.55)], false));
+    lines.push((
+        vec![Vec2::new(bar - 0.08, 1.40), Vec2::new(bar + 0.7, 1.47), Vec2::new(bar + 1.62, 1.55)],
+        false,
+    ));
     // The long stroke under it all.
     lines.push((
         [(x + 0.35, -0.42), (x - 2.0, -0.56), (x - 5.0, -0.72), (2.4, -0.62), (0.9, -0.48)].map(Vec2::from).to_vec(),

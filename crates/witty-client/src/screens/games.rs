@@ -28,19 +28,7 @@ pub const PRESS: &str = "game/press/";
 /// The buttons for moving the drawn pad, by their place in [`EDITS`].
 pub const EDIT: &str = "game/edit/";
 pub const EDITS: [&str; 14] = [
-    "Next button",
-    "Left",
-    "Up",
-    "Down",
-    "Right",
-    "Smaller",
-    "Larger",
-    "Fainter",
-    "Clearer",
-    "Hide",
-    "Reset",
-    "Cancel",
-    "Done",
+    "Next button", "Left", "Up", "Down", "Right", "Smaller", "Larger", "Fainter", "Clearer", "Hide", "Reset", "Cancel", "Done",
     "Face together",
 ];
 /// The choices of a PC's plan, by their place.
@@ -256,16 +244,7 @@ pub fn game(
             let buttons = if game.seat.is_some() || game.apart.is_some() { &buttons[1..] } else { &buttons[..] };
             told(&mut scene, viewport, theme, text, &words, "", None, buttons);
         }
-        Stage::Again => told(
-            &mut scene,
-            viewport,
-            theme,
-            text,
-            "Reconnecting…",
-            "The game waits for you.",
-            None,
-            &[(LEAVE, "Leave the game")],
-        ),
+        Stage::Again => told(&mut scene, viewport, theme, text, "Reconnecting…", "The game waits for you.", None, &[(LEAVE, "Leave the game")]),
         Stage::Playing => {
             if let Some(editing) = game.editing.clone() {
                 pad(&mut scene, theme, size, game, &editing.layout, Some(&editing));
@@ -287,8 +266,7 @@ pub fn game(
                     node.access = Some(Access::new(Role::Button, "OK, to the game"));
                     scene.default_focus = Some(NodeId::of(OK));
                 } else {
-                    let rect =
-                        Rect::new(whole.x + whole.w / 2.0 - size * 2.5, whole.y + size * 0.4, size * 5.0, size * 2.4);
+                    let rect = Rect::new(whole.x + whole.w / 2.0 - size * 2.5, whole.y + size * 0.4, size * 5.0, size * 2.4);
                     let button = Pill {
                         off: false,
                         key: MENU,
@@ -372,8 +350,7 @@ fn told(
         let track = Rect::new(x + width * 0.15, top + tall - size * 1.4, width * 0.7, size * 0.5);
         let line = |color| Paint::Box { fill: Fill::Solid(color), radius: size * 0.25, border: None };
         scene.push("game/track", track, None, line(WHITE.with_opacity(0.25))).access = Some(
-            Access::new(Role::Progress, "How far it is")
-                .range(Range::percent(f64::from(share.clamp(0.0, 1.0)) * 100.0)),
+            Access::new(Role::Progress, "How far it is").range(Range::percent(f64::from(share.clamp(0.0, 1.0)) * 100.0)),
         );
         let done = Rect::new(track.x, track.y, track.w * share.clamp(0.0, 1.0), track.h);
         scene.push("game/done", done, None, line(theme.accent));
@@ -416,15 +393,13 @@ fn menu(
     let mut y = viewport.insets.top + size * 1.5;
     let style = TextStyle::new(size * 1.5, WHITE).bold().lines(2);
     let height = text.measure(&sheet.title, &style, width).height;
-    scene
-        .push("game/heading", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.title.clone(), style })
+    scene.push("game/heading", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.title.clone(), style })
         .access = Some(Access::new(Role::Heading, sheet.title.clone()));
     y += height + size * 0.3;
     if !sheet.note.is_empty() {
         let style = TextStyle::new(size, WHITE.with_opacity(0.8)).lines(3);
         let height = text.measure(&sheet.note, &style, width).height;
-        scene
-            .push("game/note", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.note.clone(), style })
+        scene.push("game/note", Rect::new(x, y, width, height), None, Paint::Text { text: sheet.note.clone(), style })
             .access = Some(Access::new(Role::Text, sheet.note.clone()));
         y += height;
     }
@@ -493,8 +468,7 @@ fn menu(
         node.access = Some(access.disabled(!tile.works).at(at + 1, sheet.tiles.len()));
         if let Some(url) = &tile.picture {
             let inside = Rect::new(rect.x + size * 0.5, rect.y + size * 0.5, rect.w - size, picture_h - size * 0.5);
-            let paint =
-                Paint::Image { url: url.clone(), fill: false, radius: size * 0.4, placeholder: theme.background };
+            let paint = Paint::Image { url: url.clone(), fill: false, radius: size * 0.4, placeholder: theme.background };
             scene.push(&format!("{key}/picture"), inside, scroller, paint);
         }
         let (label_h, detail_h) = (size * 1.35, size * 1.15);
@@ -680,12 +654,7 @@ fn numbers(scene: &mut Scene, size: f32, whole: Rect, lines: &[String]) {
     let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: small * 0.6, border: None };
     scene.push("game/numbers", card, None, paint).access = Some(Access::new(Role::Group, "Connection numbers"));
     for (at, line) in lines.iter().enumerate() {
-        let rect = Rect::new(
-            card.x + small,
-            card.y + small * 0.5 + at as f32 * small * 1.4,
-            card.w - small * 2.0,
-            small * 1.4,
-        );
+        let rect = Rect::new(card.x + small, card.y + small * 0.5 + at as f32 * small * 1.4, card.w - small * 2.0, small * 1.4);
         let style = TextStyle::new(small, WHITE);
         scene.push(&format!("game/numbers/{at}"), rect, None, Paint::Text { text: line.clone(), style }).access =
             Some(Access::new(Role::Text, line.clone()));
@@ -714,8 +683,7 @@ mod tests {
     fn a_surround_is_only_what_the_settings_ask_for() {
         assert_eq!(surround(&values(json!({}))), None);
         assert_eq!(surround(&values(json!({"display.bezel": "none", "display.bezelInset": 10}))), None);
-        let asked =
-            values(json!({"display.bezel": "color", "display.bezelColor": "#102030", "display.bezelInset": 20}));
+        let asked = values(json!({"display.bezel": "color", "display.bezelColor": "#102030", "display.bezelInset": 20}));
         assert_eq!(surround(&asked), Some((Rgba([16, 32, 48, 255]), 0.2)));
         let most = values(json!({"display.bezel": "image", "display.bezelInset": 90}));
         assert_eq!(surround(&most), Some((Rgba([0, 0, 0, 255]), 0.45)));

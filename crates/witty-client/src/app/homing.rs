@@ -41,11 +41,8 @@ impl Client {
         // A light theme needs more of its own colour over the picture than a dark one.
         let veil = if u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b) > 1275 { 209 } else { 128 };
         let whole = Rect::new(0.0, 0.0, scene.size.0, scene.size.1);
-        scene
-            .nodes
-            .retain(|node| !matches!(&node.paint, Paint::Image { url, .. } if url.starts_with(crate::finish::BEHIND)));
-        let picture =
-            Paint::Image { url: BACKDROP_NAME.into(), fill: true, radius: 0.0, placeholder: scene.background };
+        scene.nodes.retain(|node| !matches!(&node.paint, Paint::Image { url, .. } if url.starts_with(crate::finish::BEHIND)));
+        let picture = Paint::Image { url: BACKDROP_NAME.into(), fill: true, radius: 0.0, placeholder: scene.background };
         let over = Paint::Box { fill: Fill::Solid(Rgba([r, g, b, veil])), radius: 0.0, border: None };
         for (at, paint) in [picture, over].into_iter().enumerate() {
             let node = Node {

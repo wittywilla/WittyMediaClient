@@ -44,11 +44,11 @@ fn own(module: &str, rest: &str) -> String {
 impl Api {
     /// What a book or comic is made of, and which module reads it.
     pub fn reading(&self, item: &str) -> Result<Reading, Closed> {
-        let said = self.attempt(async |client| client.get_reader(item).await).map_err(|failed: Failed| match failed
-            .status
-        {
-            404 => Closed::NoReader(failed.words),
-            _ => Closed::Failed(failed.words),
+        let said = self.attempt(async |client| client.get_reader(item).await).map_err(|failed: Failed| {
+            match failed.status {
+                404 => Closed::NoReader(failed.words),
+                _ => Closed::Failed(failed.words),
+            }
         })?;
         let entry = |entry: witty_client_api::types::ReaderEntry| Entry { title: entry.title, href: entry.href };
         Ok(Reading {
@@ -58,12 +58,7 @@ impl Api {
             pages: said.pages.and_then(|pages| usize::try_from(pages).ok()),
             spine: said.spine.unwrap_or_default(),
             toc: said.toc.unwrap_or_default().into_iter().map(entry).collect(),
-            words: said
-                .words
-                .unwrap_or_default()
-                .into_iter()
-                .map(|words| u64::try_from(words).unwrap_or_default())
-                .collect(),
+            words: said.words.unwrap_or_default().into_iter().map(|words| u64::try_from(words).unwrap_or_default()).collect(),
             author: said.author,
             language: said.language,
             direction: said.direction,
@@ -78,12 +73,7 @@ impl Api {
 
     /// Keeps where the person is. `done` once the end was reached.
     pub fn save_place(&self, item: &str, place: f64, done: bool) -> Result<(), String> {
-        let body = ProgressInput {
-            position_ms: (place * 1000.0).round() as i64,
-            watched: done.then_some(true),
-            paused: None,
-            made_at: None,
-        };
+        let body = ProgressInput { position_ms: (place * 1000.0).round() as i64, watched: done.then_some(true), paused: None, made_at: None };
         self.call(async |client| client.save_progress(item, &body).await)
     }
 

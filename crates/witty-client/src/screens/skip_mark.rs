@@ -129,10 +129,16 @@ impl TapRun {
         let forward = side == Side::Forward;
         let step = if forward { on } else { back };
         let total = f64::from(count - 1) * step;
-        let since =
-            self.shown.filter(|shown| shown.forward == forward && up(shown.last, now)).map_or(now, |shown| shown.since);
+        let since = self
+            .shown
+            .filter(|shown| shown.forward == forward && up(shown.last, now))
+            .map_or(now, |shown| shown.since);
         self.shown = Some(Shown { forward, total, at, last: now, since, rtl });
-        Step::Skip { seconds: if forward { step } else { -step }, total, hide_controls: !skipping && !paused }
+        Step::Skip {
+            seconds: if forward { step } else { -step },
+            total,
+            hide_controls: !skipping && !paused,
+        }
     }
 
     /// The mark, while it is up.
@@ -272,7 +278,11 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, _theme: &Theme, size: f32, m
         let inset = (arrow_w - long) / 2.0;
         let (tail, tip) = if left { (inset + long, inset) } else { (inset, inset + long) };
         let down = (arrow_h - tall) / 2.0;
-        let outline = format!("M{tail:.2} {down:.2}L{tip:.2} {:.2}L{tail:.2} {:.2}z", down + tall / 2.0, down + tall);
+        let outline = format!(
+            "M{tail:.2} {down:.2}L{tip:.2} {:.2}L{tail:.2} {:.2}z",
+            down + tall / 2.0,
+            down + tall
+        );
         let light = if still { 1.0 } else { arrow_light(mark.shown_ms, place) };
         shape(scene, &format!("skip/arrow{place}"), (cell, top), &outline, WHITE.with_opacity(light * fade));
     }

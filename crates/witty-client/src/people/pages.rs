@@ -151,10 +151,13 @@ impl Room {
     }
 
     fn parent(&self, idle: bool) -> Vec<Item> {
-        let minutes = EXTRA
-            .iter()
-            .map(|minutes| chip(limits::length(*minutes), Do::Minutes(*minutes)).chosen(self.minutes == *minutes));
-        let mut items = vec![heading("How much more, today"), Item::Chips(minutes.collect())];
+        let minutes = EXTRA.iter().map(|minutes| {
+            chip(limits::length(*minutes), Do::Minutes(*minutes)).chosen(self.minutes == *minutes)
+        });
+        let mut items = vec![
+            heading("How much more, today"),
+            Item::Chips(minutes.collect()),
+        ];
         if self.mine.parents_pin_set {
             items.push(heading("A parent says yes with"));
             items.push(Item::Chips(vec![
@@ -232,10 +235,8 @@ impl Room {
         }
         items.push(heading("Password"));
         items.push(quiet(match role {
-            Role::Kids | Role::Guest => {
-                "Leave it empty to sign in with a tap at home. Away from home a password is \
-                needed."
-            }
+            Role::Kids | Role::Guest => "Leave it empty to sign in with a tap at home. Away from home a password is \
+                needed.",
             _ => "At least 8 characters.",
         }));
         items.push(self.line(Line::Password, "Password"));
@@ -260,11 +261,7 @@ impl Room {
             items.push(row("Picture", "", Page::Picture));
         }
         if mine {
-            items.push(Item::Row {
-                label: "Password".into(),
-                value: String::new(),
-                press: Press::Open(crate::settings::Page::Password),
-            });
+            items.push(Item::Row { label: "Password".into(), value: String::new(), press: Press::Open(crate::settings::Page::Password) });
             items.push(row("Devices signed in", "", Page::Devices));
             items.push(row("History", "", Page::History));
             if let Some(time) = self.time.as_ref().filter(|time| super::over::limited(time)) {
@@ -354,9 +351,7 @@ impl Room {
             Read::Here(sessions) => sessions,
         };
         let now = jiff::Timestamp::now();
-        let mut items = vec![quiet(
-            "Every device that is signed in as you. Sign out one you don't know, and change your password.",
-        )];
+        let mut items = vec![quiet("Every device that is signed in as you. Sign out one you don't know, and change your password.")];
         // This device first, on a card of its own; each of the others has its own button under it.
         let (mine, others): (Vec<_>, Vec<_>) = sessions.iter().partition(|session| session.current);
         let others_at = mine.len();
@@ -482,19 +477,10 @@ impl Room {
         let named = draft.genres_named().count() + draft.now.blocked_tags.as_ref().map_or(0, Vec::len);
         items.push(row("Genres and tags", if named == 0 { String::new() } else { named.to_string() }, Page::Genres));
         let named = draft.named().len();
-        items.push(row(
-            "Titles and collections",
-            if named == 0 { String::new() } else { named.to_string() },
-            Page::Titles,
-        ));
+        items.push(row("Titles and collections", if named == 0 { String::new() } else { named.to_string() }, Page::Titles));
         let channels = draft.channels();
         items.push(heading("Channels"));
-        items.push(switch(
-            "Channels made from the libraries",
-            channels.library,
-            true,
-            Do::LibraryChannels(!channels.library),
-        ));
+        items.push(switch("Channels made from the libraries", channels.library, true, Do::LibraryChannels(!channels.library)));
         items.push(switch("Channels from a TV tuner", channels.tuner, true, Do::TunerChannels(!channels.tuner)));
         items
     }
@@ -678,7 +664,8 @@ fn picture_choices(name: &str, now: Option<&Picture>) -> Vec<Item> {
         chip(*words, Do::Shape(*shape)).chosen(chosen).shape(outline)
     }));
     let described = if name.is_empty() { "The new picture".to_owned() } else { format!("{name}'s picture") };
-    let mut items = vec![Item::Avatar(Avatar::new(name, now), described), heading("Picture"), Item::Chips(shapes)];
+    let mut items =
+        vec![Item::Avatar(Avatar::new(name, now), described), heading("Picture"), Item::Chips(shapes)];
     if let Some(now) = now {
         items.push(heading("Color"));
         let colours = COLOURS.iter().map(|(colour, words, _)| {
@@ -755,10 +742,10 @@ pub fn today(time: &ScreenTime) -> Vec<String> {
                 // The server's own words above say it.
                 Some(ScreenTimeReason::Episodes) => None,
                 reason => Some(match reason {
-                    Some(ScreenTimeReason::Allowance) => "Today's time is used up.",
-                    Some(ScreenTimeReason::Bedtime) => "It's past bedtime.",
-                    Some(ScreenTimeReason::Early) => "It's too early in the day.",
-                    _ => "Watching isn't allowed now.",
+                Some(ScreenTimeReason::Allowance) => "Today's time is used up.",
+                Some(ScreenTimeReason::Bedtime) => "It's past bedtime.",
+                Some(ScreenTimeReason::Early) => "It's too early in the day.",
+                _ => "Watching isn't allowed now.",
                 }),
             }
             .map(str::to_owned),

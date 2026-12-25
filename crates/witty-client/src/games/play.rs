@@ -13,8 +13,8 @@ use witty_shell::{Held, Input, MOUSE, Phase, Rumble, Sense, Waker};
 
 use super::keys::{self, Hot, Hotkeys};
 use super::link::{Begun, Emulated, Friend, Line, Link, Showing, Step};
-use super::moonlight;
 use super::pc::{self, Pc, Plan};
+use super::moonlight;
 use super::touch::{self, Grip};
 use super::wire::{self, Controls, Item, Layout, Save, Session, Table, Values, Want};
 use super::words::Problem;
@@ -86,18 +86,12 @@ pub enum Page {
     /// One save of a person's own.
     One(i64),
     /// Naming a save: a new one in this slot, or one that is there.
-    Name {
-        slot: i64,
-        new: bool,
-        words: String,
-    },
+    Name { slot: i64, new: bool, words: String },
     Discs,
     /// The game's own save: its memory card or cartridge.
     Card,
     /// Typing the code of another person's game.
-    Code {
-        words: String,
-    },
+    Code { words: String },
     Connection,
     Picture,
     Players,
@@ -300,15 +294,7 @@ impl Game {
 
     /// A game on someone's own PC: first what can be done about it here. `web` says that "Play here" may open the
     /// module's view.
-    pub fn open_pc(
-        api: Api,
-        item: String,
-        name: String,
-        device: &'static str,
-        waker: &Waker,
-        quiet: bool,
-        web: bool,
-    ) -> Self {
+    pub fn open_pc(api: Api, item: String, name: String, device: &'static str, waker: &Waker, quiet: bool, web: bool) -> Self {
         let want = Want { item: item.clone(), ..Want::default() };
         let mut game = Self::new(api.clone(), want, device, waker, quiet);
         game.apart = Some(Apart::Pc(Pc::new(api, item)));
@@ -651,8 +637,7 @@ impl Game {
                 (picture, self.fresh) = (true, true);
                 let hints = self.values.on("controller.hints", true);
                 if hints && self.only_remote() && self.device == "tv" && self.started_once() {
-                    let words =
-                        "A remote has only arrows and OK. Connect a controller for every button. Back opens the menu.";
+                    let words = "A remote has only arrows and OK. Connect a controller for every button. Back opens the menu.";
                     self.say(words.into(), false);
                 }
                 // Also after a break that was too short to be said.
@@ -841,9 +826,7 @@ impl Game {
                 }
                 After::Players => self.load_players(),
                 After::Screens => {
-                    if let Some(screens) =
-                        answer.get("screens").and_then(|now| serde_json::from_value(now.clone()).ok())
-                    {
+                    if let Some(screens) = answer.get("screens").and_then(|now| serde_json::from_value(now.clone()).ok()) {
                         self.session.screens = Some(screens);
                     }
                 }
@@ -868,8 +851,7 @@ impl Game {
             Done::Players(Err(refused)) => self.say(refused.words, true),
             Done::CardOut(Ok(file)) if !file.is_empty() => {
                 let title = if self.item.title.is_empty() { &self.session.title } else { &self.item.title };
-                let kept: String =
-                    title.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
+                let kept: String = title.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
                 let kept = if kept.trim().is_empty() { "game" } else { kept.trim() };
                 self.next.push(Next::Keep(format!("{kept}.srm"), file));
             }
@@ -973,7 +955,9 @@ impl Game {
             // The PC's own words: both motors at once, by the controller's number.
             "rumble" if event.get("controller").is_some() => {
                 let part = |key: &str| number(key).clamp(0, 65535);
-                let each = |effect: u8, strength: i64| json!({"port": number("controller"), "effect": effect, "strength": strength, "ms": 5000});
+                let each = |effect: u8, strength: i64| {
+                    json!({"port": number("controller"), "effect": effect, "strength": strength, "ms": 5000})
+                };
                 let (low, high) = (each(0, part("low")), each(1, part("high")));
                 self.rumble(&low);
                 self.rumble(&high);
@@ -1468,12 +1452,7 @@ impl Game {
         if playing {
             let first = usize::from(self.first_port());
             let typed = matches!(self.apart, Some(Apart::Pc(_)));
-            let keys = self
-                .keys_down
-                .iter()
-                .filter(|_| !typed)
-                .map(String::as_str)
-                .chain(self.taps.iter().map(|(code, _)| *code));
+            let keys = self.keys_down.iter().filter(|_| !typed).map(String::as_str).chain(self.taps.iter().map(|(code, _)| *code));
             now[first] = self.keyboard.read_keys(keys, ms);
             now[first] = keys::both(now[first], self.touch_pad());
             for pad in &mut self.pads {
@@ -1545,9 +1524,7 @@ impl Game {
     }
 
     fn note_motion(&mut self, want: &Value) {
-        let Some(port) = want.get("port").and_then(Value::as_u64).and_then(|port| u8::try_from(port).ok()) else {
-            return;
-        };
+        let Some(port) = want.get("port").and_then(Value::as_u64).and_then(|port| u8::try_from(port).ok()) else { return };
         let on = |key: &str| want.get(key).and_then(Value::as_bool) == Some(true);
         if on("accel") || on("gyro") {
             self.moved.insert(port);
@@ -1850,8 +1827,7 @@ impl Game {
     pub fn free_seat(&mut self, at: usize) {
         let (Some(link), Some(holder)) = (self.link.clone(), self.table.seats.get(at).cloned()) else { return };
         let sid = self.session.id.clone();
-        self.work
-            .start(move || Done::Acted(link.free_seat(&sid, holder.user_id).map(|()| Value::Null), After::Players));
+        self.work.start(move || Done::Acted(link.free_seat(&sid, holder.user_id).map(|()| Value::Null), After::Players));
     }
 
     pub fn save(&self, slot: i64) -> Option<&Save> {
@@ -2142,9 +2118,7 @@ impl Game {
                 editing.finger = Some((id, x, y));
             }
             Phase::Moved => {
-                let Some((_, from_x, from_y)) = editing.finger.filter(|(finger, ..)| *finger == id) else {
-                    return false;
-                };
+                let Some((_, from_x, from_y)) = editing.finger.filter(|(finger, ..)| *finger == id) else { return false };
                 for key in together(&self.controls, editing) {
                     if let Some(at) = editing.layout.get_mut(&key) {
                         touch::moved(at, x - from_x, y - from_y, area);

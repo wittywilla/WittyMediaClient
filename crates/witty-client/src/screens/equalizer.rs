@@ -11,30 +11,13 @@ pub const PREFIX: &str = "eq/";
 const BACK: &str = "eq/back";
 const SWITCH: &str = "eq/switch";
 const PRESET: [&str; 10] = [
-    "eq/preset/0",
-    "eq/preset/1",
-    "eq/preset/2",
-    "eq/preset/3",
-    "eq/preset/4",
-    "eq/preset/5",
-    "eq/preset/6",
-    "eq/preset/7",
-    "eq/preset/8",
-    "eq/preset/9",
+    "eq/preset/0", "eq/preset/1", "eq/preset/2", "eq/preset/3", "eq/preset/4", "eq/preset/5", "eq/preset/6",
+    "eq/preset/7", "eq/preset/8", "eq/preset/9",
 ];
 /// The preamp first, then the ten bands.
 const DOWN: [&str; 11] = [
-    "eq/down/0",
-    "eq/down/1",
-    "eq/down/2",
-    "eq/down/3",
-    "eq/down/4",
-    "eq/down/5",
-    "eq/down/6",
-    "eq/down/7",
-    "eq/down/8",
-    "eq/down/9",
-    "eq/down/10",
+    "eq/down/0", "eq/down/1", "eq/down/2", "eq/down/3", "eq/down/4", "eq/down/5", "eq/down/6", "eq/down/7",
+    "eq/down/8", "eq/down/9", "eq/down/10",
 ];
 const UP: [&str; 11] = [
     "eq/up/0", "eq/up/1", "eq/up/2", "eq/up/3", "eq/up/4", "eq/up/5", "eq/up/6", "eq/up/7", "eq/up/8", "eq/up/9",
@@ -102,12 +85,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let everything = Rect::new(0.0, 0.0, width, height);
-    let node = scene.push(
-        "picture",
-        everything,
-        None,
-        Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None },
-    );
+    let node = scene.push("picture", everything, None, Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None });
     node.action = Some(Action::App(CLOSE));
     node.access = Some(Access::new(Role::Button, "Close the equalizer"));
 
@@ -165,12 +143,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
         pill(scene, size, one);
     }
     let style = TextStyle::new(size * 1.15, theme.text).bold().centered();
-    let rect = Rect::new(
-        panel.x + pad + head_w,
-        panel.y + pad + (row_h - size * 1.5) / 2.0,
-        inner_w - head_w * 2.0,
-        size * 1.5,
-    );
+    let rect = Rect::new(panel.x + pad + head_w, panel.y + pad + (row_h - size * 1.5) / 2.0, inner_w - head_w * 2.0, size * 1.5);
     scene.push("eq/heading", rect, None, Paint::Text { text: "Equalizer".into(), style }).access =
         Some(Access::new(Role::Heading, "Equalizer"));
 
@@ -192,8 +165,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
 
     // A switch looks like one, and not like one more of the presets under it.
     let rect = Rect::new(0.0, 0.0, side_w, row_h);
-    let paint =
-        Paint::Box { fill: Fill::Solid(theme.background), radius: size * 0.6, border: Some((1.0, theme.border)) };
+    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: size * 0.6, border: Some((1.0, theme.border)) };
     let node = scene.push(SWITCH, rect, scroller, paint);
     node.focus = Some(Focus { order, group: None });
     order += 1;
@@ -256,12 +228,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
         };
         button(scene, theme, size, scroller, &mut order, down);
         // Where the level stands between the two buttons.
-        let track = Rect::new(
-            down_x + step_w + size * 0.5,
-            top + row_h / 2.0 - size * 0.2,
-            up_x - down_x - step_w - size,
-            size * 0.4,
-        );
+        let track = Rect::new(down_x + step_w + size * 0.5, top + row_h / 2.0 - size * 0.2, up_x - down_x - step_w - size, size * 0.4);
         if track.w > 0.0 {
             let paint = Paint::Box { fill: Fill::Solid(theme.border), radius: track.h / 2.0, border: None };
             scene.push(&format!("eq/band/{at}/track"), track, scroller, paint);

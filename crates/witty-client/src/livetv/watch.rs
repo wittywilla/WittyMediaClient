@@ -5,7 +5,9 @@ use crate::video::mend::Blank;
 use std::time::{Duration, Instant};
 
 use super::guard::{Auto, Still};
-use super::{Allowed, Channel, Programme, Recording, Refusal, Reminder, Span, Timeline, Tuned, behind, seconds};
+use super::{
+    Allowed, Channel, Programme, Recording, Refusal, Reminder, Span, Timeline, Tuned, behind, seconds,
+};
 use crate::engine::{LiveWindow, State, Status};
 
 /// How long the controls stay after the last key, and the words about a channel after it was changed.
@@ -25,10 +27,7 @@ const BEFORE_END: f64 = 15.0;
 pub enum When {
     Now,
     /// From a moment on, up to an end when only one programme was asked for.
-    Past {
-        from: i64,
-        to: Option<i64>,
-    },
+    Past { from: i64, to: Option<i64> },
 }
 
 impl When {
@@ -273,8 +272,10 @@ impl Watch {
         let tuned = self.tuned.as_ref().filter(|_| !self.when.past())?;
         let at = self.at();
         let next = tuned.next.as_ref().filter(|next| next.start as f64 > at)?;
-        let slate =
-            tuned.screens.iter().any(|part| part.screen == "slate" && part.start as f64 <= at && at < part.end as f64);
+        let slate = tuned
+            .screens
+            .iter()
+            .any(|part| part.screen == "slate" && part.start as f64 <= at && at < part.end as f64);
         let nothing = tuned.kind == "library" && tuned.now.as_ref().is_none_or(|now| !now.on_at(at));
         let when = super::wall(next.start).map(|when| format!(" at {when}")).unwrap_or_default();
         (slate || nothing).then(|| format!("We'll be right back. Next: {}{when}", next.title))

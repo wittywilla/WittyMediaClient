@@ -51,10 +51,9 @@ impl FilmSound {
     }
 
     pub fn band_words(&self, at: usize) -> String {
-        EQ_BANDS
-            .get(at)
-            .zip(self.gains.get(at))
-            .map_or_else(String::new, |(band, gain)| format!("{} {}", hertz(*band), decibels(*gain)))
+        EQ_BANDS.get(at).zip(self.gains.get(at)).map_or_else(String::new, |(band, gain)| {
+            format!("{} {}", hertz(*band), decibels(*gain))
+        })
     }
 
     pub fn preamp_words(&self) -> String {

@@ -94,12 +94,8 @@ pub fn file(path: PathBuf) -> Option<Link> {
 /// `wittymedia://item/12`, `wittymedia://show/12`, `wittymedia://play/12` and `wittymedia://route/%2Falbum%2F5`.
 fn ours(text: &str, url: &Url) -> Option<Link> {
     let rest = url.path().strip_prefix('/')?;
-    let id = || {
-        (!rest.is_empty()
-            && rest.len() <= 64
-            && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .then(|| rest.to_owned())
-    };
+    let id = || (!rest.is_empty() && rest.len() <= 64 && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .then(|| rest.to_owned());
     // Dot segments are resolved away by the parser, so a link that has them is not what it reads as.
     let dots = |part: &str| matches!(part.to_ascii_lowercase().replace("%2e", ".").as_str(), "." | "..");
     if text.split(['/', '\\', '?', '#']).any(dots) {
@@ -124,18 +120,8 @@ fn ours(text: &str, url: &Url) -> Option<Link> {
 pub fn known(route: &str, modules: &Routes) -> bool {
     // Those the app draws itself, beside the server's pages.
     const OWN: [&str; 12] = [
-        "/watch/",
-        "/play/",
-        "/read/",
-        "/game/",
-        "/settings",
-        "/you",
-        "/downloads",
-        "/remote",
-        "/now-playing",
-        "/pair",
-        "/party",
-        "/modules/",
+        "/watch/", "/play/", "/read/", "/game/", "/settings", "/you", "/downloads", "/remote", "/now-playing", "/pair",
+        "/party", "/modules/",
     ];
     modules.find(route).is_some()
         || crate::router::resolve(modules, route).is_some()

@@ -103,8 +103,7 @@ fn short(meminfo: &str) -> Option<bool> {
 /// Whether the app holds nearly all the memory a Fire TV gives one (vega/README.md: 420 MB).
 #[cfg(any(vega, test))]
 fn swollen(status: &str) -> Option<bool> {
-    let held: u64 =
-        status.lines().find_map(|line| line.strip_prefix("VmRSS:")?.split_whitespace().next()?.parse().ok())?;
+    let held: u64 = status.lines().find_map(|line| line.strip_prefix("VmRSS:")?.split_whitespace().next()?.parse().ok())?;
     Some(held > 360 * 1024)
 }
 
@@ -242,7 +241,11 @@ mod apple {
 impl Conditions for Here {
     fn read(&self) -> State {
         let Some(bits) = super::android::conditions() else { return State::default() };
-        State { saving_power: Some(bits & 1 != 0), metered: Some(bits & 2 != 0), short_of_memory: Some(bits & 4 != 0) }
+        State {
+            saving_power: Some(bits & 1 != 0),
+            metered: Some(bits & 2 != 0),
+            short_of_memory: Some(bits & 4 != 0),
+        }
     }
 }
 
