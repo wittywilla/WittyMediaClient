@@ -28,6 +28,8 @@ const TAKES: &str = "Address, code or invite link";
 const DROPS: &str = "You can also drop an invitation file on the window.";
 /// The narrowest a column may be for two of them to stand side by side.
 const NARROWEST: f32 = 22.0;
+/// The widest a paragraph is read at, in sizes of text: about 60 letters.
+const READ: f32 = 26.0;
 
 /// The play triangle of the mark, on the icons' grid of 24.
 const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
@@ -330,7 +332,7 @@ impl Page<'_> {
 
     /// A line of help, or of what is going on, in a column.
     fn note(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, role: Role, at: (f32, f32, f32)) -> f32 {
-        let style = TextStyle::new(self.size * 0.85, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(self.size * 0.875, self.theme.text_secondary).centered().lines(8);
         self.words(scene, text, (&format!("note/{words}"), words, role), style, at) + self.size * 0.5
     }
 
@@ -429,9 +431,9 @@ impl Page<'_> {
         list.push(Press { kind: Kind::Quiet, ..credits });
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
-        let style = TextStyle::new(size * 0.8, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(size * 0.875, self.theme.text_secondary).centered().lines(8);
         // In a headset a line across the whole panel is more than a head should turn for.
-        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * 48.0) };
+        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * READ) };
         self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
     }
 }
@@ -777,14 +779,17 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let then = if found_first { used_before } else { found_here };
     let new_here = |page: &Page<'_>, scene: &mut Scene, text: &mut dyn TextMeasure, x: f32, y: f32| {
         let y = page.section(scene, text, "New here?", (x, y, at.column));
-        page.note(scene, text, NEW_HERE, Role::Text, (x, y, at.column)) + size * 0.75
+        let wide = at.column.min(size * READ);
+        page.note(scene, text, NEW_HERE, Role::Text, (x + (at.column - wide) / 2.0, y, wide)) + size * 0.75
     };
+    let left_node = scene.nodes.len();
     let mut left = first(&mut page, &mut scene, text, list, (left_edge, y, at.column));
     let mut right = if at.two { y } else { left };
     // Nothing used before and nothing found: what a server is takes the first column, beside how looking goes.
     if nothing && at.two {
         left = new_here(&page, &mut scene, text, left_edge, left);
     }
+    let right_node = scene.nodes.len();
     // With no server found there is nothing to press in that group, so the other ways come first in the second column,
     // where the arrows from a server reach them.
     let ways_first = at.two && !found_first && list.found.is_empty() && !list.saved.is_empty();
@@ -808,6 +813,14 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     }
     if nothing && !at.two {
         right = new_here(&page, &mut scene, text, second, right);
+    }
+
+    // With no server to list, the shorter column stands against the middle of the other.
+    if nothing && at.two && left < right {
+        let down = (right - left) / 2.0;
+        for node in &mut scene.nodes[left_node..right_node] {
+            node.rect.y += down;
+        }
     }
 
     let end = page.foot(&mut scene, text, false, (left_edge, left.max(right), at.width));
