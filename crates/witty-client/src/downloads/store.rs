@@ -64,6 +64,27 @@ pub struct Download {
     /// The parts the title marks, for the profile's content filters. `None` until the server was asked.
     #[serde(default)]
     pub marks: Option<Vec<PlaybackFilter>>,
+    /// The show it is an episode of, when it was kept as one of a show's.
+    #[serde(default)]
+    pub show: Option<String>,
+    /// The account had watched it when it was asked for, so that alone doesn't remove it.
+    #[serde(default)]
+    pub was_watched: bool,
+}
+
+/// A show whose next episodes are kept.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Series {
+    pub server: String,
+    pub account: String,
+    pub show: String,
+    pub title: String,
+    /// The size they are kept at.
+    pub quality: String,
+    pub label: String,
+    /// Episodes the person deleted, which aren't fetched again.
+    #[serde(default)]
+    pub skipped: Vec<String>,
 }
 
 /// What the server said of a copy it is making.
@@ -77,6 +98,16 @@ impl Download {
     pub fn expired(&self, now: u64) -> bool {
         self.expires_at.is_some_and(|end| end <= now)
     }
+
+    /// Played past nearly the end.
+    pub fn finished(&self) -> bool {
+        finished(self.position_ms, self.runtime_ms)
+    }
+}
+
+/// Whether a place is past nearly the end of a title.
+pub fn finished(position_ms: i64, runtime_ms: Option<i64>) -> bool {
+    runtime_ms.is_some_and(|all| position_ms > all / 100 * 92)
 }
 
 /// Every download of every account that used this device, and what each account may do.
@@ -89,6 +120,14 @@ pub struct Index {
     /// Each account's content filters, as the server last said, for playing copies without it.
     #[serde(default)]
     pub filters: BTreeMap<String, Rules>,
+    /// This device fetches only on a connection that isn't counted.
+    #[serde(default)]
+    pub wifi_only: bool,
+    /// Watched films and episodes are removed by themselves.
+    #[serde(default)]
+    pub remove_watched: bool,
+    #[serde(default)]
+    pub series: Vec<Series>,
 }
 
 pub fn account_key(server: &str, account: &str) -> String {
@@ -123,6 +162,9 @@ pub fn move_server(index: &mut Index, from: &str, to: &str, running: Option<&str
             let file = item.file.replace(&old, &item.id);
             names.push((std::mem::replace(&mut item.file, file.clone()), file));
         }
+    }
+    for series in index.series.iter_mut().filter(|series| series.server == from) {
+        to.clone_into(&mut series.server);
     }
     let was = format!("{from}\n");
     let said: Vec<(String, bool)> = index
@@ -377,6 +419,8 @@ mod tests {
             unsynced: false,
             preparing: None,
             marks: None,
+            show: None,
+            was_watched: false,
         }
     }
 

@@ -82,6 +82,7 @@ mod livetv;
 mod modules;
 mod homing;
 mod gallery;
+mod gameworld;
 mod party;
 mod paging;
 mod photos;
@@ -254,6 +255,7 @@ enum Done {
     Offer(String, Result<Offer, String>),
     /// What a job for a photo library brought.
     Gallery(String, Box<gallery::Brought>),
+    GameWorld(Box<gameworld::Brought>),
     /// What was asked about a photo went well, or it didn't.
     PhotoSaid(String, Result<String, String>),
     /// What the server said about share links.
@@ -395,6 +397,8 @@ enum Screen {
     Module(Box<modules::Opened>),
     /// A photo library: its timeline, albums, folders and places.
     Gallery(Box<crate::gallery::Gallery>),
+    /// WittyPlay's own world, on a television.
+    GameWorld(Box<crate::gameworld::World>),
     /// A book or a comic, in the app's own reader.
     Reader(Box<crate::readers::Reader>),
     /// A photo, full screen: its neighbours are a swipe away.
@@ -828,6 +832,7 @@ pub struct Client {
     module_open: Option<crate::modview::Want>,
     /// The photo library a photo was opened from, to go back to.
     gallery_under: Option<Box<crate::gallery::Gallery>>,
+    gameworld_under: Option<Box<crate::gameworld::World>>,
     /// The panel of share links, over a photo or a photo library.
     sharing: Option<sharing::Sharing>,
     /// The photo whose video clip plays: the player goes back to it.
@@ -1093,6 +1098,7 @@ impl Client {
             modules: crate::modview::Views::new(waker),
             module_open: None,
             gallery_under: None,
+            gameworld_under: None,
             sharing: None,
             photo_under: None,
             pointing: (0.0, 0.0),
@@ -1663,6 +1669,7 @@ impl Client {
         (top.flying, top.form, top.problem) = (true, Some(form), None);
         let window = self.window(&viewport);
         let folder = self.folder.clone();
+        let can_keep = !viewport.tv && self.downloads.allowed();
         self.work.start(move || {
             let mut from_here = false;
             let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
@@ -1677,6 +1684,9 @@ impl Client {
                 name_page(&mut document);
                 if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
                     api.add_album_extras(item, &mut document);
+                }
+                if can_keep && !from_here {
+                    downloads::add_download_button(&mut document);
                 }
                 document
             });
@@ -1819,6 +1829,13 @@ impl Client {
             if self.server_route(to) {
                 return;
             }
+            // A module's notice may name a page only the web has: the module's own page here, or the list.
+            if to.starts_with("/modules/") {
+                return match self.routes.stand_in(to) {
+                    Some(page) => self.go(&page),
+                    None => self.open_notifications(),
+                };
+            }
             log::warn!("Nothing opens {} yet", to.split('#').next().unwrap_or_default());
             return;
         }
@@ -1948,7 +1965,7 @@ impl Client {
             self.screen = settings;
             return;
         }
-        if self.photo_again() {
+        if self.photo_again() || self.gameworld_again() {
             return;
         }
         self.screen = match self.trail.last() {
@@ -2271,6 +2288,10 @@ impl Client {
         if matches!(self.screen, Screen::Gallery(_)) {
             return self.gallery_back();
         }
+        if matches!(self.screen, Screen::GameWorld(_)) {
+            self.gameworld_back();
+            return true;
+        }
         if self.photo_back() {
             return true;
         }
@@ -2414,6 +2435,7 @@ impl Client {
             | Screen::Photo(_)
             | Screen::Reader(_)
             | Screen::Gallery(_)
+            | Screen::GameWorld(_)
             | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
@@ -2486,6 +2508,7 @@ impl Client {
         self.film = None;
         self.show = None;
         self.hear_ended();
+        self.tend_downloads();
         if matches!(self.screen, Screen::Player) {
             self.settle();
         }
@@ -2664,7 +2687,7 @@ impl Client {
         // These cover the page they were opened from: the order of their own stops says where focus goes.
         if matches!(
             self.screen,
-            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::Live | Screen::Game
+            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::GameWorld(_) | Screen::Live | Screen::Game
                 | Screen::Who { .. }
         ) {
             return None;
@@ -3630,6 +3653,7 @@ impl Client {
             }
             // A photo library is the app's own screen, the same on every device.
             Done::Page { id, result: Ok(document), .. } if self.gallery_page(id, &document.page.id) => {}
+            Done::Page { id, result: Ok(document), .. } if self.gameworld_page(id, &document.page.id) => {}
             Done::Page { id, started, result, kept } => {
                 // Back may have left it while it was on its way.
                 let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
@@ -3815,6 +3839,7 @@ impl Client {
             }
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Gallery(library, brought) => self.gallery_brought(&library, *brought, ask),
+            Done::GameWorld(brought) => self.gameworld_brought(*brought),
             Done::PhotoSaid(item, result) => self.photo_said(&item, result, ask),
             Done::PhotoTurned(item, result) => self.photo_turned(&item, result, ask),
             Done::PhotoGone(item, result) => self.photo_gone(&item, result, ask),
@@ -4059,6 +4084,9 @@ impl App for Client {
         if matches!(self.screen, Screen::Gallery(_)) {
             return self.gallery_scrolled(scene);
         }
+        if matches!(self.screen, Screen::GameWorld(_)) {
+            return self.gameworld_scrolled(scene);
+        }
         let moved = scene.scrollers.first().is_some_and(|page| page.offset > 0.0);
         if matches!(self.screen, Screen::Page) {
             self.settle_due = Some(Instant::now() + SETTLE);
@@ -4150,16 +4178,14 @@ impl App for Client {
         }
         if matches!(self.screen, Screen::Page) {
             self.page_focus = Some(id);
-            if stop.is_none()
-                && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
-            {
-                page.focused(scene, id);
-            }
+            // A shelf that shows what has focus under itself is drawn again.
+            let shown = stop.is_none()
+                && self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()).is_some_and(|page| page.focused(scene, id));
             // The keyboard of a phone takes half its window: the bar makes way for it.
             let field = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
             let typing = matches!(field, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField))
                 && self.viewport.as_ref().is_some_and(|viewport| form_for(viewport) == FormFactor::Phone);
-            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop)) || highlighted;
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop)) || highlighted || shown;
         }
         highlighted
     }
@@ -4495,6 +4521,7 @@ impl App for Client {
             Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Photo(_) => self.photo_scene(viewport, before, text),
             Screen::Gallery(_) => self.gallery_scene(viewport, before, text),
+            Screen::GameWorld(_) => self.gameworld_scene(viewport),
             Screen::Reader(_) => self.reader_scene(viewport, before, text),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
                 self.connect_scene(viewport, before, text)
@@ -4504,8 +4531,8 @@ impl App for Client {
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
             Screen::Party(_) => self.party_scene(viewport, before, text),
             Screen::Away(_) => self.away_scene(viewport, before, text),
-            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::message(viewport, theme, text, "Loading…", false, false)
+            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                screens::skeleton(viewport, theme)
             }),
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 let again = self.play_failed.as_ref() == Some(words);
@@ -4536,8 +4563,8 @@ impl App for Client {
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
-                    return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                        screens::message(viewport, theme, text, "Loading…", false, false)
+                    return screens::own(&viewport.comfort, &self.theme, text, |theme, _| {
+                        screens::skeleton(viewport, theme)
                     });
                 };
                 page.set_theme(&shown, text);
@@ -5249,6 +5276,7 @@ impl App for Client {
             | Screen::Photo(_)
             | Screen::Reader(_)
             | Screen::Gallery(_)
+            | Screen::GameWorld(_)
             | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
@@ -5504,7 +5532,7 @@ impl Client {
             Action::Back => drop(self.back()),
             Action::App(witty_page::LEAVE_WORLD) => self.leave_world(),
             Action::Control { node, part } if node == crate::readers::NODE => {
-                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
+                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.gameworld_act(&part, ask) || self.photo_part(&part);
             }
             Action::Control { node, part } => self.control(&node, &part, ask),
             Action::App(paging::MENU) => self.open_page_menu(ask),

@@ -55,17 +55,13 @@ fn switch(label: &str, on: bool, set: Set) -> Item {
     Item::Switch { label: label.to_owned(), on, press: Press::Watching(set), works: true }
 }
 
-/// The part of "While watching" about the picture, the subtitles' look and skipping.
-pub fn items(kept: &Kept) -> Vec<Item> {
+/// The part of "While watching" about the picture, the subtitles' look and skipping. The picture's quality is
+/// for adults to choose: anyone else, or an account not yet known, isn't offered it.
+pub fn items(kept: &Kept, adult: bool) -> Vec<Item> {
     let now = kept.device;
     let heading = |words: &str| Item::Heading(words.to_owned());
     let look = Set::Look;
     let mut items = vec![
-        heading("Picture quality"),
-        Item::Chips(
-            Quality::ALL.iter().map(|one| chip(one.words(), look(Change::Quality(*one)), now.quality == *one)).collect(),
-        ),
-        switch("Go down a size when the picture keeps stopping", kept.auto_drop, Set::AutoDrop(!kept.auto_drop)),
         switch("Back keeps the movie playing in the corner", kept.corner_on_back, Set::Corner(!kept.corner_on_back)),
         heading("Size of the subtitles"),
         Item::Chips(
@@ -85,6 +81,15 @@ pub fn items(kept: &Kept) -> Vec<Item> {
         heading("Skipping"),
         Item::Text("What happens when one of these parts begins.".into(), Tone::Quiet),
     ];
+    if adult {
+        items.splice(0..0, [
+        heading("Picture quality"),
+        Item::Chips(
+            Quality::ALL.iter().map(|one| chip(one.words(), look(Change::Quality(*one)), now.quality == *one)).collect(),
+        ),
+        switch("Go down a size when the picture keeps stopping", kept.auto_drop, Set::AutoDrop(!kept.auto_drop)),
+        ]);
+    }
     for kind in Kind::ALL {
         items.push(Item::Heading(kind.name().to_owned()));
         let chips = Skip::ALL.iter().map(|one| {
@@ -98,6 +103,17 @@ pub fn items(kept: &Kept) -> Vec<Item> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_adults_are_offered_the_picture_quality() {
+        let offers = |adult| {
+            super::items(&Default::default(), adult)
+                .iter()
+                .any(|item| matches!(item, crate::settings::Item::Heading(words) if words == "Picture quality"))
+        };
+        assert!(offers(true));
+        assert!(!offers(false));
+    }
+
     use super::*;
 
     #[test]

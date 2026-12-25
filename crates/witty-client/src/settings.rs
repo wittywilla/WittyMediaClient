@@ -1563,7 +1563,9 @@ impl View {
             Item::Heading("Language of the sound".into()),
             Item::Chips(sound),
         ];
-        items.extend(watching::items(cx.viewing));
+        let adult = self.admin
+            || self.account.as_ref().is_some_and(|account| matches!(account.role, witty_client_api::types::Role::Adult | witty_client_api::types::Role::Admin));
+        items.extend(watching::items(cx.viewing, adult));
         if let Some(kept) = &self.preferences {
             let chip = |words: &str, choice| {
                 let chip = Chip::new(words, Press::Spoilers(choice)).chosen(kept.spoilers == choice);
@@ -1630,8 +1632,7 @@ impl View {
         if !cx.who.is_empty() {
             items.push(Item::Heading(format!("Welcome, {}", cx.who)));
         }
-        let detail = "Each look is a layout of its own: the menu, Home and the cards, drawn as they are on this device. \
-            You can change it any time in Settings.";
+        let detail = "You can change this any time in Settings.";
         items.push(Item::Text(detail.into(), Tone::Quiet));
         let looks = first.there.list.looks.iter().filter(|info| info.allowed);
         let cards = looks.map(|info| Card {
@@ -1642,14 +1643,17 @@ impl View {
             press: Press::FirstLook(info.id.clone()),
         });
         items.push(Item::Cards(cards.collect()));
-        let on = if first.picks_theme() { ("Next", Press::FirstNext) } else { ("Use this", Press::FirstUse) };
-        items.push(Item::Chips(vec![Chip::new(on.0, on.1).main().works(self.busy == 0)]));
+        // One press is enough: the colors come with the look, and choosing others is there for who wants to.
+        if first.picks_theme() {
+            items.push(Item::Chips(vec![Chip::new("Choose colors", Press::FirstNext).works(self.busy == 0)]));
+        }
+        items.push(Item::Chips(vec![Chip::new("Use this", Press::FirstUse).main().works(self.busy == 0)]));
         items
     }
 
     fn first_theme_page(&self) -> Vec<Item> {
         let Some(first) = &self.first else { return Vec::new() };
-        let detail = "The colors. Any theme goes with any look: here is yours in each.";
+        let detail = "Pick your colors.";
         let worn = first.worn();
         let cards = first.there.themes.iter().map(|theme| Card {
             words: theme.name.clone(),

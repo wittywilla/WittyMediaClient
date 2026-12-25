@@ -179,6 +179,15 @@ impl Routes {
         (!pattern.contains('{')).then(|| pattern.clone())
     }
 
+    /// Where a module's notice leads when it names a page the app has none of, `/modules/{id}/…`: the module's
+    /// recordings for one about a recording, else its front page. `None`: the app has neither.
+    pub fn stand_in(&self, route: &str) -> Option<String> {
+        let path = route.split(['?', '#']).next()?.strip_prefix("/modules/")?;
+        let (module, page) = path.split_once('/').unwrap_or((path, ""));
+        let recordings = page.starts_with("recording").then(|| self.address(module, Role::Recordings)).flatten();
+        recordings.or_else(|| self.address(module, Role::Home))
+    }
+
     /// The address that plays a stream of a module's.
     pub fn player(&self, module: &str, key: &str) -> Option<String> {
         let pattern = &self.of(module, Role::Player)?.pattern;
@@ -298,6 +307,22 @@ mod tests {
         );
         assert_eq!(routes.watch(tv, "/sample/live/tune/a/b"), None);
         assert_eq!(routes.watch(tv, "/sample/live"), None);
+    }
+
+    #[test]
+    fn a_modules_notice_leads_to_a_page_the_app_has() {
+        let (mut routes, tv) = (sample(), crate::livetv::MODULE);
+        let notice = format!("/modules/{tv}/recordings/4?server=a");
+        assert_eq!(routes.stand_in(&notice).as_deref(), Some("/sample/live"));
+        routes.modules[0].routes.push(Route {
+            pattern: "/sample/live/kept".into(),
+            page: "sample-kept".into(),
+            params: [("role".into(), "recordings".into())].into(),
+        });
+        assert_eq!(routes.stand_in(&notice).as_deref(), Some("/sample/live/kept"));
+        assert_eq!(routes.stand_in(&format!("/modules/{tv}/")).as_deref(), Some("/sample/live"));
+        assert_eq!(routes.stand_in("/modules/nobody/x"), None);
+        assert_eq!(routes.stand_in("/item/3"), None);
     }
 
     #[test]

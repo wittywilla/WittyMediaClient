@@ -231,28 +231,55 @@ fn kind_words(kind: &str) -> (String, &'static str) {
     (name.to_owned(), about)
 }
 
-/// The settings page. `choices`: `None` while they're asked for, and `Some(None)` when the server has none.
-/// Quiet hours, the locked screen and this device, as a server with those has them.
-fn more_items(more: &Value, idle: bool, items: &mut Vec<Item>) {
+/// What quiet hours start as where the person never set any, as on the web.
+const NIGHT: (&str, &str) = ("22:00", "07:00");
+/// The times offered for when they begin and end. Any others are set on the web.
+const BEGINS: [&str; 4] = ["21:00", "22:00", "23:00", "00:00"];
+const ENDS: [&str; 4] = ["06:00", "07:00", "08:00", "09:00"];
+
+/// Quiet hours, the locked screen and this device, as a server with those has them. `zone`: this device's time zone,
+/// whose clock the quiet hours go by once they are changed here.
+fn more_items(more: &Value, zone: Option<&str>, idle: bool, items: &mut Vec<Item>) {
     let person = &more["person"];
     let put = |device: bool, value: Value| Press::Notes(Do::Put(device, value));
-    let mut switch = |label: &str, on: bool, press: Press| {
+    let switch = |items: &mut Vec<Item>, label: &str, on: bool, press: Press| {
         items.push(Item::Switch { label: label.into(), on, press, works: idle });
     };
-    if let Some(quiet) = person["quietHours"].as_object() {
+    // A person who never set any has none at the server: they are offered off, where the device knows its clock.
+    let unset = || {
+        let (from, to) = NIGHT;
+        let quiet = serde_json::json!({ "on": false, "from": from, "to": to, "letUrgent": true });
+        quiet.as_object().filter(|_| person.is_object() && zone.is_some()).cloned()
+    };
+    if let Some(mut quiet) = person["quietHours"].as_object().cloned().or_else(unset) {
+        if let Some(zone) = zone {
+            quiet.insert("timeZone".into(), zone.into());
+        }
         let on = |key: &str| quiet.get(key).and_then(Value::as_bool) == Some(true);
-        let with = |key: &str, to: bool| {
+        let with = |key: &str, to: Value| {
             let mut quiet = quiet.clone();
-            quiet.insert(key.into(), to.into());
+            quiet.insert(key.into(), to);
             serde_json::json!({ "quietHours": quiet })
         };
         let time = |key: &str| quiet.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
-        switch(&format!("Quiet from {} to {}", time("from"), time("to")), on("on"), put(false, with("on", !on("on"))));
-        switch("Urgent ones still come through", on("letUrgent"), put(false, with("letUrgent", !on("letUrgent"))));
+        let flip = |key: &str| put(false, with(key, (!on(key)).into()));
+        switch(items, &format!("Quiet from {} to {}", time("from"), time("to")), on("on"), flip("on"));
+        if on("on") {
+            switch(items, "Urgent ones still come through", on("letUrgent"), flip("letUrgent"));
+            for (words, key, times) in [("Quiet begins", "from", BEGINS), ("Quiet ends", "to", ENDS)] {
+                let now = time(key);
+                let chips = times.iter().map(|one| {
+                    let label = if *one == now { format!("✓ {one}") } else { (*one).to_owned() };
+                    Chip::new(label, put(false, with(key, (*one).into()))).works(idle)
+                });
+                items.push(Item::Text(words.into(), Tone::Quiet));
+                items.push(Item::Chips(chips.collect()));
+            }
+        }
     }
     let device = &more["device"];
     if let Some(on) = device["on"].as_bool() {
-        switch("Notify this device", on, put(true, serde_json::json!({ "on": !on })));
+        switch(items, "Notify this device", on, put(true, serde_json::json!({ "on": !on })));
         let muted: Vec<&str> = device["muted"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         for choice in person["choices"].as_array().into_iter().flatten() {
             let Some(kind) = choice["kind"].as_str().filter(|_| choice["on"].as_bool() == Some(true)) else { continue };
@@ -262,7 +289,7 @@ fn more_items(more: &Value, idle: bool, items: &mut Vec<Item>) {
                 next.push(kind);
             }
             let label = format!("{}: only in the bell here", kind_words(kind).0);
-            switch(&label, quiet, put(true, serde_json::json!({ "muted": next })));
+            switch(items, &label, quiet, put(true, serde_json::json!({ "muted": next })));
         }
     }
     if let Some(lock) = person["lockScreen"].as_str() {
@@ -318,7 +345,7 @@ pub fn items(more: Option<&Value>, shows: Shows, news: &News, choices: Option<Op
         }
     }
     if let Some(more) = more {
-        more_items(more, idle, &mut items);
+        more_items(more, jiff::tz::TimeZone::system().iana_name(), idle, &mut items);
     }
     items
 }
@@ -445,6 +472,35 @@ mod tests {
         cards.offer(&[note("/item/3"), full.clone(), Note { id: 3, ..note("/item/4") }]);
         cards.during_film();
         assert_eq!(cards.show().map(|(card, _)| card.ids.clone()), Some(vec![full.id]));
+    }
+
+    #[test]
+    fn quiet_at_night_can_be_turned_on_where_it_was_never_set() {
+        let shown = |more: Value, zone| {
+            let mut items = Vec::new();
+            more_items(&more, zone, true, &mut items);
+            items
+        };
+        let never = serde_json::json!({"person": {"choices": []}, "device": {}});
+        let items = shown(never.clone(), Some("Europe/Berlin"));
+        let Some(Item::Switch { label, on: false, press: Press::Notes(Do::Put(false, change)), .. }) = items.first() else {
+            panic!("a switch, off");
+        };
+        assert_eq!(label, "Quiet from 22:00 to 07:00");
+        let quiet = serde_json::json!({"on": true, "from": "22:00", "to": "07:00", "letUrgent": true,
+            "timeZone": "Europe/Berlin"});
+        assert_eq!(change["quietHours"], quiet);
+        // Times are offered once it is on.
+        assert_eq!(items.len(), 1);
+        let set = serde_json::json!({"person": {"quietHours": quiet}, "device": {}});
+        let presses = shown(set, Some("Europe/Paris")).into_iter().filter_map(|item| match item {
+            Item::Chips(chips) => Some(chips.len()),
+            _ => None,
+        });
+        assert_eq!(presses.collect::<Vec<_>>(), [BEGINS.len(), ENDS.len()]);
+        // Without a clock of its own, or a server with choices, nothing is made up.
+        assert!(shown(never, None).is_empty());
+        assert!(shown(serde_json::json!({"person": null, "device": {}}), Some("Europe/Berlin")).is_empty());
     }
 
     #[test]

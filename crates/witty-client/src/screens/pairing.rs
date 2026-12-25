@@ -71,7 +71,7 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     let how = if crate::host::in_headset() {
         "On your phone, open this server, then Settings, Your account. Under Approve a device, type this code. In the app: Settings, Connect a device."
     } else {
-        "Scan the QR code with your phone. Or open this server on it, then Settings, Your account, Approve a device (in the app: Settings, Connect a device), and type this code."
+        "Scan this with your phone. Or on your server: Settings, Your account, Approve a device (app: Settings, Connect a device), then type this code."
     };
     let words = view.ended.map_or(how, |(_, words)| words);
     let top = form.y;
