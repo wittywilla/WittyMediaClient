@@ -41,6 +41,10 @@ struct Looking {
     head: Pose,
 }
 
+mod budget;
+
+pub use budget::{Row, measure, table};
+
 fn hand(left: bool, at: Vec3, to: Vec3) -> Hand {
     let along = (to - at).normalize();
     let turn = Quat::from_rotation_y((-along.x).atan2(-along.z)) * Quat::from_rotation_x(along.y.asin());
@@ -494,7 +498,8 @@ fn console_pictures(look: &mut Looking) -> Result<(), String> {
     look.wait(0.5)
 }
 
-pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
+/// The app and its room with no headset, with `folder/kept` for what it keeps.
+fn new_looking(folder: &Path, density: f32) -> Result<Looking, String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).map_err(|e| e.to_string())?;
@@ -516,11 +521,15 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         }
     };
     let hosted = Hosted::new(Stage::viewport(), || {}, |waker| host::silent(&waker, Some(kept.clone())));
-    let can = Can { real: true, rates: vec![72, 90, 120], language: "en".into(), film: 4096, eyes: false };
+    let can = Can { real: true, rates: vec![72, 90, 120], language: "en".into(), film: 4096, eyes: false, density };
     let stage = Stage::new(hosted, Some(kept), can);
     let head = Pose::new(EYE, Quat::IDENTITY);
     let painter = Painter::new(&device, &queue);
-    let mut look = Looking { device, queue, painter, stage, folder: folder.to_owned(), input: Input::default(), head };
+    Ok(Looking { device, queue, painter, stage, folder: folder.to_owned(), input: Input::default(), head })
+}
+
+pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
+    let mut look = new_looking(folder, crate::stage::QUEST_DENSITY)?;
     let right = Vec3::new(0.22, 0.85, -0.35);
     look.input.hands = [
         Some(hand(true, Vec3::new(-0.25, 0.8, -0.3), Vec3::new(-0.5, 0.6, -1.6))),
@@ -625,4 +634,31 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Skipped where there is no graphics card to ask.
+    #[test]
+    fn a_button_pressed_again_is_pressed_again() {
+        let folder = std::env::temp_dir().join(format!("witty-buttons-{}", std::process::id()));
+        let Ok(mut look) = new_looking(&folder, crate::stage::QUEST_DENSITY) else {
+            eprintln!("No graphics card here: the buttons were not tried.");
+            return;
+        };
+        let mut one = hand(true, Vec3::new(-0.25, 0.8, -0.3), Vec3::new(-0.5, 0.6, -1.6));
+        // The first card goes, then the menu button opens the menu, closes it, and opens it again.
+        look.stage.back();
+        for open in [true, false, true] {
+            for down in [true, false] {
+                one.menu = down;
+                look.input.hands = [Some(one.clone()), None];
+                look.stage.step(&look.input, Some(look.head), DT);
+            }
+            assert_eq!(look.stage.menu_is_open(), open);
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }

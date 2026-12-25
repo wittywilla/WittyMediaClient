@@ -41,7 +41,11 @@ pub fn main() -> i32 {
         println!("WittyMediaClient {}", witty_client::host::VERSION);
         return 0;
     }
-    let result = if first.is_some_and(|first| first == "--look") {
+    let result = if first.as_ref().is_some_and(|first| first == "--budget") {
+        // `--budget [pixels to a degree]`
+        let density = args.next().and_then(|text| text.to_str()?.parse().ok()).unwrap_or(stage::QUEST_DENSITY);
+        look::measure(density).map(|rows| println!("{}", look::table(&rows)))
+    } else if first.is_some_and(|first| first == "--look") {
         match args.next() {
             Some(folder) => look::run(folder.as_ref(), args.map(Into::into).collect()),
             None => Err("--look needs a folder to put the pictures in.".into()),

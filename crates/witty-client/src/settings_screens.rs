@@ -456,7 +456,8 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     // On a television 24 of its 1080.
     let least = if viewport.tv { (viewport.size.1 * 24.0 / 1296.0).ceil() } else { 12.0 };
     let edge = (size * 0.75).round().max(least);
-    let inside = scene.scrollers.len() - 1;
+    // The list's own region: a sample on the page has one of its own, made after it.
+    let inside = scroller.unwrap_or_default();
     // A television's remote goes back by itself. A page with nothing to press keeps the button, to have the focus.
     if leaves && viewport.tv && first.is_some() && on.is_none() {
         let bar = scene.node(NodeId::of(BACK)).map(|node| node.rect);
@@ -468,6 +469,11 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     for node in scene.nodes.iter_mut().filter(|node| node.scroller == Some(inside)) {
         node.rect.x += edge;
         node.rect.y += edge;
+    }
+    // What has a region of its own in the list, such as a sample of a look, moves with it.
+    for own in scene.scrollers.iter_mut().filter(|own| own.parent == Some(inside)) {
+        own.viewport.x += edge;
+        own.viewport.y += edge;
     }
     let content = content + edge;
     let wider = &mut scene.scrollers[inside].viewport;
@@ -1421,6 +1427,13 @@ impl Laying<'_> {
             };
             first_node.get_or_insert(self.scene.nodes.len());
             chip(self.scene, self.theme, size, button);
+            // The words stand beside the colours or the picture, not under them.
+            if swatch > 0.0
+                && let Some(label) = self.scene.nodes.last_mut()
+            {
+                let taken = swatch.min(wanted * 0.6);
+                (label.rect.x, label.rect.w) = (rect.x + taken, wanted - taken);
+            }
             // What is chosen has a tick too, for whom its colour says nothing.
             if choosing && chip_of.chosen && plain_words(chip_of) {
                 let (side, space) = (size * 0.9, size * 0.3);
