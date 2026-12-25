@@ -66,7 +66,7 @@ fn note_of(note: Notification) -> Option<Note> {
 
 impl Api {
     fn note_list(&self) -> Result<Option<List>, Failed> {
-        let query = ListNotificationsQuery { before: None, limit: Some(20) };
+        let query = ListNotificationsQuery { before: None, limit: Some(100) };
         let list = had(self.attempt_within(LIMIT, async |client| client.list_notifications(&query).await))?;
         Ok(list.map(|list| List {
             notifications: list.notifications.into_iter().filter_map(note_of).collect(),
