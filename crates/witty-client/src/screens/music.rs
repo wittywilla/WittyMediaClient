@@ -332,6 +332,14 @@ pub(super) fn bar(
         if played.w > 1.0 {
             scene.push("bar/done", played, None, line(theme.accent));
         }
+        // A press along the line goes there.
+        let part = track.w / SEEK_PARTS as f32;
+        for (at, name) in seek_names().iter().enumerate() {
+            let hit = Rect::new(track.x + part * at as f32, track.y - size * 0.5, part, size * 1.3);
+            let node = scene.push(name, hit, None, Paint::None);
+            node.action = Some(Action::App(name));
+            node.access = Some(Access::hidden());
+        }
     }
 
     let one_row = rect.w > size * 38.0;
@@ -346,9 +354,19 @@ pub(super) fn bar(
         right.push((BAR_QUIETER, QUIETER_SHAPE, "Volume down"));
         right.push((BAR_LOUDER, LOUDER_SHAPE, "Volume up"));
     }
+    let extras = bar.extras.as_ref().filter(|_| rect.w > size * 62.0);
+    if let Some(extras) = extras {
+        let more = [
+            (BAR_LIKE, HEART_SHAPE, if extras.liked == Some(true) { "Remove from liked songs" } else { "Add to liked songs" }),
+            (BAR_QUEUE, QUEUE_SHAPE, "Queue"),
+            (BAR_MORE, MORE_SHAPE, "More"),
+        ];
+        right.splice(0..0, more.into_iter().skip(usize::from(extras.liked.is_none())));
+    }
     let right_w = right.len() as f32 * (tall + gap) - gap;
     let right_x = rect.right() - pad - right_w;
     let moving_w = if steps.is_some() { tall * 2.0 + big + gap * 2.0 } else { big };
+    let moving_w = moving_w + if extras.is_some() { (tall + gap) * 2.0 } else { 0.0 };
     let middle = rect.x + (rect.w - moving_w) / 2.0;
     let moving_x = middle.min(right_x - moving_w - gap).max(rect.x + pad);
     // The middle of the row the buttons stand in.
@@ -382,10 +400,22 @@ pub(super) fn bar(
         scene.push("bar/sub", Rect::new(text_x, y + size * 1.5, text_w, size * 1.2), None, sub);
     }
 
+    if let Some(extras) = extras {
+        let style = align(TextStyle::new(size * 0.8, theme.text_secondary));
+        let at = Rect::new(text_x, y + size * 2.8, text_w, size * 1.1);
+        scene.push("bar/time", at, None, Paint::Text { text: extras.time.clone(), style });
+    }
+
+    let liked = extras.is_some_and(|extras| extras.liked == Some(true));
     let mut ids = Vec::new();
     let mut put = |scene: &mut Scene, key: &'static str, shape: &str, spoken: &str, x: f32, main: bool, off: bool| {
         let high = if main { big } else { tall };
-        let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+        let on = main
+            || (key == BAR_LIKE && liked)
+            || extras.is_some_and(|extras| {
+                (key == BAR_SHUFFLE && extras.shuffle) || (key == BAR_REPEAT && extras.repeat != "off")
+            });
+        let (fill, color) = if on { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let button = Pill {
             off,
             key,
@@ -402,6 +432,11 @@ pub(super) fn bar(
     };
     let moving_from = scene.nodes.len();
     let mut x = moving_x;
+    if let Some(extras) = extras {
+        let spoken = if extras.shuffle { "Shuffle is on" } else { "Shuffle is off" };
+        put(scene, BAR_SHUFFLE, SHUFFLE_SHAPE, spoken, x, false, false);
+        x += tall + gap;
+    }
     if steps.is_some() {
         put(scene, BAR_PREVIOUS, PREVIOUS_SHAPE, "Previous", x, false, false);
         x += tall + gap;
@@ -411,6 +446,15 @@ pub(super) fn bar(
     x += big + gap;
     if let Some(steps) = steps {
         put(scene, BAR_NEXT, NEXT_SHAPE, "Next", x, false, !steps.next);
+        x += tall + gap;
+    }
+    if let Some(extras) = extras {
+        let (shape, spoken) = match extras.repeat {
+            "all" => (REPEAT_SHAPE, "Repeat: all"),
+            "one" => (REPEAT_ONE_SHAPE, "Repeat: this song"),
+            _ => (REPEAT_SHAPE, "Repeat: off"),
+        };
+        put(scene, BAR_REPEAT, shape, spoken, x, false, false);
     }
     let moving_to = scene.nodes.len();
     for (at, (key, shape, spoken)) in right.into_iter().enumerate() {

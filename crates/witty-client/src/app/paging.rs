@@ -41,6 +41,8 @@ pub(super) struct State {
     pub(super) covers: covers::Covers,
     /// What has focus.
     pub(super) focused: Option<NodeId>,
+    /// What the page's menu was opened from, and on which page: focus goes back to it once the menu has closed.
+    opener: Option<(u64, NodeId)>,
 }
 
 /// Something a page asked for came back.
@@ -517,7 +519,8 @@ impl Client {
 
     /// A finger pulls the page down past its top: it is asked for again. `true` while it does.
     pub(super) fn page_pulled(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        if self.page().is_none() || self.page_asks() || dy <= 0.0 || dx.abs() > dy {
+        let settings = matches!(&self.screen, Screen::Preferences(view) if view.pulls());
+        if !settings && (self.page().is_none() || self.page_asks()) || dy <= 0.0 || dx.abs() > dy {
             return false;
         }
         let now = Instant::now();
@@ -528,9 +531,14 @@ impl Client {
         if far > PULL && far.is_finite() {
             self.paging.pulled = Some((f32::INFINITY, now));
             self.say("Asking for the page again…", false, ask);
-            self.page_again();
-            self.frame_stale = true;
-            self.pull_frame();
+            if let Screen::Preferences(view) = &mut self.screen {
+                let effect = view.pulled();
+                self.effect(effect, ask);
+            } else {
+                self.page_again();
+                self.frame_stale = true;
+                self.pull_frame();
+            }
         }
         true
     }
@@ -710,7 +718,20 @@ impl Client {
             }
         }
         let outcomes = page.menu("This page".into(), entries);
+        self.paging.opener = self.trail.last().map(|top| top.id).zip(self.paging.focused);
         self.do_page(outcomes, ask);
+    }
+
+    /// Gives focus back to what opened the page's menu, once it has closed.
+    pub(super) fn menu_closed(&mut self, scene: &mut Scene) {
+        let here = matches!(self.screen, Screen::Page) && !self.page_asks();
+        let top = self.trail.last().map(|top| top.id);
+        if here
+            && let Some((_, id)) = self.paging.opener.take_if(|(page, _)| Some(*page) == top)
+            && scene.node(id).is_some_and(|node| node.focus.is_some())
+        {
+            scene.claim = scene.claim.or(Some(id));
+        }
     }
 
     fn view(&self, id: &str) -> Option<SavedView> {

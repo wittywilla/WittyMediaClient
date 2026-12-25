@@ -2,7 +2,7 @@
 //! scene for it (the theme's weights, and on a page that is only shown its headings as places to go).
 
 use witty_scene::{Focus, NodeId, Role, Scene};
-use witty_shell::{Ask, Hand, Viewport};
+use witty_shell::{App, Ask, Hand, Viewport};
 
 use super::{Client, Screen};
 use crate::screens;
@@ -50,8 +50,44 @@ impl Client {
                 }
             }
         }
+        self.menu_closed(&mut scene);
+        self.sheet_closed(&mut scene);
         self.places(&scene);
+        self.hear_asked_focus(&scene);
         scene
+    }
+
+    /// Moves focus, and hears of it with the next scene: a window moves focus where the app asks and doesn't tell of
+    /// that. Without this Back from a page to the menu would be asked for over and over.
+    pub(super) fn focus_on(&mut self, id: NodeId, ask: &mut Ask) {
+        ask.focus(id);
+        self.asked_focus = Some(id);
+    }
+
+    /// Hears where focus is, when it was the app that moved it.
+    fn hear_asked_focus(&mut self, scene: &Scene) {
+        if let Some(id) = self.asked_focus.take()
+            && scene.node(id).is_some_and(|node| node.focus.is_some())
+        {
+            self.focused(scene, id);
+        }
+    }
+
+    /// Remembers what had focus when a sheet opened over the player, and gives focus back to it once the sheet has
+    /// closed. It runs before the new scene's focus is told of, so focus is still where it was.
+    fn sheet_closed(&mut self, scene: &mut Scene) {
+        let player = matches!(self.screen, Screen::Player);
+        let open = player
+            && (self.hear_panel_open()
+                || self.film.as_ref().is_some_and(|film| film.sheet.is_some() || film.options));
+        if open {
+            self.sheet_from = self.sheet_from.or(self.remote.focus);
+        } else if let Some(id) = self.sheet_from.take()
+            && player
+            && scene.node(id).is_some_and(|node| node.focus.is_some())
+        {
+            scene.claim = Some(id);
+        }
     }
 
     fn places(&mut self, scene: &Scene) {
@@ -104,7 +140,7 @@ impl Client {
         for step in 1..NAMES.len() {
             let region = (at + if back { NAMES.len() - step } else { step }) % NAMES.len();
             if let Some(id) = self.region_entry(region) {
-                ask.focus(id);
+                self.focus_on(id, ask);
                 ask.announce(NAMES[region]);
                 return true;
             }
@@ -129,7 +165,7 @@ impl Client {
             return false;
         }
         let Some(id) = self.region_entry(PAGE) else { return false };
-        ask.focus(id);
+        self.focus_on(id, ask);
         true
     }
 
@@ -172,7 +208,7 @@ impl Client {
         let wanted = first_letter(&letter.to_string());
         let after = lists[at + 1..].iter().chain(&lists[..at]);
         if let Some((id, ..)) = after.into_iter().find(|(_, each, first)| *each == list && Some(*first) == wanted) {
-            ask.focus(*id);
+            self.focus_on(*id, ask);
         }
         true
     }

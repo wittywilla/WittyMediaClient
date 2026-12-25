@@ -6,6 +6,7 @@
 //! [`View::press`] what pressing something does, so both are tested without a window. `settings_screens` draws the
 //! items, and the app carries out what a press asks for.
 
+use witty_scene::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -124,6 +125,8 @@ pub enum Field {
     ConfirmCode,
     ServerName,
     Hex,
+    /// One colour of a gradient of one's own, by its place.
+    Stop(usize),
     MarkText,
     Port,
     Pin,
@@ -170,7 +173,7 @@ impl Field {
             Self::TwoCode => 8,
             Self::ConfirmCode => 32,
             Self::ServerName => brand::MOST_LETTERS,
-            Self::Hex => 7,
+            Self::Hex | Self::Stop(_) => 7,
             Self::Find => 64,
             Self::MarkText => 2,
             Self::Port => 5,
@@ -192,7 +195,7 @@ impl Field {
         match self {
             Self::TwoCode | Self::Port | Self::Pin => letter.is_ascii_digit(),
             Self::ConfirmCode => letter.is_ascii_alphanumeric() || letter == '-',
-            Self::Hex => letter.is_ascii_hexdigit() || letter == '#',
+            Self::Hex | Self::Stop(_) => letter.is_ascii_hexdigit() || letter == '#',
             Self::MarkText | Self::ServerName => !letter.is_control(),
             Self::Invite(line) => line.takes(letter),
             Self::People(line) => line.takes(letter),
@@ -234,6 +237,11 @@ pub enum Press {
     AskSystem,
     Direction(i32),
     Gradient(usize),
+    /// Opens or closes the editor of a gradient's colours.
+    EditStops,
+    AddStop,
+    RemoveStop(usize),
+    UseStops,
     Bold(bool),
     Colouring(Quick),
     Preset(Preset),
@@ -296,6 +304,8 @@ pub enum Press {
     Gallery(usize),
     // The session.
     SignOut,
+    /// No, to being asked about signing out.
+    StaySignedIn,
     SignOutEverywhere,
     ChooseServer,
     /// The servers this device knows, with this sign-in kept.
@@ -682,6 +692,16 @@ struct Naming {
     draft: Option<Draft>,
     picked: BTreeSet<usize>,
     angle: i32,
+    /// The colours of a gradient of one's own, and whether they are being edited.
+    stops: Vec<String>,
+    editing_stops: bool,
+}
+
+impl Naming {
+    fn new() -> Self {
+        let stops = GRADIENTS[0].1.iter().map(|stop| (*stop).to_owned()).collect();
+        Self { base: None, draft: None, picked: BTreeSet::new(), angle: 90, stops, editing_stops: false }
+    }
 }
 
 /// The network, and a restart that's under way.
@@ -717,6 +737,8 @@ pub struct View {
     two: Two,
     texts: BTreeMap<Field, String>,
     confirming: Option<Confirming>,
+    /// "Sign out" was pressed on the first page, and is asked about.
+    leaving_asked: bool,
     naming: Naming,
     networking: Networking,
     /// The server's settings the household page shows.
@@ -743,6 +765,12 @@ pub struct View {
     /// What the server has of what not every server has.
     pub features: crate::features::Features,
     gallery: usize,
+    /// What has focus, for Back to come to it again.
+    pub focused: Option<NodeId>,
+    /// What had focus on each page that another was opened from.
+    places: Vec<(Page, NodeId)>,
+    /// What Back came to, for the next scene to give focus to.
+    pub returning: Option<NodeId>,
     /// The groups of "This device" whose rare settings are shown.
     unfolded: Vec<Group>,
 }
@@ -764,7 +792,8 @@ impl View {
             two: Two::Loading,
             texts: BTreeMap::new(),
             confirming: None,
-            naming: Naming { base: None, draft: None, picked: BTreeSet::new(), angle: 90 },
+            leaving_asked: false,
+            naming: Naming::new(),
             networking: Networking::default(),
             household: None,
             preferences: None,
@@ -781,6 +810,9 @@ impl View {
             doing: Arc::default(),
             features: Default::default(),
             gallery: 0,
+            focused: None,
+            places: Vec::new(),
+            returning: None,
             unfolded: Vec::new(),
         };
         (view, Op::Me)
@@ -892,6 +924,27 @@ impl View {
         }
     }
 
+    /// Whether a finger may pull this page down to have it asked for again: the You page, and those that only show
+    /// what the server says, a profile's report among them.
+    pub fn pulls(&self) -> bool {
+        use people::Page::{Devices, History, List, Report};
+        self.busy == 0 && matches!(self.page, Page::Home | Page::Notes | Page::People(List | Report | History | Devices))
+    }
+
+    /// The page was pulled down.
+    pub fn pulled(&mut self) -> Effect {
+        if !self.pulls() {
+            return Effect::None;
+        }
+        let op = match self.page {
+            Page::Home => Some(Op::Me),
+            Page::Notes => Some(Op::NoteChoices),
+            Page::People(page) => self.people.enter(page).map(Op::People),
+            _ => None,
+        };
+        op.map_or(Effect::None, |op| self.run(op))
+    }
+
     /// Goes to a page, and says what it needs from the server.
     /// Opens a page from elsewhere in the app.
     pub fn show(&mut self, page: Page) {
@@ -902,6 +955,8 @@ impl View {
         if !self.may(page) {
             return Effect::None;
         }
+        self.places.extend(self.focused.take().map(|id| (self.page, id)));
+        self.returning = None;
         self.trail.push(self.page);
         self.page = page;
         self.note = None;
@@ -914,7 +969,7 @@ impl View {
                 Some(Op::TwoFactor)
             }
             Page::Name => {
-                self.naming = Naming { base: None, draft: None, picked: BTreeSet::new(), angle: 90 };
+                self.naming = Naming::new();
                 Some(Op::Settings)
             }
             Page::Network => {
@@ -968,6 +1023,8 @@ impl View {
         self.note = None;
         self.scrolled = None;
         self.fresh = true;
+        let at = self.places.iter().rposition(|(each, _)| *each == page);
+        self.returning = at.and_then(|at| self.places.drain(at..).next()).map(|(_, id)| id);
         true
     }
 
@@ -975,6 +1032,7 @@ impl View {
         match field {
             Field::ServerName => self.naming.draft.as_ref().map(|draft| draft.name.clone()).unwrap_or_default(),
             Field::MarkText => self.naming.draft.as_ref().map(|draft| draft.mark.text.clone()).unwrap_or_default(),
+            Field::Stop(at) => self.naming.stops.get(at).cloned().unwrap_or_default(),
             Field::People(line) => self.people.text(line),
             Field::Style(line) => self.style.text(line),
             _ => self.texts.get(&field).cloned().unwrap_or_default(),
@@ -1011,6 +1069,11 @@ impl View {
                     draft.mark.text = text;
                 }
             }
+            Field::Stop(at) => {
+                if let Some(stop) = self.naming.stops.get_mut(at) {
+                    *stop = text;
+                }
+            }
             Field::People(line) => self.people.store(line, text),
             Field::Style(line) => self.style.store(line, text),
             _ => {
@@ -1038,7 +1101,15 @@ impl View {
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
             Page::People(page) => self.people.items(page, self.busy == 0),
-            Page::Style(page) => self.style.items(page, self.busy == 0),
+            Page::Style(page) => {
+                let mut items = self.style.items(page, self.busy == 0);
+                // The server's name is part of how the pages are laid out, and only an administrator's to change.
+                if page == style::Page::Regions && self.admin {
+                    let press = Press::Open(Page::Name);
+                    items.push(Item::Row { label: "Edit name and logo".into(), value: String::new(), press });
+                }
+                items
+            }
             Page::Wipe => self.wipe_page(),
             Page::Notes => {
                 let choices = self.told_of.as_ref().map(Option::as_deref);
@@ -1065,6 +1136,7 @@ impl View {
             features: &self.features,
             mine: &self.people.mine,
             find: self.texts.get(&Field::Find).map_or("", String::as_str),
+            leaving: self.leaving_asked,
         };
         settings_home::items(&home, cx)
     }
@@ -1277,6 +1349,29 @@ impl View {
                 .map(|(at, (name, stops))| Chip::new(*name, Press::Gradient(at)).swatch(stops[0]))
                 .collect(),
         ));
+        let editing = self.naming.editing_stops;
+        let words = if editing { "Done with the colors" } else { "Edit the colors…" };
+        items.push(Item::Chips(vec![Chip::new(words, Press::EditStops)]));
+        if editing {
+            let stops = &self.naming.stops;
+            for at in 0..stops.len() {
+                items.push(self.line(Field::Stop(at), &format!("Color {} of the gradient", at + 1)));
+            }
+            let remove = (stops.len() > brand::LEAST_STOPS).then(|| {
+                stops.iter().enumerate().map(|(at, stop)| {
+                    let words = format!("Remove color {}", at + 1);
+                    Chip::new(words, Press::RemoveStop(at)).swatch(stop)
+                })
+            });
+            items.push(Item::Chips(
+                remove
+                    .into_iter()
+                    .flatten()
+                    .chain((stops.len() < brand::MOST_STOPS).then(|| Chip::new("Add a color", Press::AddStop)))
+                    .chain([Chip::new("Use this gradient", Press::UseStops)])
+                    .collect(),
+            ));
+        }
         items.push(Item::Chips(
             brand::DIRECTIONS
                 .iter()
@@ -1308,6 +1403,15 @@ impl View {
             items.push(Item::Heading("Check".into()));
             items.extend(hard.into_iter().take(3).map(|words| Item::Text(words, Tone::Bad)));
             items.push(Item::Text("You can still save it.".into(), Tone::Quiet));
+        }
+        let themes = draft.hard_themes();
+        if !themes.is_empty() {
+            let more = themes.len().saturating_sub(4);
+            let mut names = themes.into_iter().take(4).collect::<Vec<_>>().join(", ");
+            if more > 0 {
+                names = format!("{names} and {more} more");
+            }
+            items.push(Item::Text(format!("People who use these themes may find it hard to read: {names}."), Tone::Quiet));
         }
         let dirty = self.name_dirty();
         let works = dirty && draft.problem().is_none() && self.busy == 0;
@@ -1821,7 +1925,11 @@ impl View {
     /// Does what pressing something on the page does.
     pub fn press(&mut self, press: Press, cx: &Context<'_>) -> Effect {
         self.note = None;
+        // Signing out is asked about first; anything else pressed meanwhile is the answer no.
+        let asked = std::mem::take(&mut self.leaving_asked);
         match press {
+            Press::SignOut if !asked => self.leaving_asked = true,
+            Press::StaySignedIn => {}
             Press::Open(page) => {
                 self.style.around(style::Around { form: cx.form, look: cx.look, menu: cx.arranged });
                 return self.go(page);
@@ -2085,11 +2193,46 @@ impl View {
             Press::Direction(angle) => self.naming.angle = angle,
             Press::Gradient(at) => {
                 if let Some((_, stops)) = GRADIENTS.get(at) {
-                    let hue = Hue::Gradient {
-                        stops: stops.iter().map(|stop| (*stop).to_owned()).collect(),
-                        angle: self.naming.angle,
-                    };
+                    self.naming.stops = stops.iter().map(|stop| (*stop).to_owned()).collect();
+                    let hue = Hue::Gradient { stops: self.naming.stops.clone(), angle: self.naming.angle };
                     draft.paint(&chosen(&self.naming.picked), &hue);
+                }
+            }
+            Press::EditStops => {
+                self.naming.editing_stops = !self.naming.editing_stops;
+                // It starts from the gradient of the first chosen letter, where that has one.
+                let at = self.naming.picked.iter().next().copied().unwrap_or(0);
+                if self.naming.editing_stops
+                    && let Some(Hue::Gradient { stops, angle }) = draft.looks.get(at).map(|look| &look.hue)
+                    && (brand::LEAST_STOPS..=brand::MOST_STOPS).contains(&stops.len())
+                {
+                    (self.naming.stops, self.naming.angle) = (stops.clone(), *angle);
+                }
+            }
+            Press::AddStop => {
+                if self.naming.stops.len() < brand::MOST_STOPS {
+                    self.naming.stops.push("#ffd84a".to_owned());
+                }
+            }
+            Press::RemoveStop(at) => {
+                if self.naming.stops.len() > brand::LEAST_STOPS && at < self.naming.stops.len() {
+                    self.naming.stops.remove(at);
+                }
+            }
+            Press::UseStops => {
+                let stops: Option<Vec<String>> = self.naming.stops.iter().map(|stop| brand::normal_hex(stop)).collect();
+                match stops {
+                    Some(stops) => {
+                        self.naming.stops = stops.clone();
+                        let hue = Hue::Gradient { stops, angle: self.naming.angle };
+                        draft.paint(&chosen(&self.naming.picked), &hue);
+                    }
+                    None => {
+                        self.note = Some(Note {
+                            words: "A color is # and six letters or numbers, such as #3a7bd5.".into(),
+                            bad: true,
+                        });
+                    }
                 }
             }
             Press::Bold(on) => draft.embolden(&chosen(&self.naming.picked), on),
@@ -2266,6 +2409,7 @@ impl View {
             Field::ConfirmPassword | Field::ConfirmCode => self.press(Press::ConfirmGo, cx),
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
+            Field::Stop(_) => self.press(Press::UseStops, cx),
             Field::Pin => self.press(Press::SetPin, cx),
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
             // These lines are on the party's own screen, which hears of them itself.
@@ -2609,4 +2753,43 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
 /// A secret for an authenticator app, in groups of four so it can be typed.
 pub fn groups_of_four(secret: &str) -> String {
     secret.as_bytes().chunks(4).map(|chunk| String::from_utf8_lossy(chunk).into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    #[test]
+    fn a_gradient_of_ones_own_has_from_two_to_four_colors() {
+        let mut view = View::sample(Page::Name);
+        let looks = vec![brand::Look::PLAIN; 4];
+        let mark = brand::Mark::default();
+        view.naming.draft = Some(Draft { name: "Home".into(), looks, quick: Quick::Hand, mark });
+        for _ in 0..5 {
+            view.name_press(Press::AddStop);
+        }
+        assert_eq!(view.naming.stops.len(), brand::MOST_STOPS);
+        for _ in 0..5 {
+            view.name_press(Press::RemoveStop(0));
+        }
+        assert_eq!(view.naming.stops.len(), brand::LEAST_STOPS);
+        view.type_into(Field::Stop(0), "");
+        view.name_press(Press::UseStops);
+        let look = &view.naming.draft.as_ref().unwrap().looks[0];
+        assert!(matches!(&look.hue, Hue::Gradient { stops, .. } if stops.len() == 2));
+    }
+}
+
+#[cfg(test)]
+mod pull_tests {
+    use super::*;
+
+    #[test]
+    fn a_report_is_asked_for_again_by_a_pull_but_not_while_it_is_on_its_way() {
+        let mut view = View::sample(Page::Home);
+        assert!(matches!(view.pulled(), Effect::Run(Op::Me)));
+        assert!(!view.pulls(), "one asking at a time");
+        let mut view = View::sample(Page::Password);
+        assert!(matches!(view.pulled(), Effect::None));
+    }
 }

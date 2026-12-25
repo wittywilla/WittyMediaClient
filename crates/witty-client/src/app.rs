@@ -25,6 +25,7 @@ use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
 mod airplaying;
+mod artist_hint;
 mod headset;
 mod cast;
 mod credits;
@@ -173,6 +174,8 @@ enum Done {
     Newcomer(Result<crate::ops::Answer, crate::ops::Refused>),
     /// What is set on a page that a television doesn't offer.
     Television(Box<television::Arrived>),
+    /// Whether artists are looked up online, for the page of one with nothing about them: the page, when they aren't.
+    ArtistLookup(u64, Option<Box<Document>>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     /// One that was sent with the password, by the dialog that asked for it.
@@ -297,6 +300,7 @@ struct BarWords {
     steps: Option<queue::Steps>,
     /// How far what plays here is, from 0 to 1.
     done: Option<f32>,
+    extras: Option<screens::BarExtras>,
 }
 
 /// What tells one title offered from elsewhere from another: the server names it only by its words.
@@ -837,6 +841,12 @@ pub struct Client {
     sharing: Option<sharing::Sharing>,
     /// The photo whose video clip plays: the player goes back to it.
     photo_under: Option<Box<crate::photo::Photo>>,
+    /// The screen that opened the page of what this device does with the app, which Back returns to.
+    own_under: Option<Box<Screen>>,
+    /// What a sheet of the player was opened from, which focus goes back to once it has closed.
+    sheet_from: Option<NodeId>,
+    /// Where the app asked for focus, which the next scene tells it that it got.
+    asked_focus: Option<NodeId>,
     /// Where the pointer was when something was last asked about.
     pointing: (f32, f32),
     /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
@@ -1073,6 +1083,7 @@ impl Client {
                 let prefs = Prefs::load(&here);
                 witty_shell::swap_confirm(prefs.swapped == Some(true));
                 crate::words::speak(prefs.language.as_deref());
+                screens::fold_legal(prefs.legal_folded == Some(true));
                 prefs
             },
             doing: Default::default(),
@@ -1101,6 +1112,9 @@ impl Client {
             gameworld_under: None,
             sharing: None,
             photo_under: None,
+            own_under: None,
+            sheet_from: None,
+            asked_focus: None,
             pointing: (0.0, 0.0),
             slot_failed: HashSet::new(),
             tv_part: None,
@@ -2301,6 +2315,13 @@ impl Client {
         {
             return true;
         }
+        // From a page that the diagnostics opened, to them again.
+        if matches!(self.screen, Screen::Own)
+            && let Some(under) = self.own_under.take()
+        {
+            self.screen = *under;
+            return true;
+        }
         if self.hear_back() || self.tv_part.take().is_some() {
             return true;
         }
@@ -2688,6 +2709,7 @@ impl Client {
         if matches!(
             self.screen,
             Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::GameWorld(_) | Screen::Live | Screen::Game
+                | Screen::Who { .. }
         ) {
             return None;
         }
@@ -2796,6 +2818,7 @@ impl Client {
                 steps,
                 done: film.status.duration.or(film.duration).filter(|all| *all > 0.0)
                     .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
+                extras: self.hear_bar_extras(),
             });
         }
         let other = self.offered_elsewhere()?;
@@ -2808,6 +2831,7 @@ impl Client {
             paused: false,
             steps: None,
             done: None,
+            extras: None,
         })
     }
 
@@ -3148,6 +3172,7 @@ impl Client {
         // The engine knows its tracks once it has loaded the film.
         if !film.applied && film.status.state != State::Loading {
             film.applied = true;
+            self.served_apply();
             self.habits_apply();
             self.apply_picture();
             self.apply_equalizer();
@@ -3172,8 +3197,24 @@ impl Client {
             State::Failed if self.cannot_be_played() => self.troubled(None),
             State::Failed if self.hear_failed() => {}
             State::Failed => self.troubled(None),
-            State::Playing if saved.elapsed() >= SAVE_EVERY => self.save(),
+            State::Playing if saved.elapsed() >= SAVE_EVERY => {
+                self.listening.skipped = 0;
+                self.save();
+            }
             _ => {}
+        }
+    }
+
+    /// Puts the sound the server picked to a file played as it is, which the engine starts with its first. What this
+    /// device likes comes after it, and wins.
+    fn served_apply(&mut self) {
+        let Some(picked) = self.film.as_ref().filter(|film| !film.by_server()).and_then(|film| film.view.served.audio)
+        else {
+            return;
+        };
+        let audio = self.audio_choices();
+        if let Some(choice) = audio.iter().find(|one| one.served == Some(picked) && !one.chosen && !one.asks) {
+            self.pick_track(Kind::Audio, Some(choice), true, &mut Ask::default());
         }
     }
 
@@ -3520,6 +3561,8 @@ impl Client {
             Done::Profiles(Ok(_), true, _) => {
                 self.screen = Screen::Message("This server doesn't offer other profiles here.".into());
             }
+            // A television is no good for typing on: it shows its code, and Back leads to the form.
+            Done::Profiles(Ok(_), false, _) if self.tv => self.pair(),
             Done::Profiles(Ok(_), false, _) => {
                 let words = "Type a name and password to sign in.";
                 self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
@@ -3632,6 +3675,7 @@ impl Client {
             | Done::Others(_)
             | Done::Advanced(_)
             | Done::Newcomer(_)
+            | Done::ArtistLookup(..)
                 if self.api.is_none() =>
             {
                 return;
@@ -3654,6 +3698,7 @@ impl Client {
                             let words = "The server doesn't answer. This is the page as it was.".to_owned();
                             self.toast = Some((words, false, Instant::now() + TOAST));
                         }
+                        self.ask_artist_lookup(id, &document);
                         self.arrived.push((id, document));
                     }
                     Err(problem) if entry.page.is_none() => {
@@ -3684,6 +3729,11 @@ impl Client {
                 }
                 // It may have changed again while it was on its way.
                 self.pull();
+            }
+            Done::ArtistLookup(id, document) => {
+                if let Some(document) = document {
+                    self.artist_lookup_off(id, document);
+                }
             }
             Done::Items { id, epoch, url, result } => {
                 // The page may have gone, or been replaced, while the answer was on its way.
@@ -4139,6 +4189,9 @@ impl App for Client {
             return self.disc_focused(id);
         }
         self.remote.focus = Some(id);
+        if let Screen::Preferences(view) = &mut self.screen {
+            view.focused = Some(id);
+        }
         let highlighted = self.highlighting(id);
         let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
         self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
@@ -4565,6 +4618,11 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                // The round Back has a row of its own, except over a picture that fills the top of the page.
+                let first = page.document().root.children.first().map(|node| node.component.as_str());
+                if goes_back && !matches!(first, Some("Hero" | "DetailHeader")) {
+                    here.insets.top += 44.0 * viewport.comfort.text_scale.max(1.0) + 8.0;
+                }
                 if crate::host::in_headset() {
                     here.insets.top += headset::under_menu(page.document());
                 }
@@ -4649,14 +4707,18 @@ impl App for Client {
                     }
                     self.clock_due = None;
                     if let Some((time, due)) = frame::clock().filter(|_| chrome.wants_clock()) {
-                        chrome.set_clock(&time);
+                        let full = frame::battery().filter(|_| worlds::games_world(page));
+                        chrome.set_clock(&frame::with_battery(time, full));
                         self.clock_due = Some(due);
                     } else {
                         chrome.set_clock("");
                     }
                 }
                 if let Some((words, bad, _)) = &self.toast {
-                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                    // Above the menu's own bar at the foot.
+                    let mut above = viewport.clone();
+                    above.size.1 -= here.insets.bottom;
+                    screens::toast(&mut scene, &above, &self.theme, words, *bad);
                 }
                 let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
@@ -4697,6 +4759,7 @@ impl App for Client {
                             volume: bar.device.is_none(),
                             done: bar.done,
                             rtl: space(viewport, 0).right_to_left,
+                            extras: bar.extras.clone(),
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
@@ -4720,11 +4783,12 @@ impl App for Client {
                     self.cast_strip()
                 });
                 // A page with a way back of its own keeps that one only.
-                if goes_back && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
+                let menu_open = self.chrome.as_ref().is_some_and(|chrome| chrome.list_open());
+                if goes_back && !menu_open && !scene.nodes.iter().any(|node| matches!(node.action, Some(Action::Back))) {
                     let side = 44.0 * viewport.comfort.text_scale.max(1.0);
                     let rtl = space(viewport, 0).right_to_left;
                     let x = if rtl { viewport.size.0 - here.insets.right - side - 8.0 } else { here.insets.left + 8.0 };
-                    screens::page_back(&mut scene, &self.theme, (x, here.insets.top + 8.0), side, rtl);
+                    screens::page_back(&mut scene, &self.theme, (x, self.television.top + 8.0), side, rtl);
                     ringed(&mut scene, NodeId::of(screens::PAGE_BACK), &self.theme);
                 }
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
@@ -5063,6 +5127,7 @@ impl App for Client {
                 self.note_place();
             }
             if event == Event::Shown {
+                self.recheck_server();
                 self.party_shown();
                 self.notes.look();
             }
@@ -5197,6 +5262,7 @@ impl App for Client {
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
+            Event::Key { key: witty_shell::Key::Char('z'), ctrl: true, alt: false, .. } if self.undo_key(ask) => {}
             Event::Key { ref key, ctrl, alt: false, .. } if self.go_key(key, ctrl, ask) => {}
             Event::FilesOver(_) => {}
             Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),
@@ -5531,7 +5597,9 @@ impl Client {
                     {
                         self.settle();
                     }
-                    self.television.enter = self.tv && matches!(action, Action::Navigate(_));
+                    // Only a page is gone into. A screen of the app's own has the focus, and Back its way back to here.
+                    self.television.enter = self.tv
+                        && matches!(&action, Action::Navigate(to) if to == "/more" || router::resolve(&self.routes, to).is_some());
                     return self.act(action, ask);
                 }
             }
@@ -5586,7 +5654,12 @@ impl Client {
             Action::App(screens::COMMAND_YES) => self.send_confirmed(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
-            Action::App(screens::television::BACK) => drop(self.back()),
+            // The card stands over a tab's first page too, with nothing under it: its Back goes Home then.
+            Action::App(screens::television::BACK) => {
+                if !self.back() {
+                    self.go("/");
+                }
+            }
             Action::App(screens::television::LEAVE) => self.leave_tv(ask),
             Action::App(CANCEL) => drop(self.back()),
             Action::App(PLAY_PAUSE) => self.play_pause(),

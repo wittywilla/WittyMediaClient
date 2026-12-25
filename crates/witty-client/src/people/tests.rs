@@ -1,5 +1,5 @@
 use serde_json::json;
-use witty_client_api::types::{Account, Role};
+use witty_client_api::types::{Account, PictureShape, Role};
 
 use super::limits::Day;
 use super::*;
@@ -72,10 +72,22 @@ fn a_new_kids_profile_always_has_an_age_limit() {
     let mut room = room();
     room.enter(Page::New);
     room.store(Line::Name, " Leo ".into());
-    let Turn::Ask(Ask::Create(new, limits)) = room.press(Do::Create) else { panic!("it is added") };
+    let Turn::Ask(Ask::Create(new, limits, _)) = room.press(Do::Create) else { panic!("it is added") };
     assert_eq!((new.name.as_str(), new.role, new.password.is_none()), ("Leo", Role::Kids, true));
     let ages = limits.expect("a Kids profile has limits").ages.expect("and an age");
     assert_eq!((ages.age, ages.unrated), (KIDS_AGE, false));
+}
+
+#[test]
+fn a_new_profile_can_have_a_shown_name_and_a_picture_from_the_start() {
+    let mut room = room();
+    room.enter(Page::New);
+    room.store(Line::Name, "leo".into());
+    room.store(Line::Shown, " Leo the Brave ".into());
+    room.press(Do::Shape(PictureShape::Star));
+    let Turn::Ask(Ask::Create(new, _, shown)) = room.press(Do::Create) else { panic!("it is added") };
+    assert_eq!(shown.as_deref(), Some("Leo the Brave"));
+    assert_eq!(new.picture.map(|picture| picture.shape), Some(PictureShape::Star));
 }
 
 #[test]
@@ -90,7 +102,7 @@ fn an_adult_needs_a_password() {
     room.store(Line::Again, "correct horse".into());
     let Turn::Ask(ask) = room.press(Do::Create) else { panic!("it is added") };
     assert!(!format!("{ask:?}").contains("horse"), "a password is never in what a log could hold");
-    assert!(matches!(ask, Ask::Create(_, None)));
+    assert!(matches!(ask, Ask::Create(_, None, _)));
 }
 
 #[test]
@@ -225,4 +237,18 @@ fn a_child_asks_for_more_time_sees_it_was_asked_and_gets_none_by_it() {
     assert!(items.iter().any(|item| format!("{item:?}").contains("No answer yet")));
     assert!(!items.iter().any(|item| format!("{item:?}").contains("Ask for more time")));
     assert!(items.iter().any(|item| matches!(item, crate::settings::Item::Big { .. })), "the time is still over");
+}
+
+#[test]
+fn an_age_says_which_ratings_it_lets_through() {
+    let mut room = room();
+    assert!(matches!(room.enter(Page::Sees), Some(Ask::Ratings)));
+    let systems = serde_json::from_value(json!([
+        {"id": "a", "name": "A", "kinds": ["film", "tv"], "ratings": [{"label": "U", "age": 0},
+            {"label": "12A", "age": 12}, {"label": "18", "age": 18}]},
+        {"id": "g", "name": "G", "kinds": ["game"], "ratings": [{"label": "PEGI 7", "age": 7}]},
+    ]))
+    .unwrap();
+    room.told(Ask::Ratings, Told::Ratings(systems));
+    assert!(room.enter(Page::Sees).is_none(), "they are asked for once");
 }

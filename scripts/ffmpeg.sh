@@ -41,7 +41,7 @@ if [ -n "${2:-}" ]; then
   [ ! -f "$built" ] || grep -q "FFMPEG_VERSION \"$want\"" "$built" || rm -rf "$T/cross/$2/ffmpeg-min"
   # The system's compiler names the oldest version itself. With these set, the programs FFmpeg runs on the building
   # machine are built for the device too, and macOS kills them.
-  WMP_TOOLCHAIN="$T/cross" exec env -u IPHONEOS_DEPLOYMENT_TARGET -u TVOS_DEPLOYMENT_TARGET \
+  WMP_TOOLCHAIN="$T/cross" exec env -u IPHONEOS_DEPLOYMENT_TARGET -u TVOS_DEPLOYMENT_TARGET -u XROS_DEPLOYMENT_TARGET \
     bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"

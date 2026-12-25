@@ -15,6 +15,7 @@ use super::{Client, Done, Screen};
 use crate::prefs::Prefs;
 use crate::screens::{self, Tab, television};
 use crate::video::shortcuts::Command;
+use crate::{settings, style};
 
 /// How much of a page a television offers: what the page says of itself, else what the table says of its address.
 fn level(document: &Document, route: &str) -> TvLevel {
@@ -204,7 +205,7 @@ impl Client {
         self.go(tab);
         let chrome = self.chrome.as_ref();
         if let Some(stop) = chrome.and_then(|chrome| chrome.stop_for(tab).or_else(|| chrome.enter(self.focus_rect))) {
-            ask.focus(stop);
+            self.focus_on(stop, ask);
         }
     }
 
@@ -240,7 +241,7 @@ impl Client {
                 page.to_top();
             }
             let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_for(&tab)).unwrap_or(stop);
-            ask.focus(stop);
+            self.focus_on(stop, ask);
             return Some(());
         }
         if tab != first {
@@ -367,6 +368,8 @@ impl Client {
     pub(super) fn tv_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
         let taken = match event {
             Event::Back if self.tv_over() => {
+                // A list of places that was closed led nowhere: focus stays where it was.
+                self.television.enter = false;
                 self.close_over();
                 true
             }
@@ -799,7 +802,18 @@ impl Client {
                 let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Live | Screen::Photo(_) | Screen::Module(_));
                 // A server's page has its hints in it.
                 let told = matches!(self.screen, Screen::Page);
-                if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
+                // Where the layout is arranged the keys mean other things, and the strip says which for as long as it is up.
+                let arranging = match &self.screen {
+                    Screen::Customise(view) if view.carrying().is_some() => Some(television::Arranging::Carrying),
+                    Screen::Customise(_) => Some(television::Arranging::Sections),
+                    Screen::Preferences(view) if view.page == settings::Page::Style(style::Page::Regions) => {
+                        Some(television::Arranging::Regions)
+                    }
+                    _ => None,
+                };
+                if let Some(what) = arranging.filter(|_| self.tv) {
+                    television::arranging_legend(&mut scene, viewport, &theme, text, self.television.hand, what);
+                } else if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
                     television::legend(&mut scene, viewport, &theme, text, self.television.hand);
                 }
                 return scene;

@@ -33,6 +33,8 @@ pub const RECENT: &str = "live/recent";
 pub const TITLE: &str = "live/open-title";
 pub const GUIDE: &str = "live/guide";
 pub const SETTINGS: &str = "live/settings";
+/// The guide's choice of how live TV looks, from the channel.
+pub const DRESS: &str = "live/dress";
 pub const UP: &str = "live/up";
 pub const DOWN: &str = "live/down";
 pub const LAST: &str = "live/last";
@@ -240,6 +242,8 @@ pub struct Over<'a> {
     pub fullscreen: bool,
     /// There is a channel that was watched before this one.
     pub last: bool,
+    /// The guide offers a choice of looks, and this is a television.
+    pub dress: bool,
     pub can_record: bool,
     /// What is on is being recorded, or will be.
     pub recording: bool,
@@ -501,12 +505,16 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     // Dark enough behind the top line for white words over a white picture, and darker towards the foot.
     let from = (card.y - size * 5.0).max(0.0);
     let ground = |top, foot| Paint::Box { fill: Fill::Vertical(black(top), black(foot)), radius: 0.0, border: None };
-    // A television's banner stands on the ground of its look, with the look's colours, as the small guide does.
+    // A television's banner is no card either: the same fade from the foot, in the colour of its look's ground.
     let tv = viewport.tv;
     let node = if tv {
-        let top = card.y - size * 0.8;
-        let panel = boxed(theme.card.with_opacity(0.96), size, Some((1.0, theme.border)));
-        scene.push("live/banner", Rect::new(0.0, top, width, height - top + size), None, panel)
+        let fade = |top: f32, foot: f32| Paint::Box {
+            fill: Fill::Vertical(theme.card.with_opacity(top), theme.card.with_opacity(foot)),
+            radius: 0.0,
+            border: None,
+        };
+        scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, fade(0.0, 0.84));
+        scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, fade(0.84, 0.97))
     } else {
         scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, ground(0, 190));
         scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, ground(190, 235))
@@ -578,6 +586,19 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         let spot = Spot { left, top, room: button_wide, order: 2, group, card: true, side: Side::Right };
         flow(scene, theme, size, &spot, &[button]);
     }
+}
+
+/// Whether these, filled as `lines` fills them, take a third row.
+fn too_many(controls: &[Control<'_>], gap: f32, room: f32) -> bool {
+    let (mut rows, mut used) = (1, -gap);
+    for control in controls {
+        if used + gap + control.wide > room && used > 0.0 {
+            (rows, used) = (rows + 1, control.wide);
+        } else {
+            used += gap + control.wide;
+        }
+    }
+    rows > 2
 }
 
 /// How rows of controls are filled: as many to a row as fit.
@@ -666,7 +687,12 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     }
     more.push(Control::chip(GUIDE, Some(GUIDE_ICON), Some("Guide"), "TV guide", u));
     more.push(Control::chip(MINI, None, Some("Mini guide"), "Mini guide", u));
-    if !few {
+    if over.dress {
+        more.push(Control::chip(DRESS, None, Some("Look"), "How live TV looks", u));
+    }
+    // What is seldom pressed comes where the window is wide, and otherwise where it takes no third row.
+    let rows = more.len();
+    {
         more.push(Control::chip(RECENT, None, Some("Recent"), "Channels watched lately", u));
         if over.last {
             more.push(Control::chip(LAST, None, Some("Last channel"), "The channel watched before this one", u));
@@ -684,6 +710,9 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     }
 
     let gap = u * 0.5;
+    if few && (phone || height < 600.0 || row_width(&more, gap) > room * 2.0 || too_many(&more, gap, room)) {
+        more.truncate(rows);
+    }
     let more = lines(more, gap, room);
     let (chip_h, apart) = (u * 2.35, u * 0.55);
     let more_h = more.len() as f32 * (chip_h + apart) - apart;

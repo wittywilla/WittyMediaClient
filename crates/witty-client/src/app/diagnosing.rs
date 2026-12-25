@@ -145,6 +145,7 @@ impl Client {
                 _ => pages::Hands::Keys,
             },
             details: view.details,
+            help_at: self.current_server().map(|server| format!("{}/help", server.trim_end_matches('/'))),
         };
         let report =
             view.check.as_ref().map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());
@@ -181,7 +182,11 @@ impl Client {
     /// Does what a button of the diagnostics asked.
     pub(super) fn diagnose(&mut self, what: Do, ask: &mut Ask) {
         if what == Do::ThisApp {
-            return self.go(super::system::ROUTE);
+            let under = matches!(self.screen, Screen::Diagnostics(_))
+                .then(|| Box::new(std::mem::replace(&mut self.screen, Screen::Loading)));
+            self.go(super::system::ROUTE);
+            self.own_under = under;
+            return;
         }
         if !matches!(self.screen, Screen::Diagnostics(_)) {
             if let Do::Show(page) = what {
@@ -229,6 +234,10 @@ impl Client {
             Do::Copy(what) => Some(self.diag_copy(&what)),
             Do::Share(what) => Some(self.diag_share(&what)),
             Do::OpenFolder => Some(self.diag_open_folder()),
+            Do::OpenHelp(url) => {
+                ask.open_link(url);
+                None
+            }
             Do::SendReports(on) => {
                 self.diag.choices.send_reports = Some(on);
                 self.diag.choices.save(self.folder.as_deref());

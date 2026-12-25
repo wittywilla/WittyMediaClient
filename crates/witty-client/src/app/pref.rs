@@ -153,7 +153,7 @@ impl Client {
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
                 let speaks =
-                    !matches!(press, Press::SignOut | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
+                    !matches!(press, Press::SignOut | Press::StaySignedIn | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
                 let effect = view.press(press.clone(), &cx);
                 if speaks && let Some(note) = &view.note {
                     ask.announce(note.words.clone());
@@ -440,6 +440,7 @@ impl Client {
             crate::words::speak(prefs.language.as_deref());
         }
         prefs.store(&mut self.here, self.folder.as_deref());
+        crate::screens::fold_legal(prefs.legal_folded == Some(true));
         witty_shell::swap_confirm(prefs.swapped == Some(true));
         self.prefs = prefs;
         let now = self.tv_mode();
@@ -619,7 +620,8 @@ impl Client {
         }
         // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
         if fresh {
-            scene.claim = scene.claim.or(scene.default_focus);
+            let returning = view.returning.take().filter(|id| scene.node(*id).is_some_and(|node| node.focus.is_some()));
+            scene.claim = scene.claim.or(returning).or(scene.default_focus);
         }
         scene
     }

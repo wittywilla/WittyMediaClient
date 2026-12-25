@@ -60,6 +60,13 @@ pub fn is_playing(queue: &Queue, item: &str) -> bool {
     current(queue).is_some_and(|entry| entry.item_id == item)
 }
 
+/// The seconds still to hear: `here` of the current entry and everything after it. `None` when a length isn't known, or
+/// nothing comes after.
+pub fn left(queue: &Queue, here: f64) -> Option<f64> {
+    let coming = queue.items.get(current_index(queue)? + 1..).filter(|coming| !coming.is_empty())?;
+    coming.iter().try_fold(here, |sum, entry| (entry.runtime_ms > 0).then(|| sum + entry.runtime_ms as f64 / 1000.0))
+}
+
 /// An entry as one line for a person: its title, and what it is from.
 pub fn line(entry: &QueueEntry) -> String {
     match &entry.subtitle {
@@ -197,6 +204,13 @@ mod tests {
             runtime_ms: 1000,
             played: false,
         }
+    }
+
+    #[test]
+    fn what_is_left_counts_this_one_and_what_comes() {
+        let three = queue(&["a", "b", "c"], "a", RepeatMode::Off);
+        assert_eq!(left(&three, 5.0), Some(7.0));
+        assert_eq!(left(&queue(&["a", "b"], "b", RepeatMode::Off), 5.0), None);
     }
 
     fn queue(ids: &[&str], current: &str, repeat: RepeatMode) -> Queue {

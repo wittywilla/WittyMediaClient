@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use witty_client_api::types::{
-    AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetActivityQuery, GetWatchHistoryQuery, Item,
+    Account, AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetActivityQuery, GetWatchHistoryQuery, Item,
     ItemKind, LeaveProfile, Limits, ListGenresQuery, NewAccount, PasswordReset, PictureChoice, ScreenTime,
     SearchItemsQuery, WatchHistoryEntry,
 };
@@ -25,7 +25,10 @@ impl Api {
             Ask::List => {
                 self.attempt(async |client| client.list_accounts().await).map(|list| Told::People(list.accounts))
             }
-            Ask::Create(new, limits) => self.create_profile(new, limits.as_deref()),
+            Ask::Create(new, limits, shown) => self.create_profile(new, limits.as_deref(), shown.as_deref()),
+            Ask::Ratings => {
+                self.attempt(async |client| client.get_ratings().await).map(|guide| Told::Ratings(guide.systems))
+            }
             Ask::Change(id, input) => self.change_profile(id, input),
             Ask::MyPicture(picture) => {
                 let body = PictureChoice { picture: picture.clone() };
@@ -210,11 +213,11 @@ impl Api {
 
     /// Adds a profile. One that has limits never stays without them: when they can't be put on it, it is taken away
     /// again, and when even that fails the words say that it is there and has none.
-    fn create_profile(&self, new: &NewAccount, limits: Option<&Limits>) -> Result<Told, Failed> {
+    fn create_profile(&self, new: &NewAccount, limits: Option<&Limits>, shown: Option<&str>) -> Result<Told, Failed> {
         let made = self.attempt(async |client| client.create_account(new).await)?;
-        let Some(limits) = limits else { return Ok(Told::Person(Box::new(made))) };
+        let Some(limits) = limits else { return Ok(self.named(made, shown)) };
         let Err(failed) = self.attempt(async |client| client.set_limits(&made.id, limits).await) else {
-            return Ok(Told::Person(Box::new(made)));
+            return Ok(self.named(made, shown));
         };
         let words = match self.attempt(async |client| client.delete_account(&made.id).await) {
             Ok(()) => format!("The profile wasn't added, because its limits couldn't be set. {}", failed.words),
@@ -225,6 +228,20 @@ impl Api {
             ),
         };
         Err(said(&words))
+    }
+
+    /// The new profile with the name it is shown by. The server takes that only on a profile that is there, and one
+    /// that couldn't be given it is still added: the name can be set on its page.
+    fn named(&self, made: Account, shown: Option<&str>) -> Told {
+        let Some(shown) = shown else { return Told::Person(Box::new(made)) };
+        let input = AccountInput {
+            name: made.name.clone(),
+            display_name: Some(shown.to_owned()),
+            picture: made.picture.clone(),
+            show_username: Some(made.show_username),
+        };
+        let changed = self.attempt(async |client| client.update_account(&made.id, &input).await);
+        Told::Person(Box::new(changed.unwrap_or(made)))
     }
 
     /// What limits can name. The genres are by the names the server compares with.

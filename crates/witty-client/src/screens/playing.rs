@@ -44,7 +44,7 @@ pub const KEEP_WATCHING: &str = "video/still/yes";
 pub const STOP_HERE: &str = "video/still/no";
 
 /// What the remote has, in the order it is reached.
-pub const PAD: [(Command, &str, &str); 14] = [
+pub const PAD: [(Command, &str, &str); 16] = [
     (Command::MinuteBack, "−1 min", "Back a minute"),
     (Command::PlayPause, "Play", "Play or pause"),
     (Command::MinuteOn, "+1 min", "On a minute"),
@@ -53,11 +53,13 @@ pub const PAD: [(Command, &str, &str); 14] = [
     (Command::Forward, "+", "On a step"),
     (Command::Audio, "Audio", "The next sound track"),
     (Command::Subtitles, "Subs", "The next subtitles, then off"),
+    (Command::Info, "Info", "How this is playing"),
+    (Command::PreviousScene, "Prev", "The scene before"),
     (Command::Scenes, "Scenes", "The scenes"),
+    (Command::NextScene, "Next", "The next scene"),
     (Command::VolumeDown, "Vol −", "Quieter"),
     (Command::Mute, "Mute", "Sound off or on"),
     (Command::VolumeUp, "Vol +", "Louder"),
-    (Command::Info, "Info", "How this is playing"),
     (Command::Remote, "Close", "Put the remote away"),
 ];
 
@@ -373,13 +375,13 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
     node.access = Some(Access::new(Role::Group, "Remote"));
     for (at, (command, words, spoken)) in PAD.iter().enumerate() {
         let (column, row) = ((at % 3) as f32, (at / 3) as f32);
-        // The last row has two, the second as wide as what is left.
+        // The last row has one key, as wide as the remote.
         let key = pad_names()[at];
         let last = at + 1 == PAD.len();
         let rect = Rect::new(
             x + edge + column * (key_w + gap),
             y + edge + row * (key_h + gap),
-            if last { key_w * 2.0 + gap } else { key_w },
+            if last { key_w * 3.0 + gap * 2.0 } else { key_w },
             key_h,
         );
         let main = *command == Command::PlayPause;

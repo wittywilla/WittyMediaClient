@@ -130,7 +130,11 @@ impl Kept {
         if self.admin {
             // Task by task, with the server's own log beside them.
             let press = Press::Route("/activity".into());
-            items.push(Item::Chips(vec![Chip::new("Activity on the server", press)]));
+            let settings = Press::Route("/settings/activity".into());
+            items.push(Item::Chips(vec![
+                Chip::new("Activity on the server", press),
+                Chip::new("Activity settings", settings),
+            ]));
         }
         items.push(Item::Chips(vec![
             Chip::new(now, tell(Do::History(false))).chosen(!self.history),
@@ -259,6 +263,7 @@ mod tests {
         let offered = pressed(&kept);
         assert!(offered.iter().any(|words| words == "Pause") && offered.iter().any(|words| words == "Cancel"));
         assert!(!offered.iter().any(|words| words == "Resume"));
+        assert!(offered.iter().any(|words| words == "Activity settings"));
         kept.admin = false;
         assert!(!pressed(&kept).iter().any(|words| matches!(words.as_str(), "Pause" | "Resume" | "Cancel")));
     }
