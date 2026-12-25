@@ -100,6 +100,9 @@ pub fn seek_part(id: NodeId) -> Option<f32> {
     Some((at as f32 + 0.5) / SEEK_PARTS as f32)
 }
 
+/// Said while the server is still converting what is to be shown.
+pub const PREPARING: &str = "The server is preparing this video…";
+
 /// A title that stopped by itself.
 pub struct Stopped<'a> {
     pub why: &'a str,
@@ -113,18 +116,21 @@ pub struct Stopped<'a> {
 }
 
 /// The words in the middle while the picture waits for data: more is said the longer it takes.
-pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32, waited: Duration) {
+pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32, waited: Duration, preparing: bool) {
     let words = match waited.as_secs() {
+        0..15 if preparing => PREPARING,
         0..3 => "Waiting for data…",
         3..15 => "Getting this ready…",
         _ => "Still working. The server may be slow at converting this file.",
     };
     let (width, height) = viewport.size;
-    let wide = (size * if waited.as_secs() < 15 { 14.0 } else { 34.0 }).min(width - size * 2.0);
+    let wide = (size * if waited.as_secs() >= 15 { 34.0 } else if preparing { 25.0 } else { 14.0 }).min(width - size * 2.0);
     let style = TextStyle::new(size, WHITE).centered().lines(2);
     // Two lines only where a narrow window needs them.
     let high = if wide < size * 34.0 && waited.as_secs() >= 15 { size * 4.3 } else { size * 2.8 };
-    let rect = Rect::new((width - wide) / 2.0, height * 0.42, wide, high);
+    // A phone's buttons are in the middle of the picture: the words stand over them.
+    let down = if width < 600.0 { 0.34 } else { 0.42 };
+    let rect = Rect::new((width - wide) / 2.0, height * down, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: size * 1.4, border: None };
     scene.push("video/waiting", rect, None, paint).access = Some(Access::new(Role::Status, words));
     let inside = Rect::new(rect.x + size * 0.5, rect.y + size * 0.75, rect.w - size, high - size * 1.5);
