@@ -992,6 +992,10 @@ fn around_a_film(
         out.push((name.to_owned(), player_one(viewport, theme, text, &failed)));
     }
 
+    let mut preparing = film(None, None);
+    preparing.view.preparing = true;
+    out.push(("player-preparing".to_owned(), player_one(viewport, theme, text, &preparing)));
+
     let radio = |label: String, chosen, detail: Option<String>| Row {
         label,
         chosen,

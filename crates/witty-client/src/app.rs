@@ -4507,6 +4507,7 @@ impl App for Client {
                     asking: self.playing.asking.is_some(),
                     said: may_hear_again,
                     waiting: film.view.waiting.map(|since| since.elapsed()),
+                    preparing: film.view.preparing,
                     buffered: (all > 0.0)
                         .then(|| self.player.as_ref().and_then(|player| player.snapshot().buffered))
                         .flatten()

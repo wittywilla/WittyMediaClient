@@ -21,7 +21,7 @@ pub mod cast;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
-    PAD_CARD, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
+    PAD_CARD, PREPARING, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
@@ -1387,8 +1387,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         playing::stopped(&mut scene, viewport, theme, size, stopped);
         return scene;
     }
-    if let Some(waited) = playing.view.waiting {
-        playing::waiting(&mut scene, viewport, size, waited);
+    let waited = playing.view.waiting.or(playing.view.preparing.then_some(std::time::Duration::ZERO));
+    if let Some(waited) = waited {
+        playing::waiting(&mut scene, viewport, size, waited, playing.view.preparing);
     }
     if let Some(card) = &playing.next {
         next_card(&mut scene, viewport, theme, size, card);

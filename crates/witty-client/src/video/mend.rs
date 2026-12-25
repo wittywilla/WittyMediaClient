@@ -27,6 +27,8 @@ pub enum Cause {
     Away(Fault),
     /// The server failed at it.
     Server,
+    /// The server couldn't start or go on converting it.
+    Converting,
     /// This device can't play what it was sent.
     Device,
     /// The server can't make a stream of it.
@@ -46,6 +48,8 @@ impl Cause {
         let has = |some: &[&str]| some.iter().any(|one| words.contains(one));
         if has(&[&witty_player::UNPLAYABLE.to_lowercase()]) {
             Self::Unplayable
+        } else if has(&["500 for a part of the film", "can't convert"]) {
+            Self::Converting
         } else if has(&["404", "410", "not found", "no such"]) {
             Self::Missing
         } else if has(&["403", "forbidden", "not allowed", "may not", "screen time", "turned off", "limit"]) {
@@ -69,6 +73,7 @@ impl Cause {
             Self::Refused => "This title can't be played on this profile now.",
             Self::Away(fault) => fault.words(),
             Self::Server => "The server couldn't send this title. Its log may say why.",
+            Self::Converting => "The server couldn't convert this title. Its log may say why.",
             Self::Device => "This device can't play this title as it was sent.",
             Self::Unplayable => witty_player::UNPLAYABLE,
             Self::NoPicture => "No picture came from this video.",
@@ -201,6 +206,9 @@ mod tests {
     #[test]
     fn words_say_what_kind_of_trouble_it_is() {
         assert_eq!(Cause::of("The film can't be reached: status 503."), Cause::Busy);
+        // Was: "The server stopped answering", when the server had no FFmpeg it could start.
+        assert_eq!(Cause::of("The server answered 500 for a part of the film."), Cause::Converting);
+        assert_eq!(Cause::of("This server can't convert video"), Cause::Converting);
         assert_eq!(Cause::of("No decoder for this"), Cause::Device);
         assert_eq!(Cause::of("connection reset"), Cause::Lost);
         assert_eq!(Cause::of("Screen time is over for today."), Cause::Refused);
