@@ -3,23 +3,33 @@
 //! them. Which it is goes by the width alone, so every platform draws the same page at the same size.
 
 use witty_scene::{
-    Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
+    Access, Action, Axis, Enter, Keyboard, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
     TextStyle, Theme,
 };
 use witty_shell::Viewport;
 
 use super::{
-    AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, ENTER_ADDRESS, Field, Form, LEGAL, MOST_SERVERS, OPEN_FILE, PAIR, Reach,
+    AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, Field, Form, LEGAL, MOST_SERVERS, OPEN_FILE, PAIR, Reach,
     SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching,
     saved_names, signing_size,
 };
 
 /// The widest a column gets alone, in sizes of text: 640 points where the text is 16.
 const WIDEST: f32 = 40.0;
-/// The widest each of two gets: 1040 points together with what is between them, where the text is 16.
-const WIDEST_OF_TWO: f32 = 31.5;
+/// The widest each of two gets: two thirds of a window of 1440 by 900 together with what is between them. A
+/// television's are wider.
+const WIDEST_OF_TWO: f32 = 27.0;
+const WIDEST_OF_TWO_FAR: f32 = 31.5;
+/// The field a server is added by, and its button.
+pub const ADD: &str = "add/field";
+pub const ADD_GO: &str = "add/go";
+/// What the empty field says it takes.
+const TAKES: &str = "Address, code or invite link";
+const DROPS: &str = "You can also drop an invitation file on the window.";
 /// The narrowest a column may be for two of them to stand side by side.
 const NARROWEST: f32 = 22.0;
+/// The widest a paragraph is read at, in sizes of text: about 60 letters.
+const READ: f32 = 26.0;
 
 /// The play triangle of the mark, on the icons' grid of 24.
 const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
@@ -60,7 +70,8 @@ fn across(viewport: &Viewport) -> Across {
     let margin = if viewport.tv { size * 3.0 } else { size * 1.25 };
     let (avail, gutter) = (free - margin * 2.0, size * 2.0);
     let two = (avail - gutter) / 2.0 >= size * NARROWEST;
-    let column = if two { (size * WIDEST_OF_TWO).min((avail - gutter) / 2.0) } else { (size * WIDEST).min(avail) };
+    let widest = if viewport.tv { WIDEST_OF_TWO_FAR } else { WIDEST_OF_TWO };
+    let column = if two { (size * widest).min((avail - gutter) / 2.0) } else { (size * WIDEST).min(avail) };
     let width = if two { column * 2.0 + gutter } else { column };
     let x = (free - width) / 2.0;
     Across { size, x, width, column, second: if two { x + column + gutter } else { x }, two }
@@ -77,7 +88,6 @@ fn accent_text(theme: &Theme) -> Rgba {
 fn way_icon(key: &str) -> String {
     use crate::settings_icons::named;
     match key {
-        ENTER_ADDRESS => named("Server"),
         reaching::ENTER_CODE => named("Keyboard"),
         reaching::SCAN => QR.into(),
         reaching::PASTE => named("Link"),
@@ -322,7 +332,7 @@ impl Page<'_> {
 
     /// A line of help, or of what is going on, in a column.
     fn note(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, role: Role, at: (f32, f32, f32)) -> f32 {
-        let style = TextStyle::new(self.size * 0.85, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(self.size * 0.875, self.theme.text_secondary).centered().lines(8);
         self.words(scene, text, (&format!("note/{words}"), words, role), style, at) + self.size * 0.5
     }
 
@@ -421,9 +431,9 @@ impl Page<'_> {
         list.push(Press { kind: Kind::Quiet, ..credits });
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
-        let style = TextStyle::new(size * 0.8, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(size * 0.875, self.theme.text_secondary).centered().lines(8);
         // In a headset a line across the whole panel is more than a head should turn for.
-        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * 48.0) };
+        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * READ) };
         self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
     }
 }
@@ -640,8 +650,101 @@ fn found_here(
     y + page.size * 0.75
 }
 
-/// The start page: the servers used before and those found on the network, and beside or under them the other ways to
-/// one. All of it scrolls, so a long list never pushes anything off the screen, and a short page stands in the middle.
+impl Page<'_> {
+    /// The one field a server is added by, with what it was recognised as under it and the other two things to do with
+    /// a new server beside it: on one line where the window is wide, and stacked where it isn't. A television has its
+    /// code first. Returns where it all ends.
+    fn add(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut dyn TextMeasure,
+        (typed, tv, two, nothing): (&str, bool, bool, bool),
+        (x, y, width): (f32, f32, f32),
+    ) -> f32 {
+        let (theme, size) = (self.theme, self.size);
+        let (gap, tall) = (size * 0.5, size * 2.75);
+        let y = self.section(scene, text, "Add a server", (x, y, width));
+        let read = crate::recognise::recognise(typed);
+        let works = read.as_ref().is_some_and(crate::recognise::Recognised::acts);
+        let go = Press { kind: if works { Kind::Main } else { Kind::Other }, works, ..Press::new(ADD_GO, "Connect", None) };
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        if tv {
+            let kind = if nothing && !works { Kind::Main } else { Kind::Other };
+            before.push(Press { kind, ..Press::new(AWAY_CODE, "Show a code", None) });
+        } else {
+            if crate::connect::camera::worth_offering(tv) {
+                after.push(Press::new(reaching::SCAN, "Scan a QR code", None));
+            }
+            if crate::picker::FILES {
+                after.push(Press::new(OPEN_FILE, "Open a file", None));
+            }
+        }
+        let style = self.title_style(theme.text);
+        let mut wide = |press: &Press<'_>| text.measure(press.title, &style, 10_000.0).width + size * 2.0;
+        let go_w = wide(&go);
+        let before_w: Vec<f32> = before.iter().map(&mut wide).collect();
+        let after_w: Vec<f32> = after.iter().map(&mut wide).collect();
+        let taken: f32 = before_w.iter().chain(&after_w).map(|wide| wide + gap).sum::<f32>() + go_w + gap;
+        let in_line = two && width - taken >= size * 16.0;
+        let bottom;
+        if in_line {
+            let mut at = x;
+            for (press, wide) in before.iter().zip(&before_w) {
+                self.button(scene, text, press, Rect::new(at, y, *wide, tall));
+                at += wide + gap;
+            }
+            let field = width - taken;
+            self.field(scene, typed, Rect::new(at, y, field, tall));
+            at += field + gap;
+            self.button(scene, text, &go, Rect::new(at, y, go_w, tall));
+            at += go_w + gap;
+            for (press, wide) in after.iter().zip(&after_w) {
+                self.button(scene, text, press, Rect::new(at, y, *wide, tall));
+                at += wide + gap;
+            }
+            bottom = y + tall + gap;
+        } else {
+            let mut at = y;
+            for press in &before {
+                self.button(scene, text, press, Rect::new(x, at, width, tall));
+                at += tall + gap;
+            }
+            self.field(scene, typed, Rect::new(x, at, width - go_w - gap, tall));
+            self.button(scene, text, &go, Rect::new(x + width - go_w, at, go_w, tall));
+            at += tall + gap;
+            bottom = self.pairs(scene, text, &after, (x, at, width));
+        }
+        let (words, ink) = match &read {
+            Some(read) => (read.words(), if works { accent_text(theme) } else { theme.danger }),
+            None if !typed.trim().is_empty() => ("Not recognised yet.".to_owned(), theme.text_secondary),
+            None if crate::picker::FILES && !tv => (DROPS.to_owned(), theme.text_secondary),
+            None => return bottom + size * 0.5,
+        };
+        let style = TextStyle::new(size * 0.85, ink).centered().lines(3);
+        self.words(scene, text, ("add/read", &words, Role::Status), style, (x, bottom, width)) + size * 0.75
+    }
+
+    fn field(&mut self, scene: &mut Scene, typed: &str, rect: Rect) {
+        let (theme, size) = (self.theme, self.size);
+        let radius = theme.button_radius(rect.h, self.far);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius, border: Some((1.0, theme.text_secondary)) };
+        let focus = self.focus();
+        let node = scene.push(ADD, rect, self.scroller, paint);
+        node.focus = focus;
+        node.action = Some(Action::App(ADD));
+        let access = Access::new(Role::TextField, TAKES).value(typed.to_owned());
+        node.access = Some(access.typing(Keyboard::Url, Enter::default()));
+        let (words, ink) = if typed.is_empty() { (TAKES, theme.text_secondary) } else { (typed, theme.text) };
+        let inside = Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
+        let style = TextStyle::new(size, ink).lines(1);
+        scene.push("add/typed", inside, self.scroller, Paint::Text { text: words.to_owned(), style });
+    }
+}
+
+/// The start page: the one field a server is added by, and under it the servers used before, those found on the network
+/// and the other ways to one, in two columns where there is room. All of it scrolls, so a long list never pushes
+/// anything off the screen, and a short page stands in the middle.
 pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, list: &Servers<'_>) -> Scene {
     let at = across(viewport);
     let size = at.size;
@@ -660,67 +763,67 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let dots = if viewport.tv { 64.0 * viewport.size.1 / 1080.0 } else { 48.0 };
     let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller, dots };
     let first_node = scene.nodes.len();
+    let left_edge = insets.left + at.x;
+    let second = insets.left + at.second;
 
-    let y = page.lockup(&mut scene, text, (at.x, 0.0, at.width));
-    let words = ("Find your server", "Pick your WittyMediaServer, or enter its address.");
-    let y = page.heading(&mut scene, text, words, (at.x, y, at.width));
-    let mut left = y;
-    for used in [list.saved_first, !list.saved_first] {
-        let group = if used { used_before } else { found_here };
-        left = group(&mut page, &mut scene, text, list, (at.x, left, at.column));
-    }
-
+    let y = page.lockup(&mut scene, text, (left_edge, 0.0, at.width));
+    let words = ("Find your server", "Pick your WittyMediaServer, or add one.");
+    let y = page.heading(&mut scene, text, words, (left_edge, y, at.width));
     let nothing = list.saved.is_empty() && list.found.is_empty();
-    // With no server to list there is room to say what one is: beside the other ways, or after them in one column.
-    let new_here = |page: &Page<'_>, scene: &mut Scene, text: &mut dyn TextMeasure, y: f32| {
-        let y = page.section(scene, text, "New here?", (at.x, y, at.column));
-        page.note(scene, text, NEW_HERE, Role::Text, (at.x, y, at.column)) + size * 0.75
+    let asked = (list.typed, viewport.tv, at.two, nothing);
+    let y = page.add(&mut scene, text, asked, (left_edge, y, at.width)) + size * 0.5;
+
+    // With no server used before, those found start the first column rather than leave it bare.
+    let found_first = !list.saved_first || (list.saved.is_empty() && !list.found.is_empty());
+    let first = if found_first { found_here } else { used_before };
+    let then = if found_first { used_before } else { found_here };
+    let new_here = |page: &Page<'_>, scene: &mut Scene, text: &mut dyn TextMeasure, x: f32, y: f32| {
+        let y = page.section(scene, text, "New here?", (x, y, at.column));
+        let wide = at.column.min(size * READ);
+        page.note(scene, text, NEW_HERE, Role::Text, (x + (at.column - wide) / 2.0, y, wide)) + size * 0.75
     };
+    let left_node = scene.nodes.len();
+    let mut left = first(&mut page, &mut scene, text, list, (left_edge, y, at.column));
+    let mut right = if at.two { y } else { left };
+    // Nothing used before and nothing found: what a server is takes the first column, beside how looking goes.
     if nothing && at.two {
-        left = new_here(&page, &mut scene, text, left);
+        left = new_here(&page, &mut scene, text, left_edge, left);
+    }
+    let right_node = scene.nodes.len();
+    // With no server found there is nothing to press in that group, so the other ways come first in the second column,
+    // where the arrows from a server reach them.
+    let ways_first = at.two && !found_first && list.found.is_empty() && !list.saved.is_empty();
+    if !ways_first {
+        right = then(&mut page, &mut scene, text, list, (second, right, at.column));
     }
 
-    let mut right = if at.two { y } else { left };
-    let enter = Press::new(ENTER_ADDRESS, "Enter an address", Some("Type where your server is."));
-    let mut ways = vec![
-        Press { kind: if nothing { Kind::Main } else { Kind::Other }, ..enter },
-        Press::new(reaching::ENTER_CODE, "Enter a code", Some("Type a signed-in device's code.")),
-        Press::new(reaching::SCAN, "Scan a QR code", Some("Point the camera at a device's code.")),
-    ];
-    if !crate::connect::camera::worth_offering(viewport.tv) {
-        ways.retain(|way| way.key != reaching::SCAN);
-    }
+    let mut ways = vec![Press::new(reaching::ENTER_CODE, "Enter a code", Some("Type a signed-in device's code."))];
     if witty_shell::system::can_copy() {
         ways.push(Press::new(reaching::PASTE, "Paste a link", Some("Use a link or code you copied.")));
     }
-    let code = Press::new(AWAY_CODE, "Show a code", Some(SHOWN_CODE));
-    // A television has no keyboard and no camera, so there the code comes first.
-    if viewport.tv {
-        ways[0].kind = Kind::Other;
-        ways.insert(0, Press { kind: if nothing { Kind::Main } else { Kind::Other }, title: "Set up this TV", ..code });
-    } else {
-        ways.push(code);
+    if !viewport.tv {
+        ways.push(Press::new(AWAY_CODE, "Show a code", Some(SHOWN_CODE)));
+    } else if crate::connect::camera::worth_offering(true) {
+        ways.push(Press::new(reaching::SCAN, "Scan a QR code", Some("Point the camera at a device's code.")));
     }
-    if crate::picker::FILES && !viewport.tv {
-        ways.push(Press::new(OPEN_FILE, "Open a file", Some(INVITED_BY_FILE)));
-    }
-    // By address or code at home, and everything that also works from away in a card of its own. A television's own
-    // setup comes first there.
-    let near = |way: &Press<'_>| way.key == ENTER_ADDRESS || way.key == reaching::ENTER_CODE;
-    let (home, away): (Vec<_>, Vec<_>) = ways.into_iter().partition(near);
-    let mut groups = [("Add a server", home, false), ("Away from home", away, true)];
-    if viewport.tv {
-        groups.reverse();
-    }
-    for (title, list, from_away) in groups {
-        right = page.section(&mut scene, text, title, (at.second, right, at.column));
-        right = page.stack(&mut scene, text, (&list, from_away), (at.second, right, at.column)) + size * 0.75;
+    right = page.section(&mut scene, text, "Other ways", (second, right, at.column));
+    right = page.stack(&mut scene, text, (&ways, false), (second, right, at.column)) + size * 0.75;
+    if ways_first {
+        right = then(&mut page, &mut scene, text, list, (second, right, at.column));
     }
     if nothing && !at.two {
-        right = new_here(&page, &mut scene, text, right);
+        right = new_here(&page, &mut scene, text, second, right);
     }
 
-    let end = page.foot(&mut scene, text, list.logs, (at.x, left.max(right), at.width));
+    // With no server to list, the shorter column stands against the middle of the other.
+    if nothing && at.two && left < right {
+        let down = (right - left) / 2.0;
+        for node in &mut scene.nodes[left_node..right_node] {
+            node.rect.y += down;
+        }
+    }
+
+    let end = page.foot(&mut scene, text, false, (left_edge, left.max(right), at.width));
 
     // A television may cut off its edges.
     let least = if viewport.tv { viewport.size.1 * 0.05 } else { size * 0.75 };
@@ -743,7 +846,19 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     });
     let chosen =
         list.chosen.filter(|at| *at < list.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
-    scene.default_focus = chosen.or_else(|| scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id));
+    // A server on the list comes first. With none, a television starts on its code, a wide window in the field, and a
+    // narrow one, whose keyboard would cover the page, past it.
+    let server = if found_first && !list.found.is_empty() { Some(found_names()[0]) } else { None }
+        .or_else(|| (!list.saved.is_empty()).then(|| saved_names()[0]))
+        .or_else(|| (!list.found.is_empty()).then(|| found_names()[0]));
+    let empty = if viewport.tv {
+        AWAY_CODE
+    } else if at.two {
+        ADD
+    } else {
+        reaching::ENTER_CODE
+    };
+    scene.default_focus = chosen.or_else(|| Some(NodeId::of(server.unwrap_or(empty))));
 
     if let Some(words) = list.undo {
         let width = at.column;
@@ -931,7 +1046,7 @@ mod tests {
             search: Search::Looked,
             chosen: None,
             back: false,
-            logs: false,
+            typed: "",
         };
         let viewport = Viewport {
             size: (1440.0, 900.0),
@@ -943,7 +1058,7 @@ mod tests {
         let scene = servers(&viewport, &Theme::default(), &mut Even, &list);
         let at = |id| scene.node(id).expect("a node").rect;
         let card = NodeId::of(saved_names()[0]);
-        let address = NodeId::of(ENTER_ADDRESS);
+        let address = NodeId::of(reaching::ENTER_CODE);
         // Right goes by the card's own button to the other column, and Left comes back to this one.
         let mut here = card;
         for _ in 0..4 {

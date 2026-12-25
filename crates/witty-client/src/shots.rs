@@ -125,7 +125,7 @@ fn all(
         search: Search::Looked,
         chosen: None,
         back: false,
-        logs: true,
+        typed: "",
     };
     let playing = Playing {
         skip: None,
@@ -1041,7 +1041,7 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         search: Search::Looked,
         chosen: None,
         back: false,
-        logs: true,
+        typed: "",
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }
