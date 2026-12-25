@@ -3125,7 +3125,7 @@ impl Client {
                 // Picture subtitles are drawn as the disc made them, so for those it says why there is no size.
                 let pictures = sheet.subtitles.iter().any(|choice| choice.chosen && choice.pictures());
                 let note = pictures.then(|| Row {
-                    label: "These subtitles are pictures, so their size can't be changed.".into(),
+                    label: screens::PICTURE_SIZE.into(),
                     look: screens::Look::Text,
                     ..Row::default()
                 });
