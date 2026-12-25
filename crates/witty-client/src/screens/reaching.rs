@@ -679,7 +679,7 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     if let Some((left, _, each)) = two {
         column_at(&mut form, left, each, top);
     }
-    let intro = "On a device that's signed in, open Settings, Sign in another device, and make a code. Every server this device knows or finds on the network is asked whether it made it.";
+    let intro = "On a device that's signed in, open Settings, Connect a device, and make a code. Every server this device knows or finds on the network is asked whether it made it.";
     paragraph(&mut form, theme, "intro", intro);
     let row = Boxes {
         key: BOXES,
@@ -1030,7 +1030,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             }
             let page = Entry {
                 scene: "Approve",
-                title: "Sign in another device",
+                title: "Connect a device",
                 intro: Some(if camera {
                     "On the device, choose to show a code. Type it here, or scan the QR code it shows."
                 } else {

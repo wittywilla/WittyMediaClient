@@ -1,18 +1,9 @@
 node_modules/
-apple/*.xcodeproj/
-apple/.build/
-apple/WittyKit/.build/
-apple/Generated/
-apple/DerivedData*/
 go.work
 go.work.sum
 .claude/
 .dev-modules
-apple/build-logs/
-apple/build/
 *.bundle
-apple/Frameworks/
-apple/WittyKit/Tests/WittyKitTests/Fixtures/sdui/
 shared/connect/e2e/test-results/
 
 # Rust

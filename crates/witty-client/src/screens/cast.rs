@@ -73,7 +73,7 @@ pub fn strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, strip: &Stri
         None => {
             let what = match strip.offer {
                 Some(_) => "Watch this on it",
-                None => "Open a film or a show to cast it",
+                None => "Open a movie or a show to cast it",
             };
             ("The TV in the room".to_owned(), what.to_owned())
         }

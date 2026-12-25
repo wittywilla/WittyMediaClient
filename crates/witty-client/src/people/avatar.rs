@@ -134,7 +134,7 @@ impl Avatar {
 
     /// Draws it round, as large as `at` is wide.
     pub fn draw(&self, scene: &mut Scene, key: &str, at: Rect, scroller: Option<usize>, ring: Option<(f32, Rgba)>) {
-        let paint = Paint::Box { fill: Fill::Solid(self.colour), radius: at.w / 2.0, border: ring };
+        let paint = Paint::Box { fill: Fill::Solid(self.colour), radius: at.w * 0.22, border: ring };
         scene.push(key, at, scroller, paint);
         match self.shape {
             Some(shape) => {

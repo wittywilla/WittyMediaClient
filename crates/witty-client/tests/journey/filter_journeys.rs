@@ -264,8 +264,8 @@ fn the_settings_have_the_filters_for_a_grown_up_only() {
     mock_only!();
     let (mut sam, front) = at_home(NAME, Some(&[]));
     go(&mut sam, "/settings");
-    sam.until("the settings", |scene| words(scene).iter().any(|words| words.starts_with("While watching")));
-    sam.press("While watching");
+    sam.until("the settings", |scene| words(scene).iter().any(|words| words.starts_with("Playing on this device")));
+    sam.press("Playing on this device");
     let idle = |scene: &Scene| !words(scene).contains(&"Working…");
     sam.until("the filters", |scene| idle(scene) && words(scene).contains(&"Strong language: Mute"));
     sam.press("Strong language: Mute");

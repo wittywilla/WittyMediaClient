@@ -5,15 +5,14 @@
 // to install the iPhone and iPad app and be offered its updates.
 //
 //   node scripts/altstore-source.mjs --ipa out/wittymediaclient-0.5.0-ios.ipa --tag v0.5.0 \
-//     --info Info.json [--entitlements entitlements.json] [--project apple/project.yml] \
+//     --info Info.json [--entitlements entitlements.json] \
 //     [--repo wittywilla/WittyMediaClient] [--date 2026-11-11T00:00:00Z] [--notes "..."] \
 //     [--previous apps.json] [--out apps.json]
 //
 // Nothing here is guessed. The bundle identifier, version, lowest iOS and what the app asks permission
 // for are read from the built app's Info.plist (--info, as JSON: `plutil -convert json`), the
-// entitlements from the file XcodeGen wrote for the target (--entitlements, as JSON; none means the
-// target has none), and the size from the IPA itself. With --project, each is checked against
-// apple/project.yml, and the script stops if they disagree. Without --info, project.yml alone is used.
+// entitlements from the file given (--entitlements, as JSON; none means the
+// target has none), and the size from the IPA itself.
 //
 // Only the iOS app is listed. AltStore and SideStore install to iPhone and iPad, not to Apple TV, and
 // both apps have the same bundle identifier, so the tvOS IPA is a file on the release and not an entry.
@@ -71,7 +70,7 @@ function warn(what) {
 }
 
 function options(argv) {
-  const known = ['ipa', 'tag', 'info', 'entitlements', 'project', 'repo', 'date', 'notes', 'previous', 'out', 'icon-url']
+  const known = ['ipa', 'tag', 'info', 'entitlements', 'repo', 'date', 'notes', 'previous', 'out', 'icon-url']
   const found = {}
   for (let i = 0; i < argv.length; i += 2) {
     const name = argv[i].replace(/^--/, '')
@@ -84,51 +83,6 @@ function options(argv) {
 
 const readJson = (path) => {
   try { return JSON.parse(readFileSync(path, 'utf8')) } catch (error) { return fail(`can't read ${path} as JSON: ${error.message}`) }
-}
-
-// project.yml takes its version from the environment, which apple/scripts/generate.sh fills from Cargo.toml.
-const fromEnvironment = (value) => value?.replace(/\$\{([A-Z_]+)\}/g, (all, name) => process.env[name] ?? all)
-
-// The few facts this needs from apple/project.yml, read by the shape XcodeGen's file has. It isn't a
-// YAML reader: it finds one target's block and the settings above the targets, and nothing more.
-function fromProject(path) {
-  const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
-  const strip = (value) => value.replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '')
-  const first = (block, key) => {
-    const match = block.match(new RegExp(`^\\s*${key}:\\s*(.+)$`, 'm'))
-    return match ? strip(match[1]) : undefined
-  }
-  const start = text.search(/^targets:\s*$/m)
-  if (start < 0) fail(`${path} has no targets`)
-  const shared = text.slice(0, start)
-  const targets = text.slice(start)
-  const at = targets.search(new RegExp(`^  ${TARGET}:\\s*$`, 'm'))
-  if (at < 0) fail(`${path} has no target ${TARGET}`)
-  const rest = targets.slice(at + 1)
-  const next = rest.search(/^  [A-Za-z0-9_-]+:\s*$/m)
-  const target = next < 0 ? rest : rest.slice(0, next + 1)
-  const deployment = shared.match(/^\s*deploymentTarget:\s*\n((?:\s+.*\n)+?)(?=\s{0,2}\S)/m)
-  // Entitlements are listed under `entitlements:` then `properties:`, one key to a line at the next depth.
-  const entitlements = []
-  const block = target.match(/^(\s+)entitlements:\s*\n((?:\1\s+.*\n?)+)/m)
-  if (block) {
-    const properties = block[2].match(/^(\s+)properties:\s*\n((?:\1\s+.*\n?)+)/m)
-    if (properties) {
-      const depth = properties[2].match(/^(\s+)/)[1].length
-      for (const line of properties[2].split('\n')) {
-        const key = line.match(/^(\s+)([A-Za-z0-9._-]+):/)
-        if (key && key[1].length === depth) entitlements.push(key[2])
-      }
-    }
-  }
-  return {
-    bundleIdentifier: first(target, 'PRODUCT_BUNDLE_IDENTIFIER') ?? first(shared, 'PRODUCT_BUNDLE_IDENTIFIER'),
-    version: fromEnvironment(first(target, 'MARKETING_VERSION') ?? first(shared, 'MARKETING_VERSION')),
-    build: fromEnvironment(first(target, 'CURRENT_PROJECT_VERSION') ?? first(shared, 'CURRENT_PROJECT_VERSION')),
-    minOSVersion: deployment ? first(deployment[1], 'iOS') : undefined,
-    privacy: Object.fromEntries([...target.matchAll(/^\s*(NS[A-Za-z]+UsageDescription):\s*(.+)$/gm), ...shared.matchAll(/^\s*(NS[A-Za-z]+UsageDescription):\s*(.+)$/gm)].map((m) => [m[1], strip(m[2])])),
-    entitlements,
-  }
 }
 
 // The same facts from the built app, which is what a device is actually given.
@@ -153,22 +107,15 @@ const sameVersion = (a, b) => {
 
 const opts = options(process.argv.slice(2))
 for (const needed of ['ipa', 'tag']) if (!opts[needed]) fail(`--${needed} is needed`)
-if (!opts.info && !opts.project) fail('give --info (the built app\'s Info.plist as JSON), --project (apple/project.yml), or both')
+if (!opts.info) fail('--info is needed: the built app\'s Info.plist as JSON')
 
-const project = opts.project ? fromProject(opts.project) : undefined
-const built = opts.info ? fromInfo(readJson(opts.info)) : undefined
-const facts = { ...project, ...built }
-
-if (project && built) {
-  if (project.bundleIdentifier !== built.bundleIdentifier) fail(`the app says its bundle identifier is ${built.bundleIdentifier}, and ${opts.project} says ${project.bundleIdentifier}`)
-  if (project.minOSVersion && !sameVersion(project.minOSVersion, built.minOSVersion)) fail(`the app needs iOS ${built.minOSVersion}, and ${opts.project} says ${project.minOSVersion}`)
-}
+const facts = fromInfo(readJson(opts.info))
 for (const [key, value] of Object.entries({ bundleIdentifier: facts.bundleIdentifier, version: facts.version, minOSVersion: facts.minOSVersion })) {
   if (!value) fail(`couldn't find the app's ${key}`)
 }
 
-// Entitlements: the generated file when there is one, or else what project.yml lists for the target.
-const entitlements = (opts.entitlements ? Object.keys(readJson(opts.entitlements)) : project?.entitlements ?? [])
+// Entitlements: none unless their file is given.
+const entitlements = (opts.entitlements ? Object.keys(readJson(opts.entitlements)) : [])
   .filter((name) => !ADDED_BY_SIGNING.includes(name))
   .sort()
 for (const name of entitlements) {

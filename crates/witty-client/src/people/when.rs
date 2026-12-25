@@ -18,7 +18,8 @@ pub fn ago(time: &str, now: Timestamp) -> Option<String> {
 
 /// The clock where the person is at a time of the server, such as "19:30".
 pub fn clock(time: &str, here: TimeZone) -> Option<String> {
-    Some(time.parse::<Timestamp>().ok()?.to_zoned_datetime(here).strftime("%H:%M").to_string())
+    let at = time.parse::<Timestamp>().ok()?.to_zoned_datetime(here);
+    Some(crate::frame::time_of_day(at.hour().into(), at.minute().into()))
 }
 
 #[cfg(test)]

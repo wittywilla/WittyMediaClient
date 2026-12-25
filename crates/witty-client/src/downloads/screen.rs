@@ -120,7 +120,8 @@ pub fn downloads(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         order += 1;
         Focus { order, group: Some(group.to_owned()) }
     };
-    let mut y = viewport.insets.top + size;
+    let top = view.back && crate::screens::back_on_top(viewport);
+    let mut y = viewport.insets.top + size * if top { 4.0 } else { 1.0 };
     let mut first = None;
 
     y += words(
@@ -191,8 +192,14 @@ pub fn downloads(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     }
 
     let foot = viewport.size.1 - viewport.insets.bottom - size;
-    let bar = foot - chip_h;
-    if view.back {
+    let bar = if top { foot } else { foot - chip_h };
+    if top {
+        crate::screens::back_at_top(&mut scene, viewport, theme, size, "downloads/back", true);
+        if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("downloads/back")) {
+            node.action = Some(Action::Back);
+        }
+        first = first.or(Some("downloads/back"));
+    } else if view.back {
         let focus = Focus { order: 100_000, group: Some("downloads/bar".to_owned()) };
         let back = Chip {
             key: "downloads/back",

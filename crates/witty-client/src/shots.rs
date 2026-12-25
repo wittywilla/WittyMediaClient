@@ -145,7 +145,7 @@ fn all(
         options: None,
         heard: None,
         read: None,
-        title: "Film 1",
+        title: "Movie 1",
         subtitle: Some("1991"),
         music: false,
         steps: None,
@@ -191,7 +191,7 @@ fn all(
         ),
         (
             "question",
-            own(text, &|theme, text| screens::question(viewport, theme, text, "Remove Film 1 from this device?")),
+            own(text, &|theme, text| screens::question(viewport, theme, text, "Remove Movie 1 from this device?")),
         ),
         ("player", own(text, &|theme, _| screens::player(viewport, theme, &playing))),
     ];
@@ -284,7 +284,7 @@ fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme
                 .works(false),
         ]),
         Item::Heading("Start a watch party".into()),
-        Item::Text("It starts with Film 1, from where it is now.".into(), Tone::Quiet),
+        Item::Text("It starts with Movie 1, from where it is now.".into(), Tone::Quiet),
         Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: String::new() },
     ];
     let show = Show {
@@ -573,6 +573,7 @@ fn entering(
         looks_after: true,
         features: &Default::default(),
         mine: &Default::default(),
+        find: "",
     };
     let items = crate::settings_home::items(&home, &cx);
     let show = Show {
@@ -625,7 +626,7 @@ fn entering(
         "notices-card",
         own(text, &|t| {
             let mut scene = screens::servers(v, theme, t, &back);
-            let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+            let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
             screens::notices::card(&mut scene, v, theme, t, &card, 0.0);
             scene
         }),
@@ -663,7 +664,7 @@ fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
         options: None,
         heard: Some("English · 5.1".into()),
         read: Some("Off".into()),
-        title: "Film 1",
+        title: "Movie 1",
         subtitle: Some("1991"),
         music: false,
         steps: Some(Steps { previous: true, next: true }),
@@ -767,14 +768,14 @@ fn channels(now: i64) -> Vec<crate::livetv::Channel> {
     use crate::livetv::{Channel, Programme};
     let start = now - now.rem_euclid(1800);
     let on = [
-        ("Harbour Lights", "The Long Way Round", 2, 5),
+        ("Harbor Lights", "The Long Way Round", 2, 5),
         ("The Evening Garden", "", 0, 0),
         ("A Very Long Program Title That Goes On For Quite A While", "Part One: Everything Before Breakfast", 1, 12),
         ("Mountain Weather", "", 0, 0),
         ("Quiet Trains", "Across the Valley", 4, 3),
     ];
     let names =
-        ["Harbour One", "Garden", "Lantern Films", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
+        ["Harbor One", "Garden", "Lantern Movies", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
     names
         .into_iter()
         .enumerate()
@@ -824,7 +825,6 @@ fn watching_live(
     use crate::livetv::watch::{Place, Watch, When, Wish};
     use crate::livetv::{Alternative, Refusal, Tuned};
     use crate::screens::livetv as live;
-    let tv = crate::livetv::look::dressed(theme, names, &serde_json::Map::new(), "", "");
     let list = channels(crate::livetv::seconds() as i64);
     let all: Vec<_> = list.iter().collect();
     let mut out = Vec::new();
@@ -844,7 +844,7 @@ fn watching_live(
         Silent,
         Typing,
     }
-    for (name, shown, at) in [
+    let plain = [
         ("live-banner", Shown::Banner, 0),
         ("live-banner-long", Shown::Banner, 2),
         ("live-banner-bare", Shown::Bare, 5),
@@ -859,7 +859,20 @@ fn watching_live(
         ("live-encrypted", Shown::Encrypted, 5),
         ("live-silent", Shown::Silent, 3),
         ("live-typing", Shown::Typing, 0),
-    ] {
+    ];
+    let mut shows: Vec<(String, Shown, usize, &str)> =
+        plain.into_iter().map(|(name, shown, at)| (name.to_owned(), shown, at, "")).collect();
+    // A television has each look of the guide: the banner and the small guide in every one.
+    for look in witty_screens::TV_LOOKS.into_iter().filter(|_| viewport.tv) {
+        shows.push((format!("tvlook-banner-{look}"), Shown::Banner, 0, look));
+        shows.push((format!("tvlook-guide-{look}"), Shown::Mini, 1, look));
+    }
+    for (name, shown, at, look) in shows {
+        let mut own = serde_json::Map::new();
+        if !look.is_empty() {
+            own.insert("guideTheme".to_owned(), look.into());
+        }
+        let tv = crate::livetv::look::dressed(theme, names, &own, "", "");
         let channel = &list[at];
         let mut watch = Watch::new(&channel.key, When::Now, Place::Full, Wish::Auto, None);
         let mut tuned = Tuned {
@@ -896,7 +909,7 @@ fn watching_live(
         watch.refusal = match shown {
             Shown::Encrypted => Some(Refusal::Encrypted {
                 words: "The broadcaster protects this channel, so it can't be played here.".into(),
-                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Films".into() }),
+                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Movies".into() }),
             }),
             Shown::Silent => Some(Refusal::Unreachable("The channel didn't answer. It may be off the air.".into())),
             _ => None,
@@ -910,7 +923,7 @@ fn watching_live(
             channel: Some(channel),
             heading: &heading,
             typed: if shown == Shown::Typing { "4" } else { "" },
-            typed_name: if shown == Shown::Typing { "4.1 Lantern Films" } else { "" },
+            typed_name: if shown == Shown::Typing { "4.1 Lantern Movies" } else { "" },
             captions: Captions::default(),
             muted: false,
             fullscreen: false,
@@ -947,7 +960,7 @@ fn watching_live(
             }
             scene
         });
-        out.push((name.to_owned(), scene));
+        out.push((name, scene));
     }
     out
 }
@@ -1046,7 +1059,7 @@ fn around_a_film(
     let lines =
         ["Open", "Play", "Play from the start", "Add to Watch later", "Mark as watched", "Mark as not watched"];
     let lines: Vec<String> = lines.into_iter().map(str::to_owned).collect();
-    let title = "Harbour Lights: The Long Way Round, Extended Edition";
+    let title = "Harbor Lights: The Long Way Round, Extended Edition";
     screens::television::list(&mut menu, viewport, theme, text, title, &lines, None);
     out.push(("card-menu".to_owned(), menu));
     let _ = names;
@@ -1182,7 +1195,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     }
     // A phone's notices are the system's.
     if viewport.tv || viewport.size.0 >= 600.0 {
-        let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+        let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
         screens::notices::card(&mut scene, viewport, theme, text, &card, 0.0);
     }
     scene
@@ -1295,4 +1308,159 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
             break;
         }
     }
+}
+
+/// A made-up picture of a place at dusk, or a plain poster of it: sky, a sun and two ridges.
+fn view_of(wide: u32, high: u32, turn: u32) -> Vec<u8> {
+    const SKIES: [([u32; 3], [u32; 3]); 4] =
+        [([28, 36, 82], [222, 132, 96]), ([16, 58, 74], [142, 198, 180]), ([52, 26, 74], [214, 120, 150]), ([30, 44, 60], [200, 178, 120])];
+    let (top, low) = SKIES[turn as usize % SKIES.len()];
+    let (w, h) = (wide as f32, high as f32);
+    let sun = (w * (0.62 + 0.08 * (turn % 3) as f32), h * 0.5, h.min(w) * 0.13);
+    let mut rgba = Vec::new();
+    for y in 0..high {
+        for x in 0..wide {
+            let (fx, fy) = (x as f32 / w, y as f32 / h);
+            let mix = (fy * 256.0) as u32;
+            let mut ink: [u32; 3] = std::array::from_fn(|at| (top[at] * (256 - mix) + low[at] * mix) / 256);
+            if (x as f32 - sun.0).hypot(y as f32 - sun.1) < sun.2 {
+                ink = [248, 226, 176];
+            }
+            let far = 0.68 + 0.07 * (fx * 7.0 + turn as f32).sin();
+            let near = 0.82 + 0.08 * (fx * 4.0 + 2.0 + turn as f32).sin();
+            if fy > far {
+                ink = std::array::from_fn(|at| top[at] * 3 / 4 + low[at] / 8);
+            }
+            if fy > near {
+                ink = std::array::from_fn(|at| top[at] / 3);
+            }
+            rgba.extend([ink[0].min(255) as u8, ink[1].min(255) as u8, ink[2].min(255) as u8, 255]);
+        }
+    }
+    rgba
+}
+
+/// The made-up server's page or menu, with its titles called movies.
+fn movies(json: &[u8]) -> Vec<u8> {
+    let words = String::from_utf8_lossy(json).replace("Film", "Movie").replace("film ", "movie ");
+    words.replace("\"Movie 1\"", "\"The Paper Lighthouse\"").into_bytes()
+}
+
+/// Home, a movie's page, playing, Live TV and the settings, as a computer shows them in the house theme: the pictures
+/// that are put side by side with the web's. Only where `WITTY_PAGES` names a folder.
+#[test]
+fn the_pages_put_beside_the_webs() {
+    let Some(folder) = std::env::var_os("WITTY_PAGES").map(std::path::PathBuf::from) else { return };
+    let names = witty_screens::scene::Theme::sample();
+    let theme = witty_page::app_theme(&names);
+    let viewport = Viewport { size: (1440.0, 900.0), scale: 1.0, insets: Insets::default(), tv: false, comfort: Comfort::default() };
+    let mut text = Text::default();
+    let mut pictures = Pictures::default();
+    let add = |pictures: &mut Pictures, name: &str, wide: u32, high: u32, turn: u32| {
+        pictures.insert(name, Pictures::from_rgba(wide, high, &view_of(wide, high, turn)).expect("a made-up picture"));
+    };
+    add(&mut pictures, "frame", 1440, 900, 0);
+    add(&mut pictures, "cover", 512, 512, 2);
+    let space = witty_page::Space { size: viewport.size, ..witty_page::Space::default() };
+    let menu = movies(&witty_mock_server::menu("desktop", "lumen").expect("a menu"));
+    let menu = witty_page::parse_menu(&menu).expect("a menu");
+    let shell = menu.shell.clone();
+    let name = witty_screens::ServerName::plain("Den");
+    let mut chrome = witty_page::Chrome::new(menu, name, &space, &names, &mut text).expect("a frame");
+
+    let page = |screen: &str, about: &str| {
+        let json = movies(&witty_mock_server::page(screen, "desktop", about).expect("a page"));
+        let mut document = witty_page::parse(&json).expect("a page");
+        // The made-up pages say nothing of the frame they stand in: the menu's own is theirs, as a server has it.
+        if let Some(layout) = &mut document.layout {
+            layout.shell.clone_from(&shell);
+        }
+        document
+    };
+    for (file, document) in [("home", page("home", "")), ("movie", page("detail", "101"))] {
+        let around = chrome.page_space(&document);
+        let mut shown = witty_page::Page::new(document.clone(), around.clone(), &names, &mut text);
+        let mut scene = shown.scene(&around, None, &mut text);
+        chrome.show(&document, false);
+        chrome.paint(&mut scene, None, &mut text);
+        let urls: Vec<(String, bool)> = scene
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.paint {
+                Paint::Image { url, .. } => Some((url.clone(), node.rect.h > node.rect.w)),
+                _ => None,
+            })
+            .collect();
+        for (url, tall) in urls {
+            let turn = url.bytes().map(u32::from).sum::<u32>();
+            let (wide, high) = if tall { (320, 480) } else { (640, 360) };
+            add(&mut pictures, &url, wide, high, turn);
+        }
+        write(&folder, file, &mut scene, 1.0, &mut text, &pictures);
+    }
+
+    let mut playing = film(None, None);
+    (playing.title, playing.subtitle) = ("The Paper Lighthouse", Some("1993"));
+    let mut scene = player_one(&viewport, &theme, &mut text, &playing);
+    write(&folder, "playing", &mut scene, 1.0, &mut text, &pictures);
+
+    let live = watching_live(&viewport, &theme, &names, &mut text);
+    let (_, mut scene) = live.into_iter().find(|(name, _)| name == "live-controls").expect("live TV");
+    write(&folder, "livetv", &mut scene, 1.0, &mut text, &pictures);
+
+    let account: witty_client_api::types::Account = serde_json::from_value(serde_json::json!({
+        "id": "1", "name": "sam", "role": "admin", "hasPassword": true, "twoFactor": false,
+        "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
+    }))
+    .expect("an account");
+    let (prefs, habits) = (crate::prefs::Prefs::default(), crate::habits::Habits::default());
+    let cx = crate::settings::Context {
+        prefs: &prefs,
+        habits: &habits,
+        viewing: &Default::default(),
+        destinations: &[],
+        who: "sam",
+        server_name: "Den",
+        address: "https://media.example",
+        version: "1.0",
+        look: "",
+        form: witty_client_api::types::FormFactor::Desktop,
+        arranged: None,
+        shows: Default::default(),
+        fingerprint: None,
+        reach: Reach::AtHome,
+        unread: 0,
+    };
+    let mine = crate::people::mine::Mine::read(
+        br#"{"features":{"sharing":true,"watchParties":true,"remoteControl":true,"away":true,"editLayout":true,"activity":true,"games":true}}"#,
+    )
+    .expect("what may be done");
+    let home = crate::settings_home::Home {
+        account: Some(&account),
+        admin: true,
+        looks_after: true,
+        features: &Default::default(),
+        mine: &mine,
+        find: "",
+    };
+    let items = crate::settings_home::items(&home, &cx);
+    let show = Show {
+        title: "Settings",
+        items: &items,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names: &names,
+        leaving: "",
+    };
+    let mut around = page("home", "");
+    around.page.route = "/settings".into();
+    let room = chrome.page_space(&around);
+    let room = Viewport { size: room.size, insets: room.insets, ..viewport };
+    let mut scene =
+        screens::own(&viewport.comfort, &theme, &mut text, |theme, text| settings_screens::page(&room, theme, text, &show));
+    chrome.show(&around, false);
+    chrome.paint(&mut scene, None, &mut text);
+    write(&folder, "settings", &mut scene, 1.0, &mut text, &pictures);
 }

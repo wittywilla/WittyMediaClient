@@ -463,15 +463,21 @@ pub fn scene(
     scene.push("shade", everything, None, shade);
 
     let inset = viewport.insets;
-    let side = if viewport.tv { size * 3.0 } else { size * 1.2 };
-    let free = Rect::new(
-        inset.left + side,
-        inset.top + size,
-        width - inset.left - inset.right - side * 2.0,
-        height - inset.top - inset.bottom - size * 2.0,
-    );
+    // A television cuts off the edge of its picture: nothing to press stands there.
+    let safe = super::safe(viewport).insets;
+    let free = if viewport.tv {
+        Rect::new(safe.left, safe.top, width - safe.left - safe.right, height - safe.top - safe.bottom)
+    } else {
+        let side = size * 1.2;
+        Rect::new(
+            inset.left + side,
+            inset.top + size,
+            width - inset.left - inset.right - side * 2.0,
+            height - inset.top - inset.bottom - size * 2.0,
+        )
+    };
     top(&mut scene, theme, size, free, now);
-    let foot = controls(&mut scene, theme, text, size, free, now);
+    let foot = controls(&mut scene, theme, text, size, viewport.tv, free, now);
     let room = Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0));
     match &now.middle {
         Middle::Cover => {
@@ -516,7 +522,7 @@ pub fn scene(
         crate::screens::visualizer::draw(&mut scene, theme, text, view, size, scrolled);
     }
     if let Some(shown) = &now.panel {
-        panel(&mut scene, viewport, theme, size, shown);
+        panel(&mut scene, viewport, theme, if viewport.tv { size * 1.17 } else { size }, shown);
     }
     scene
 }
@@ -686,6 +692,7 @@ fn controls(
     theme: &Theme,
     text: &mut dyn TextMeasure,
     size: f32,
+    tv: bool,
     free: Rect,
     now: &Listening<'_>,
 ) -> f32 {
@@ -697,7 +704,8 @@ fn controls(
     let small = size * 0.9;
     let style = TextStyle::new(small, WHITE).bold();
     // Each has its picture; its words stand beside it where the window is wide.
-    let (square, between, worded) = (48.0, 8.0, free.w >= 840.0);
+    // Across a room nothing to press is under 66 points high.
+    let (square, between, worded) = (if tv { 66.0 } else { 48.0 }, 8.0, free.w >= 840.0);
     let chips: Vec<(usize, f32)> = now
         .chips
         .iter()

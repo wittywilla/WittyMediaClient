@@ -29,8 +29,6 @@ concurrency:
 
 env:
   JAVA_VERSION: 17
-  XCODEGEN_VERSION: 2.49.1
-  SWIFT_VERSION: '6.1'
 
 # A pull request runs a light set: each app's unit tests. The rest (the desktop and Android packages) runs after the merge, by hand,
 # or on a pull request labelled full-ci or with [full-ci] in its title. GitHub's queue is shared by every repository.
@@ -62,28 +60,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # WittyKit, the Swift package the Apple apps share, builds and tests on Linux: its platform-only
-  # imports (Network, CryptoKit, FoundationNetworking) are all behind #if canImport.
-  wittykit-linux:
-    runs-on: ubuntu-latest
-    # Swift's own image: setup-swift doesn't support the Ubuntu 26.04 that ubuntu-latest now is.
-    # Keep its version with SWIFT_VERSION above (the container can't read env).
-    container: swift:6.1-noble
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Swift version
-        run: swift --version
-      - name: Build
-        working-directory: apple/WittyKit
-        run: swift build
-      - name: Test
-        working-directory: apple/WittyKit
-        run: swift test
-
   apple:
     if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
     permissions:
@@ -91,14 +67,13 @@ jobs:
     uses: ./.github/workflows/apple.yml
 
   summary:
-    needs: [desktop, android, wittykit-linux, apple]
+    needs: [desktop, android, apple]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
     env:
       R_DESKTOP: ${{ needs.desktop.result }}
       R_ANDROID: ${{ needs.android.result }}
-      R_WITTYKIT: ${{ needs.wittykit-linux.result }}
       R_APPLE: ${{ needs.apple.result }}
     steps:
       - name: Results
@@ -110,7 +85,6 @@ jobs:
             echo "|---|---|"
             echo "| desktop (Windows, macOS, Linux and FreeBSD packages) | $R_DESKTOP |"
             echo "| android (debug-signed APKs, for phones and Android TV alike) | $R_ANDROID |"
-            echo "| wittykit-linux (swift build + test) | $R_WITTYKIT |"
             echo "| apple (iPhone and iPad IPA, Apple TV IPA, AltStore source) | $R_APPLE |"
             echo
             echo "Nothing is signed with a real certificate, notarized, or published. Artifacts are kept for 7 days."
