@@ -27,6 +27,8 @@ pub fn check_in_background(folder: &std::path::Path) {
 const APP: &str = "app";
 const SERVER: &str = "tellServer";
 const DOWNLOADS: &str = "tellDownloads";
+/// The page of invitations: somebody waits to be let in, came in, or tried a used one.
+pub const INVITED: &str = "/settings/p2p";
 /// How many are shown at once: the newest. The rest are on the page.
 pub const MOST: usize = 3;
 /// How often the server is asked anew, for what was read or came on another device.
