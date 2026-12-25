@@ -1,7 +1,7 @@
 //! The game console beside the television (`consoles/`) as the hands, the menu and the app have it. Its game is the app's
 //! own, shown on the set's glass and played with the controllers or a paired gamepad.
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use witty_client::GameNow;
 use witty_shell::{Held as Pad, Input as ToGame};
 
@@ -175,6 +175,19 @@ impl Stage {
             self.hosted.app_mut().game_eject();
             self.hosted.refresh();
         }
+    }
+
+    /// Leaves the game for another input of the set.
+    pub(super) fn console_leave(&mut self) {
+        self.console_stop();
+        self.console.stand.ended();
+    }
+
+    /// Starts the game that is in the console again. Returns whether there is one.
+    pub(super) fn console_resume(&mut self) -> bool {
+        let Some(game) = self.console.stand.inside().map(|entry| entry.id.clone()) else { return false };
+        self.console_came(Came { start: Some(game), ..Came::default() }, &mut Out::default());
+        true
     }
 
     pub(crate) fn console_put(&mut self, game: usize) {
@@ -369,6 +382,7 @@ fn standing(play: &Play, console: usize, games: Option<usize>, place: Mat4) -> V
         open: 1.0,
         dot: 0.0,
         grey: 0.0,
+        levels: Vec2::ZERO,
         channel: None,
         shade: 1.0,
     };
