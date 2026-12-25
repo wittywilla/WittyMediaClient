@@ -615,7 +615,7 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         )
     } else {
         format!(
-            "This is the first time this device connects to {host}. Compare the fingerprint with the one your server shows (under Sign in a TV, or in its settings). Nothing was sent to it yet."
+            "First time connecting to {host}. Check this matches your server's fingerprint (Sign in a TV, or its settings). Nothing is sent yet."
         )
     };
     paragraph(&mut form, theme, "intro", &intro);

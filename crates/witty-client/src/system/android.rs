@@ -19,6 +19,7 @@ pub struct Phone {
     bars_over: Option<u32>,
     small: Option<(u32, u32)>,
     fetching: Option<(String, Option<u8>)>,
+    later: Option<crate::downloads::Plan>,
 }
 
 /// Runs something in `Playing`, with the activity.
@@ -209,6 +210,22 @@ impl System for Phone {
             let args = [JValue::Object(activity), JValue::Bool(on), JValue::Object(&title), far];
             let sig = jni_sig!("(Landroid/content/Context;ZLjava/lang/String;I)V");
             env.call_static_method(class, jni_str!("set"), sig, &args).map(drop)
+        });
+    }
+
+    fn fetch_later(&mut self, plan: crate::downloads::Plan) {
+        if self.later.replace(plan) == Some(plan) {
+            return;
+        }
+        with_class("com.wittywilla.wittymediaclient.next.FetchJob", |env, activity, class| {
+            let args = [
+                JValue::Object(activity),
+                JValue::Bool(plan.pending),
+                JValue::Bool(plan.tend),
+                JValue::Bool(plan.wifi_only),
+            ];
+            let sig = jni_sig!("(Landroid/content/Context;ZZZ)V");
+            env.call_static_method(class, jni_str!("plan"), sig, &args).map(drop)
         });
     }
 

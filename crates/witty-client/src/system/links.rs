@@ -119,9 +119,9 @@ fn ours(text: &str, url: &Url) -> Option<Link> {
 /// the modules' routes.
 pub fn known(route: &str, modules: &Routes) -> bool {
     // Those the app draws itself, beside the server's pages.
-    const OWN: [&str; 11] = [
+    const OWN: [&str; 12] = [
         "/watch/", "/play/", "/read/", "/game/", "/settings", "/you", "/downloads", "/remote", "/now-playing", "/pair",
-        "/party",
+        "/party", "/modules/",
     ];
     modules.find(route).is_some()
         || crate::router::resolve(modules, route).is_some()
