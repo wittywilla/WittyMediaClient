@@ -616,7 +616,7 @@ impl Client {
     }
 
     /// A choice made with a key, for this title or for all, as the sheet's scope says.
-    fn change_picture(&mut self, change: seen::Change, said: String, ask: &mut Ask) {
+    pub(super) fn change_picture(&mut self, change: seen::Change, said: String, ask: &mut Ask) {
         let Some(film) = &self.film else { return };
         let (scope, item) = (film.view.scope, film.item.clone());
         self.viewing.change(scope, &item, change);

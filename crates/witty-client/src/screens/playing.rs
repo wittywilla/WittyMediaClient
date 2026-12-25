@@ -2,6 +2,8 @@
 //! to try again, what to watch next once it is over, and the on-screen remote for a film. The same everywhere, and
 //! every button can be reached by key, remote and screen reader.
 
+use std::time::Duration;
+
 use super::*;
 use crate::video::shortcuts::Command;
 use crate::video::viewing::Pad;
@@ -110,15 +112,23 @@ pub struct Stopped<'a> {
     pub quality: bool,
 }
 
-/// The words in the middle while the picture waits for data.
-pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32) {
+/// The words in the middle while the picture waits for data: more is said the longer it takes.
+pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32, waited: Duration) {
+    let words = match waited.as_secs() {
+        0..3 => "Waiting for data…",
+        3..15 => "Getting this ready…",
+        _ => "Still working. The server may be slow at converting this file.",
+    };
     let (width, height) = viewport.size;
-    let rect = Rect::new((width - size * 14.0) / 2.0, height * 0.42, size * 14.0, size * 2.8);
-    let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: rect.h / 2.0, border: None };
-    scene.push("video/waiting", rect, None, paint).access = Some(Access::new(Role::Status, "Waiting for data"));
-    let style = TextStyle::new(size, WHITE).centered();
-    let inside = Rect::new(rect.x, rect.y + size * 0.75, rect.w, size * 1.3);
-    scene.push("video/waiting/words", inside, None, Paint::Text { text: "Waiting for data…".into(), style });
+    let wide = (size * if waited.as_secs() < 15 { 14.0 } else { 34.0 }).min(width - size * 2.0);
+    let style = TextStyle::new(size, WHITE).centered().lines(2);
+    // Two lines only where a narrow window needs them.
+    let high = if wide < size * 34.0 && waited.as_secs() >= 15 { size * 4.3 } else { size * 2.8 };
+    let rect = Rect::new((width - wide) / 2.0, height * 0.42, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: size * 1.4, border: None };
+    scene.push("video/waiting", rect, None, paint).access = Some(Access::new(Role::Status, words));
+    let inside = Rect::new(rect.x + size * 0.5, rect.y + size * 0.75, rect.w - size, high - size * 1.5);
+    scene.push("video/waiting/words", inside, None, Paint::Text { text: words.into(), style });
 }
 
 /// Why it stopped, in the middle.

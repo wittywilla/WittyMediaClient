@@ -42,7 +42,8 @@ const AGAIN: [Duration; 3] = if cfg!(test) {
 const FINAL: io::ErrorKind = io::ErrorKind::InvalidInput;
 
 /// What is said of a stream the server can't make (422, code `unplayable`): asking again brings nothing.
-pub const UNPLAYABLE: &str = "This couldn't be played. The file may be damaged.";
+pub const UNPLAYABLE: &str =
+    "This couldn't be played. Try again or choose a lower quality. If it still fails, the file may be damaged.";
 
 /// Whether words say that it can't be played.
 pub fn unplayable(words: &str) -> bool {

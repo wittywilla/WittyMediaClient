@@ -8,7 +8,7 @@ use super::{Client, Screen};
 
 /// The picture behind a television's connect screens.
 static BACKDROP: &[u8] = include_bytes!("../../assets/connect_backdrop.jpg");
-const BACKDROP_NAME: &str = "local:backdrop";
+const BACKDROP_NAME: &str = "local:connect-backdrop";
 
 impl Client {
     /// Puts the backdrop behind a connect screen on a television, under a veil of the page's colour so that the words
