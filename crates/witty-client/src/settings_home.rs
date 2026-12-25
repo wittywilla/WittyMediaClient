@@ -20,6 +20,8 @@ pub struct Home<'a> {
     pub mine: &'a people::mine::Mine,
     /// What is typed in the search over the rows.
     pub find: &'a str,
+    /// "Sign out" was pressed, and is asked about.
+    pub leaving: bool,
 }
 
 /// Whether every condition of a row holds. One this app doesn't know keeps the row out, as the menu has it.
@@ -237,10 +239,18 @@ pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
         }),
         None => items.push(Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)),
     }
-    items.push(Item::Chips(vec![
-        Chip::new("Switch profile", Press::People(people::Do::SwitchProfile)),
-        Chip::new("Sign out", Press::SignOut),
-    ]));
+    if home.leaving {
+        items.push(Item::Text("Sign out of this device?".into(), Tone::Plain));
+        items.push(Item::Chips(vec![
+            Chip::new("Sign out", Press::SignOut).danger(),
+            Chip::new("Stay signed in", Press::StaySignedIn),
+        ]));
+    } else {
+        items.push(Item::Chips(vec![
+            Chip::new("Switch profile", Press::People(people::Do::SwitchProfile)),
+            Chip::new("Sign out", Press::SignOut),
+        ]));
+    }
     items.push(Item::Field { field: Field::Find, label: "Search settings".into(), value: home.find.into() });
     let wanted = home.find.trim().to_lowercase();
     for group in &settings_menu().groups {
@@ -313,7 +323,7 @@ mod tests {
             reach: crate::servers::Reach::Unknown,
             unread: 0,
         };
-        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default(), find: "" };
+        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default(), find: "", leaving: false };
         items(&home, &cx)
             .into_iter()
             .filter_map(|item| match item {

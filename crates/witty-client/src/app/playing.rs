@@ -9,6 +9,7 @@ use crate::video::pages::{Page as More, Pick as Chosen};
 use crate::video::shortcuts::Command;
 use crate::video::around::{Patience, Said};
 use crate::video::sleep::Sleep;
+use crate::video::viewing::Pad;
 use crate::video::{Beside, Over, Request, Trouble, pace, sidecar};
 use witty_client_api::types::{PlaybackWork, ScreenTime};
 
@@ -39,6 +40,8 @@ fn grown(step: f64, in_a_row: u32) -> f64 {
 
 /// How many tracks a list has before it can be looked through.
 const MANY: usize = 12;
+/// The most songs passed over in a row because they would not play.
+const MOST_SKIPPED: u8 = 3;
 
 /// What an answer from the server was about.
 pub(super) enum Got {
@@ -70,6 +73,8 @@ pub(super) struct Watch {
     /// The person's own volume, while the sleep timer has it turned down.
     pub faded: Option<f64>,
     mending: Mending,
+    /// When and where the on-screen remote was last let go.
+    pad_tap: Option<(Instant, f32, f32)>,
     limit: Limit,
     work_due: Option<Instant>,
     /// Something the server may be converting is waited for.
@@ -113,6 +118,7 @@ impl Watch {
             said: None,
             faded: None,
             mending: Mending::default(),
+            pad_tap: None,
             limit: folder.map(limit::load).unwrap_or_default(),
             work_due: None,
             waits: false,
@@ -323,6 +329,23 @@ impl Client {
         film.view.waiting = None;
         film.view.trouble = Some(Trouble { cause, detail, trying });
         film.sheet = None;
+        // Music goes on past a song that will not play, unless it is the server or the way to it that is gone. A few in
+        // a row, and the person is asked.
+        let broken = matches!(
+            cause,
+            Cause::Missing | Cause::Converting | Cause::Device | Cause::Unplayable | Cause::Server | Cause::NoPicture
+        );
+        let goes_on = !trying
+            && broken
+            && film.audio_only
+            && self.listening.skipped < MOST_SKIPPED
+            && self.queue.as_ref().is_some_and(|queue| {
+                queue::is_playing(queue, &film.item) && queue::steps(queue).next
+            });
+        if goes_on {
+            self.listening.skipped += 1;
+            self.advance(QueueDirection::Next);
+        }
     }
 
     /// The server, asked for the title again, said no.
@@ -911,6 +934,18 @@ impl Client {
             let (width, height) = self.playing.window;
             if width > 0.0 && height > 0.0 {
                 self.viewing.pad.at = Some(((x / width).clamp(0.0, 1.0), (y / height).clamp(0.0, 1.0)));
+                // Two taps on it put it back where and as it was at first.
+                if done {
+                    let now = Instant::now();
+                    let twice = self.playing.pad_tap.is_some_and(|(then, tx, ty)| {
+                        now.saturating_duration_since(then) <= DOUBLE && (x - tx).hypot(y - ty) < 24.0
+                    });
+                    self.playing.pad_tap = (!twice).then_some((now, x, y));
+                    if twice {
+                        (self.viewing.pad.at, self.viewing.pad.size) = (None, Pad::default().size);
+                        ask.announce("The remote is back in its place");
+                    }
+                }
                 if done && let Some(folder) = &self.folder {
                     video::viewing::save(folder, &self.viewing);
                 }

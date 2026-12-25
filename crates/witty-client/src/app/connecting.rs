@@ -36,8 +36,30 @@ mod two_factor;
 use over::Over;
 pub(crate) use proving::{Outcome, verify};
 
+/// How long the network is listened to for a server that doesn't answer where it was.
+const LOOK_FOR: Duration = Duration::from_secs(2);
+
+/// Where the server with this id announces itself on the network, if that is another address than `was`.
+fn heard_at(id: &str, was: &str, discovery: (std::net::SocketAddr, Rules), waker: &witty_shell::Waker) -> Option<String> {
+    if id.is_empty() || discovery.1.quiet {
+        return None;
+    }
+    let browser = Browser::start(discovery.0, discovery.1, waker);
+    let until = Instant::now() + LOOK_FOR;
+    while Instant::now() < until {
+        let found = browser.list().into_iter().find(|found| found.id == id);
+        if let Some(found) = found {
+            return (found.url != was && keep::may_carry(was, &found.url)).then_some(found.url);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    None
+}
+
 /// How long a removal can be taken back.
 const UNDO_FOR: Duration = Duration::from_secs(10);
+/// The same with VoiceOver or Switch Control, which take longer to get to the button.
+const UNDO_FOR_ASSISTED: Duration = Duration::from_secs(30);
 /// How often it is noted that a kept sign-in is in use.
 const NOTE_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 /// The least time between two pictures from the camera that are looked at.
@@ -403,6 +425,12 @@ pub(super) enum Arrived {
         server: String,
         outcome: Outcome,
     },
+    /// The same, asked again when the app came back to the front.
+    Rechecked {
+        kept: Kept,
+        server: String,
+        outcome: Outcome,
+    },
     Redeemed {
         api: Api,
         result: Redeemed,
@@ -625,10 +653,52 @@ impl Client {
     /// Asks the server of a kept sign-in who it is, before the token is sent to it.
     pub(super) fn verify_server(&mut self, kept: Kept) {
         let (trusted, known) = (self.connect.trusted.clone(), self.known_as(&kept.server).unwrap_or_default());
+        let (discovery, waker) = (self.discovery, self.waker.clone());
         self.work.start(move || {
-            let (api, outcome) = verify(kept.server.clone(), &known, &trusted);
+            let (mut api, mut outcome) = verify(kept.server.clone(), &known, &trusted);
+            // Nothing answers there: the server may have been given another address on this network.
+            if matches!(outcome, Outcome::Silent(_))
+                && let Some(url) = heard_at(&known, &kept.server, discovery, &waker)
+            {
+                let (there, found) = verify(url, &known, &trusted);
+                // Anyone can announce an id: only one that proves it is the server is gone to.
+                if matches!(found, Outcome::Fine) {
+                    (api, outcome) = (there, found);
+                }
+            }
             Done::Connect(Box::new(Arrived::Verified { kept, server: api.server().to_owned(), outcome }))
         });
+    }
+
+    /// The app is at the front again: whatever answers at the server's address now has to prove it is still the server
+    /// the sign-in is for.
+    pub(super) fn recheck_server(&mut self) {
+        if self.offline.is_some() {
+            return;
+        }
+        let Some(server) = self.api.as_ref().map(|api| api.server().to_owned()) else { return };
+        let Some(known) = self.known_as(&server) else { return };
+        let Some(kept) = self.folder.as_deref().and_then(|folder| keep::load(folder, &server)) else { return };
+        let trusted = self.connect.trusted.clone();
+        self.work.start(move || {
+            let (api, outcome) = verify(kept.server.clone(), &known, &trusted);
+            Done::Connect(Box::new(Arrived::Rechecked { kept, server: api.server().to_owned(), outcome }))
+        });
+    }
+
+    /// Only a server that isn't the one any more changes anything: silence is noticed by whatever asks next. The app
+    /// lets go of the session, and goes on as it would have at a start.
+    fn rechecked(&mut self, kept: Kept, server: String, outcome: Outcome, ask: &mut Ask) {
+        if matches!(outcome, Outcome::Fine | Outcome::Silent(_))
+            || self.api.as_ref().is_none_or(|api| api.server() != kept.server)
+        {
+            return;
+        }
+        self.api = None;
+        self.reset_session();
+        self.screen = Screen::Loading;
+        self.downloads.set_account(Some(Who { server: kept.server.clone(), name: kept.name.clone() }), None);
+        self.connect_finished(Arrived::Verified { kept, server, outcome }, ask);
     }
 
     // ---- what came back ----------------------------------------------------------------------------------------
@@ -670,6 +740,7 @@ impl Client {
                     self.screen = Screen::Trust(Box::new(trusting));
                 }
             },
+            Arrived::Rechecked { kept, server, outcome } => self.rechecked(kept, server, outcome, ask),
             Arrived::Redeemed { api, result } => self.redeemed(api, result, ask),
             Arrived::Asked { code, server, said } => self.code_heard(&code, server, &said),
             Arrived::Found { code, result } => self.found(&code, result),
@@ -1305,7 +1376,8 @@ impl Client {
                 log::warn!("What is being removed wasn't noted: {error}");
             }
         }
-        self.connect.undo = Some(Undo { removed, until: Instant::now() + UNDO_FOR });
+        let long = if crate::device::assisted() { UNDO_FOR_ASSISTED } else { UNDO_FOR };
+        self.connect.undo = Some(Undo { removed, until: Instant::now() + long });
     }
 
     /// The removal can't be taken back any more: what was kept for those servers goes.
@@ -1321,6 +1393,16 @@ impl Client {
         if let Some(folder) = &self.folder {
             drop(std::fs::remove_file(folder.join(PENDING)));
         }
+    }
+
+    /// Command or Control with Z, on the list of servers. `false` when there is nothing to take back there.
+    pub(super) fn undo_key(&mut self, ask: &mut Ask) -> bool {
+        if !matches!(self.screen, Screen::Servers(_)) || self.connect.undo.is_none() {
+            return false;
+        }
+        self.undo_removal();
+        ask.refresh();
+        true
     }
 
     /// Puts the servers that were just taken off back, with their sign-ins.

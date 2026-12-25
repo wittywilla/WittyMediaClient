@@ -159,6 +159,11 @@ pub const BAR_OPEN: &str = "bar/open";
 pub const BAR_STOP: &str = "bar/stop";
 /// Folds the music bar to a round button, and opens it again.
 pub const PAGE_BACK: &str = "page/back";
+pub const BAR_SHUFFLE: &str = "bar/shuffle";
+pub const BAR_REPEAT: &str = "bar/repeat";
+pub const BAR_LIKE: &str = "bar/like";
+pub const BAR_QUEUE: &str = "bar/queue";
+pub const BAR_MORE: &str = "bar/more";
 pub const BAR_COLLAPSE: &str = "bar/collapse";
 pub const BAR_EXPAND: &str = "bar/expand";
 pub const BAR_CONTINUE: &str = "bar/continue";
@@ -3808,6 +3813,20 @@ pub struct Bar<'a> {
     pub rtl: bool,
     /// How far it is, from 0 to 1, for the line along its top.
     pub done: Option<f32>,
+    /// What a wide window has besides, for music from the queue.
+    pub extras: Option<BarExtras>,
+}
+
+/// The bar's further parts, where there is room for them.
+#[derive(Clone)]
+pub struct BarExtras {
+    pub shuffle: bool,
+    /// As [`crate::queue::repeat_words`] says it.
+    pub repeat: &'static str,
+    /// `None` while it isn't known.
+    pub liked: Option<bool>,
+    /// Where it is and how long it is.
+    pub time: String,
 }
 
 /// How much of the foot of the window the bar takes, with its margin.

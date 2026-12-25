@@ -138,7 +138,8 @@ impl Client {
             ask.announce(words);
         }
         if let Some(words) = self.connect.undo_words() {
-            ask.announce(format!("{words}. Undo is at the end of the list, for ten seconds."));
+            let long = if crate::device::assisted() { "half a minute" } else { "ten seconds" };
+            ask.announce(format!("{words}. Undo is at the end of the list, for {long}."));
         }
     }
 

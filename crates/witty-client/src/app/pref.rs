@@ -153,7 +153,7 @@ impl Client {
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
                 let speaks =
-                    !matches!(press, Press::SignOut | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
+                    !matches!(press, Press::SignOut | Press::StaySignedIn | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
                 let effect = view.press(press.clone(), &cx);
                 if speaks && let Some(note) = &view.note {
                     ask.announce(note.words.clone());
