@@ -1864,11 +1864,15 @@ impl Client {
         let Some(places) = page.grid_places() else { return };
         // The page draws the times' own buttons; the rest of its tools are behind one button beside them.
         let preview = page.grid_preview();
-        let each = (places.head.h * 1.6).max(places.head.w / 4.0);
-        let at = Rect::new(places.head.x + places.head.w - each, places.head.y, each, places.head.h);
-        let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
-        timegrid::buttons(scene, &theme, "live/guide/times", &[tools]);
         let mut nodes = vec![NodeId::of(draw::TOOLS)];
+        if places.head.w < 200.0 {
+            draw::tools_button(scene, viewport, &theme);
+        } else {
+            let each = (places.head.h * 1.6).max(places.head.w / 4.0);
+            let at = Rect::new(places.head.x + places.head.w - each, places.head.y, each, places.head.h);
+            let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
+            timegrid::buttons(scene, &theme, "live/guide/times", &[tools]);
+        }
         // Its box is empty while something else plays in the corner, which has the engine.
         if let Some(preview) = preview.filter(|_| self.film.is_none() && self.disc.is_none() && !self.live_in_corner()) {
             let watch = self.live.watch.as_ref().filter(|watch| watch.place == Place::Preview);
