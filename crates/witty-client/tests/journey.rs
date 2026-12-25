@@ -2471,7 +2471,8 @@ impl Person {
 
     /// A device that has used a server before starts at the list of servers: the form is one press away.
     fn at_the_form(&mut self) {
-        if words(&self.scene).contains(&"Find your server") {
+        // The start page, whatever it says at its head.
+        if self.scene.title == "Servers" {
             self.app.show_sign_in_form();
             self.look();
         }
