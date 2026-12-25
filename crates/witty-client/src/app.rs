@@ -625,7 +625,7 @@ impl Film {
 }
 
 /// Read across a room, no words are smaller than 24 on a screen 1080 high.
-fn readable(scene: &mut Scene, height: f32) {
+pub(crate) fn readable(scene: &mut Scene, height: f32) {
     let least = 29.0 * height / 1296.0;
     for node in &mut scene.nodes {
         if let Paint::Text { style, .. } = &mut node.paint

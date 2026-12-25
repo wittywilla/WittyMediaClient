@@ -1297,6 +1297,10 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
             };
             for (name, mut scene) in all(&viewport, &theme, &names, &mut text) {
                 assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
+                // As the app does last of all on a television.
+                if *tv {
+                    crate::app::readable(&mut scene, window.1);
+                }
                 let drawn = some.as_ref().is_none_or(|some| some.iter().any(|start| name.starts_with(start.as_str())));
                 if let Some(folder) = folder.as_ref().filter(|_| drawn) {
                     write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
