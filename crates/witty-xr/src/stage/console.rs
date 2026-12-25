@@ -20,7 +20,7 @@ use crate::tv;
 /// Where the console's table stands: to the set's right by this share of the set's half width and a little more, and
 /// forward of it, where it is near the person, under the line to the picture and clear of what stands beside the set.
 const ACROSS: f32 = 0.55;
-const BESIDE: f32 = 0.20;
+const BESIDE: f32 = 0.12;
 const FORWARD: f32 = 0.72;
 /// It is turned a little to the person.
 const TURNED: f32 = -0.22;

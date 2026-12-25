@@ -461,7 +461,7 @@ fn console_pictures(look: &mut Looking) -> Result<(), String> {
             }
             let name = format!("{room_name}-{}", model.file());
             // Between the window and the set, a little down to the table.
-            look.head = Pose::new(EYE, Quat::from_rotation_y(-0.22) * Quat::from_rotation_x(-0.20));
+            look.head = Pose::new(EYE, Quat::from_rotation_y(-0.30) * Quat::from_rotation_x(-0.20));
             look.wait(1.0)?;
             look.take(&format!("12-{name}-seat"), false)?;
             look.stage.console_put(0);
