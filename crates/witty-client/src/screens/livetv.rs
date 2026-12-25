@@ -1367,8 +1367,9 @@ pub fn preview(scene: &mut Scene, viewport: &Viewport, theme: &Theme, shown: &Pr
     } else {
         let words = if shown.words.is_empty() { "Tuning…" } else { shown.words };
         let style = TextStyle::new(size, WHITE).lines(3).centered();
-        let middle = rect.y + rect.h / 2.0 - size;
-        let inside = Rect::new(rect.x + size, middle, rect.w - size * 2.0, size * 4.0);
+        // In a small box the words go under the sound button, which would cover the middle.
+        let middle = (rect.y + rect.h / 2.0 - size).max(rect.y + size * 3.8);
+        let inside = Rect::new(rect.x + size, middle, rect.w - size * 2.0, (rect.y + rect.h - middle).max(size * 1.5));
         say(scene, "live/preview/words", inside, shown.scroller, words, style, Role::Status);
     }
     let sound = if shown.muted { "Sound on" } else { "Sound off" };
