@@ -4011,6 +4011,7 @@ impl App for Client {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
                 let scrolled = choosing.scrolled;
+                let typed = choosing.typed.clone();
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -4068,7 +4069,7 @@ impl App for Client {
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                     back: self.api.is_some(),
-                    typed: &choosing.typed,
+                    typed: &typed,
                 };
                 let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
