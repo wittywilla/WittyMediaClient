@@ -530,6 +530,8 @@ struct Film {
     status: Status,
     controls_until: Option<Instant>,
     saved: Instant,
+    /// Whether the last report of the place said it was paused.
+    told_paused: bool,
     next_tick: Instant,
     /// The subtitles' words on the picture now.
     captions: Vec<String>,
@@ -2474,6 +2476,7 @@ impl Client {
                     status: Status::default(),
                     controls_until: Some(now + stay),
                     saved: now,
+                    told_paused: false,
                     next_tick: now + TICK,
                     captions: Vec::new(),
                     title: named.title,
@@ -2899,13 +2902,14 @@ impl Client {
     fn save(&mut self) {
         if let Some(film) = &mut self.film {
             film.saved = Instant::now();
+            film.told_paused = film.status.state == State::Paused;
         }
         if self.save_stream(None) {
             return;
         }
         let Some(film) = &mut self.film else { return };
-        film.saved = Instant::now();
         let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
+        let paused = film.told_paused;
         // A stream that is no title has no place to keep.
         if position < SAVE_NOT_BEFORE || item.is_empty() {
             return;
@@ -2917,7 +2921,7 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         let downloads = self.downloads.clone();
         self.work.start(move || {
-            match api.progress(&item, position) {
+            match api.progress(&item, position, Some(paused)) {
                 Ok(()) => {
                     if let Some(copy) = local {
                         downloads.synced(&copy, position);
@@ -2971,7 +2975,10 @@ impl Client {
             film.next_tick = now + QUIET;
         }
         let (state, saved) = (film.status.state, film.saved);
+        // A pause or a resume, whoever asked for it, is told at once.
+        let turned = matches!(state, State::Playing | State::Paused) && (state == State::Paused) != film.told_paused;
         match state {
+            _ if turned => self.save(),
             State::Ended => self.finished(),
             // A module's address may have run out.
             State::Failed if self.take_fresh() => {}
@@ -5476,6 +5483,7 @@ mod tests {
             status: Status { position: 60.0, duration: Some(7200.0), state: State::Playing },
             controls_until: None,
             saved: now,
+            told_paused: false,
             next_tick: now,
             captions: Vec::new(),
             title: String::new(),

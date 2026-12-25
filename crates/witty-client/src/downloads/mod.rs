@@ -535,7 +535,7 @@ impl Downloads {
             }
         }
         for (id, item, position_ms) in owed {
-            match api.progress(&item, position_ms as f64 / 1000.0) {
+            match api.progress(&item, position_ms as f64 / 1000.0, None) {
                 Ok(()) => self.synced(&id, position_ms as f64 / 1000.0),
                 Err(error) => log::info!("Where {item} was left wasn't sent: {error}"),
             }
