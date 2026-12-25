@@ -331,6 +331,7 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         look.settle()?;
         look.take("11-tv-menu", false)?;
         look.stage.back();
+        look.stage.hide_panel(true);
         for era in crate::sets::Era::ALL {
             look.prefs(|prefs| (prefs.tv.stands, prefs.tv.era) = (true, era));
             look.wait(3.0)?;
@@ -345,6 +346,7 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
             look.head = Pose::new(EYE, Quat::IDENTITY);
         }
         look.prefs(|prefs| prefs.tv.stands = false);
+        look.stage.hide_panel(false);
     }
     let links = std::env::var("WITTY_SHOW").unwrap_or_default();
     for (at, link) in links.split_whitespace().enumerate() {
