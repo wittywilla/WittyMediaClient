@@ -108,7 +108,22 @@ mod tests {
         let address = format!("http://{}", listener.local_addr().unwrap());
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let _ = stream.read(&mut [0; 8192]);
+            // The whole request, however it arrives: closing with some of it unread resets the connection, and the
+            // answer is lost.
+            let mut asked = Vec::new();
+            let mut part = [0; 8192];
+            while let Ok(read @ 1..) = stream.read(&mut part) {
+                asked.extend_from_slice(&part[..read]);
+                let text = String::from_utf8_lossy(&asked);
+                let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+                let length = head.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse::<usize>().ok())?
+                });
+                if body.len() >= length.unwrap_or(0) {
+                    break;
+                }
+            }
             let body = r#"{"type":"about:blank","status":403,"code":"episode_limit","title":"No more","detail":"Good night."}"#;
             let _ = write!(
                 stream,

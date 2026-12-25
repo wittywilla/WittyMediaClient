@@ -966,12 +966,21 @@ fn nothing_is_asked_or_drawn_while_a_menu_stands_still() {
     while sam.woken.recv_timeout(Duration::from_millis(300)).is_ok() {
         sam.wakes();
     }
-    let before = sam.mock.seen().len();
-    std::thread::sleep(Duration::from_millis(1200));
-    assert!(sam.woken.try_recv().is_err(), "nothing wakes the window");
-    assert_eq!(sam.mock.seen().len(), before);
-    let soon = sam.app.alarm().filter(|at| *at < Instant::now() + Duration::from_secs(2));
-    assert!(soon.is_none(), "and nothing is due");
+    // A loaded machine is late with what was still on its way, so it has a while to become still. A menu that keeps
+    // asking or waking itself never does.
+    let end = Instant::now() + Duration::from_secs(30);
+    loop {
+        let before = sam.mock.seen().len();
+        std::thread::sleep(Duration::from_millis(1200));
+        let woke = sam.woken.try_recv().is_ok();
+        let asked = sam.mock.seen().len() != before;
+        let due = sam.app.alarm().is_some_and(|at| at < Instant::now() + Duration::from_secs(2));
+        if !woke && !asked && !due {
+            break;
+        }
+        assert!(Instant::now() < end, "never still: woke {woke}, asked {asked}, due {due}");
+        sam.wakes();
+    }
 }
 
 #[test]
@@ -991,7 +1000,7 @@ fn a_remote_on_another_device_steers_the_disc_and_hears_what_it_forbids() {
         said["itemId"] == "7" && said["status"] == "playing" && said["audioTracks"].as_array().is_some()
     });
     assert_eq!(told(&mut sam, "b", json!({"type": "seek", "positionSec": 42.0})), Ok(()));
-    assert_eq!(sam.player.position(), 42.0);
+    sam.until("the seek", |sam| sam.player.position() == 42.0);
     assert_eq!(told(&mut sam, "c", json!({"type": "pause"})), Ok(()));
     sam.until("the pause", |sam| sam.mock.remote_state()["status"] == "paused");
     assert_eq!(told(&mut sam, "d", json!({"type": "audio", "audio": "77"})), Err("That track isn't here.".into()));

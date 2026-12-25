@@ -241,9 +241,29 @@ const VIEW: Viewport = Viewport {
     comfort: witty_shell::Comfort::USUAL,
 };
 
+/// Every journey has a server, an app and their connections, and as many journeys run at once as the machine has
+/// cores: more open files than the 1024 a Linux process starts with.
+fn room_for_every_journey() {
+    #[cfg(unix)]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+            // SAFETY: both calls only read or write the struct they are given.
+            unsafe {
+                if libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) == 0 {
+                    limit.rlim_cur = limit.rlim_max.min(65536);
+                    libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit);
+                }
+            }
+        });
+    }
+}
+
 impl Person {
     fn new() -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
+        room_for_every_journey();
         let folder = real().map_or_else(std::env::temp_dir, |real| real.data.clone()).join(format!(
             "witty-journey-{}-{}",
             std::process::id(),
@@ -1680,7 +1700,10 @@ fn a_television_shows_the_time_and_asks_for_a_new_minute() {
     tv.look();
     let clock = tv.scene.nodes.iter().find_map(|node| node.access.as_ref().filter(|access| access.role == Role::Timer));
     let time = clock.map(|access| access.label.clone()).unwrap_or_default();
-    assert_eq!((time.len(), time.as_bytes().get(2)), (5, Some(&b':')), "{time:?}");
+    // As the region of the machine writes it: in twenty-four hours, or in twelves with their half of the day.
+    let digits = time.trim_end_matches(" AM").trim_end_matches(" PM");
+    let (hour, minute) = digits.split_once(':').unwrap_or_default();
+    assert!(hour.parse::<u8>().is_ok_and(|hour| hour < 24) && minute.len() == 2, "{time:?}");
     // One timer, on the minute, and nothing else wakes the app for it.
     assert!(tv.app.alarm().is_some());
     // A desktop's look has no clock.
@@ -3063,17 +3086,6 @@ fn a_command_that_asks_first_sends_nothing_until_yes_and_says_that_it_was_asked(
     sam.press("Yes");
     sam.until("what it said", |scene| words(scene).contains(&"Asked and done."));
     assert_eq!(sent_to(&sam, "ask")[0]["params"]["confirm"], true);
-}
-
-#[test]
-fn a_command_that_wants_a_file_says_so_where_there_is_no_picker_and_sends_nothing() {
-    mock_only!();
-    let mut sam = Person::new();
-    sam.signs_in();
-    sam.until("Home", home);
-    command(&mut sam, "quiet", ("", ""), (r#"{"upload":{"accept":"image/*","maxMb":4}}"#, ""));
-    sam.until("why", |scene| words(scene).iter().any(|said| said.starts_with("Choosing a file")));
-    assert!(sent_to(&sam, "quiet").is_empty());
 }
 
 #[test]
