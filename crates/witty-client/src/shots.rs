@@ -235,6 +235,10 @@ fn all(
     out.extend(listening(viewport, theme, text, false));
     out.extend(mixing(viewport, theme, text));
     out.push(("bell".into(), bell(viewport, theme, names, text)));
+    if viewport.tv {
+        out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
+        out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
+    }
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
     let view = pairing::Pair {
         code: "KDM4-7QXW",
@@ -1197,6 +1201,31 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     if viewport.tv || viewport.size.0 >= 600.0 {
         let card = screens::notices::Card { title: "5 new episodes", body: "Harbor Lights, The Evening Garden", buttons: &["Open", "Later"] };
         screens::notices::card(&mut scene, viewport, theme, text, &card, 0.0);
+    }
+    scene
+}
+
+/// A page of the server as a television draws it.
+fn tv_page(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+    kind: &str,
+    item: &str,
+) -> Scene {
+    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
+    let mut document = witty_page::parse(&witty_mock_server::page(kind, "tv", item).expect("a page")).expect("a page");
+    crate::app::television::only_shown(&mut document, &document.page.route.clone());
+    let name = witty_screens::ServerName::plain("Den");
+    let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
+    let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
+    let mut page = witty_page::Page::new(document.clone(), around.clone(), names, text);
+    let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        chrome.show(&document, false);
+        chrome.paint(&mut scene, None, text);
     }
     scene
 }
