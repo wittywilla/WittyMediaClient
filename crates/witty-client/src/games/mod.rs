@@ -8,6 +8,7 @@ pub mod menu;
 pub mod moonlight;
 pub mod pc;
 pub mod play;
+pub mod shelf;
 pub mod touch;
 pub mod wire;
 pub mod words;

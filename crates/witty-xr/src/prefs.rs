@@ -63,6 +63,8 @@ pub struct Prefs {
     pub rate: Option<u32>,
     /// The television that stands in the room.
     pub tv: crate::tv::Choice,
+    /// The game console beside it, by its file's name. `None`: there is none.
+    pub console: Option<String>,
 }
 
 impl Default for Prefs {
@@ -89,6 +91,7 @@ impl Default for Prefs {
             look_to_point: false,
             rate: None,
             tv: crate::tv::Choice::default(),
+            console: None,
         }
     }
 }

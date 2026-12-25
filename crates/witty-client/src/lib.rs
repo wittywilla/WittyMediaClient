@@ -89,6 +89,8 @@ mod visualizer;
 mod work;
 
 pub use app::Client;
+pub use app::GameNow;
+pub use games::shelf::{Shelf, ShelfGame};
 pub use app::outside::{
     ChannelNow, FilmNow, LyricNow, MemberNow, MusicNow, Now, PartyNow, Place, Run, Stereo3d, picture_nodes,
 };

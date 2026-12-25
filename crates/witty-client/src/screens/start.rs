@@ -351,8 +351,12 @@ impl Page<'_> {
     /// The app's mark and then its name, with "Media" in the accent, in the middle. Returns where they end.
     fn lockup(&self, scene: &mut Scene, text: &mut dyn TextMeasure, (x, y, width): (f32, f32, f32)) -> f32 {
         let (theme, size) = (self.theme, self.size);
-        let side = size * 2.0;
         let words = [("Witty", theme.text), ("Media", accent_text(theme)), ("Client", theme.text)];
+        let full = TextStyle::new(size * 1.3, theme.text).bold();
+        let name: f32 = words.iter().map(|(word, _)| text.measure(word, &full, 10_000.0).width).sum();
+        // With very large text on a narrow screen the whole lockup is drawn smaller, to stay on it.
+        let size = size * (width / (name + size * 2.625)).min(1.0);
+        let side = size * 2.0;
         let style = |ink| TextStyle::new(size * 1.3, ink).bold();
         let wide: Vec<f32> = words.iter().map(|(word, ink)| text.measure(word, &style(*ink), 10_000.0).width).collect();
         let gap = size * 0.625;
@@ -422,7 +426,7 @@ impl Page<'_> {
         let (theme, size) = (self.theme, self.size);
         let style = TextStyle::new(size * 1.6, theme.text).bold().centered().lines(3);
         let y = self.words(scene, text, ("title", title, Role::Heading), style, (x, y, width)) + size * 0.25;
-        let style = TextStyle::new(size, theme.text_secondary).centered().lines(4);
+        let style = TextStyle::new(size, theme.text_secondary).centered().lines(10);
         self.words(scene, text, ("intro", lead, Role::Text), style, (x, y, width)) + size
     }
 
@@ -684,7 +688,7 @@ impl Page<'_> {
         let (gap, pad) = (size * if two { 2.0 } else { 0.75 }, size);
         let wide = if two { (width - gap) / 2.0 } else { width };
         let title = TextStyle::new(size, theme.text).bold().centered().lines(2);
-        let body = TextStyle::new(small_print(size, 0.875), theme.text_secondary).centered().lines(5);
+        let body = TextStyle::new(small_print(size, 0.875), theme.text_secondary).centered().lines(12);
         let shown = SERVER_PAGE.trim_start_matches("https://");
         let link = TextStyle::new(small_print(size, 0.75), accent_text(theme)).centered().lines(2);
         let button = !tv && !crate::host::in_headset();
@@ -714,7 +718,10 @@ impl Page<'_> {
             if part == "own" {
                 if button {
                     let narrow = room.min(size * 17.0);
-                    let press = Press { kind: Kind::Main, ..Press::new(GET_SERVER, "Get WittyMediaServer", None) };
+                    // The server's name is one long word: where it doesn't fit the button, the button says less.
+                    let whole = text.measure("Get WittyMediaServer", &self.title_style(theme.text), 10_000.0).width;
+                    let label = if whole > narrow - size * 1.2 { "Get the server" } else { "Get WittyMediaServer" };
+                    let press = Press { kind: Kind::Main, ..Press::new(GET_SERVER, label, None) };
                     let place = Rect::new(inside + (room - narrow) / 2.0, down + size * 0.5, narrow, size * 2.5);
                     self.button(scene, text, &press, place);
                     down += size * 3.0;

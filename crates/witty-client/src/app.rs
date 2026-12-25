@@ -74,6 +74,7 @@ mod doing;
 mod dressing;
 mod filtering;
 mod games;
+pub use games::GameNow;
 mod keeping;
 mod arranging;
 mod listening;
