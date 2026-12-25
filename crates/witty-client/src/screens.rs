@@ -120,7 +120,6 @@ pub const CHANGE_SERVER: &str = "change-server";
 pub const SAVED: &str = "server/";
 pub const FOUND: &str = "found/";
 pub const MORE_OF: &str = "server-more/";
-pub const ENTER_ADDRESS: &str = "enter-address";
 pub const REMOVE_OLD: &str = "remove-old/";
 /// Takes every server off the list, with a way back for a few seconds.
 pub const REMOVE_ALL: &str = "remove-all";
@@ -235,26 +234,23 @@ impl Form<'_> {
 /// The size of the text of a television's pages, 1080 points high.
 const TV_TEXT: f32 = 29.0;
 
-/// The body text of the app's own screens: 16 points, more only in a very big window. It goes by the window's
-/// shorter side, so a tall phone or a tablet held upright has no bigger text than the same one turned.
+/// The body text of the app's own screens: 16 points on a phone or a tablet, and growing with a computer's window up
+/// to 24. It goes by the narrower of the window's two sides for their length, so a tall phone or a tablet held upright
+/// has no bigger text than the same one turned, and an ultrawide one none bigger than its height holds.
 pub(crate) fn base(viewport: &Viewport) -> f32 {
     // Across a room it is the body text every television page has, and nothing to press is under 66 points high.
     if viewport.tv {
         return TV_TEXT * viewport.comfort.text_scale;
     }
-    let short = viewport.size.0.min(viewport.size.1);
-    // As the web: 16 up to a window 1080 across its shorter side, 20 from 1440.
-    (16.0 + (short - 1080.0) / 90.0).clamp(16.0, 20.0) * viewport.comfort.text_scale
+    let (wide, high) = viewport.size;
+    // 18 in a window of 1440 by 900, 21.6 at 1920 by 1080.
+    (wide / 80.0).min(high / 50.0).clamp(16.0, 24.0) * viewport.comfort.text_scale
 }
 
-/// The size of the text of the signing-in screens. It goes on growing with a window taller than [`base`]'s sizes allow
-/// for, so that a large screen doesn't show a small page in the middle of it, and every one of them the same.
+/// The size of the text of the signing-in screens: [`base`]. A television is the same height in points whatever its
+/// pixels, and a window's size already follows its own.
 pub(crate) fn signing_size(viewport: &Viewport) -> f32 {
-    // A television is the same height in points whatever its pixels, so it has one size.
-    if viewport.tv {
-        return base(viewport);
-    }
-    base(viewport) * (viewport.size.1 / 1350.0).max(1.0)
+    base(viewport)
 }
 
 /// The window as a page is laid out in it. A television may cut off its edges, so 5% stays free on each side, unless the
@@ -316,7 +312,7 @@ pub(crate) fn split(viewport: &Viewport, size: f32) -> Option<(f32, f32, f32)> {
     if each < size * 22.0 {
         return None;
     }
-    let each = each.min(size * 30.0);
+    let each = each.min(size * if viewport.tv { 30.0 } else { 27.0 });
     let left = viewport.insets.left + (free - each * 2.0 - gutter) / 2.0;
     Some((left, left + each + gutter, each))
 }
@@ -502,7 +498,7 @@ fn entry_top<'a>(
     form
 }
 
-pub use start::{servers, sign_in as connect};
+pub use start::{ADD, ADD_GO, servers, sign_in as connect};
 pub(crate) use start::back as back_at_top;
 
 /// One of the profiles to pick from.
@@ -3630,8 +3626,8 @@ pub struct Servers<'a> {
     pub chosen: Option<usize>,
     /// Whether there is somewhere to go back to: somebody is signed in.
     pub back: bool,
-    /// Whether the system can show the folder of the logs.
-    pub logs: bool,
+    /// What is in the field a server is added by.
+    pub typed: &'a str,
 }
 
 /// How looking for servers on the network goes.

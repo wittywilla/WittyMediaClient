@@ -14,6 +14,7 @@ struct Shown {
     title: Option<String>,
     playing: bool,
     next: bool,
+    previous: bool,
 }
 
 pub struct Tray(Handle<Shown>);
@@ -30,6 +31,7 @@ impl Tray {
             title: now.map(|now| now.title.clone()),
             playing: now.is_some_and(|now| now.playing),
             next: now.is_some_and(|now| now.next),
+            previous: now.is_some_and(|now| now.previous),
         };
         self.0.update(|tray| *tray = shown);
     }
@@ -76,6 +78,7 @@ impl ksni::Tray for Shown {
             item("Show WittyMediaClient", true, || Heard::Front),
             MenuItem::Separator,
             item(if self.playing { "Pause" } else { "Play" }, self.title.is_some(), || Heard::PlayPause),
+            item("Previous", self.previous, || Heard::Previous),
             item("Next", self.next, || Heard::Next),
             MenuItem::Separator,
             item("Quit", true, || Heard::Quit),

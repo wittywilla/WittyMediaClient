@@ -389,8 +389,8 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     let (left, right) = (inset.left, width - inset.right);
     let film = !playing.music;
     // At least 64 of a screen 1080 high, and words of 24.
-    let tall = (u * 2.6).max(64.0 * height / 1080.0);
-    let letters = u.max(24.0 * height / 1080.0);
+    let tall = (u * 2.6).max(64.0 * height / 1296.0);
+    let letters = u.max(24.0 * height / 1296.0);
     let gap = letters * 0.6;
     let row = height - inset.bottom - tall / 2.0;
 
