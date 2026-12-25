@@ -1,0 +1,2226 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "ポートは1～65535の数字です。"
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "少し遅れた2つ目の声で、より厚みのあるサウンドに"
+
+msgid "About"
+msgstr "概要"
+
+msgid "Above the timeline"
+msgstr "タイムラインの上"
+
+msgid "Accent"
+msgstr "アクセント"
+
+msgid "Accent, pointed at"
+msgstr "アクセント（ポイント時）"
+
+msgid "Accept"
+msgstr "承諾"
+
+msgid "Activity"
+msgstr "アクティビティ"
+
+msgid "Activity settings"
+msgstr "アクティビティの設定"
+
+msgid "Add"
+msgstr "追加"
+
+msgid "Add a line"
+msgstr "行を追加"
+
+msgid "Add a profile"
+msgstr "プロフィールを追加"
+
+msgid "Add one"
+msgstr "追加"
+
+msgid "Add to Watch later"
+msgstr "「後で見る」に追加"
+
+msgid "Add to a playlist"
+msgstr "プレイリストに追加"
+
+msgid "Add to favorites"
+msgstr "お気に入りに追加"
+
+msgid "Added"
+msgstr "追加日"
+
+msgid "Adjusts to your connection and settings"
+msgstr "接続と設定に合わせて調整します"
+
+msgid "Administrator"
+msgstr "管理者"
+
+msgid "Adult"
+msgstr "大人"
+
+msgid "Advanced"
+msgstr "詳細設定"
+
+msgid "Advanced…"
+msgstr "詳細設定…"
+
+msgid "After this song"
+msgstr "この曲のあと"
+
+msgid "Air"
+msgstr "エア"
+
+msgid "Album"
+msgstr "アルバム"
+
+msgid "Album art"
+msgstr "アルバムアート"
+
+msgid "Albums"
+msgstr "アルバム"
+
+msgid "All"
+msgstr "すべて"
+
+msgid "All channels"
+msgstr "すべてのチャンネル"
+
+msgid "All of them"
+msgstr "すべて"
+
+msgid "Always allow"
+msgstr "常に許可"
+
+msgid "Always on"
+msgstr "常にオン"
+
+msgid "Amber"
+msgstr "琥珀"
+
+msgid "Angle"
+msgstr "アングル"
+
+msgid "Arrange the menu"
+msgstr "メニューを並べ替え"
+
+msgid "Artist"
+msgstr "アーティスト"
+
+msgid "As recorded"
+msgstr "録音のまま"
+
+msgid "Ask a parent"
+msgstr "保護者に聞いてください"
+
+msgid "At home"
+msgstr "自宅"
+
+msgid "At the end"
+msgstr "最後に"
+
+msgid "Audio"
+msgstr "音声"
+
+msgid "Audio & language"
+msgstr "音声と言語"
+
+msgid "Audio and language"
+msgstr "音声と言語"
+
+msgid "Audio description"
+msgstr "音声解説"
+
+msgid "Audiobooks"
+msgstr "オーディオブック"
+
+msgid "Auto"
+msgstr "自動"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Away"
+msgstr "外出先"
+
+msgid "Away from home"
+msgstr "外出先"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Back 10 seconds"
+msgstr "10 秒戻る"
+
+msgid "Back 15 seconds"
+msgstr "15 秒戻る"
+
+msgid "Back to home"
+msgstr "ホームに戻る"
+
+msgid "Back to library"
+msgstr "ライブラリに戻る"
+
+msgid "Back to live"
+msgstr "ライブに戻る"
+
+msgid "Back to the guide"
+msgstr "番組表に戻る"
+
+msgid "Background"
+msgstr "背景"
+
+msgid "Balanced"
+msgstr "バランス"
+
+msgid "Bars"
+msgstr "バー"
+
+msgid "Bass"
+msgstr "低音"
+
+msgid "Behind the player"
+msgstr "プレーヤーの背景"
+
+msgid "Below the timeline"
+msgstr "タイムラインの下"
+
+msgid "Black"
+msgstr "黒"
+
+msgid "Blue"
+msgstr "青"
+
+msgid "Bolt"
+msgstr "稲妻"
+
+msgid "Book"
+msgstr "本"
+
+msgid "Bookmarks"
+msgstr "ブックマーク"
+
+msgid "Books"
+msgstr "本"
+
+msgid "Brightness and breath on top"
+msgstr "高域の明るさと息づかい"
+
+msgid "Brings the words forward"
+msgstr "言葉をはっきり前に出します"
+
+msgid "Button"
+msgstr "ボタン"
+
+msgid "Buttons"
+msgstr "ボタン"
+
+msgid "Camera"
+msgstr "カメラ"
+
+msgid "Can't reach the server"
+msgstr "サーバーに接続できません"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Canceled"
+msgstr "キャンセル済み"
+
+msgid "Canvas video"
+msgstr "キャンバス動画"
+
+msgid "Can’t reach the server"
+msgstr "サーバーに接続できません"
+
+msgid "Card"
+msgstr "カード"
+
+msgid "Cards and fields"
+msgstr "カードと入力欄"
+
+msgid "Cassette"
+msgstr "カセット"
+
+msgid "Center"
+msgstr "中央"
+
+msgid "Change"
+msgstr "変更"
+
+msgid "Change password"
+msgstr "パスワードを変更"
+
+msgid "Change server"
+msgstr "サーバーを変更"
+
+msgid "Change the port"
+msgstr "ポートを変更"
+
+msgid "Channel"
+msgstr "チャンネル"
+
+msgid "Channel down"
+msgstr "チャンネルを下げる"
+
+msgid "Channel up"
+msgstr "チャンネルを上げる"
+
+msgid "Channels"
+msgstr "チャンネル"
+
+msgid "Chapter marks"
+msgstr "チャプターマーク"
+
+msgid "Chapters"
+msgstr "チャプター"
+
+msgid "Check"
+msgstr "チェック"
+
+msgid "Check again"
+msgstr "もう一度チェック"
+
+msgid "Check now"
+msgstr "今すぐチェック"
+
+msgid "Checking"
+msgstr "確認中"
+
+msgid "Checking…"
+msgstr "確認中…"
+
+msgid "Choices"
+msgstr "選択肢"
+
+msgid "Choose"
+msgstr "選ぶ"
+
+msgid "Choose a file"
+msgstr "ファイルを選ぶ"
+
+msgid "Choose a layout"
+msgstr "レイアウトを選択"
+
+msgid "Choose subtitles"
+msgstr "字幕を選択"
+
+msgid "Choose your language"
+msgstr "言語を選んでください"
+
+msgid "Circle"
+msgstr "円形"
+
+msgid "Classic"
+msgstr "クラシック"
+
+msgid "Clear"
+msgstr "クリア"
+
+msgid "Clear the search"
+msgstr "検索をクリア"
+
+msgid "Clear what's to come"
+msgstr "この先のキューをクリア"
+
+msgid "Close"
+msgstr "閉じる"
+
+msgid "Close a window, or shrink the player"
+msgstr "ウィンドウを閉じる、またはプレーヤーを縮小"
+
+msgid "Close quality"
+msgstr "画質を閉じる"
+
+msgid "Code"
+msgstr "コード"
+
+msgid "Collections"
+msgstr "コレクション"
+
+msgid "Color"
+msgstr "色"
+
+msgid "Colors"
+msgstr "色"
+
+msgid "Comfortable"
+msgstr "ゆったり"
+
+msgid "Comments"
+msgstr "コメント"
+
+msgid "Compact"
+msgstr "コンパクト"
+
+msgid "Compression"
+msgstr "コンプレッション"
+
+msgid "Confirm"
+msgstr "確認"
+
+msgid "Connect"
+msgstr "接続"
+
+msgid "Connect a device"
+msgstr "デバイスを接続"
+
+msgid "Connected"
+msgstr "接続済み"
+
+msgid "Connected through a relay"
+msgstr "リレー経由で接続"
+
+msgid "Connecting…"
+msgstr "接続中…"
+
+msgid "Console"
+msgstr "機種"
+
+msgid "Content filters"
+msgstr "コンテンツフィルター"
+
+msgid "Continue"
+msgstr "続ける"
+
+msgid "Control"
+msgstr "操作"
+
+msgid "Controller"
+msgstr "コントローラー"
+
+msgid "Controllers"
+msgstr "コントローラー"
+
+msgid "Controls"
+msgstr "操作"
+
+msgid "Copied"
+msgstr "コピーしました"
+
+msgid "Copies for your devices"
+msgstr "デバイス向けのコピー"
+
+msgid "Copy"
+msgstr "コピー"
+
+msgid "Copy details"
+msgstr "詳細をコピー"
+
+msgid "Copy the code"
+msgstr "コードをコピー"
+
+msgid "Corners"
+msgstr "角"
+
+msgid "Cover"
+msgstr "表紙"
+
+msgid "Covers"
+msgstr "ジャケット"
+
+msgid "Crash report"
+msgstr "クラッシュレポート"
+
+msgid "Crash reports"
+msgstr "クラッシュレポート"
+
+msgid "Crossfade"
+msgstr "クロスフェード"
+
+msgid "Crown"
+msgstr "王冠"
+
+msgid "Current password"
+msgstr "現在のパスワード"
+
+msgid "Customize"
+msgstr "カスタマイズ"
+
+msgid "Customize this page"
+msgstr "このページをカスタマイズ"
+
+msgid "Dark"
+msgstr "ダーク"
+
+msgid "Decline"
+msgstr "辞退"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Delete it"
+msgstr "削除する"
+
+msgid "Details"
+msgstr "詳細"
+
+msgid "Details of what’s playing"
+msgstr "再生中の詳細"
+
+msgid "Device"
+msgstr "デバイス"
+
+msgid "Diamond"
+msgstr "ダイヤ"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "声と重なる部分の音楽を下げて、声が通るようにします"
+
+msgid "Direct play"
+msgstr "ダイレクト再生"
+
+msgid "Disc"
+msgstr "ディスク"
+
+msgid "Disc menu"
+msgstr "ディスクメニュー"
+
+msgid "Disc remote"
+msgstr "ディスクリモコン"
+
+msgid "Discrimination"
+msgstr "差別"
+
+msgid "Discs"
+msgstr "ディスク"
+
+msgid "Dismiss"
+msgstr "閉じる"
+
+msgid "Dock"
+msgstr "ドック"
+
+msgid "Documents"
+msgstr "ドキュメント"
+
+msgid "Done"
+msgstr "完了"
+
+msgid "Doubling"
+msgstr "ダブリング"
+
+msgid "Down"
+msgstr "下"
+
+msgid "Download"
+msgstr "ダウンロード"
+
+msgid "Downloads"
+msgstr "ダウンロード"
+
+msgid "Drama"
+msgstr "ドラマ"
+
+msgid "Drift"
+msgstr "ドリフト"
+
+msgid "Drugs"
+msgstr "薬物"
+
+msgid "Each song the same"
+msgstr "曲ごとに同じ音量"
+
+msgid "Earlier"
+msgstr "以前"
+
+msgid "Echo"
+msgstr "エコー"
+
+msgid "Echo repeats"
+msgstr "エコーの繰り返し"
+
+msgid "Echo time"
+msgstr "エコーの間隔"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "Eject"
+msgstr "取り出し"
+
+msgid "Empty"
+msgstr "空"
+
+msgid "End party"
+msgstr "パーティーを終了"
+
+msgid "End party for everyone"
+msgstr "全員のパーティーを終了"
+
+msgid "English"
+msgstr "英語"
+
+msgid "Episode"
+msgstr "エピソード"
+
+msgid "Errors"
+msgstr "エラー"
+
+msgid "Evens out loud and quiet lines"
+msgstr "大きい部分と小さい部分の音量差をならします"
+
+msgid "Every library"
+msgstr "すべてのライブラリ"
+
+msgid "Everyone"
+msgstr "全員"
+
+msgid "Everyone can play, pause and seek"
+msgstr "全員が再生・一時停止・シークできます"
+
+msgid "Everything"
+msgstr "すべて"
+
+msgid "Everything else"
+msgstr "その他すべて"
+
+msgid "Failed"
+msgstr "失敗"
+
+msgid "Favorite"
+msgstr "お気に入り"
+
+msgid "Favorites"
+msgstr "お気に入り"
+
+msgid "Female vocal, high"
+msgstr "女性ボーカル（高め）"
+
+msgid "Female vocal, low"
+msgstr "女性ボーカル（低め）"
+
+msgid "Female vocal, medium"
+msgstr "女性ボーカル（中）"
+
+msgid "File"
+msgstr "ファイル"
+
+msgid "Files"
+msgstr "ファイル"
+
+msgid "Fill the screen"
+msgstr "画面いっぱいに表示"
+
+msgid "Find"
+msgstr "検索"
+
+msgid "Fit"
+msgstr "全体を表示"
+
+msgid "Flashing lights"
+msgstr "点滅する光"
+
+msgid "Floating"
+msgstr "フローティング"
+
+msgid "Flower"
+msgstr "花"
+
+msgid "Folder"
+msgstr "フォルダー"
+
+msgid "Folders"
+msgstr "フォルダー"
+
+msgid "Follow along"
+msgstr "追従する"
+
+msgid "Follow the server"
+msgstr "サーバーに従う"
+
+msgid "Follows the theme"
+msgstr "テーマに合わせる"
+
+msgid "For everyone"
+msgstr "全員向け"
+
+msgid "Forced"
+msgstr "強制"
+
+msgid "Forgotten password?"
+msgstr "パスワードを忘れた場合"
+
+msgid "Forward 30 seconds"
+msgstr "30 秒進む"
+
+msgid "Frame"
+msgstr "フレーム"
+
+msgid "Free to choose"
+msgstr "自由に選択可"
+
+msgid "Frightening scenes"
+msgstr "怖い場面"
+
+msgid "From"
+msgstr "開始"
+
+msgid "From a small room to a hall"
+msgstr "小さな部屋からホールまで"
+
+msgid "From the start"
+msgstr "最初から"
+
+msgid "Full guide"
+msgstr "番組表全体"
+
+msgid "Full quality"
+msgstr "フル画質"
+
+msgid "Full screen"
+msgstr "全画面"
+
+msgid "Fullscreen"
+msgstr "全画面"
+
+msgid "Game"
+msgstr "ゲーム"
+
+msgid "Gamepad"
+msgstr "ゲームパッド"
+
+msgid "Games"
+msgstr "ゲーム"
+
+msgid "Genres"
+msgstr "ジャンル"
+
+msgid "Genres and tags"
+msgstr "ジャンルとタグ"
+
+msgid "Get a new code"
+msgstr "新しいコードを取得"
+
+msgid "Go back in"
+msgstr "もう一度入る"
+
+msgid "Go to album"
+msgstr "アルバムへ移動"
+
+msgid "Go to artist"
+msgstr "アーティストへ移動"
+
+msgid "Green"
+msgstr "緑"
+
+msgid "Grid"
+msgstr "グリッド"
+
+msgid "Guest"
+msgstr "ゲスト"
+
+msgid "Guide"
+msgstr "番組表"
+
+msgid "Heart"
+msgstr "ハート"
+
+msgid "Help"
+msgstr "ヘルプ"
+
+msgid "Hidden"
+msgstr "非表示"
+
+msgid "Hide"
+msgstr "非表示"
+
+msgid "Hide controls after"
+msgstr "コントロールを隠すまでの時間"
+
+msgid "Hide the controls after"
+msgstr "コントロールを非表示にするまでの時間"
+
+msgid "Hints"
+msgstr "ヒント"
+
+msgid "History"
+msgstr "履歴"
+
+msgid "Hold OK"
+msgstr "OKを長押し"
+
+msgid "Home"
+msgstr "ホーム"
+
+msgid "Home and End"
+msgstr "Home と End"
+
+msgid "How"
+msgstr "方法"
+
+msgid "How it looks"
+msgstr "外観"
+
+msgid "How long before it comes back"
+msgstr "エコーが返ってくるまでの時間"
+
+msgid "How loud the echo is"
+msgstr "エコーの音量"
+
+msgid "How much each echo echoes again"
+msgstr "各エコーがさらに繰り返される量"
+
+msgid "How this is playing"
+msgstr "再生の状態"
+
+msgid "How to update"
+msgstr "アップデートの方法"
+
+msgid "Huge"
+msgstr "特大"
+
+msgid "I've saved them"
+msgstr "保存しました"
+
+msgid "Import"
+msgstr "インポート"
+
+msgid "In the menu"
+msgstr "メニュー内"
+
+msgid "In the middle"
+msgstr "中央"
+
+msgid "Info"
+msgstr "情報"
+
+msgid "Initials"
+msgstr "イニシャル"
+
+msgid "Intro"
+msgstr "イントロ"
+
+msgid "Invite"
+msgstr "招待"
+
+msgid "Invite someone"
+msgstr "招待する"
+
+msgid "Invited"
+msgstr "招待済み"
+
+msgid "Japanese"
+msgstr "日本語"
+
+msgid "Join"
+msgstr "参加"
+
+msgid "Join with a code"
+msgstr "コードで参加"
+
+msgid "Just now"
+msgstr "たった今"
+
+msgid "Karaoke"
+msgstr "カラオケ"
+
+msgid "Keep it"
+msgstr "残す"
+
+msgid "Keep watching"
+msgstr "視聴を続ける"
+
+msgid "Key"
+msgstr "キー"
+
+msgid "Keyboard"
+msgstr "キーボード"
+
+msgid "Keyboard shortcuts"
+msgstr "キーボードショートカット"
+
+msgid "Keys"
+msgstr "キー"
+
+msgid "Kids"
+msgstr "キッズ"
+
+msgid "Kids profiles"
+msgstr "キッズプロフィール"
+
+msgid "Kind of profile"
+msgstr "プロフィールの種類"
+
+msgid "LOADING"
+msgstr "読み込み中"
+
+msgid "Language"
+msgstr "言語"
+
+msgid "Large"
+msgstr "大"
+
+msgid "Larger"
+msgstr "大きく"
+
+msgid "Larger preview"
+msgstr "プレビューを大きく"
+
+msgid "Last channel"
+msgstr "前のチャンネル"
+
+msgid "Later"
+msgstr "あとで"
+
+msgid "Layout"
+msgstr "レイアウト"
+
+msgid "Leave"
+msgstr "退出"
+
+msgid "Leave TV mode"
+msgstr "TVモードを終了"
+
+msgid "Leave full screen"
+msgstr "全画面を終了"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Left or right of center"
+msgstr "中央から左または右へ"
+
+msgid "Legal notice"
+msgstr "法的通知"
+
+msgid "Less"
+msgstr "少なく"
+
+msgid "Let other devices play here"
+msgstr "ほかのデバイスからここで再生できるようにする"
+
+msgid "Letters"
+msgstr "文字"
+
+msgid "Libraries"
+msgstr "ライブラリ"
+
+msgid "Library"
+msgstr "ライブラリ"
+
+msgid "Library health"
+msgstr "ライブラリの状態"
+
+msgid "Light"
+msgstr "ライト"
+
+msgid "Like"
+msgstr "高評価"
+
+msgid "Liked"
+msgstr "高評価済み"
+
+msgid "Limits"
+msgstr "制限"
+
+msgid "Link"
+msgstr "リンク"
+
+msgid "List"
+msgstr "リスト"
+
+msgid "Listening"
+msgstr "再生"
+
+msgid "Live TV"
+msgstr "ライブTV"
+
+msgid "Load state"
+msgstr "ステートをロード"
+
+msgid "Loading"
+msgstr "読み込み中"
+
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgid "Look"
+msgstr "外観"
+
+msgid "Looking for the words…"
+msgstr "歌詞を探しています…"
+
+msgid "Looking…"
+msgstr "探しています…"
+
+msgid "Low cut"
+msgstr "ローカット"
+
+msgid "Low vocal, high"
+msgstr "低音ボーカル（高め）"
+
+msgid "Low vocal, low"
+msgstr "低音ボーカル（低め）"
+
+msgid "Low vocal, medium"
+msgstr "低音ボーカル（中）"
+
+msgid "Lyrics"
+msgstr "歌詞"
+
+msgid "Lyrics and karaoke"
+msgstr "歌詞とカラオケ"
+
+msgid "Made for you"
+msgstr "あなたへのおすすめ"
+
+msgid "Main"
+msgstr "メイン"
+
+msgid "Make a link"
+msgstr "リンクを作る"
+
+msgid "Make host"
+msgstr "ホストにする"
+
+msgid "Mark as not watched"
+msgstr "未視聴にする"
+
+msgid "Mark as watched"
+msgstr "視聴済みにする"
+
+msgid "May"
+msgstr "5月"
+
+msgid "Media"
+msgstr "メディア"
+
+msgid "Medium"
+msgstr "中"
+
+msgid "Menu"
+msgstr "メニュー"
+
+msgid "Menus and panels"
+msgstr "メニューとパネル"
+
+msgid "Messages"
+msgstr "メッセージ"
+
+msgid "Mid-range vocal, high"
+msgstr "中音域ボーカル（高め）"
+
+msgid "Mid-range vocal, low"
+msgstr "中音域ボーカル（低め）"
+
+msgid "Mid-range vocal, medium"
+msgstr "中音域ボーカル（中）"
+
+msgid "Mini"
+msgstr "ミニ"
+
+msgid "Mini guide"
+msgstr "ミニ番組表"
+
+msgid "Mini player"
+msgstr "ミニプレーヤー"
+
+msgid "Mix"
+msgstr "ミックス"
+
+msgid "Module protection"
+msgstr "モジュールの保護"
+
+msgid "Modules"
+msgstr "モジュール"
+
+msgid "Mono"
+msgstr "モノラル"
+
+msgid "Moon"
+msgstr "月"
+
+msgid "More"
+msgstr "その他"
+
+msgid "More info"
+msgstr "詳細情報"
+
+msgid "Most played"
+msgstr "再生回数順"
+
+msgid "Move here"
+msgstr "ここに移動"
+
+msgid "Move it"
+msgstr "移動"
+
+msgid "Movie"
+msgstr "映画"
+
+msgid "Movies"
+msgstr "映画"
+
+msgid "Music"
+msgstr "音楽"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "Mute or unmute"
+msgstr "ミュート／ミュート解除"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "Name (optional)"
+msgstr "名前（任意）"
+
+msgid "Name and logo"
+msgstr "名前とロゴ"
+
+msgid "Name and username"
+msgstr "名前とユーザー名"
+
+msgid "Name to sign in with"
+msgstr "サインインに使う名前"
+
+msgid "Needs a look"
+msgstr "確認が必要"
+
+msgid "Network"
+msgstr "ネットワーク"
+
+msgid "Never"
+msgstr "しない"
+
+msgid "New"
+msgstr "新規"
+
+msgid "New album"
+msgstr "新しいアルバム"
+
+msgid "New here"
+msgstr "新着"
+
+msgid "New password"
+msgstr "新しいパスワード"
+
+msgid "New playlist"
+msgstr "新しいプレイリスト"
+
+msgid "New sign-ins"
+msgstr "新しいサインイン"
+
+msgid "New titles"
+msgstr "新しいタイトル"
+
+msgid "Next"
+msgstr "次へ"
+
+msgid "Next channel"
+msgstr "次のチャンネル"
+
+msgid "Next chapter"
+msgstr "次のチャプター"
+
+msgid "Next episode"
+msgstr "次のエピソード"
+
+msgid "Next line"
+msgstr "次の行"
+
+msgid "Nightly"
+msgstr "ナイトリー"
+
+msgid "No"
+msgstr "いいえ"
+
+msgid "No age limit"
+msgstr "年齢制限なし"
+
+msgid "No language found"
+msgstr "言語が見つかりません"
+
+msgid "No limit"
+msgstr "上限なし"
+
+msgid "None"
+msgstr "なし"
+
+msgid "Normal"
+msgstr "標準"
+
+msgid "Not before"
+msgstr "開始時刻"
+
+msgid "Not connected"
+msgstr "未接続"
+
+msgid "Not known"
+msgstr "不明"
+
+msgid "Not now"
+msgstr "今はしない"
+
+msgid "Not set"
+msgstr "未設定"
+
+msgid "Note"
+msgstr "メモ"
+
+msgid "Notes"
+msgstr "メモ"
+
+msgid "Nothing"
+msgstr "なし"
+
+msgid "Nothing is playing there."
+msgstr "そこでは何も再生されていません。"
+
+msgid "Nothing playing"
+msgstr "再生中のものはありません"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Now"
+msgstr "今"
+
+msgid "Now playing"
+msgstr "再生中"
+
+msgid "Nudity"
+msgstr "ヌード"
+
+msgid "Numbers"
+msgstr "数字"
+
+msgid "Off"
+msgstr "オフ"
+
+msgid "On"
+msgstr "オン"
+
+msgid "On a computer"
+msgstr "パソコンで"
+
+msgid "On this device"
+msgstr "このデバイス"
+
+msgid "Only the host controls this watch party."
+msgstr "このウォッチパーティーを操作できるのはホストだけです。"
+
+msgid "Open"
+msgstr "開く"
+
+msgid "Open settings"
+msgstr "設定を開く"
+
+msgid "Options"
+msgstr "オプション"
+
+msgid "Orange"
+msgstr "オレンジ"
+
+msgid "Order"
+msgstr "順番"
+
+msgid "Original"
+msgstr "原題"
+
+msgid "Other languages"
+msgstr "ほかの言語"
+
+msgid "Other versions"
+msgstr "ほかのバージョン"
+
+msgid "Other ways to sign in"
+msgstr "その他のサインイン方法"
+
+msgid "Outline"
+msgstr "アウトライン"
+
+msgid "Over-under"
+msgstr "上下"
+
+msgid "Overall level"
+msgstr "全体のレベル"
+
+msgid "Page"
+msgstr "ページ"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up と Page Down"
+
+msgid "Pages"
+msgstr "ページ"
+
+msgid "Pan"
+msgstr "パン"
+
+msgid "Paper"
+msgstr "紙"
+
+msgid "Parents' PIN"
+msgstr "保護者用PIN"
+
+msgid "Part skipped"
+msgstr "パートをスキップしました"
+
+msgid "Party"
+msgstr "パーティー"
+
+msgid "Password"
+msgstr "パスワード"
+
+msgid "Pause"
+msgstr "一時停止"
+
+msgid "Paused"
+msgstr "一時停止中"
+
+msgid "Paw"
+msgstr "肉球"
+
+msgid "People"
+msgstr "参加者"
+
+msgid "People and parental limits"
+msgstr "ユーザーとペアレンタル制限"
+
+msgid "Person"
+msgstr "人物"
+
+msgid "Phone"
+msgstr "スマートフォン"
+
+msgid "Photo"
+msgstr "写真"
+
+msgid "Photos"
+msgstr "写真"
+
+msgid "Picture"
+msgstr "映像"
+
+msgid "Picture in picture"
+msgstr "ピクチャー・イン・ピクチャー"
+
+msgid "Picture quality"
+msgstr "画質"
+
+msgid "Pictures"
+msgstr "画像"
+
+msgid "Pin"
+msgstr "固定"
+
+msgid "Pink"
+msgstr "ピンク"
+
+msgid "Place"
+msgstr "場所"
+
+msgid "Plain"
+msgstr "プレーン"
+
+msgid "Planet"
+msgstr "惑星"
+
+msgid "Play"
+msgstr "再生"
+
+msgid "Play from the start"
+msgstr "最初から再生"
+
+msgid "Play here"
+msgstr "ここで再生"
+
+msgid "Play movie"
+msgstr "映画を再生"
+
+msgid "Play now"
+msgstr "今すぐ再生"
+
+msgid "Play on another device"
+msgstr "別のデバイスで再生"
+
+msgid "Play on…"
+msgstr "再生先…"
+
+msgid "Play or pause"
+msgstr "再生または一時停止"
+
+msgid "Play the song"
+msgstr "曲を再生"
+
+msgid "Play this album"
+msgstr "このアルバムを再生"
+
+msgid "Playback speed"
+msgstr "再生速度"
+
+msgid "Player"
+msgstr "プレーヤー"
+
+msgid "Playing"
+msgstr "再生中"
+
+msgid "Playing now"
+msgstr "再生中"
+
+msgid "Playing on other devices"
+msgstr "他のデバイスでの再生"
+
+msgid "Playing on this device"
+msgstr "このデバイスで再生中"
+
+msgid "Playing something"
+msgstr "何かを再生中"
+
+msgid "Podcasts"
+msgstr "ポッドキャスト"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Presence"
+msgstr "プレゼンス"
+
+msgid "Presets"
+msgstr "プリセット"
+
+msgid "Prev"
+msgstr "前へ"
+
+msgid "Preview"
+msgstr "プレビュー"
+
+msgid "Previous"
+msgstr "前へ"
+
+msgid "Previous chapter"
+msgstr "前のチャプター"
+
+msgid "Previous line"
+msgstr "前の行"
+
+msgid "Purple"
+msgstr "紫"
+
+msgid "Put back"
+msgstr "元に戻す"
+
+msgid "Put it back"
+msgstr "元に戻す"
+
+msgid "Quality"
+msgstr "画質"
+
+msgid "Quality: picture size and data"
+msgstr "画質: 映像サイズとデータ量"
+
+msgid "Queue"
+msgstr "キュー"
+
+msgid "Quick version"
+msgstr "簡易版"
+
+msgid "Radio"
+msgstr "ラジオ"
+
+msgid "Range"
+msgstr "範囲"
+
+msgid "Reaching your server away from home"
+msgstr "外出先からサーバーに接続する"
+
+msgid "Read"
+msgstr "読む"
+
+msgid "Reader"
+msgstr "リーダー"
+
+msgid "Reading the file…"
+msgstr "ファイルを読み込んでいます…"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Recap"
+msgstr "前回のあらすじ"
+
+msgid "Recent"
+msgstr "最近"
+
+msgid "Recently played"
+msgstr "最近再生した局"
+
+msgid "Recommended"
+msgstr "おすすめ"
+
+msgid "Reconnecting…"
+msgstr "再接続しています…"
+
+msgid "Record"
+msgstr "録画"
+
+msgid "Record every airing"
+msgstr "すべての放送を録画"
+
+msgid "Record in its sleeve"
+msgstr "ジャケットに入ったレコード"
+
+msgid "Record player"
+msgstr "レコードプレーヤー"
+
+msgid "Recording"
+msgstr "録画"
+
+msgid "Recordings"
+msgstr "録画"
+
+msgid "Red"
+msgstr "赤"
+
+msgid "Redo"
+msgstr "やり直す"
+
+msgid "Refresh"
+msgstr "更新"
+
+msgid "Refuse"
+msgstr "拒否"
+
+msgid "Remote"
+msgstr "リモコン"
+
+msgid "Remote style"
+msgstr "リモコンのスタイル"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Remove it"
+msgstr "削除する"
+
+msgid "Remove the logo"
+msgstr "ロゴを削除"
+
+msgid "Removed"
+msgstr "削除済み"
+
+msgid "Rename"
+msgstr "名前を変更"
+
+msgid "Repeat"
+msgstr "リピート"
+
+msgid "Replace"
+msgstr "置き換え"
+
+msgid "Report"
+msgstr "レポート"
+
+msgid "Reset"
+msgstr "リセット"
+
+msgid "Restart"
+msgstr "再起動"
+
+msgid "Restart now"
+msgstr "今すぐ再起動"
+
+msgid "Results"
+msgstr "結果"
+
+msgid "Resume"
+msgstr "再開"
+
+msgid "Retry"
+msgstr "再試行"
+
+msgid "Return"
+msgstr "戻る"
+
+msgid "Reverb"
+msgstr "リバーブ"
+
+msgid "Rewind"
+msgstr "巻き戻し"
+
+msgid "Rewrapped"
+msgstr "再パッケージ"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Rocket"
+msgstr "ロケット"
+
+msgid "Room for the voice"
+msgstr "声のためのスペース"
+
+msgid "Room size"
+msgstr "部屋の広さ"
+
+msgid "Round"
+msgstr "丸み"
+
+msgid "Running"
+msgstr "実行中"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Save state"
+msgstr "ステートを保存"
+
+msgid "Save the queue as a playlist"
+msgstr "キューをプレイリストとして保存"
+
+msgid "Save this view"
+msgstr "この表示を保存"
+
+msgid "Saved"
+msgstr "保存しました"
+
+msgid "Saving…"
+msgstr "保存中…"
+
+msgid "Scan"
+msgstr "スキャン"
+
+msgid "Scan a QR code"
+msgstr "QR コードをスキャン"
+
+msgid "Scan again"
+msgstr "再スキャン"
+
+msgid "Scenes"
+msgstr "シーン"
+
+msgid "Screen"
+msgstr "画面"
+
+msgid "Screen time"
+msgstr "スクリーンタイム"
+
+msgid "Screen time is over"
+msgstr "利用時間は終わりです"
+
+msgid "Search"
+msgstr "検索"
+
+msgid "Search for lyrics"
+msgstr "歌詞を検索"
+
+msgid "Search languages"
+msgstr "言語を検索"
+
+msgid "Search settings"
+msgstr "設定を検索"
+
+msgid "Season"
+msgstr "シーズン"
+
+msgid "See-through"
+msgstr "透明度"
+
+msgid "Seek bar"
+msgstr "シークバー"
+
+msgid "Select"
+msgstr "選択"
+
+msgid "Separated"
+msgstr "分離"
+
+msgid "Server"
+msgstr "サーバー"
+
+msgid "Server address"
+msgstr "サーバーのアドレス"
+
+msgid "Server update"
+msgstr "サーバーのアップデート"
+
+msgid "Set"
+msgstr "設定"
+
+msgid "Set it up"
+msgstr "設定する"
+
+msgid "Set now"
+msgstr "現在の設定"
+
+msgid "Set up"
+msgstr "設定"
+
+msgid "Setting"
+msgstr "設定"
+
+msgid "Settings"
+msgstr "設定"
+
+msgid "Sex"
+msgstr "性的描写"
+
+msgid "Share"
+msgstr "共有"
+
+msgid "Share links"
+msgstr "共有リンク"
+
+msgid "Shared"
+msgstr "共有"
+
+msgid "Sharing"
+msgstr "共有"
+
+msgid "Show"
+msgstr "表示"
+
+msgid "Show everything"
+msgstr "すべて表示"
+
+msgid "Show more"
+msgstr "さらに表示"
+
+msgid "Show or hide the remote"
+msgstr "リモコンの表示／非表示"
+
+msgid "Shown"
+msgstr "表示"
+
+msgid "Shows"
+msgstr "番組"
+
+msgid "Shuffle"
+msgstr "シャッフル"
+
+msgid "Side by side"
+msgstr "左右"
+
+msgid "Side menu"
+msgstr "サイドメニュー"
+
+msgid "Sidebar"
+msgstr "サイドバー"
+
+msgid "Sign in"
+msgstr "サインイン"
+
+msgid "Sign in with your phone"
+msgstr "スマートフォンでサインイン"
+
+msgid "Sign it in"
+msgstr "サインインさせる"
+
+msgid "Sign it in as"
+msgstr "サインインするプロフィール"
+
+msgid "Sign out"
+msgstr "サインアウト"
+
+msgid "Sign-in"
+msgstr "サインイン"
+
+msgid "Sign-in and security"
+msgstr "サインインとセキュリティ"
+
+msgid "Signed in"
+msgstr "サインイン済み"
+
+msgid "Signing in"
+msgstr "サインイン"
+
+msgid "Simple"
+msgstr "シンプル"
+
+msgid "Size"
+msgstr "サイズ"
+
+msgid "Skip"
+msgstr "スキップ"
+
+msgid "Skip by itself"
+msgstr "自動でスキップ"
+
+msgid "Skip credits"
+msgstr "クレジットをスキップ"
+
+msgid "Skipped"
+msgstr "スキップ"
+
+msgid "Skipping"
+msgstr "スキップ"
+
+msgid "Sleep timer"
+msgstr "スリープタイマー"
+
+msgid "Slower or faster"
+msgstr "遅く／速く"
+
+msgid "Small"
+msgstr "小"
+
+msgid "Smaller"
+msgstr "小さく"
+
+msgid "Smaller preview"
+msgstr "プレビューを小さく"
+
+msgid "Something went wrong."
+msgstr "問題が発生しました。"
+
+msgid "Something you can't see"
+msgstr "表示できない項目"
+
+msgid "Song"
+msgstr "曲"
+
+msgid "Sound"
+msgstr "サウンド"
+
+msgid "Sound off"
+msgstr "音声オフ"
+
+msgid "Sound on"
+msgstr "サウンドオン"
+
+msgid "Space"
+msgstr "スペース"
+
+msgid "Space or K"
+msgstr "Space または K"
+
+msgid "Spacious"
+msgstr "ゆったり"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Square"
+msgstr "正方形"
+
+msgid "Stack"
+msgstr "スタック"
+
+msgid "Standard"
+msgstr "標準"
+
+msgid "Star"
+msgstr "星"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Start a listening party"
+msgstr "リスニングパーティーを始める"
+
+msgid "Start a station from this song"
+msgstr "この曲からステーションを作成"
+
+msgid "Start a watch party"
+msgstr "ウォッチパーティーを始める"
+
+msgid "Start again"
+msgstr "最初からやり直す"
+
+msgid "Start early"
+msgstr "早めに開始"
+
+msgid "Start over"
+msgstr "最初から"
+
+msgid "Stereo"
+msgstr "ステレオ"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Streaming"
+msgstr "ストリーミング"
+
+msgid "Strong language"
+msgstr "強い言葉"
+
+msgid "Style"
+msgstr "スタイル"
+
+msgid "Subtitle size"
+msgstr "字幕のサイズ"
+
+msgid "Subtitles"
+msgstr "字幕"
+
+msgid "Sun"
+msgstr "太陽"
+
+msgid "Switch profile"
+msgstr "プロフィールを切り替え"
+
+msgid "System"
+msgstr "システム"
+
+msgid "TV guide"
+msgstr "番組表"
+
+msgid "TV mode"
+msgstr "TV モード"
+
+msgid "TV shows"
+msgstr "テレビ番組"
+
+msgid "Tablet"
+msgstr "タブレット"
+
+msgid "Tabs"
+msgstr "タブ"
+
+msgid "Tags"
+msgstr "タグ"
+
+msgid "Take all back"
+msgstr "許可をすべて取り消す"
+
+msgid "Taken"
+msgstr "撮影日"
+
+msgid "Taken back"
+msgstr "取り消し済み"
+
+msgid "Takes out rumble and breath below this"
+msgstr "これより低いゴロゴロ音や息の音をカットします"
+
+msgid "Teal"
+msgstr "ティール"
+
+msgid "Technical details"
+msgstr "技術的な詳細"
+
+msgid "Testing"
+msgstr "テスト版"
+
+msgid "Text"
+msgstr "テキスト"
+
+msgid "That didn't work"
+msgstr "うまくいきませんでした"
+
+msgid "That didn’t work."
+msgstr "うまくいきませんでした。"
+
+msgid "That password isn't right."
+msgstr "パスワードが正しくありません。"
+
+msgid "The look's own"
+msgstr "外観標準"
+
+msgid "The low end of the music"
+msgstr "音楽の低音域"
+
+msgid "The low end of the voice"
+msgstr "声の低音域"
+
+msgid "The parents' PIN"
+msgstr "保護者用PIN"
+
+msgid "The sound of a room"
+msgstr "部屋の響き"
+
+msgid "The top of the music"
+msgstr "音楽の高音域"
+
+msgid "Their password"
+msgstr "その人のパスワード"
+
+msgid "Theme"
+msgstr "テーマ"
+
+msgid "Themes"
+msgstr "テーマ"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "このアプリは、所有者が運営するサーバーに接続します。そのサーバー上のものは所有者のものであり、WittyMediaServerプロジェクトのものではありません：本プロジェクト、その貢献者および関係者は、それを提供、ホスト、推奨、確認することはありません。"
+
+msgid "This device"
+msgstr "このデバイス"
+
+msgid "This device can't do that."
+msgstr "このデバイスではそれはできません。"
+
+msgid "This disc"
+msgstr "このディスク"
+
+msgid "This disc has no menus"
+msgstr "このディスクにはメニューがありません"
+
+msgid "This list"
+msgstr "この一覧"
+
+msgid "This page"
+msgstr "このページ"
+
+msgid "This server"
+msgstr "このサーバー"
+
+msgid "This song has no words"
+msgstr "この曲には歌詞がありません"
+
+msgid "Title"
+msgstr "タイトル"
+
+msgid "Title menu"
+msgstr "タイトルメニュー"
+
+msgid "Titles"
+msgstr "タイトル"
+
+msgid "Today"
+msgstr "今日"
+
+msgid "Top"
+msgstr "上"
+
+msgid "Top menu"
+msgstr "トップメニュー"
+
+msgid "Top rated"
+msgstr "高評価順"
+
+msgid "Track"
+msgstr "トラック"
+
+msgid "Transcoding"
+msgstr "トランスコード中"
+
+msgid "Treble"
+msgstr "高音"
+
+msgid "Tree"
+msgstr "木"
+
+msgid "Try again"
+msgstr "再試行"
+
+msgid "Tuning…"
+msgstr "チューニング中…"
+
+msgid "Turn it off"
+msgstr "オフにする"
+
+msgid "Turn off"
+msgstr "オフにする"
+
+msgid "Turn on"
+msgstr "オンにする"
+
+msgid "Two-step sign-in"
+msgstr "2段階サインイン"
+
+msgid "Two-tone"
+msgstr "ツートーン"
+
+msgid "Type the code from your authenticator app."
+msgstr "認証アプリのコードを入力してください。"
+
+msgid "Type your password."
+msgstr "パスワードを入力してください。"
+
+msgid "Typewriter"
+msgstr "タイプライター"
+
+msgid "Under More"
+msgstr "「その他」の下"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Undo changes"
+msgstr "変更を元に戻す"
+
+msgid "Undo the last one"
+msgstr "最後の操作を元に戻す"
+
+msgid "Undone"
+msgstr "元に戻しました"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up next"
+msgstr "次に再生"
+
+msgid "Up one folder"
+msgstr "1つ上のフォルダー"
+
+msgid "Update now"
+msgstr "今すぐアップデート"
+
+msgid "Updates"
+msgstr "アップデート"
+
+msgid "Use a password instead"
+msgstr "代わりにパスワードを使う"
+
+msgid "Use another account"
+msgstr "別のアカウントでサインイン"
+
+msgid "Use it"
+msgstr "これを使う"
+
+msgid "Use this"
+msgstr "これを使う"
+
+msgid "Use this folder"
+msgstr "このフォルダーを使用"
+
+msgid "Use this gradient"
+msgstr "このグラデーションを使う"
+
+msgid "Version"
+msgstr "バージョン"
+
+msgid "Video"
+msgstr "動画"
+
+msgid "Video version"
+msgstr "映像バージョン"
+
+msgid "Videos"
+msgstr "動画"
+
+msgid "View"
+msgstr "表示"
+
+msgid "Viewing settings"
+msgstr "表示設定"
+
+msgid "Violence"
+msgstr "暴力"
+
+msgid "Visualizer"
+msgstr "ビジュアライザー"
+
+msgid "Voice"
+msgstr "声"
+
+msgid "Voice dynamics and place"
+msgstr "声のダイナミクスと位置"
+
+msgid "Voice echo and reverb"
+msgstr "声のエコーとリバーブ"
+
+msgid "Voice tone"
+msgstr "声の音色"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "Volume leveling"
+msgstr "音量の均一化"
+
+msgid "Volume up or down"
+msgstr "音量を上げる／下げる"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "誰かの動画が止まったら全員で待つ"
+
+msgid "Waiting"
+msgstr "待機中"
+
+msgid "Waiting for the server"
+msgstr "サーバーを待っています"
+
+msgid "Warmth"
+msgstr "温かみ"
+
+msgid "Watch"
+msgstr "観る"
+
+msgid "Watch from the start"
+msgstr "最初から観る"
+
+msgid "Watch parties"
+msgstr "ウォッチパーティー"
+
+msgid "Watch party"
+msgstr "ウォッチパーティー"
+
+msgid "Watch the video"
+msgstr "動画を観る"
+
+msgid "Web address"
+msgstr "Webアドレス"
+
+msgid "Welcome"
+msgstr "ようこそ"
+
+msgid "What they can do"
+msgstr "できること"
+
+msgid "What they see"
+msgstr "見られるもの"
+
+msgid "What you change there applies on this TV too."
+msgstr "そこで変更した内容はこの TV にも適用されます。"
+
+msgid "Where it is"
+msgstr "場所"
+
+msgid "Which channels"
+msgstr "表示するチャンネル"
+
+msgid "White"
+msgstr "白"
+
+msgid "Who sees it"
+msgstr "表示する人"
+
+msgid "Who's watching?"
+msgstr "誰が観ますか？"
+
+msgid "Words"
+msgstr "歌詞"
+
+msgid "Words on the accent"
+msgstr "アクセント上の文字"
+
+msgid "Working…"
+msgstr "処理中…"
+
+msgid "Year"
+msgstr "年"
+
+msgid "Yellow"
+msgstr "黄"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "You"
+msgstr "あなた"
+
+msgid "Your device"
+msgstr "お使いの端末"
+
+msgid "Your devices"
+msgstr "あなたのデバイス"
+
+msgid "Your links"
+msgstr "あなたのリンク"
+
+msgid "Your own"
+msgstr "自分で設定"
+
+msgid "Your own badge is one or two characters."
+msgstr "自分のバッジは1～2文字です。"
+
+msgid "Your own settings"
+msgstr "カスタム設定"
+
+msgid "Your password"
+msgstr "パスワード"
+
+msgid "Zoom"
+msgstr "ズーム"

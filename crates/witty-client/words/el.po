@@ -1,0 +1,2220 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: el\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Η θύρα είναι ένας αριθμός από το 1 έως το 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Μια δεύτερη, ελαφρώς καθυστερημένη φωνή, για πιο γεμάτο ήχο"
+
+msgid "About"
+msgstr "Πληροφορίες"
+
+msgid "Above the timeline"
+msgstr "Πάνω από τη γραμμή χρόνου"
+
+msgid "Accent"
+msgstr "Χρώμα έμφασης"
+
+msgid "Accent, pointed at"
+msgstr "Χρώμα έμφασης με δείκτη από πάνω"
+
+msgid "Accept"
+msgstr "Αποδοχή"
+
+msgid "Activity"
+msgstr "Δραστηριότητα"
+
+msgid "Activity settings"
+msgstr "Ρυθμίσεις δραστηριότητας"
+
+msgid "Add"
+msgstr "Προσθήκη"
+
+msgid "Add a line"
+msgstr "Προσθήκη στίχου"
+
+msgid "Add a profile"
+msgstr "Προσθήκη προφίλ"
+
+msgid "Add one"
+msgstr "Προσθήκη μίας"
+
+msgid "Add to Watch later"
+msgstr "Προσθήκη στο Για αργότερα"
+
+msgid "Add to a playlist"
+msgstr "Προσθήκη σε λίστα αναπαραγωγής"
+
+msgid "Add to favorites"
+msgstr "Προσθήκη στα αγαπημένα"
+
+msgid "Added"
+msgstr "Προστέθηκε"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Προσαρμόζεται στη σύνδεση και τις ρυθμίσεις σας"
+
+msgid "Administrator"
+msgstr "Διαχειριστής"
+
+msgid "Adult"
+msgstr "Ενήλικας"
+
+msgid "Advanced"
+msgstr "Για προχωρημένους"
+
+msgid "Advanced…"
+msgstr "Για προχωρημένους…"
+
+msgid "After this song"
+msgstr "Μετά από αυτό το τραγούδι"
+
+msgid "Air"
+msgstr "Αέρας"
+
+msgid "Album"
+msgstr "Άλμπουμ"
+
+msgid "Album art"
+msgstr "Εξώφυλλο άλμπουμ"
+
+msgid "Albums"
+msgstr "Άλμπουμ"
+
+msgid "All"
+msgstr "Όλα"
+
+msgid "All channels"
+msgstr "Όλα τα κανάλια"
+
+msgid "All of them"
+msgstr "Όλα"
+
+msgid "Always allow"
+msgstr "Να επιτρέπεται πάντα"
+
+msgid "Always on"
+msgstr "Πάντα ενεργό"
+
+msgid "Amber"
+msgstr "Κεχριμπαρί"
+
+msgid "Angle"
+msgstr "Γωνία"
+
+msgid "Arrange the menu"
+msgstr "Διάταξη του μενού"
+
+msgid "Artist"
+msgstr "Καλλιτέχνης"
+
+msgid "As recorded"
+msgstr "Όπως ηχογραφήθηκε"
+
+msgid "Ask a parent"
+msgstr "Ρωτήστε έναν γονέα"
+
+msgid "At home"
+msgstr "Στο σπίτι"
+
+msgid "At the end"
+msgstr "Στο τέλος"
+
+msgid "Audio"
+msgstr "Ήχος"
+
+msgid "Audio & language"
+msgstr "Ήχος & γλώσσα"
+
+msgid "Audio and language"
+msgstr "Ήχος και γλώσσα"
+
+msgid "Audio description"
+msgstr "Ηχητική περιγραφή"
+
+msgid "Audiobooks"
+msgstr "Ηχητικά βιβλία"
+
+msgid "Auto"
+msgstr "Αυτόματη"
+
+msgid "Automatic"
+msgstr "Αυτόματο"
+
+msgid "Away"
+msgstr "Εκτός"
+
+msgid "Away from home"
+msgstr "Εκτός σπιτιού"
+
+msgid "Back"
+msgstr "Πίσω"
+
+msgid "Back 10 seconds"
+msgstr "Πίσω 10 δευτερόλεπτα"
+
+msgid "Back 15 seconds"
+msgstr "Πίσω 15 δευτερόλεπτα"
+
+msgid "Back to home"
+msgstr "Πίσω στην αρχική"
+
+msgid "Back to library"
+msgstr "Πίσω στη βιβλιοθήκη"
+
+msgid "Back to live"
+msgstr "Επιστροφή στο ζωντανό"
+
+msgid "Back to the guide"
+msgstr "Επιστροφή στον οδηγό"
+
+msgid "Background"
+msgstr "Φόντο"
+
+msgid "Balanced"
+msgstr "Ισορροπημένο"
+
+msgid "Bars"
+msgstr "Μπάρες"
+
+msgid "Bass"
+msgstr "Μπάσα"
+
+msgid "Behind the player"
+msgstr "Πίσω από το πρόγραμμα αναπαραγωγής"
+
+msgid "Below the timeline"
+msgstr "Κάτω από τη γραμμή χρόνου"
+
+msgid "Black"
+msgstr "Μαύρο"
+
+msgid "Blue"
+msgstr "Μπλε"
+
+msgid "Bolt"
+msgstr "Κεραυνός"
+
+msgid "Book"
+msgstr "Βιβλίο"
+
+msgid "Bookmarks"
+msgstr "Σελιδοδείκτες"
+
+msgid "Books"
+msgstr "Βιβλία"
+
+msgid "Brightness and breath on top"
+msgstr "Λάμψη και ανάσα από πάνω"
+
+msgid "Brings the words forward"
+msgstr "Φέρνει τους στίχους μπροστά"
+
+msgid "Button"
+msgstr "Κουμπί"
+
+msgid "Buttons"
+msgstr "Κουμπιά"
+
+msgid "Camera"
+msgstr "Κάμερα"
+
+msgid "Can't reach the server"
+msgstr "Δεν είναι δυνατή η σύνδεση με τον διακομιστή"
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Canceled"
+msgstr "Ακυρώθηκε"
+
+msgid "Canvas video"
+msgstr "Βίντεο Canvas"
+
+msgid "Can’t reach the server"
+msgstr "Δεν είναι δυνατή η σύνδεση με τον διακομιστή"
+
+msgid "Card"
+msgstr "Κάρτα"
+
+msgid "Cards and fields"
+msgstr "Κάρτες και πεδία"
+
+msgid "Cassette"
+msgstr "Κασέτα"
+
+msgid "Center"
+msgstr "Κέντρο"
+
+msgid "Change"
+msgstr "Αλλαγή"
+
+msgid "Change password"
+msgstr "Αλλαγή κωδικού"
+
+msgid "Change server"
+msgstr "Αλλαγή διακομιστή"
+
+msgid "Change the port"
+msgstr "Αλλαγή θύρας"
+
+msgid "Channel"
+msgstr "Κανάλι"
+
+msgid "Channel down"
+msgstr "Προηγούμενο κανάλι"
+
+msgid "Channel up"
+msgstr "Επόμενο κανάλι"
+
+msgid "Channels"
+msgstr "Κανάλια"
+
+msgid "Chapter marks"
+msgstr "Σημάδια κεφαλαίων"
+
+msgid "Chapters"
+msgstr "Κεφάλαια"
+
+msgid "Check"
+msgstr "Έλεγχος"
+
+msgid "Check again"
+msgstr "Νέος έλεγχος"
+
+msgid "Check now"
+msgstr "Έλεγχος τώρα"
+
+msgid "Checking"
+msgstr "Γίνεται έλεγχος"
+
+msgid "Checking…"
+msgstr "Έλεγχος…"
+
+msgid "Choices"
+msgstr "Επιλογές"
+
+msgid "Choose"
+msgstr "Επιλογή"
+
+msgid "Choose a file"
+msgstr "Επιλογή αρχείου"
+
+msgid "Choose a layout"
+msgstr "Επιλέξτε διάταξη"
+
+msgid "Choose subtitles"
+msgstr "Επιλογή υποτίτλων"
+
+msgid "Choose your language"
+msgstr "Επιλέξτε τη γλώσσα σας"
+
+msgid "Circle"
+msgstr "Κύκλος"
+
+msgid "Classic"
+msgstr "Κλασικό"
+
+msgid "Clear"
+msgstr "Εκκαθάριση"
+
+msgid "Clear the search"
+msgstr "Εκκαθάριση της αναζήτησης"
+
+msgid "Clear what's to come"
+msgstr "Εκκαθάριση των επόμενων"
+
+msgid "Close"
+msgstr "Κλείσιμο"
+
+msgid "Close a window, or shrink the player"
+msgstr "Κλείσιμο παραθύρου ή σμίκρυνση του προγράμματος αναπαραγωγής"
+
+msgid "Close quality"
+msgstr "Κλείσιμο ποιότητας"
+
+msgid "Code"
+msgstr "Κωδικός"
+
+msgid "Collections"
+msgstr "Συλλογές"
+
+msgid "Color"
+msgstr "Χρώμα"
+
+msgid "Colors"
+msgstr "Χρώματα"
+
+msgid "Comfortable"
+msgstr "Άνετο"
+
+msgid "Comments"
+msgstr "Σχόλια"
+
+msgid "Compact"
+msgstr "Συμπαγές"
+
+msgid "Compression"
+msgstr "Συμπίεση"
+
+msgid "Confirm"
+msgstr "Επιβεβαίωση"
+
+msgid "Connect"
+msgstr "Σύνδεση"
+
+msgid "Connect a device"
+msgstr "Σύνδεση συσκευής"
+
+msgid "Connected"
+msgstr "Συνδέθηκε"
+
+msgid "Connected through a relay"
+msgstr "Σύνδεση μέσω αναμεταδότη"
+
+msgid "Connecting…"
+msgstr "Σύνδεση…"
+
+msgid "Console"
+msgstr "Κονσόλα"
+
+msgid "Content filters"
+msgstr "Φίλτρα περιεχομένου"
+
+msgid "Continue"
+msgstr "Συνέχεια"
+
+msgid "Control"
+msgstr "Έλεγχος"
+
+msgid "Controller"
+msgstr "Χειριστήριο"
+
+msgid "Controllers"
+msgstr "Χειριστήρια"
+
+msgid "Controls"
+msgstr "Χειριστήρια"
+
+msgid "Copied"
+msgstr "Αντιγράφηκε"
+
+msgid "Copies for your devices"
+msgstr "Αντίγραφα για τις συσκευές σας"
+
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+msgid "Copy details"
+msgstr "Αντιγραφή λεπτομερειών"
+
+msgid "Copy the code"
+msgstr "Αντιγραφή του κωδικού"
+
+msgid "Corners"
+msgstr "Γωνίες"
+
+msgid "Cover"
+msgstr "Εξώφυλλο"
+
+msgid "Covers"
+msgstr "Εξώφυλλα"
+
+msgid "Crash report"
+msgstr "Αναφορά κατάρρευσης"
+
+msgid "Crash reports"
+msgstr "Αναφορές κατάρρευσης"
+
+msgid "Crossfade"
+msgstr "Διασταυρούμενη μετάβαση"
+
+msgid "Crown"
+msgstr "Στέμμα"
+
+msgid "Current password"
+msgstr "Τρέχων κωδικός"
+
+msgid "Customize"
+msgstr "Προσαρμογή"
+
+msgid "Customize this page"
+msgstr "Προσαρμογή αυτής της σελίδας"
+
+msgid "Dark"
+msgstr "Σκοτεινό"
+
+msgid "Decline"
+msgstr "Απόρριψη"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "Delete it"
+msgstr "Διαγραφή"
+
+msgid "Details"
+msgstr "Λεπτομέρειες"
+
+msgid "Details of what’s playing"
+msgstr "Λεπτομέρειες για ό,τι παίζει"
+
+msgid "Device"
+msgstr "Συσκευή"
+
+msgid "Diamond"
+msgstr "Διαμάντι"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Χαμηλώνει τη μουσική εκεί που βρίσκονται οι φωνές, ώστε να ακούγεται η φωνή"
+
+msgid "Direct play"
+msgstr "Άμεση αναπαραγωγή"
+
+msgid "Disc"
+msgstr "Δίσκος"
+
+msgid "Disc menu"
+msgstr "Μενού δίσκου"
+
+msgid "Disc remote"
+msgstr "Τηλεχειριστήριο δίσκου"
+
+msgid "Discrimination"
+msgstr "Διακρίσεις"
+
+msgid "Discs"
+msgstr "Δίσκοι"
+
+msgid "Dismiss"
+msgstr "Απόρριψη"
+
+msgid "Dock"
+msgstr "Γραμμή εργαλείων"
+
+msgid "Documents"
+msgstr "Έγγραφα"
+
+msgid "Done"
+msgstr "Τέλος"
+
+msgid "Doubling"
+msgstr "Διπλασιασμός"
+
+msgid "Down"
+msgstr "Κάτω"
+
+msgid "Download"
+msgstr "Λήψη"
+
+msgid "Downloads"
+msgstr "Λήψεις"
+
+msgid "Drama"
+msgstr "Δράμα"
+
+msgid "Drift"
+msgstr "Παράσυρση"
+
+msgid "Drugs"
+msgstr "Ναρκωτικά"
+
+msgid "Each song the same"
+msgstr "Κάθε τραγούδι ίδιο"
+
+msgid "Earlier"
+msgstr "Παλαιότερα"
+
+msgid "Echo"
+msgstr "Ηχώ"
+
+msgid "Echo repeats"
+msgstr "Επαναλήψεις ηχούς"
+
+msgid "Echo time"
+msgstr "Χρόνος ηχούς"
+
+msgid "Edit"
+msgstr "Επεξεργασία"
+
+msgid "Eject"
+msgstr "Εξαγωγή"
+
+msgid "Empty"
+msgstr "Κενό"
+
+msgid "End party"
+msgstr "Τέλος πάρτι"
+
+msgid "End party for everyone"
+msgstr "Τέλος πάρτι για όλους"
+
+msgid "English"
+msgstr "Αγγλικά"
+
+msgid "Episode"
+msgstr "Επεισόδιο"
+
+msgid "Errors"
+msgstr "Σφάλματα"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Εξισορροπεί τα δυνατά και τα σιγανά σημεία"
+
+msgid "Every library"
+msgstr "Κάθε βιβλιοθήκη"
+
+msgid "Everyone"
+msgstr "Όλοι"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Όλοι μπορούν να παίζουν, να κάνουν παύση και να μετακινούνται"
+
+msgid "Everything"
+msgstr "Όλα"
+
+msgid "Everything else"
+msgstr "Όλα τα άλλα"
+
+msgid "Failed"
+msgstr "Απέτυχε"
+
+msgid "Favorite"
+msgstr "Αγαπημένο"
+
+msgid "Favorites"
+msgstr "Αγαπημένα"
+
+msgid "Female vocal, high"
+msgstr "Γυναικεία φωνή, ψηλά"
+
+msgid "Female vocal, low"
+msgstr "Γυναικεία φωνή, χαμηλά"
+
+msgid "Female vocal, medium"
+msgstr "Γυναικεία φωνή, μεσαία"
+
+msgid "File"
+msgstr "Αρχείο"
+
+msgid "Files"
+msgstr "Αρχεία"
+
+msgid "Fill the screen"
+msgstr "Γέμισμα οθόνης"
+
+msgid "Find"
+msgstr "Εύρεση"
+
+msgid "Fit"
+msgstr "Προσαρμογή"
+
+msgid "Flashing lights"
+msgstr "Αναβοσβήνοντα φώτα"
+
+msgid "Floating"
+msgstr "Αιωρούμενο"
+
+msgid "Flower"
+msgstr "Λουλούδι"
+
+msgid "Folder"
+msgstr "Φάκελος"
+
+msgid "Folders"
+msgstr "Φάκελοι"
+
+msgid "Follow along"
+msgstr "Παρακολούθηση"
+
+msgid "Follow the server"
+msgstr "Όπως ο διακομιστής"
+
+msgid "Follows the theme"
+msgstr "Ακολουθεί το θέμα"
+
+msgid "For everyone"
+msgstr "Για όλους"
+
+msgid "Forced"
+msgstr "Αναγκαστικοί"
+
+msgid "Forgotten password?"
+msgstr "Ξεχάσατε τον κωδικό πρόσβασης;"
+
+msgid "Forward 30 seconds"
+msgstr "Μπροστά 30 δευτερόλεπτα"
+
+msgid "Frame"
+msgstr "Καρέ"
+
+msgid "Free to choose"
+msgstr "Ελεύθερη επιλογή"
+
+msgid "Frightening scenes"
+msgstr "Τρομακτικές σκηνές"
+
+msgid "From"
+msgstr "Από"
+
+msgid "From a small room to a hall"
+msgstr "Από ένα μικρό δωμάτιο ως μια αίθουσα"
+
+msgid "From the start"
+msgstr "Από την αρχή"
+
+msgid "Full guide"
+msgstr "Πλήρης οδηγός"
+
+msgid "Full quality"
+msgstr "Πλήρης ποιότητα"
+
+msgid "Full screen"
+msgstr "Πλήρης οθόνη"
+
+msgid "Fullscreen"
+msgstr "Πλήρης οθόνη"
+
+msgid "Game"
+msgstr "Παιχνίδι"
+
+msgid "Gamepad"
+msgstr "Χειριστήριο παιχνιδιών"
+
+msgid "Games"
+msgstr "Παιχνίδια"
+
+msgid "Genres"
+msgstr "Είδη"
+
+msgid "Genres and tags"
+msgstr "Είδη και ετικέτες"
+
+msgid "Get a new code"
+msgstr "Λήψη νέου κωδικού"
+
+msgid "Go back in"
+msgstr "Επιστροφή"
+
+msgid "Go to album"
+msgstr "Μετάβαση στο άλμπουμ"
+
+msgid "Go to artist"
+msgstr "Μετάβαση στον καλλιτέχνη"
+
+msgid "Green"
+msgstr "Πράσινο"
+
+msgid "Grid"
+msgstr "Πλέγμα"
+
+msgid "Guest"
+msgstr "Επισκέπτης"
+
+msgid "Guide"
+msgstr "Οδηγός"
+
+msgid "Heart"
+msgstr "Καρδιά"
+
+msgid "Help"
+msgstr "Βοήθεια"
+
+msgid "Hidden"
+msgstr "Κρυφό"
+
+msgid "Hide"
+msgstr "Απόκρυψη"
+
+msgid "Hide controls after"
+msgstr "Απόκρυψη χειριστηρίων μετά από"
+
+msgid "Hide the controls after"
+msgstr "Απόκρυψη των χειριστηρίων μετά από"
+
+msgid "Hints"
+msgstr "Υποδείξεις"
+
+msgid "History"
+msgstr "Ιστορικό"
+
+msgid "Hold OK"
+msgstr "Κρατήστε πατημένο το OK"
+
+msgid "Home"
+msgstr "Αρχική"
+
+msgid "Home and End"
+msgstr "Home και End"
+
+msgid "How"
+msgstr "Πώς"
+
+msgid "How it looks"
+msgstr "Πώς φαίνεται"
+
+msgid "How long before it comes back"
+msgstr "Πόσο αργεί να επιστρέψει"
+
+msgid "How loud the echo is"
+msgstr "Πόσο δυνατή είναι η ηχώ"
+
+msgid "How much each echo echoes again"
+msgstr "Πόσο αντηχεί ξανά κάθε ηχώ"
+
+msgid "How this is playing"
+msgstr "Πώς παίζει αυτό"
+
+msgid "How to update"
+msgstr "Πώς να κάνετε ενημέρωση"
+
+msgid "Huge"
+msgstr "Τεράστιο"
+
+msgid "I've saved them"
+msgstr "Τους αποθήκευσα"
+
+msgid "Import"
+msgstr "Εισαγωγή"
+
+msgid "In the menu"
+msgstr "Στο μενού"
+
+msgid "In the middle"
+msgstr "Στη μέση"
+
+msgid "Info"
+msgstr "Πληροφορίες"
+
+msgid "Initials"
+msgstr "Αρχικά"
+
+msgid "Intro"
+msgstr "Εισαγωγή"
+
+msgid "Invite"
+msgstr "Πρόσκληση"
+
+msgid "Invite someone"
+msgstr "Πρόσκληση σε κάποιον"
+
+msgid "Invited"
+msgstr "Προσκλήθηκε"
+
+msgid "Japanese"
+msgstr "Ιαπωνικά"
+
+msgid "Join"
+msgstr "Συμμετοχή"
+
+msgid "Join with a code"
+msgstr "Συμμετοχή με κωδικό"
+
+msgid "Just now"
+msgstr "Μόλις τώρα"
+
+msgid "Karaoke"
+msgstr "Καραόκε"
+
+msgid "Keep it"
+msgstr "Διατήρηση"
+
+msgid "Keep watching"
+msgstr "Συνεχίστε να βλέπετε"
+
+msgid "Key"
+msgstr "Κλειδί"
+
+msgid "Keyboard"
+msgstr "Πληκτρολόγιο"
+
+msgid "Keyboard shortcuts"
+msgstr "Συντομεύσεις πληκτρολογίου"
+
+msgid "Keys"
+msgstr "Πλήκτρα"
+
+msgid "Kids"
+msgstr "Παιδιά"
+
+msgid "Kids profiles"
+msgstr "Παιδικά προφίλ"
+
+msgid "Kind of profile"
+msgstr "Είδος προφίλ"
+
+msgid "LOADING"
+msgstr "ΦΟΡΤΩΣΗ"
+
+msgid "Language"
+msgstr "Γλώσσα"
+
+msgid "Large"
+msgstr "Μεγάλο"
+
+msgid "Larger"
+msgstr "Μεγαλύτερο"
+
+msgid "Larger preview"
+msgstr "Μεγαλύτερη προεπισκόπηση"
+
+msgid "Last channel"
+msgstr "Προηγούμενο κανάλι"
+
+msgid "Later"
+msgstr "Αργότερα"
+
+msgid "Layout"
+msgstr "Διάταξη"
+
+msgid "Leave"
+msgstr "Έξοδος"
+
+msgid "Leave TV mode"
+msgstr "Έξοδος από τη Λειτουργία TV"
+
+msgid "Leave full screen"
+msgstr "Έξοδος από πλήρη οθόνη"
+
+msgid "Left"
+msgstr "Αριστερά"
+
+msgid "Left or right of center"
+msgstr "Αριστερά ή δεξιά του κέντρου"
+
+msgid "Legal notice"
+msgstr "Νομική σημείωση"
+
+msgid "Less"
+msgstr "Λιγότερα"
+
+msgid "Let other devices play here"
+msgstr "Να μπορούν άλλες συσκευές να παίζουν εδώ"
+
+msgid "Letters"
+msgstr "Γράμματα"
+
+msgid "Libraries"
+msgstr "Βιβλιοθήκες"
+
+msgid "Library"
+msgstr "Βιβλιοθήκη"
+
+msgid "Library health"
+msgstr "Υγεία βιβλιοθήκης"
+
+msgid "Light"
+msgstr "Φωτεινό"
+
+msgid "Like"
+msgstr "Μου αρέσει"
+
+msgid "Liked"
+msgstr "Αγαπημένα"
+
+msgid "Limits"
+msgstr "Όρια"
+
+msgid "Link"
+msgstr "Σύνδεσμος"
+
+msgid "List"
+msgstr "Λίστα"
+
+msgid "Listening"
+msgstr "Σε ακρόαση"
+
+msgid "Live TV"
+msgstr "Ζωντανή TV"
+
+msgid "Load state"
+msgstr "Φόρτωση κατάστασης"
+
+msgid "Loading"
+msgstr "Φόρτωση"
+
+msgid "Loading…"
+msgstr "Φόρτωση…"
+
+msgid "Look"
+msgstr "Εμφάνιση"
+
+msgid "Looking for the words…"
+msgstr "Αναζήτηση στίχων…"
+
+msgid "Looking…"
+msgstr "Αναζήτηση…"
+
+msgid "Low cut"
+msgstr "Αποκοπή χαμηλών"
+
+msgid "Low vocal, high"
+msgstr "Βαθιά φωνή, ψηλά"
+
+msgid "Low vocal, low"
+msgstr "Βαθιά φωνή, χαμηλά"
+
+msgid "Low vocal, medium"
+msgstr "Βαθιά φωνή, μεσαία"
+
+msgid "Lyrics"
+msgstr "Στίχοι"
+
+msgid "Lyrics and karaoke"
+msgstr "Στίχοι και καραόκε"
+
+msgid "Made for you"
+msgstr "Για εσάς"
+
+msgid "Main"
+msgstr "Κύρια"
+
+msgid "Make a link"
+msgstr "Δημιουργία συνδέσμου"
+
+msgid "Make host"
+msgstr "Ορισμός ως οικοδεσπότη"
+
+msgid "Mark as not watched"
+msgstr "Σήμανση ως μη προβεβλημένο"
+
+msgid "Mark as watched"
+msgstr "Σήμανση ως προβεβλημένο"
+
+msgid "May"
+msgstr "Μάι"
+
+msgid "Media"
+msgstr "Πολυμέσα"
+
+msgid "Medium"
+msgstr "Μεσαίο"
+
+msgid "Menu"
+msgstr "Μενού"
+
+msgid "Menus and panels"
+msgstr "Μενού και πίνακες"
+
+msgid "Messages"
+msgstr "Μηνύματα"
+
+msgid "Mid-range vocal, high"
+msgstr "Μεσαία φωνή, ψηλά"
+
+msgid "Mid-range vocal, low"
+msgstr "Μεσαία φωνή, χαμηλά"
+
+msgid "Mid-range vocal, medium"
+msgstr "Μεσαία φωνή, μεσαία"
+
+msgid "Mini"
+msgstr "Μίνι"
+
+msgid "Mini guide"
+msgstr "Μίνι οδηγός"
+
+msgid "Mini player"
+msgstr "Μίνι πρόγραμμα αναπαραγωγής"
+
+msgid "Mix"
+msgstr "Μίξη"
+
+msgid "Module protection"
+msgstr "Προστασία μονάδων"
+
+msgid "Modules"
+msgstr "Μονάδες"
+
+msgid "Mono"
+msgstr "Μονοφωνικό"
+
+msgid "Moon"
+msgstr "Φεγγάρι"
+
+msgid "More"
+msgstr "Περισσότερα"
+
+msgid "More info"
+msgstr "Περισσότερες πληροφορίες"
+
+msgid "Most played"
+msgstr "Πιο πολυπαιγμένα"
+
+msgid "Move here"
+msgstr "Μεταφορά εδώ"
+
+msgid "Move it"
+msgstr "Μετακίνηση"
+
+msgid "Movie"
+msgstr "Ταινία"
+
+msgid "Movies"
+msgstr "Ταινίες"
+
+msgid "Music"
+msgstr "Μουσική"
+
+msgid "Mute"
+msgstr "Σίγαση"
+
+msgid "Mute or unmute"
+msgstr "Σίγαση ή κατάργηση σίγασης"
+
+msgid "Name"
+msgstr "Όνομα"
+
+msgid "Name (optional)"
+msgstr "Όνομα (προαιρετικό)"
+
+msgid "Name and logo"
+msgstr "Όνομα και λογότυπο"
+
+msgid "Name and username"
+msgstr "Όνομα και όνομα χρήστη"
+
+msgid "Name to sign in with"
+msgstr "Όνομα σύνδεσης"
+
+msgid "Needs a look"
+msgstr "Θέλει έλεγχο"
+
+msgid "Network"
+msgstr "Δίκτυο"
+
+msgid "Never"
+msgstr "Ποτέ"
+
+msgid "New"
+msgstr "Νέο"
+
+msgid "New album"
+msgstr "Νέο άλμπουμ"
+
+msgid "New here"
+msgstr "Νέο εδώ"
+
+msgid "New password"
+msgstr "Νέος κωδικός"
+
+msgid "New playlist"
+msgstr "Νέα λίστα αναπαραγωγής"
+
+msgid "New sign-ins"
+msgstr "Νέες συνδέσεις"
+
+msgid "New titles"
+msgstr "Νέοι τίτλοι"
+
+msgid "Next"
+msgstr "Επόμενο"
+
+msgid "Next channel"
+msgstr "Επόμενο κανάλι"
+
+msgid "Next chapter"
+msgstr "Επόμενο κεφάλαιο"
+
+msgid "Next episode"
+msgstr "Επόμενο επεισόδιο"
+
+msgid "Next line"
+msgstr "Επόμενη γραμμή"
+
+msgid "No"
+msgstr "Όχι"
+
+msgid "No age limit"
+msgstr "Χωρίς όριο ηλικίας"
+
+msgid "No language found"
+msgstr "Δεν βρέθηκε γλώσσα"
+
+msgid "No limit"
+msgstr "Χωρίς όριο"
+
+msgid "None"
+msgstr "Κανένα"
+
+msgid "Normal"
+msgstr "Κανονικό"
+
+msgid "Not before"
+msgstr "Όχι πριν από"
+
+msgid "Not connected"
+msgstr "Χωρίς σύνδεση"
+
+msgid "Not known"
+msgstr "Άγνωστο"
+
+msgid "Not now"
+msgstr "Όχι τώρα"
+
+msgid "Not set"
+msgstr "Δεν έχει οριστεί"
+
+msgid "Note"
+msgstr "Σημείωση"
+
+msgid "Notes"
+msgstr "Σημειώσεις"
+
+msgid "Nothing"
+msgstr "Τίποτα"
+
+msgid "Nothing is playing there."
+msgstr "Δεν παίζει τίποτα εκεί."
+
+msgid "Nothing playing"
+msgstr "Δεν παίζει τίποτα"
+
+msgid "Notifications"
+msgstr "Ειδοποιήσεις"
+
+msgid "Now"
+msgstr "Τώρα"
+
+msgid "Now playing"
+msgstr "Παίζει τώρα"
+
+msgid "Nudity"
+msgstr "Γυμνό"
+
+msgid "Numbers"
+msgstr "Αριθμοί"
+
+msgid "Off"
+msgstr "Ανενεργό"
+
+msgid "On"
+msgstr "Ενεργό"
+
+msgid "On a computer"
+msgstr "Σε υπολογιστή"
+
+msgid "On this device"
+msgstr "Σε αυτή τη συσκευή"
+
+msgid "Only the host controls this watch party."
+msgstr "Μόνο ο οικοδεσπότης ελέγχει αυτή την κοινή προβολή."
+
+msgid "Open"
+msgstr "Άνοιγμα"
+
+msgid "Open settings"
+msgstr "Άνοιγμα ρυθμίσεων"
+
+msgid "Options"
+msgstr "Επιλογές"
+
+msgid "Orange"
+msgstr "Πορτοκαλί"
+
+msgid "Order"
+msgstr "Σειρά"
+
+msgid "Original"
+msgstr "Πρωτότυπο"
+
+msgid "Other languages"
+msgstr "Άλλες γλώσσες"
+
+msgid "Other versions"
+msgstr "Άλλες εκδόσεις"
+
+msgid "Other ways to sign in"
+msgstr "Άλλοι τρόποι σύνδεσης"
+
+msgid "Outline"
+msgstr "Περίγραμμα"
+
+msgid "Over-under"
+msgstr "Πάνω-κάτω"
+
+msgid "Overall level"
+msgstr "Συνολική στάθμη"
+
+msgid "Page"
+msgstr "Σελίδα"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up και Page Down"
+
+msgid "Pages"
+msgstr "Σελίδες"
+
+msgid "Pan"
+msgstr "Πανόραμα"
+
+msgid "Paper"
+msgstr "Χαρτί"
+
+msgid "Parents' PIN"
+msgstr "PIN γονέων"
+
+msgid "Part skipped"
+msgstr "Το μέρος παραλείφθηκε"
+
+msgid "Party"
+msgstr "Πάρτι"
+
+msgid "Password"
+msgstr "Κωδικός πρόσβασης"
+
+msgid "Pause"
+msgstr "Παύση"
+
+msgid "Paused"
+msgstr "Σε παύση"
+
+msgid "Paw"
+msgstr "Πατούσα"
+
+msgid "People"
+msgstr "Άτομα"
+
+msgid "People and parental limits"
+msgstr "Άτομα και γονικοί περιορισμοί"
+
+msgid "Person"
+msgstr "Πρόσωπο"
+
+msgid "Phone"
+msgstr "Τηλέφωνο"
+
+msgid "Photo"
+msgstr "Φωτογραφία"
+
+msgid "Photos"
+msgstr "Φωτογραφίες"
+
+msgid "Picture"
+msgstr "Εικόνα"
+
+msgid "Picture in picture"
+msgstr "Εικόνα σε εικόνα"
+
+msgid "Picture quality"
+msgstr "Ποιότητα εικόνας"
+
+msgid "Pictures"
+msgstr "Εικόνες"
+
+msgid "Pin"
+msgstr "Καρφίτσωμα"
+
+msgid "Pink"
+msgstr "Ροζ"
+
+msgid "Place"
+msgstr "Τοποθεσία"
+
+msgid "Plain"
+msgstr "Απλό"
+
+msgid "Planet"
+msgstr "Πλανήτης"
+
+msgid "Play"
+msgstr "Αναπαραγωγή"
+
+msgid "Play from the start"
+msgstr "Αναπαραγωγή από την αρχή"
+
+msgid "Play here"
+msgstr "Αναπαραγωγή εδώ"
+
+msgid "Play movie"
+msgstr "Αναπαραγωγή ταινίας"
+
+msgid "Play now"
+msgstr "Αναπαραγωγή τώρα"
+
+msgid "Play on another device"
+msgstr "Αναπαραγωγή σε άλλη συσκευή"
+
+msgid "Play on…"
+msgstr "Αναπαραγωγή σε…"
+
+msgid "Play or pause"
+msgstr "Αναπαραγωγή ή παύση"
+
+msgid "Play the song"
+msgstr "Αναπαραγωγή τραγουδιού"
+
+msgid "Play this album"
+msgstr "Αναπαραγωγή αυτού του άλμπουμ"
+
+msgid "Playback speed"
+msgstr "Ταχύτητα αναπαραγωγής"
+
+msgid "Player"
+msgstr "Πρόγραμμα αναπαραγωγής"
+
+msgid "Playing"
+msgstr "Αναπαραγωγή"
+
+msgid "Playing now"
+msgstr "Παίζει τώρα"
+
+msgid "Playing on other devices"
+msgstr "Αναπαραγωγή σε άλλες συσκευές"
+
+msgid "Playing on this device"
+msgstr "Αναπαράγεται σε αυτή τη συσκευή"
+
+msgid "Playing something"
+msgstr "Παίζει κάτι"
+
+msgid "Podcasts"
+msgstr "Podcast"
+
+msgid "Position"
+msgstr "Θέση"
+
+msgid "Presence"
+msgstr "Παρουσία"
+
+msgid "Presets"
+msgstr "Προεπιλογές"
+
+msgid "Prev"
+msgstr "Προηγ."
+
+msgid "Preview"
+msgstr "Προεπισκόπηση"
+
+msgid "Previous"
+msgstr "Προηγούμενο"
+
+msgid "Previous chapter"
+msgstr "Προηγούμενο κεφάλαιο"
+
+msgid "Previous line"
+msgstr "Προηγούμενη γραμμή"
+
+msgid "Purple"
+msgstr "Μωβ"
+
+msgid "Put back"
+msgstr "Επαναφορά"
+
+msgid "Put it back"
+msgstr "Επαναφορά"
+
+msgid "Quality"
+msgstr "Ποιότητα"
+
+msgid "Quality: picture size and data"
+msgstr "Ποιότητα: μέγεθος εικόνας και δεδομένα"
+
+msgid "Queue"
+msgstr "Ουρά"
+
+msgid "Quick version"
+msgstr "Γρήγορη έκδοση"
+
+msgid "Radio"
+msgstr "Ραδιόφωνο"
+
+msgid "Range"
+msgstr "Εύρος"
+
+msgid "Reaching your server away from home"
+msgstr "Πρόσβαση στον διακομιστή σας εκτός σπιτιού"
+
+msgid "Read"
+msgstr "Ανάγνωση"
+
+msgid "Reader"
+msgstr "Αναγνώστης"
+
+msgid "Reading the file…"
+msgstr "Ανάγνωση του αρχείου…"
+
+msgid "Ready"
+msgstr "Έτοιμο"
+
+msgid "Recap"
+msgstr "Ανακεφαλαίωση"
+
+msgid "Recent"
+msgstr "Πρόσφατα"
+
+msgid "Recently played"
+msgstr "Παίχτηκαν πρόσφατα"
+
+msgid "Recommended"
+msgstr "Προτεινόμενα"
+
+msgid "Reconnecting…"
+msgstr "Επανασύνδεση…"
+
+msgid "Record"
+msgstr "Εγγραφή"
+
+msgid "Record every airing"
+msgstr "Εγγραφή κάθε προβολής"
+
+msgid "Record in its sleeve"
+msgstr "Δίσκος στο εξώφυλλό του"
+
+msgid "Record player"
+msgstr "Πικάπ"
+
+msgid "Recording"
+msgstr "Εγγραφή"
+
+msgid "Recordings"
+msgstr "Εγγραφές"
+
+msgid "Red"
+msgstr "Κόκκινο"
+
+msgid "Redo"
+msgstr "Επανάληψη"
+
+msgid "Refresh"
+msgstr "Ανανέωση"
+
+msgid "Refuse"
+msgstr "Απόρριψη"
+
+msgid "Remote"
+msgstr "Τηλεχειριστήριο"
+
+msgid "Remote style"
+msgstr "Στυλ τηλεχειριστηρίου"
+
+msgid "Remove"
+msgstr "Αφαίρεση"
+
+msgid "Remove it"
+msgstr "Αφαίρεση"
+
+msgid "Remove the logo"
+msgstr "Αφαίρεση λογότυπου"
+
+msgid "Removed"
+msgstr "Αφαιρέθηκε"
+
+msgid "Rename"
+msgstr "Μετονομασία"
+
+msgid "Repeat"
+msgstr "Επανάληψη"
+
+msgid "Replace"
+msgstr "Αντικατάσταση"
+
+msgid "Report"
+msgstr "Αναφορά"
+
+msgid "Reset"
+msgstr "Επαναφορά"
+
+msgid "Restart"
+msgstr "Επανεκκίνηση"
+
+msgid "Restart now"
+msgstr "Επανεκκίνηση τώρα"
+
+msgid "Results"
+msgstr "Αποτελέσματα"
+
+msgid "Resume"
+msgstr "Συνέχεια"
+
+msgid "Retry"
+msgstr "Επανάληψη"
+
+msgid "Return"
+msgstr "Πίσω"
+
+msgid "Reverb"
+msgstr "Αντήχηση"
+
+msgid "Rewind"
+msgstr "Επαναφορά πίσω"
+
+msgid "Rewrapped"
+msgstr "Επανασυσκευασμένο"
+
+msgid "Right"
+msgstr "Δεξιά"
+
+msgid "Rocket"
+msgstr "Πύραυλος"
+
+msgid "Room for the voice"
+msgstr "Χώρος για τη φωνή"
+
+msgid "Room size"
+msgstr "Μέγεθος χώρου"
+
+msgid "Round"
+msgstr "Στρογγυλές"
+
+msgid "Running"
+msgstr "Σε εκτέλεση"
+
+msgid "Save"
+msgstr "Αποθήκευση"
+
+msgid "Save state"
+msgstr "Αποθήκευση κατάστασης"
+
+msgid "Save the queue as a playlist"
+msgstr "Αποθήκευση της ουράς ως λίστα αναπαραγωγής"
+
+msgid "Save this view"
+msgstr "Αποθήκευση αυτής της προβολής"
+
+msgid "Saved"
+msgstr "Αποθηκεύτηκε"
+
+msgid "Saving…"
+msgstr "Αποθήκευση…"
+
+msgid "Scan"
+msgstr "Σάρωση"
+
+msgid "Scan a QR code"
+msgstr "Σάρωση κωδικού QR"
+
+msgid "Scan again"
+msgstr "Νέα σάρωση"
+
+msgid "Scenes"
+msgstr "Σκηνές"
+
+msgid "Screen"
+msgstr "Οθόνη"
+
+msgid "Screen time"
+msgstr "Χρόνος οθόνης"
+
+msgid "Screen time is over"
+msgstr "Ο χρόνος οθόνης τελείωσε"
+
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgid "Search for lyrics"
+msgstr "Αναζήτηση στίχων"
+
+msgid "Search languages"
+msgstr "Αναζήτηση γλωσσών"
+
+msgid "Search settings"
+msgstr "Αναζήτηση ρυθμίσεων"
+
+msgid "Season"
+msgstr "Σεζόν"
+
+msgid "See-through"
+msgstr "Διαφάνεια"
+
+msgid "Seek bar"
+msgstr "Γραμμή προόδου"
+
+msgid "Select"
+msgstr "Επιλογή"
+
+msgid "Separated"
+msgstr "Διαχωρισμένο"
+
+msgid "Server"
+msgstr "Διακομιστής"
+
+msgid "Server address"
+msgstr "Διεύθυνση διακομιστή"
+
+msgid "Server update"
+msgstr "Ενημέρωση διακομιστή"
+
+msgid "Set"
+msgstr "Ορισμός"
+
+msgid "Set it up"
+msgstr "Ρύθμιση"
+
+msgid "Set now"
+msgstr "Ορισμένο τώρα"
+
+msgid "Set up"
+msgstr "Ρύθμιση"
+
+msgid "Setting"
+msgstr "Ρύθμιση"
+
+msgid "Settings"
+msgstr "Ρυθμίσεις"
+
+msgid "Sex"
+msgstr "Σεξ"
+
+msgid "Share"
+msgstr "Κοινοποίηση"
+
+msgid "Share links"
+msgstr "Σύνδεσμοι κοινοποίησης"
+
+msgid "Shared"
+msgstr "Κοινόχρηστο"
+
+msgid "Sharing"
+msgstr "Κοινοποίηση"
+
+msgid "Show"
+msgstr "Εμφάνιση"
+
+msgid "Show everything"
+msgstr "Εμφάνιση όλων"
+
+msgid "Show more"
+msgstr "Εμφάνιση περισσότερων"
+
+msgid "Show or hide the remote"
+msgstr "Εμφάνιση ή απόκρυψη του τηλεχειριστηρίου"
+
+msgid "Shown"
+msgstr "Εμφανίζεται"
+
+msgid "Shows"
+msgstr "Σειρές"
+
+msgid "Shuffle"
+msgstr "Τυχαία σειρά"
+
+msgid "Side by side"
+msgstr "Δίπλα-δίπλα"
+
+msgid "Side menu"
+msgstr "Πλαϊνό μενού"
+
+msgid "Sidebar"
+msgstr "Πλαϊνή στήλη"
+
+msgid "Sign in"
+msgstr "Σύνδεση"
+
+msgid "Sign in with your phone"
+msgstr "Σύνδεση με το τηλέφωνό σας"
+
+msgid "Sign it in"
+msgstr "Σύνδεσή της"
+
+msgid "Sign it in as"
+msgstr "Σύνδεσή της ως"
+
+msgid "Sign out"
+msgstr "Αποσύνδεση"
+
+msgid "Sign-in"
+msgstr "Σύνδεση"
+
+msgid "Sign-in and security"
+msgstr "Σύνδεση και ασφάλεια"
+
+msgid "Signed in"
+msgstr "Συνδεδεμένος"
+
+msgid "Signing in"
+msgstr "Σύνδεση"
+
+msgid "Simple"
+msgstr "Απλό"
+
+msgid "Size"
+msgstr "Μέγεθος"
+
+msgid "Skip"
+msgstr "Παράλειψη"
+
+msgid "Skip by itself"
+msgstr "Παράλειψη μόνο του"
+
+msgid "Skip credits"
+msgstr "Παράλειψη τίτλων τέλους"
+
+msgid "Skipped"
+msgstr "Παραλείφθηκε"
+
+msgid "Skipping"
+msgstr "Παράλειψη"
+
+msgid "Sleep timer"
+msgstr "Χρονοδιακόπτης ύπνου"
+
+msgid "Slower or faster"
+msgstr "Πιο αργά ή πιο γρήγορα"
+
+msgid "Small"
+msgstr "Μικρό"
+
+msgid "Smaller"
+msgstr "Μικρότερο"
+
+msgid "Smaller preview"
+msgstr "Μικρότερη προεπισκόπηση"
+
+msgid "Something went wrong."
+msgstr "Κάτι πήγε στραβά."
+
+msgid "Something you can't see"
+msgstr "Κάτι που δεν μπορείτε να δείτε"
+
+msgid "Song"
+msgstr "Τραγούδι"
+
+msgid "Sound"
+msgstr "Ήχος"
+
+msgid "Sound off"
+msgstr "Ήχος ανενεργός"
+
+msgid "Sound on"
+msgstr "Ήχος ενεργός"
+
+msgid "Space"
+msgstr "Κενό"
+
+msgid "Space or K"
+msgstr "Διάστημα ή K"
+
+msgid "Spacious"
+msgstr "Ευρύχωρο"
+
+msgid "Speed"
+msgstr "Ταχύτητα"
+
+msgid "Square"
+msgstr "Τετράγωνη"
+
+msgid "Stack"
+msgstr "Στοίβα"
+
+msgid "Standard"
+msgstr "Τυπικό"
+
+msgid "Star"
+msgstr "Αστέρι"
+
+msgid "Start"
+msgstr "Έναρξη"
+
+msgid "Start a listening party"
+msgstr "Έναρξη κοινής ακρόασης"
+
+msgid "Start a station from this song"
+msgstr "Έναρξη σταθμού από αυτό το τραγούδι"
+
+msgid "Start a watch party"
+msgstr "Έναρξη κοινής προβολής"
+
+msgid "Start again"
+msgstr "Ξανά από την αρχή"
+
+msgid "Start early"
+msgstr "Έναρξη νωρίτερα"
+
+msgid "Start over"
+msgstr "Από την αρχή"
+
+msgid "Stereo"
+msgstr "Στερεοφωνικό"
+
+msgid "Stop"
+msgstr "Διακοπή"
+
+msgid "Streaming"
+msgstr "Ροή"
+
+msgid "Strong language"
+msgstr "Χυδαία γλώσσα"
+
+msgid "Style"
+msgstr "Στυλ"
+
+msgid "Subtitle size"
+msgstr "Μέγεθος υποτίτλων"
+
+msgid "Subtitles"
+msgstr "Υπότιτλοι"
+
+msgid "Sun"
+msgstr "Ήλιος"
+
+msgid "Switch profile"
+msgstr "Αλλαγή προφίλ"
+
+msgid "System"
+msgstr "Σύστημα"
+
+msgid "TV guide"
+msgstr "Οδηγός προγράμματος"
+
+msgid "TV mode"
+msgstr "Λειτουργία TV"
+
+msgid "TV shows"
+msgstr "Σειρές"
+
+msgid "Tabs"
+msgstr "Καρτέλες"
+
+msgid "Tags"
+msgstr "Ετικέτες"
+
+msgid "Take all back"
+msgstr "Ανάκληση όλων"
+
+msgid "Taken"
+msgstr "Λήψη"
+
+msgid "Taken back"
+msgstr "Αναιρέθηκε"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Αφαιρεί βουητό και ανάσες κάτω από αυτό το σημείο"
+
+msgid "Teal"
+msgstr "Γαλαζοπράσινο"
+
+msgid "Technical details"
+msgstr "Τεχνικές λεπτομέρειες"
+
+msgid "Testing"
+msgstr "Δοκιμαστικό"
+
+msgid "Text"
+msgstr "Κείμενο"
+
+msgid "That didn't work"
+msgstr "Δεν λειτούργησε"
+
+msgid "That didn’t work."
+msgstr "Αυτό δεν λειτούργησε."
+
+msgid "That password isn't right."
+msgstr "Αυτός ο κωδικός δεν είναι σωστός."
+
+msgid "The look's own"
+msgstr "Το θέμα της εμφάνισης"
+
+msgid "The low end of the music"
+msgstr "Τα χαμηλά της μουσικής"
+
+msgid "The low end of the voice"
+msgstr "Τα χαμηλά της φωνής"
+
+msgid "The parents' PIN"
+msgstr "Το PIN γονέων"
+
+msgid "The sound of a room"
+msgstr "Ο ήχος ενός χώρου"
+
+msgid "The top of the music"
+msgstr "Τα πρίμα της μουσικής"
+
+msgid "Their password"
+msgstr "Ο κωδικός πρόσβασής τους"
+
+msgid "Theme"
+msgstr "Θέμα"
+
+msgid "Themes"
+msgstr "Θέματα"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Αυτή η εφαρμογή συνδέεται με έναν διακομιστή που λειτουργεί ο κάτοχός του. Ό,τι υπάρχει σε αυτόν τον διακομιστή είναι δικό του, όχι του έργου WittyMediaServer: το έργο, οι συνεισφέροντες και οι συνεργάτες του δεν το παρέχουν, δεν το φιλοξενούν, δεν το εγκρίνουν και δεν το ελέγχουν."
+
+msgid "This device"
+msgstr "Αυτή η συσκευή"
+
+msgid "This device can't do that."
+msgstr "Αυτή η συσκευή δεν μπορεί να το κάνει αυτό."
+
+msgid "This disc"
+msgstr "Αυτός ο δίσκος"
+
+msgid "This disc has no menus"
+msgstr "Αυτός ο δίσκος δεν έχει μενού"
+
+msgid "This list"
+msgstr "Αυτή η λίστα"
+
+msgid "This page"
+msgstr "Αυτή η σελίδα"
+
+msgid "This server"
+msgstr "Αυτός ο διακομιστής"
+
+msgid "This song has no words"
+msgstr "Αυτό το τραγούδι δεν έχει στίχους"
+
+msgid "Title"
+msgstr "Τίτλος"
+
+msgid "Title menu"
+msgstr "Μενού τίτλου"
+
+msgid "Titles"
+msgstr "Τίτλοι"
+
+msgid "Today"
+msgstr "Σήμερα"
+
+msgid "Top"
+msgstr "Πάνω"
+
+msgid "Top menu"
+msgstr "Κύριο μενού"
+
+msgid "Top rated"
+msgstr "Κορυφαίες βαθμολογίες"
+
+msgid "Track"
+msgstr "Κομμάτι"
+
+msgid "Transcoding"
+msgstr "Διακωδικοποίηση"
+
+msgid "Treble"
+msgstr "Πρίμα"
+
+msgid "Tree"
+msgstr "Δέντρο"
+
+msgid "Try again"
+msgstr "Δοκιμάστε ξανά"
+
+msgid "Tuning…"
+msgstr "Συντονισμός…"
+
+msgid "Turn it off"
+msgstr "Απενεργοποίηση"
+
+msgid "Turn off"
+msgstr "Απενεργοποίηση"
+
+msgid "Turn on"
+msgstr "Ενεργοποίηση"
+
+msgid "Two-step sign-in"
+msgstr "Σύνδεση δύο βημάτων"
+
+msgid "Two-tone"
+msgstr "Δίχρωμο"
+
+msgid "Type the code from your authenticator app."
+msgstr "Πληκτρολογήστε τον κωδικό από την εφαρμογή ελέγχου ταυτότητας."
+
+msgid "Type your password."
+msgstr "Πληκτρολογήστε τον κωδικό σας."
+
+msgid "Typewriter"
+msgstr "Γραφομηχανή"
+
+msgid "Under More"
+msgstr "Κάτω από Περισσότερα"
+
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgid "Undo changes"
+msgstr "Αναίρεση αλλαγών"
+
+msgid "Undo the last one"
+msgstr "Αναίρεση του τελευταίου"
+
+msgid "Undone"
+msgstr "Αναιρέθηκε"
+
+msgid "Up"
+msgstr "Πάνω"
+
+msgid "Up next"
+msgstr "Ακολουθεί"
+
+msgid "Up one folder"
+msgstr "Ένας φάκελος πάνω"
+
+msgid "Update now"
+msgstr "Ενημέρωση τώρα"
+
+msgid "Updates"
+msgstr "Ενημερώσεις"
+
+msgid "Use a password instead"
+msgstr "Χρήση κωδικού πρόσβασης"
+
+msgid "Use another account"
+msgstr "Σύνδεση με άλλον λογαριασμό"
+
+msgid "Use it"
+msgstr "Χρήση"
+
+msgid "Use this"
+msgstr "Χρήση αυτού"
+
+msgid "Use this folder"
+msgstr "Χρήση αυτού του φακέλου"
+
+msgid "Use this gradient"
+msgstr "Χρήση αυτής της διαβάθμισης"
+
+msgid "Version"
+msgstr "Έκδοση"
+
+msgid "Video"
+msgstr "Βίντεο"
+
+msgid "Video version"
+msgstr "Έκδοση βίντεο"
+
+msgid "Videos"
+msgstr "Βίντεο"
+
+msgid "View"
+msgstr "Προβολή"
+
+msgid "Viewing settings"
+msgstr "Ρυθμίσεις προβολής"
+
+msgid "Violence"
+msgstr "Βία"
+
+msgid "Visualizer"
+msgstr "Οπτικοποίηση"
+
+msgid "Voice"
+msgstr "Φωνή"
+
+msgid "Voice dynamics and place"
+msgstr "Δυναμική και θέση φωνής"
+
+msgid "Voice echo and reverb"
+msgstr "Ηχώ και αντήχηση φωνής"
+
+msgid "Voice tone"
+msgstr "Χροιά φωνής"
+
+msgid "Volume"
+msgstr "Ένταση"
+
+msgid "Volume leveling"
+msgstr "Εξισορρόπηση έντασης"
+
+msgid "Volume up or down"
+msgstr "Ένταση πάνω ή κάτω"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Αναμονή για όλους όταν κολλάει το βίντεο κάποιου"
+
+msgid "Waiting"
+msgstr "Σε αναμονή"
+
+msgid "Waiting for the server"
+msgstr "Αναμονή για τον διακομιστή"
+
+msgid "Warmth"
+msgstr "Ζεστασιά"
+
+msgid "Watch"
+msgstr "Παρακολούθηση"
+
+msgid "Watch from the start"
+msgstr "Παρακολούθηση από την αρχή"
+
+msgid "Watch parties"
+msgstr "Κοινές προβολές"
+
+msgid "Watch party"
+msgstr "Κοινή προβολή"
+
+msgid "Watch the video"
+msgstr "Δείτε το βίντεο"
+
+msgid "Web address"
+msgstr "Διεύθυνση ιστού"
+
+msgid "Welcome"
+msgstr "Καλώς ήρθατε"
+
+msgid "What they can do"
+msgstr "Τι μπορούν να κάνουν"
+
+msgid "What they see"
+msgstr "Τι βλέπουν"
+
+msgid "What you change there applies on this TV too."
+msgstr "Ό,τι αλλάξετε εκεί ισχύει και σε αυτή την τηλεόραση."
+
+msgid "Where it is"
+msgstr "Πού βρίσκεται"
+
+msgid "Which channels"
+msgstr "Ποια κανάλια"
+
+msgid "White"
+msgstr "Λευκό"
+
+msgid "Who sees it"
+msgstr "Ποιος το βλέπει"
+
+msgid "Who's watching?"
+msgstr "Ποιος βλέπει;"
+
+msgid "Words"
+msgstr "Στίχοι"
+
+msgid "Words on the accent"
+msgstr "Κείμενο πάνω στο χρώμα έμφασης"
+
+msgid "Working…"
+msgstr "Σε εξέλιξη…"
+
+msgid "Year"
+msgstr "Έτος"
+
+msgid "Yellow"
+msgstr "Κίτρινο"
+
+msgid "Yes"
+msgstr "Ναι"
+
+msgid "You"
+msgstr "Εσείς"
+
+msgid "Your device"
+msgstr "Η συσκευή σας"
+
+msgid "Your devices"
+msgstr "Οι συσκευές σας"
+
+msgid "Your links"
+msgstr "Οι σύνδεσμοί σας"
+
+msgid "Your own"
+msgstr "Δικό σας"
+
+msgid "Your own badge is one or two characters."
+msgstr "Το δικό σας έμβλημα έχει έναν ή δύο χαρακτήρες."
+
+msgid "Your own settings"
+msgstr "Δικές σας ρυθμίσεις"
+
+msgid "Your password"
+msgstr "Ο κωδικός πρόσβασής σας"
+
+msgid "Zoom"
+msgstr "Ζουμ"

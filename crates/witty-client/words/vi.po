@@ -1,0 +1,2199 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: vi\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Cổng là số từ 1 đến 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Một giọng thứ hai, trễ một chút, cho âm thanh dày hơn"
+
+msgid "About"
+msgstr "Giới thiệu"
+
+msgid "Above the timeline"
+msgstr "Phía trên dòng thời gian"
+
+msgid "Accent"
+msgstr "Màu nhấn"
+
+msgid "Accent, pointed at"
+msgstr "Màu nhấn, khi trỏ vào"
+
+msgid "Accept"
+msgstr "Chấp nhận"
+
+msgid "Activity"
+msgstr "Hoạt động"
+
+msgid "Activity settings"
+msgstr "Cài đặt hoạt động"
+
+msgid "Add"
+msgstr "Thêm"
+
+msgid "Add a line"
+msgstr "Thêm dòng"
+
+msgid "Add a profile"
+msgstr "Thêm hồ sơ"
+
+msgid "Add one"
+msgstr "Thêm một"
+
+msgid "Add to Watch later"
+msgstr "Thêm vào Xem sau"
+
+msgid "Add to a playlist"
+msgstr "Thêm vào danh sách phát"
+
+msgid "Add to favorites"
+msgstr "Thêm vào yêu thích"
+
+msgid "Added"
+msgstr "Đã thêm"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Tự điều chỉnh theo kết nối và cài đặt của bạn"
+
+msgid "Administrator"
+msgstr "Quản trị viên"
+
+msgid "Adult"
+msgstr "Người lớn"
+
+msgid "Advanced"
+msgstr "Nâng cao"
+
+msgid "Advanced…"
+msgstr "Nâng cao…"
+
+msgid "After this song"
+msgstr "Sau bài hát này"
+
+msgid "Air"
+msgstr "Độ thoáng"
+
+msgid "Album art"
+msgstr "Ảnh bìa album"
+
+msgid "Albums"
+msgstr "Album"
+
+msgid "All"
+msgstr "Tất cả"
+
+msgid "All channels"
+msgstr "Tất cả kênh"
+
+msgid "All of them"
+msgstr "Tất cả"
+
+msgid "Always allow"
+msgstr "Luôn cho phép"
+
+msgid "Always on"
+msgstr "Luôn bật"
+
+msgid "Amber"
+msgstr "Hổ phách"
+
+msgid "Angle"
+msgstr "Góc"
+
+msgid "Arrange the menu"
+msgstr "Sắp xếp menu"
+
+msgid "Artist"
+msgstr "Nghệ sĩ"
+
+msgid "As recorded"
+msgstr "Như bản thu"
+
+msgid "Ask a parent"
+msgstr "Hỏi phụ huynh"
+
+msgid "At home"
+msgstr "Ở nhà"
+
+msgid "At the end"
+msgstr "Ở cuối"
+
+msgid "Audio"
+msgstr "Âm thanh"
+
+msgid "Audio & language"
+msgstr "Âm thanh & ngôn ngữ"
+
+msgid "Audio and language"
+msgstr "Âm thanh và ngôn ngữ"
+
+msgid "Audio description"
+msgstr "Mô tả âm thanh"
+
+msgid "Audiobooks"
+msgstr "Sách nói"
+
+msgid "Auto"
+msgstr "Tự động"
+
+msgid "Automatic"
+msgstr "Tự động"
+
+msgid "Away"
+msgstr "Vắng mặt"
+
+msgid "Away from home"
+msgstr "Khi ra ngoài"
+
+msgid "Back"
+msgstr "Quay lại"
+
+msgid "Back 10 seconds"
+msgstr "Lùi 10 giây"
+
+msgid "Back 15 seconds"
+msgstr "Lùi 15 giây"
+
+msgid "Back to home"
+msgstr "Về trang chủ"
+
+msgid "Back to library"
+msgstr "Quay lại thư viện"
+
+msgid "Back to live"
+msgstr "Quay lại phát trực tiếp"
+
+msgid "Back to the guide"
+msgstr "Quay lại lịch phát sóng"
+
+msgid "Background"
+msgstr "Nền"
+
+msgid "Balanced"
+msgstr "Cân bằng"
+
+msgid "Bars"
+msgstr "Cột"
+
+msgid "Bass"
+msgstr "Âm trầm"
+
+msgid "Behind the player"
+msgstr "Phía sau trình phát"
+
+msgid "Below the timeline"
+msgstr "Phía dưới dòng thời gian"
+
+msgid "Black"
+msgstr "Đen"
+
+msgid "Blue"
+msgstr "Xanh dương"
+
+msgid "Bolt"
+msgstr "Tia sét"
+
+msgid "Book"
+msgstr "Sách"
+
+msgid "Bookmarks"
+msgstr "Dấu trang"
+
+msgid "Books"
+msgstr "Sách"
+
+msgid "Brightness and breath on top"
+msgstr "Độ sáng và hơi thở ở dải cao"
+
+msgid "Brings the words forward"
+msgstr "Đưa lời hát lên trước"
+
+msgid "Button"
+msgstr "Nút"
+
+msgid "Buttons"
+msgstr "Nút"
+
+msgid "Camera"
+msgstr "Máy ảnh"
+
+msgid "Can't reach the server"
+msgstr "Không kết nối được máy chủ"
+
+msgid "Cancel"
+msgstr "Hủy"
+
+msgid "Canceled"
+msgstr "Đã hủy"
+
+msgid "Canvas video"
+msgstr "Video Canvas"
+
+msgid "Can’t reach the server"
+msgstr "Không kết nối được máy chủ"
+
+msgid "Card"
+msgstr "Thẻ"
+
+msgid "Cards and fields"
+msgstr "Thẻ và trường"
+
+msgid "Cassette"
+msgstr "Băng cassette"
+
+msgid "Center"
+msgstr "Giữa"
+
+msgid "Change"
+msgstr "Đổi"
+
+msgid "Change password"
+msgstr "Đổi mật khẩu"
+
+msgid "Change server"
+msgstr "Đổi máy chủ"
+
+msgid "Change the port"
+msgstr "Đổi cổng"
+
+msgid "Channel"
+msgstr "Kênh"
+
+msgid "Channel down"
+msgstr "Kênh xuống"
+
+msgid "Channel up"
+msgstr "Kênh lên"
+
+msgid "Channels"
+msgstr "Kênh"
+
+msgid "Chapter marks"
+msgstr "Dấu chương"
+
+msgid "Chapters"
+msgstr "Chương"
+
+msgid "Check"
+msgstr "Kiểm tra"
+
+msgid "Check again"
+msgstr "Kiểm tra lại"
+
+msgid "Check now"
+msgstr "Kiểm tra ngay"
+
+msgid "Checking"
+msgstr "Đang kiểm tra"
+
+msgid "Checking…"
+msgstr "Đang kiểm tra…"
+
+msgid "Choices"
+msgstr "Lựa chọn"
+
+msgid "Choose"
+msgstr "Chọn"
+
+msgid "Choose a file"
+msgstr "Chọn tệp"
+
+msgid "Choose a layout"
+msgstr "Chọn bố cục"
+
+msgid "Choose subtitles"
+msgstr "Chọn phụ đề"
+
+msgid "Choose your language"
+msgstr "Chọn ngôn ngữ của bạn"
+
+msgid "Circle"
+msgstr "Tròn"
+
+msgid "Classic"
+msgstr "Cổ điển"
+
+msgid "Clear"
+msgstr "Xóa"
+
+msgid "Clear the search"
+msgstr "Xóa tìm kiếm"
+
+msgid "Clear what's to come"
+msgstr "Xóa các mục sắp tới"
+
+msgid "Close"
+msgstr "Đóng"
+
+msgid "Close a window, or shrink the player"
+msgstr "Đóng cửa sổ hoặc thu nhỏ trình phát"
+
+msgid "Close quality"
+msgstr "Đóng chất lượng"
+
+msgid "Code"
+msgstr "Mã"
+
+msgid "Collections"
+msgstr "Bộ sưu tập"
+
+msgid "Color"
+msgstr "Màu"
+
+msgid "Colors"
+msgstr "Màu sắc"
+
+msgid "Comfortable"
+msgstr "Thoải mái"
+
+msgid "Comments"
+msgstr "Bình luận"
+
+msgid "Compact"
+msgstr "Gọn"
+
+msgid "Compression"
+msgstr "Nén"
+
+msgid "Confirm"
+msgstr "Xác nhận"
+
+msgid "Connect"
+msgstr "Kết nối"
+
+msgid "Connect a device"
+msgstr "Kết nối thiết bị"
+
+msgid "Connected"
+msgstr "Đã kết nối"
+
+msgid "Connected through a relay"
+msgstr "Đã kết nối qua relay"
+
+msgid "Connecting…"
+msgstr "Đang kết nối…"
+
+msgid "Console"
+msgstr "Máy chơi game"
+
+msgid "Content filters"
+msgstr "Bộ lọc nội dung"
+
+msgid "Continue"
+msgstr "Tiếp tục"
+
+msgid "Control"
+msgstr "Điều khiển"
+
+msgid "Controller"
+msgstr "Tay cầm"
+
+msgid "Controllers"
+msgstr "Tay cầm"
+
+msgid "Controls"
+msgstr "Điều khiển"
+
+msgid "Copied"
+msgstr "Đã sao chép"
+
+msgid "Copies for your devices"
+msgstr "Bản sao cho thiết bị của bạn"
+
+msgid "Copy"
+msgstr "Sao chép"
+
+msgid "Copy details"
+msgstr "Sao chép chi tiết"
+
+msgid "Copy the code"
+msgstr "Sao chép mã"
+
+msgid "Corners"
+msgstr "Góc bo"
+
+msgid "Cover"
+msgstr "Bìa"
+
+msgid "Covers"
+msgstr "Bìa"
+
+msgid "Crash report"
+msgstr "Báo cáo sự cố"
+
+msgid "Crash reports"
+msgstr "Báo cáo sự cố"
+
+msgid "Crossfade"
+msgstr "Chuyển tiếp mờ dần"
+
+msgid "Crown"
+msgstr "Vương miện"
+
+msgid "Current password"
+msgstr "Mật khẩu hiện tại"
+
+msgid "Customize"
+msgstr "Tùy chỉnh"
+
+msgid "Customize this page"
+msgstr "Tùy chỉnh trang này"
+
+msgid "Dark"
+msgstr "Tối"
+
+msgid "Decline"
+msgstr "Từ chối"
+
+msgid "Delete"
+msgstr "Xóa"
+
+msgid "Delete it"
+msgstr "Xóa nó"
+
+msgid "Details"
+msgstr "Chi tiết"
+
+msgid "Details of what’s playing"
+msgstr "Chi tiết nội dung đang phát"
+
+msgid "Device"
+msgstr "Thiết bị"
+
+msgid "Diamond"
+msgstr "Kim cương"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Hạ nhạc ở chỗ có giọng hát, để giọng hát nổi lên"
+
+msgid "Direct play"
+msgstr "Phát trực tiếp"
+
+msgid "Disc"
+msgstr "Đĩa"
+
+msgid "Disc menu"
+msgstr "Menu đĩa"
+
+msgid "Disc remote"
+msgstr "Điều khiển đĩa"
+
+msgid "Discrimination"
+msgstr "Phân biệt đối xử"
+
+msgid "Discs"
+msgstr "Đĩa"
+
+msgid "Dismiss"
+msgstr "Bỏ qua"
+
+msgid "Dock"
+msgstr "Thanh dock"
+
+msgid "Documents"
+msgstr "Tài liệu"
+
+msgid "Done"
+msgstr "Xong"
+
+msgid "Doubling"
+msgstr "Giọng đôi"
+
+msgid "Down"
+msgstr "Xuống"
+
+msgid "Download"
+msgstr "Tải xuống"
+
+msgid "Downloads"
+msgstr "Tải xuống"
+
+msgid "Drama"
+msgstr "Chính kịch"
+
+msgid "Drift"
+msgstr "Trôi"
+
+msgid "Drugs"
+msgstr "Ma túy"
+
+msgid "Each song the same"
+msgstr "Mọi bài như nhau"
+
+msgid "Earlier"
+msgstr "Trước đó"
+
+msgid "Echo"
+msgstr "Tiếng vang"
+
+msgid "Echo repeats"
+msgstr "Lặp tiếng vang"
+
+msgid "Echo time"
+msgstr "Thời gian vang"
+
+msgid "Edit"
+msgstr "Sửa"
+
+msgid "Eject"
+msgstr "Đẩy đĩa ra"
+
+msgid "Empty"
+msgstr "Trống"
+
+msgid "End party"
+msgstr "Kết thúc tiệc"
+
+msgid "End party for everyone"
+msgstr "Kết thúc tiệc cho mọi người"
+
+msgid "English"
+msgstr "Tiếng Anh"
+
+msgid "Episode"
+msgstr "Tập"
+
+msgid "Errors"
+msgstr "Lỗi"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Cân bằng câu to và câu nhỏ"
+
+msgid "Every library"
+msgstr "Mọi thư viện"
+
+msgid "Everyone"
+msgstr "Mọi người"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Mọi người đều có thể phát, tạm dừng và tua"
+
+msgid "Everything"
+msgstr "Mọi thứ"
+
+msgid "Everything else"
+msgstr "Mọi thứ khác"
+
+msgid "Failed"
+msgstr "Thất bại"
+
+msgid "Favorite"
+msgstr "Yêu thích"
+
+msgid "Favorites"
+msgstr "Yêu thích"
+
+msgid "Female vocal, high"
+msgstr "Giọng nữ, cao"
+
+msgid "Female vocal, low"
+msgstr "Giọng nữ, thấp"
+
+msgid "Female vocal, medium"
+msgstr "Giọng nữ, vừa"
+
+msgid "File"
+msgstr "Tệp"
+
+msgid "Files"
+msgstr "Tệp"
+
+msgid "Fill the screen"
+msgstr "Lấp đầy màn hình"
+
+msgid "Find"
+msgstr "Tìm"
+
+msgid "Fit"
+msgstr "Vừa khung"
+
+msgid "Flashing lights"
+msgstr "Đèn nhấp nháy"
+
+msgid "Floating"
+msgstr "Nổi"
+
+msgid "Flower"
+msgstr "Bông hoa"
+
+msgid "Folder"
+msgstr "Thư mục"
+
+msgid "Folders"
+msgstr "Thư mục"
+
+msgid "Follow along"
+msgstr "Theo dõi"
+
+msgid "Follow the server"
+msgstr "Theo máy chủ"
+
+msgid "Follows the theme"
+msgstr "Theo chủ đề"
+
+msgid "For everyone"
+msgstr "Cho mọi người"
+
+msgid "Forced"
+msgstr "Bắt buộc"
+
+msgid "Forgotten password?"
+msgstr "Quên mật khẩu?"
+
+msgid "Forward 30 seconds"
+msgstr "Tiến 30 giây"
+
+msgid "Frame"
+msgstr "Khung hình"
+
+msgid "Free to choose"
+msgstr "Tự do chọn"
+
+msgid "Frightening scenes"
+msgstr "Cảnh đáng sợ"
+
+msgid "From"
+msgstr "Từ"
+
+msgid "From a small room to a hall"
+msgstr "Từ phòng nhỏ đến hội trường"
+
+msgid "From the start"
+msgstr "Từ đầu"
+
+msgid "Full guide"
+msgstr "Toàn bộ lịch phát sóng"
+
+msgid "Full quality"
+msgstr "Chất lượng đầy đủ"
+
+msgid "Full screen"
+msgstr "Toàn màn hình"
+
+msgid "Fullscreen"
+msgstr "Toàn màn hình"
+
+msgid "Game"
+msgstr "Trò chơi"
+
+msgid "Gamepad"
+msgstr "Tay cầm chơi game"
+
+msgid "Games"
+msgstr "Trò chơi"
+
+msgid "Genres"
+msgstr "Thể loại"
+
+msgid "Genres and tags"
+msgstr "Thể loại và thẻ"
+
+msgid "Get a new code"
+msgstr "Lấy mã mới"
+
+msgid "Go back in"
+msgstr "Vào lại"
+
+msgid "Go to album"
+msgstr "Đến album"
+
+msgid "Go to artist"
+msgstr "Đến nghệ sĩ"
+
+msgid "Green"
+msgstr "Xanh lá"
+
+msgid "Grid"
+msgstr "Lưới"
+
+msgid "Guest"
+msgstr "Khách"
+
+msgid "Guide"
+msgstr "Lịch phát sóng"
+
+msgid "Heart"
+msgstr "Trái tim"
+
+msgid "Help"
+msgstr "Trợ giúp"
+
+msgid "Hidden"
+msgstr "Đã ẩn"
+
+msgid "Hide"
+msgstr "Ẩn"
+
+msgid "Hide controls after"
+msgstr "Ẩn nút điều khiển sau"
+
+msgid "Hide the controls after"
+msgstr "Ẩn nút điều khiển sau"
+
+msgid "Hints"
+msgstr "Gợi ý"
+
+msgid "History"
+msgstr "Lịch sử"
+
+msgid "Hold OK"
+msgstr "Giữ OK"
+
+msgid "Home"
+msgstr "Trang chủ"
+
+msgid "Home and End"
+msgstr "Home và End"
+
+msgid "How"
+msgstr "Cách thức"
+
+msgid "How it looks"
+msgstr "Trông như thế nào"
+
+msgid "How long before it comes back"
+msgstr "Bao lâu thì vang trở lại"
+
+msgid "How loud the echo is"
+msgstr "Tiếng vang to đến đâu"
+
+msgid "How much each echo echoes again"
+msgstr "Mỗi tiếng vang lặp lại bao nhiêu"
+
+msgid "How this is playing"
+msgstr "Cách nội dung này đang phát"
+
+msgid "How to update"
+msgstr "Cách cập nhật"
+
+msgid "Huge"
+msgstr "Khổng lồ"
+
+msgid "I've saved them"
+msgstr "Tôi đã lưu"
+
+msgid "Import"
+msgstr "Nhập"
+
+msgid "In the menu"
+msgstr "Trong menu"
+
+msgid "In the middle"
+msgstr "Ở giữa"
+
+msgid "Info"
+msgstr "Thông tin"
+
+msgid "Initials"
+msgstr "Chữ cái đầu"
+
+msgid "Intro"
+msgstr "Đoạn mở đầu"
+
+msgid "Invite"
+msgstr "Mời"
+
+msgid "Invite someone"
+msgstr "Mời ai đó"
+
+msgid "Invited"
+msgstr "Đã mời"
+
+msgid "Japanese"
+msgstr "Tiếng Nhật"
+
+msgid "Join"
+msgstr "Tham gia"
+
+msgid "Join with a code"
+msgstr "Tham gia bằng mã"
+
+msgid "Just now"
+msgstr "Vừa xong"
+
+msgid "Keep it"
+msgstr "Giữ lại"
+
+msgid "Keep watching"
+msgstr "Xem tiếp"
+
+msgid "Key"
+msgstr "Tông"
+
+msgid "Keyboard"
+msgstr "Bàn phím"
+
+msgid "Keyboard shortcuts"
+msgstr "Phím tắt"
+
+msgid "Keys"
+msgstr "Phím"
+
+msgid "Kids"
+msgstr "Trẻ em"
+
+msgid "Kids profiles"
+msgstr "Hồ sơ trẻ em"
+
+msgid "Kind of profile"
+msgstr "Loại hồ sơ"
+
+msgid "LOADING"
+msgstr "ĐANG TẢI"
+
+msgid "Language"
+msgstr "Ngôn ngữ"
+
+msgid "Large"
+msgstr "Lớn"
+
+msgid "Larger"
+msgstr "Lớn hơn"
+
+msgid "Larger preview"
+msgstr "Xem trước lớn hơn"
+
+msgid "Last channel"
+msgstr "Kênh trước"
+
+msgid "Later"
+msgstr "Để sau"
+
+msgid "Layout"
+msgstr "Bố cục"
+
+msgid "Leave"
+msgstr "Rời đi"
+
+msgid "Leave TV mode"
+msgstr "Thoát chế độ TV"
+
+msgid "Leave full screen"
+msgstr "Thoát toàn màn hình"
+
+msgid "Left"
+msgstr "Trái"
+
+msgid "Left or right of center"
+msgstr "Lệch trái hoặc phải so với giữa"
+
+msgid "Legal notice"
+msgstr "Thông báo pháp lý"
+
+msgid "Less"
+msgstr "Ít hơn"
+
+msgid "Let other devices play here"
+msgstr "Cho phép thiết bị khác phát tại đây"
+
+msgid "Letters"
+msgstr "Chữ cái"
+
+msgid "Libraries"
+msgstr "Thư viện"
+
+msgid "Library"
+msgstr "Thư viện"
+
+msgid "Library health"
+msgstr "Tình trạng thư viện"
+
+msgid "Light"
+msgstr "Sáng"
+
+msgid "Like"
+msgstr "Thích"
+
+msgid "Liked"
+msgstr "Đã thích"
+
+msgid "Limits"
+msgstr "Giới hạn"
+
+msgid "Link"
+msgstr "Liên kết"
+
+msgid "List"
+msgstr "Danh sách"
+
+msgid "Listening"
+msgstr "Đang nghe"
+
+msgid "Live TV"
+msgstr "TV trực tiếp"
+
+msgid "Load state"
+msgstr "Tải trạng thái"
+
+msgid "Loading"
+msgstr "Đang tải"
+
+msgid "Loading…"
+msgstr "Đang tải…"
+
+msgid "Look"
+msgstr "Giao diện"
+
+msgid "Looking for the words…"
+msgstr "Đang tìm lời…"
+
+msgid "Looking…"
+msgstr "Đang tìm…"
+
+msgid "Low cut"
+msgstr "Cắt trầm"
+
+msgid "Low vocal, high"
+msgstr "Giọng trầm, cao"
+
+msgid "Low vocal, low"
+msgstr "Giọng trầm, thấp"
+
+msgid "Low vocal, medium"
+msgstr "Giọng trầm, vừa"
+
+msgid "Lyrics"
+msgstr "Lời bài hát"
+
+msgid "Lyrics and karaoke"
+msgstr "Lời bài hát và karaoke"
+
+msgid "Made for you"
+msgstr "Dành cho bạn"
+
+msgid "Main"
+msgstr "Chính"
+
+msgid "Make a link"
+msgstr "Tạo liên kết"
+
+msgid "Make host"
+msgstr "Đặt làm chủ tiệc"
+
+msgid "Mark as not watched"
+msgstr "Đánh dấu chưa xem"
+
+msgid "Mark as watched"
+msgstr "Đánh dấu đã xem"
+
+msgid "May"
+msgstr "Th5"
+
+msgid "Media"
+msgstr "Phương tiện"
+
+msgid "Medium"
+msgstr "Vừa"
+
+msgid "Menus and panels"
+msgstr "Menu và bảng"
+
+msgid "Messages"
+msgstr "Tin nhắn"
+
+msgid "Mid-range vocal, high"
+msgstr "Giọng trung, cao"
+
+msgid "Mid-range vocal, low"
+msgstr "Giọng trung, thấp"
+
+msgid "Mid-range vocal, medium"
+msgstr "Giọng trung, vừa"
+
+msgid "Mini guide"
+msgstr "Lịch phát sóng thu nhỏ"
+
+msgid "Mini player"
+msgstr "Trình phát mini"
+
+msgid "Mix"
+msgstr "Bản phối"
+
+msgid "Module protection"
+msgstr "Bảo vệ mô-đun"
+
+msgid "Modules"
+msgstr "Mô-đun"
+
+msgid "Moon"
+msgstr "Mặt trăng"
+
+msgid "More"
+msgstr "Thêm"
+
+msgid "More info"
+msgstr "Thêm thông tin"
+
+msgid "Most played"
+msgstr "Phát nhiều nhất"
+
+msgid "Move here"
+msgstr "Chuyển về đây"
+
+msgid "Move it"
+msgstr "Di chuyển"
+
+msgid "Movie"
+msgstr "Phim"
+
+msgid "Movies"
+msgstr "Phim"
+
+msgid "Music"
+msgstr "Nhạc"
+
+msgid "Mute"
+msgstr "Tắt tiếng"
+
+msgid "Mute or unmute"
+msgstr "Tắt hoặc bật tiếng"
+
+msgid "Name"
+msgstr "Tên"
+
+msgid "Name (optional)"
+msgstr "Tên (không bắt buộc)"
+
+msgid "Name and logo"
+msgstr "Tên và logo"
+
+msgid "Name and username"
+msgstr "Tên và tên người dùng"
+
+msgid "Name to sign in with"
+msgstr "Tên đăng nhập"
+
+msgid "Needs a look"
+msgstr "Cần xem lại"
+
+msgid "Network"
+msgstr "Mạng"
+
+msgid "Never"
+msgstr "Không bao giờ"
+
+msgid "New"
+msgstr "Mới"
+
+msgid "New album"
+msgstr "Album mới"
+
+msgid "New here"
+msgstr "Mới ở đây"
+
+msgid "New password"
+msgstr "Mật khẩu mới"
+
+msgid "New playlist"
+msgstr "Danh sách phát mới"
+
+msgid "New sign-ins"
+msgstr "Đăng nhập mới"
+
+msgid "New titles"
+msgstr "Tựa phim mới"
+
+msgid "Next"
+msgstr "Tiếp"
+
+msgid "Next channel"
+msgstr "Kênh tiếp theo"
+
+msgid "Next chapter"
+msgstr "Chương tiếp"
+
+msgid "Next episode"
+msgstr "Tập tiếp theo"
+
+msgid "Next line"
+msgstr "Dòng tiếp"
+
+msgid "Nightly"
+msgstr "Hằng đêm"
+
+msgid "No"
+msgstr "Không"
+
+msgid "No age limit"
+msgstr "Không giới hạn tuổi"
+
+msgid "No language found"
+msgstr "Không tìm thấy ngôn ngữ"
+
+msgid "No limit"
+msgstr "Không giới hạn"
+
+msgid "None"
+msgstr "Không có"
+
+msgid "Normal"
+msgstr "Bình thường"
+
+msgid "Not before"
+msgstr "Không trước"
+
+msgid "Not connected"
+msgstr "Chưa kết nối"
+
+msgid "Not known"
+msgstr "Không rõ"
+
+msgid "Not now"
+msgstr "Để sau"
+
+msgid "Not set"
+msgstr "Chưa đặt"
+
+msgid "Note"
+msgstr "Ghi chú"
+
+msgid "Notes"
+msgstr "Ghi chú"
+
+msgid "Nothing"
+msgstr "Không có gì"
+
+msgid "Nothing is playing there."
+msgstr "Ở đó không có gì đang phát."
+
+msgid "Nothing playing"
+msgstr "Không có gì đang phát"
+
+msgid "Notifications"
+msgstr "Thông báo"
+
+msgid "Now"
+msgstr "Bây giờ"
+
+msgid "Now playing"
+msgstr "Đang phát"
+
+msgid "Nudity"
+msgstr "Khỏa thân"
+
+msgid "Numbers"
+msgstr "Số"
+
+msgid "Off"
+msgstr "Tắt"
+
+msgid "On"
+msgstr "Bật"
+
+msgid "On a computer"
+msgstr "Trên máy tính"
+
+msgid "On this device"
+msgstr "Trên thiết bị này"
+
+msgid "Only the host controls this watch party."
+msgstr "Chỉ chủ tiệc điều khiển tiệc xem chung này."
+
+msgid "Open"
+msgstr "Mở"
+
+msgid "Open settings"
+msgstr "Mở Cài đặt"
+
+msgid "Options"
+msgstr "Tùy chọn"
+
+msgid "Orange"
+msgstr "Cam"
+
+msgid "Order"
+msgstr "Thứ tự"
+
+msgid "Original"
+msgstr "Gốc"
+
+msgid "Other languages"
+msgstr "Ngôn ngữ khác"
+
+msgid "Other versions"
+msgstr "Phiên bản khác"
+
+msgid "Other ways to sign in"
+msgstr "Cách đăng nhập khác"
+
+msgid "Outline"
+msgstr "Đường viền"
+
+msgid "Over-under"
+msgstr "Trên-dưới"
+
+msgid "Overall level"
+msgstr "Mức tổng"
+
+msgid "Page"
+msgstr "Trang"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up và Page Down"
+
+msgid "Pages"
+msgstr "Trang"
+
+msgid "Paper"
+msgstr "Giấy"
+
+msgid "Parents' PIN"
+msgstr "Mã PIN phụ huynh"
+
+msgid "Part skipped"
+msgstr "Đã bỏ qua phần"
+
+msgid "Party"
+msgstr "Tiệc"
+
+msgid "Password"
+msgstr "Mật khẩu"
+
+msgid "Pause"
+msgstr "Tạm dừng"
+
+msgid "Paused"
+msgstr "Đã tạm dừng"
+
+msgid "Paw"
+msgstr "Dấu chân"
+
+msgid "People"
+msgstr "Mọi người"
+
+msgid "People and parental limits"
+msgstr "Mọi người và kiểm soát của phụ huynh"
+
+msgid "Person"
+msgstr "Người"
+
+msgid "Phone"
+msgstr "Điện thoại"
+
+msgid "Photo"
+msgstr "Ảnh"
+
+msgid "Photos"
+msgstr "Ảnh"
+
+msgid "Picture"
+msgstr "Hình ảnh"
+
+msgid "Picture in picture"
+msgstr "Hình trong hình"
+
+msgid "Picture quality"
+msgstr "Chất lượng hình ảnh"
+
+msgid "Pictures"
+msgstr "Ảnh"
+
+msgid "Pin"
+msgstr "Ghim"
+
+msgid "Pink"
+msgstr "Hồng"
+
+msgid "Place"
+msgstr "Địa điểm"
+
+msgid "Plain"
+msgstr "Đơn giản"
+
+msgid "Planet"
+msgstr "Hành tinh"
+
+msgid "Play"
+msgstr "Phát"
+
+msgid "Play from the start"
+msgstr "Phát từ đầu"
+
+msgid "Play here"
+msgstr "Phát tại đây"
+
+msgid "Play movie"
+msgstr "Phát phim"
+
+msgid "Play now"
+msgstr "Phát ngay"
+
+msgid "Play on another device"
+msgstr "Phát trên thiết bị khác"
+
+msgid "Play on…"
+msgstr "Phát trên…"
+
+msgid "Play or pause"
+msgstr "Phát hoặc tạm dừng"
+
+msgid "Play the song"
+msgstr "Phát bài hát"
+
+msgid "Play this album"
+msgstr "Phát album này"
+
+msgid "Playback speed"
+msgstr "Tốc độ phát"
+
+msgid "Player"
+msgstr "Trình phát"
+
+msgid "Playing"
+msgstr "Đang phát"
+
+msgid "Playing now"
+msgstr "Đang phát"
+
+msgid "Playing on other devices"
+msgstr "Phát trên thiết bị khác"
+
+msgid "Playing on this device"
+msgstr "Đang phát trên thiết bị này"
+
+msgid "Playing something"
+msgstr "Đang phát nội dung"
+
+msgid "Podcasts"
+msgstr "Podcast"
+
+msgid "Position"
+msgstr "Vị trí"
+
+msgid "Presence"
+msgstr "Độ rõ"
+
+msgid "Presets"
+msgstr "Mẫu có sẵn"
+
+msgid "Prev"
+msgstr "Trước"
+
+msgid "Preview"
+msgstr "Xem trước"
+
+msgid "Previous"
+msgstr "Trước"
+
+msgid "Previous chapter"
+msgstr "Chương trước"
+
+msgid "Previous line"
+msgstr "Dòng trước"
+
+msgid "Purple"
+msgstr "Tím"
+
+msgid "Put back"
+msgstr "Khôi phục"
+
+msgid "Put it back"
+msgstr "Khôi phục nó"
+
+msgid "Quality"
+msgstr "Chất lượng"
+
+msgid "Quality: picture size and data"
+msgstr "Chất lượng: kích thước hình và dữ liệu"
+
+msgid "Queue"
+msgstr "Hàng đợi"
+
+msgid "Quick version"
+msgstr "Bản nhanh"
+
+msgid "Range"
+msgstr "Khoảng"
+
+msgid "Reaching your server away from home"
+msgstr "Truy cập máy chủ khi ở xa nhà"
+
+msgid "Read"
+msgstr "Đọc"
+
+msgid "Reader"
+msgstr "Trình đọc"
+
+msgid "Reading the file…"
+msgstr "Đang đọc tệp…"
+
+msgid "Ready"
+msgstr "Sẵn sàng"
+
+msgid "Recap"
+msgstr "Tóm tắt tập trước"
+
+msgid "Recent"
+msgstr "Gần đây"
+
+msgid "Recently played"
+msgstr "Phát gần đây"
+
+msgid "Recommended"
+msgstr "Nên dùng"
+
+msgid "Reconnecting…"
+msgstr "Đang kết nối lại…"
+
+msgid "Record"
+msgstr "Ghi"
+
+msgid "Record every airing"
+msgstr "Ghi mọi lần phát"
+
+msgid "Record in its sleeve"
+msgstr "Đĩa than trong vỏ"
+
+msgid "Record player"
+msgstr "Máy hát đĩa than"
+
+msgid "Recording"
+msgstr "Ghi hình"
+
+msgid "Recordings"
+msgstr "Bản ghi"
+
+msgid "Red"
+msgstr "Đỏ"
+
+msgid "Redo"
+msgstr "Làm lại"
+
+msgid "Refresh"
+msgstr "Làm mới"
+
+msgid "Refuse"
+msgstr "Từ chối"
+
+msgid "Remote"
+msgstr "Điều khiển từ xa"
+
+msgid "Remote style"
+msgstr "Kiểu điều khiển"
+
+msgid "Remove"
+msgstr "Gỡ"
+
+msgid "Remove it"
+msgstr "Gỡ nó"
+
+msgid "Remove the logo"
+msgstr "Gỡ logo"
+
+msgid "Removed"
+msgstr "Đã gỡ"
+
+msgid "Rename"
+msgstr "Đổi tên"
+
+msgid "Repeat"
+msgstr "Lặp lại"
+
+msgid "Replace"
+msgstr "Thay thế"
+
+msgid "Report"
+msgstr "Báo cáo"
+
+msgid "Reset"
+msgstr "Đặt lại"
+
+msgid "Restart"
+msgstr "Khởi động lại"
+
+msgid "Restart now"
+msgstr "Khởi động lại ngay"
+
+msgid "Results"
+msgstr "Kết quả"
+
+msgid "Resume"
+msgstr "Tiếp tục"
+
+msgid "Retry"
+msgstr "Thử lại"
+
+msgid "Return"
+msgstr "Quay lại"
+
+msgid "Reverb"
+msgstr "Vang phòng"
+
+msgid "Rewind"
+msgstr "Tua lại"
+
+msgid "Rewrapped"
+msgstr "Đóng gói lại"
+
+msgid "Right"
+msgstr "Phải"
+
+msgid "Rocket"
+msgstr "Tên lửa"
+
+msgid "Room for the voice"
+msgstr "Chỗ cho giọng hát"
+
+msgid "Room size"
+msgstr "Kích thước phòng"
+
+msgid "Round"
+msgstr "Bo tròn"
+
+msgid "Running"
+msgstr "Đang chạy"
+
+msgid "Save"
+msgstr "Lưu"
+
+msgid "Save state"
+msgstr "Lưu trạng thái"
+
+msgid "Save the queue as a playlist"
+msgstr "Lưu hàng đợi thành danh sách phát"
+
+msgid "Save this view"
+msgstr "Lưu chế độ xem này"
+
+msgid "Saved"
+msgstr "Đã lưu"
+
+msgid "Saving…"
+msgstr "Đang lưu…"
+
+msgid "Scan"
+msgstr "Quét"
+
+msgid "Scan a QR code"
+msgstr "Quét mã QR"
+
+msgid "Scan again"
+msgstr "Quét lại"
+
+msgid "Scenes"
+msgstr "Cảnh"
+
+msgid "Screen"
+msgstr "Màn hình"
+
+msgid "Screen time"
+msgstr "Thời gian sử dụng"
+
+msgid "Screen time is over"
+msgstr "Hết thời gian sử dụng màn hình"
+
+msgid "Search"
+msgstr "Tìm kiếm"
+
+msgid "Search for lyrics"
+msgstr "Tìm lời bài hát"
+
+msgid "Search languages"
+msgstr "Tìm ngôn ngữ"
+
+msgid "Search settings"
+msgstr "Tìm trong cài đặt"
+
+msgid "Season"
+msgstr "Mùa"
+
+msgid "See-through"
+msgstr "Độ trong suốt"
+
+msgid "Seek bar"
+msgstr "Thanh tua"
+
+msgid "Select"
+msgstr "Chọn"
+
+msgid "Separated"
+msgstr "Tách riêng"
+
+msgid "Server"
+msgstr "Máy chủ"
+
+msgid "Server address"
+msgstr "Địa chỉ máy chủ"
+
+msgid "Server update"
+msgstr "Cập nhật máy chủ"
+
+msgid "Set"
+msgstr "Đặt"
+
+msgid "Set it up"
+msgstr "Thiết lập"
+
+msgid "Set now"
+msgstr "Đang đặt"
+
+msgid "Set up"
+msgstr "Thiết lập"
+
+msgid "Setting"
+msgstr "Cài đặt"
+
+msgid "Settings"
+msgstr "Cài đặt"
+
+msgid "Sex"
+msgstr "Tình dục"
+
+msgid "Share"
+msgstr "Chia sẻ"
+
+msgid "Share links"
+msgstr "Liên kết chia sẻ"
+
+msgid "Shared"
+msgstr "Được chia sẻ"
+
+msgid "Sharing"
+msgstr "Chia sẻ"
+
+msgid "Show"
+msgstr "Hiện"
+
+msgid "Show everything"
+msgstr "Hiện tất cả"
+
+msgid "Show more"
+msgstr "Hiện thêm"
+
+msgid "Show or hide the remote"
+msgstr "Hiện hoặc ẩn điều khiển"
+
+msgid "Shown"
+msgstr "Đang hiện"
+
+msgid "Shows"
+msgstr "Chương trình"
+
+msgid "Shuffle"
+msgstr "Trộn bài"
+
+msgid "Side by side"
+msgstr "Cạnh nhau"
+
+msgid "Side menu"
+msgstr "Menu bên"
+
+msgid "Sidebar"
+msgstr "Thanh bên"
+
+msgid "Sign in"
+msgstr "Đăng nhập"
+
+msgid "Sign in with your phone"
+msgstr "Đăng nhập bằng điện thoại"
+
+msgid "Sign it in"
+msgstr "Đăng nhập cho nó"
+
+msgid "Sign it in as"
+msgstr "Đăng nhập với tư cách"
+
+msgid "Sign out"
+msgstr "Đăng xuất"
+
+msgid "Sign-in"
+msgstr "Đăng nhập"
+
+msgid "Sign-in and security"
+msgstr "Đăng nhập và bảo mật"
+
+msgid "Signed in"
+msgstr "Đã đăng nhập"
+
+msgid "Signing in"
+msgstr "Đăng nhập"
+
+msgid "Simple"
+msgstr "Đơn giản"
+
+msgid "Size"
+msgstr "Kích thước"
+
+msgid "Skip"
+msgstr "Bỏ qua"
+
+msgid "Skip by itself"
+msgstr "Tự bỏ qua"
+
+msgid "Skip credits"
+msgstr "Bỏ qua danh đề cuối"
+
+msgid "Skipped"
+msgstr "Đã bỏ qua"
+
+msgid "Skipping"
+msgstr "Bỏ qua đoạn"
+
+msgid "Sleep timer"
+msgstr "Hẹn giờ tắt"
+
+msgid "Slower or faster"
+msgstr "Chậm hơn hoặc nhanh hơn"
+
+msgid "Small"
+msgstr "Nhỏ"
+
+msgid "Smaller"
+msgstr "Nhỏ hơn"
+
+msgid "Smaller preview"
+msgstr "Xem trước nhỏ hơn"
+
+msgid "Something went wrong."
+msgstr "Đã xảy ra lỗi."
+
+msgid "Something you can't see"
+msgstr "Nội dung bạn không xem được"
+
+msgid "Song"
+msgstr "Bài hát"
+
+msgid "Sound"
+msgstr "Âm thanh"
+
+msgid "Sound off"
+msgstr "Tắt tiếng"
+
+msgid "Sound on"
+msgstr "Bật tiếng"
+
+msgid "Space"
+msgstr "Dấu cách"
+
+msgid "Space or K"
+msgstr "Phím cách hoặc K"
+
+msgid "Spacious"
+msgstr "Rộng rãi"
+
+msgid "Speed"
+msgstr "Tốc độ"
+
+msgid "Square"
+msgstr "Vuông"
+
+msgid "Stack"
+msgstr "Chồng"
+
+msgid "Standard"
+msgstr "Tiêu chuẩn"
+
+msgid "Star"
+msgstr "Ngôi sao"
+
+msgid "Start"
+msgstr "Bắt đầu"
+
+msgid "Start a listening party"
+msgstr "Bắt đầu tiệc nghe chung"
+
+msgid "Start a station from this song"
+msgstr "Tạo đài từ bài hát này"
+
+msgid "Start a watch party"
+msgstr "Bắt đầu tiệc xem chung"
+
+msgid "Start again"
+msgstr "Bắt đầu lại"
+
+msgid "Start early"
+msgstr "Bắt đầu sớm"
+
+msgid "Start over"
+msgstr "Xem lại từ đầu"
+
+msgid "Stop"
+msgstr "Dừng"
+
+msgid "Streaming"
+msgstr "Phát trực tuyến"
+
+msgid "Strong language"
+msgstr "Ngôn từ thô tục"
+
+msgid "Style"
+msgstr "Kiểu"
+
+msgid "Subtitle size"
+msgstr "Cỡ phụ đề"
+
+msgid "Subtitles"
+msgstr "Phụ đề"
+
+msgid "Sun"
+msgstr "Mặt trời"
+
+msgid "Switch profile"
+msgstr "Đổi hồ sơ"
+
+msgid "System"
+msgstr "Hệ thống"
+
+msgid "TV guide"
+msgstr "Lịch phát sóng"
+
+msgid "TV mode"
+msgstr "Chế độ TV"
+
+msgid "TV shows"
+msgstr "Chương trình TV"
+
+msgid "Tablet"
+msgstr "Máy tính bảng"
+
+msgid "Tabs"
+msgstr "Các tab"
+
+msgid "Tags"
+msgstr "Thẻ"
+
+msgid "Take all back"
+msgstr "Thu hồi tất cả"
+
+msgid "Taken"
+msgstr "Ngày chụp"
+
+msgid "Taken back"
+msgstr "Đã hoàn tác"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Loại bỏ tiếng ù và hơi thở dưới mức này"
+
+msgid "Teal"
+msgstr "Xanh mòng két"
+
+msgid "Technical details"
+msgstr "Chi tiết kỹ thuật"
+
+msgid "Testing"
+msgstr "Thử nghiệm"
+
+msgid "Text"
+msgstr "Chữ"
+
+msgid "That didn't work"
+msgstr "Không thành công"
+
+msgid "That didn’t work."
+msgstr "Không thực hiện được."
+
+msgid "That password isn't right."
+msgstr "Mật khẩu đó không đúng."
+
+msgid "The look's own"
+msgstr "Của chính giao diện"
+
+msgid "The low end of the music"
+msgstr "Dải trầm của nhạc"
+
+msgid "The low end of the voice"
+msgstr "Dải trầm của giọng hát"
+
+msgid "The parents' PIN"
+msgstr "Mã PIN của phụ huynh"
+
+msgid "The sound of a room"
+msgstr "Âm thanh của một căn phòng"
+
+msgid "The top of the music"
+msgstr "Dải cao của nhạc"
+
+msgid "Their password"
+msgstr "Mật khẩu của họ"
+
+msgid "Theme"
+msgstr "Chủ đề"
+
+msgid "Themes"
+msgstr "Chủ đề"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Ứng dụng này kết nối đến một máy chủ do chủ của nó vận hành. Những gì có trên máy chủ đó là của họ, không phải của dự án WittyMediaServer: dự án, những người đóng góp và các bên liên kết của dự án không cung cấp, lưu trữ, xác nhận hay kiểm tra nó."
+
+msgid "This device"
+msgstr "Thiết bị này"
+
+msgid "This device can't do that."
+msgstr "Thiết bị này không làm được việc đó."
+
+msgid "This disc"
+msgstr "Đĩa này"
+
+msgid "This disc has no menus"
+msgstr "Đĩa này không có menu"
+
+msgid "This list"
+msgstr "Danh sách này"
+
+msgid "This page"
+msgstr "Trang này"
+
+msgid "This server"
+msgstr "Máy chủ này"
+
+msgid "This song has no words"
+msgstr "Bài hát này không có lời"
+
+msgid "Title"
+msgstr "Tiêu đề"
+
+msgid "Title menu"
+msgstr "Menu của tựa"
+
+msgid "Titles"
+msgstr "Các tựa"
+
+msgid "Today"
+msgstr "Hôm nay"
+
+msgid "Top"
+msgstr "Trên cùng"
+
+msgid "Top menu"
+msgstr "Menu chính"
+
+msgid "Top rated"
+msgstr "Đánh giá cao"
+
+msgid "Track"
+msgstr "Bài hát"
+
+msgid "Transcoding"
+msgstr "Đang chuyển mã"
+
+msgid "Treble"
+msgstr "Âm cao"
+
+msgid "Tree"
+msgstr "Cái cây"
+
+msgid "Try again"
+msgstr "Thử lại"
+
+msgid "Tuning…"
+msgstr "Đang dò kênh…"
+
+msgid "Turn it off"
+msgstr "Tắt"
+
+msgid "Turn off"
+msgstr "Tắt"
+
+msgid "Turn on"
+msgstr "Bật"
+
+msgid "Two-step sign-in"
+msgstr "Đăng nhập hai bước"
+
+msgid "Two-tone"
+msgstr "Hai tông màu"
+
+msgid "Type the code from your authenticator app."
+msgstr "Nhập mã từ ứng dụng xác thực của bạn."
+
+msgid "Type your password."
+msgstr "Nhập mật khẩu của bạn."
+
+msgid "Typewriter"
+msgstr "Máy đánh chữ"
+
+msgid "Under More"
+msgstr "Trong mục Thêm"
+
+msgid "Undo"
+msgstr "Hoàn tác"
+
+msgid "Undo changes"
+msgstr "Hoàn tác thay đổi"
+
+msgid "Undo the last one"
+msgstr "Hoàn tác thao tác gần nhất"
+
+msgid "Undone"
+msgstr "Đã hoàn tác"
+
+msgid "Up"
+msgstr "Lên"
+
+msgid "Up next"
+msgstr "Tiếp theo"
+
+msgid "Up one folder"
+msgstr "Lên một cấp"
+
+msgid "Update now"
+msgstr "Cập nhật ngay"
+
+msgid "Updates"
+msgstr "Cập nhật"
+
+msgid "Use a password instead"
+msgstr "Dùng mật khẩu thay thế"
+
+msgid "Use another account"
+msgstr "Đăng nhập bằng tài khoản khác"
+
+msgid "Use it"
+msgstr "Dùng"
+
+msgid "Use this"
+msgstr "Dùng cái này"
+
+msgid "Use this folder"
+msgstr "Dùng thư mục này"
+
+msgid "Use this gradient"
+msgstr "Dùng chuyển sắc này"
+
+msgid "Version"
+msgstr "Phiên bản"
+
+msgid "Video version"
+msgstr "Phiên bản video"
+
+msgid "Videos"
+msgstr "Video"
+
+msgid "View"
+msgstr "Chế độ xem"
+
+msgid "Viewing settings"
+msgstr "Cài đặt xem"
+
+msgid "Violence"
+msgstr "Bạo lực"
+
+msgid "Visualizer"
+msgstr "Hiệu ứng hình ảnh"
+
+msgid "Voice"
+msgstr "Giọng hát"
+
+msgid "Voice dynamics and place"
+msgstr "Độ động và vị trí giọng hát"
+
+msgid "Voice echo and reverb"
+msgstr "Tiếng vang và vang phòng của giọng hát"
+
+msgid "Voice tone"
+msgstr "Âm sắc giọng hát"
+
+msgid "Volume"
+msgstr "Âm lượng"
+
+msgid "Volume leveling"
+msgstr "Cân bằng âm lượng"
+
+msgid "Volume up or down"
+msgstr "Tăng hoặc giảm âm lượng"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Chờ mọi người khi video của ai đó bị khựng"
+
+msgid "Waiting"
+msgstr "Đang chờ"
+
+msgid "Waiting for the server"
+msgstr "Đang chờ máy chủ"
+
+msgid "Warmth"
+msgstr "Độ ấm"
+
+msgid "Watch"
+msgstr "Xem"
+
+msgid "Watch from the start"
+msgstr "Xem từ đầu"
+
+msgid "Watch parties"
+msgstr "Tiệc xem chung"
+
+msgid "Watch party"
+msgstr "Tiệc xem chung"
+
+msgid "Watch the video"
+msgstr "Xem video"
+
+msgid "Web address"
+msgstr "Địa chỉ web"
+
+msgid "Welcome"
+msgstr "Chào mừng"
+
+msgid "What they can do"
+msgstr "Họ làm được gì"
+
+msgid "What they see"
+msgstr "Họ thấy gì"
+
+msgid "What you change there applies on this TV too."
+msgstr "Những gì bạn thay đổi ở đó cũng áp dụng cho TV này."
+
+msgid "Where it is"
+msgstr "Vị trí"
+
+msgid "Which channels"
+msgstr "Kênh nào"
+
+msgid "White"
+msgstr "Trắng"
+
+msgid "Who sees it"
+msgstr "Ai thấy được"
+
+msgid "Who's watching?"
+msgstr "Ai đang xem?"
+
+msgid "Words"
+msgstr "Lời"
+
+msgid "Words on the accent"
+msgstr "Chữ trên màu nhấn"
+
+msgid "Working…"
+msgstr "Đang xử lý…"
+
+msgid "Year"
+msgstr "Năm"
+
+msgid "Yellow"
+msgstr "Vàng"
+
+msgid "Yes"
+msgstr "Có"
+
+msgid "You"
+msgstr "Bạn"
+
+msgid "Your device"
+msgstr "Thiết bị của bạn"
+
+msgid "Your devices"
+msgstr "Thiết bị của bạn"
+
+msgid "Your links"
+msgstr "Liên kết của bạn"
+
+msgid "Your own"
+msgstr "Của riêng bạn"
+
+msgid "Your own badge is one or two characters."
+msgstr "Huy hiệu của bạn gồm một hoặc hai ký tự."
+
+msgid "Your own settings"
+msgstr "Cài đặt riêng của bạn"
+
+msgid "Your password"
+msgstr "Mật khẩu của bạn"
+
+msgid "Zoom"
+msgstr "Thu phóng"

@@ -1,0 +1,2211 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: hu\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "A port egy 1 és 65535 közötti szám."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Egy második, kicsit késleltetett hang a teltebb hangzásért"
+
+msgid "About"
+msgstr "Névjegy"
+
+msgid "Above the timeline"
+msgstr "Az idővonal felett"
+
+msgid "Accent"
+msgstr "Kiemelőszín"
+
+msgid "Accent, pointed at"
+msgstr "Kiemelőszín, rámutatva"
+
+msgid "Accept"
+msgstr "Elfogadás"
+
+msgid "Activity"
+msgstr "Tevékenység"
+
+msgid "Activity settings"
+msgstr "Tevékenységbeállítások"
+
+msgid "Add"
+msgstr "Hozzáadás"
+
+msgid "Add a line"
+msgstr "Sor hozzáadása"
+
+msgid "Add a profile"
+msgstr "Profil hozzáadása"
+
+msgid "Add one"
+msgstr "Egy hozzáadása"
+
+msgid "Add to Watch later"
+msgstr "Hozzáadás a Később megnézemhez"
+
+msgid "Add to a playlist"
+msgstr "Hozzáadás lejátszási listához"
+
+msgid "Add to favorites"
+msgstr "Hozzáadás a kedvencekhez"
+
+msgid "Added"
+msgstr "Hozzáadva"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Igazodik a kapcsolatodhoz és a beállításaidhoz"
+
+msgid "Administrator"
+msgstr "Rendszergazda"
+
+msgid "Adult"
+msgstr "Felnőtt"
+
+msgid "Advanced"
+msgstr "Speciális"
+
+msgid "Advanced…"
+msgstr "Speciális…"
+
+msgid "After this song"
+msgstr "E dal után"
+
+msgid "Air"
+msgstr "Levegő"
+
+msgid "Album art"
+msgstr "Albumborító"
+
+msgid "Albums"
+msgstr "Albumok"
+
+msgid "All"
+msgstr "Összes"
+
+msgid "All channels"
+msgstr "Minden csatorna"
+
+msgid "All of them"
+msgstr "Mindet"
+
+msgid "Always allow"
+msgstr "Mindig engedélyezett"
+
+msgid "Always on"
+msgstr "Mindig bekapcsolva"
+
+msgid "Amber"
+msgstr "Borostyán"
+
+msgid "Angle"
+msgstr "Kameraszög"
+
+msgid "Arrange the menu"
+msgstr "Menü elrendezése"
+
+msgid "Artist"
+msgstr "Előadó"
+
+msgid "As recorded"
+msgstr "Ahogy felvették"
+
+msgid "Ask a parent"
+msgstr "Kérdezz meg egy szülőt"
+
+msgid "At home"
+msgstr "Otthon"
+
+msgid "At the end"
+msgstr "A végére"
+
+msgid "Audio"
+msgstr "Hang"
+
+msgid "Audio & language"
+msgstr "Hang és nyelv"
+
+msgid "Audio and language"
+msgstr "Hang és nyelv"
+
+msgid "Audio description"
+msgstr "Hangalámondás"
+
+msgid "Audiobooks"
+msgstr "Hangoskönyvek"
+
+msgid "Auto"
+msgstr "Automatikus"
+
+msgid "Automatic"
+msgstr "Automatikus"
+
+msgid "Away"
+msgstr "Távol"
+
+msgid "Away from home"
+msgstr "Otthonon kívül"
+
+msgid "Back"
+msgstr "Vissza"
+
+msgid "Back 10 seconds"
+msgstr "Vissza 10 másodpercet"
+
+msgid "Back 15 seconds"
+msgstr "Vissza 15 másodpercet"
+
+msgid "Back to home"
+msgstr "Vissza a Kezdőlapra"
+
+msgid "Back to library"
+msgstr "Vissza a könyvtárhoz"
+
+msgid "Back to live"
+msgstr "Vissza élőbe"
+
+msgid "Back to the guide"
+msgstr "Vissza a műsorújsághoz"
+
+msgid "Background"
+msgstr "Háttér"
+
+msgid "Balanced"
+msgstr "Kiegyensúlyozott"
+
+msgid "Bars"
+msgstr "Oszlopok"
+
+msgid "Bass"
+msgstr "Mély"
+
+msgid "Behind the player"
+msgstr "A lejátszó mögött"
+
+msgid "Below the timeline"
+msgstr "Az idővonal alatt"
+
+msgid "Black"
+msgstr "Fekete"
+
+msgid "Blue"
+msgstr "Kék"
+
+msgid "Bolt"
+msgstr "Villám"
+
+msgid "Book"
+msgstr "Könyv"
+
+msgid "Bookmarks"
+msgstr "Könyvjelzők"
+
+msgid "Books"
+msgstr "Könyvek"
+
+msgid "Brightness and breath on top"
+msgstr "Fényesség és lehelet a tetején"
+
+msgid "Brings the words forward"
+msgstr "Előtérbe hozza a szöveget"
+
+msgid "Button"
+msgstr "Gomb"
+
+msgid "Buttons"
+msgstr "Gombok"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Can't reach the server"
+msgstr "A szerver nem érhető el"
+
+msgid "Cancel"
+msgstr "Mégse"
+
+msgid "Canceled"
+msgstr "Megszakítva"
+
+msgid "Canvas video"
+msgstr "Canvas-videó"
+
+msgid "Can’t reach the server"
+msgstr "A szerver nem érhető el"
+
+msgid "Card"
+msgstr "Kártya"
+
+msgid "Cards and fields"
+msgstr "Kártyák és mezők"
+
+msgid "Cassette"
+msgstr "Kazetta"
+
+msgid "Center"
+msgstr "Középen"
+
+msgid "Change"
+msgstr "Módosítás"
+
+msgid "Change password"
+msgstr "Jelszó módosítása"
+
+msgid "Change server"
+msgstr "Szerver váltása"
+
+msgid "Change the port"
+msgstr "Port módosítása"
+
+msgid "Channel"
+msgstr "Csatorna"
+
+msgid "Channel down"
+msgstr "Előző csatorna"
+
+msgid "Channel up"
+msgstr "Következő csatorna"
+
+msgid "Channels"
+msgstr "Csatornák"
+
+msgid "Chapter marks"
+msgstr "Fejezetjelölők"
+
+msgid "Chapters"
+msgstr "Fejezetek"
+
+msgid "Check"
+msgstr "Ellenőrzés"
+
+msgid "Check again"
+msgstr "Újraellenőrzés"
+
+msgid "Check now"
+msgstr "Ellenőrzés most"
+
+msgid "Checking"
+msgstr "Ellenőrzés"
+
+msgid "Checking…"
+msgstr "Ellenőrzés…"
+
+msgid "Choices"
+msgstr "Lehetőségek"
+
+msgid "Choose"
+msgstr "Választás"
+
+msgid "Choose a file"
+msgstr "Fájl kiválasztása"
+
+msgid "Choose a layout"
+msgstr "Válassz elrendezést"
+
+msgid "Choose subtitles"
+msgstr "Felirat kiválasztása"
+
+msgid "Choose your language"
+msgstr "Válasszon nyelvet"
+
+msgid "Circle"
+msgstr "Kör"
+
+msgid "Classic"
+msgstr "Klasszikus"
+
+msgid "Clear"
+msgstr "Törlés"
+
+msgid "Clear the search"
+msgstr "Keresés törlése"
+
+msgid "Clear what's to come"
+msgstr "A következők törlése"
+
+msgid "Close"
+msgstr "Bezárás"
+
+msgid "Close a window, or shrink the player"
+msgstr "Ablak bezárása vagy a lejátszó kicsinyítése"
+
+msgid "Close quality"
+msgstr "Minőség bezárása"
+
+msgid "Code"
+msgstr "Kód"
+
+msgid "Collections"
+msgstr "Gyűjtemények"
+
+msgid "Color"
+msgstr "Szín"
+
+msgid "Colors"
+msgstr "Színek"
+
+msgid "Comfortable"
+msgstr "Kényelmes"
+
+msgid "Comments"
+msgstr "Hozzászólások"
+
+msgid "Compact"
+msgstr "Tömör"
+
+msgid "Compression"
+msgstr "Kompresszió"
+
+msgid "Confirm"
+msgstr "Megerősítés"
+
+msgid "Connect"
+msgstr "Csatlakozás"
+
+msgid "Connect a device"
+msgstr "Eszköz csatlakoztatása"
+
+msgid "Connected"
+msgstr "Csatlakoztatva"
+
+msgid "Connected through a relay"
+msgstr "Közvetítőn át csatlakozva"
+
+msgid "Connecting…"
+msgstr "Csatlakozás…"
+
+msgid "Console"
+msgstr "Konzol"
+
+msgid "Content filters"
+msgstr "Tartalomszűrők"
+
+msgid "Continue"
+msgstr "Tovább"
+
+msgid "Control"
+msgstr "Irányítás"
+
+msgid "Controller"
+msgstr "Kontroller"
+
+msgid "Controllers"
+msgstr "Kontrollerek"
+
+msgid "Controls"
+msgstr "Vezérlők"
+
+msgid "Copied"
+msgstr "Másolva"
+
+msgid "Copies for your devices"
+msgstr "Másolatok az eszközeidre"
+
+msgid "Copy"
+msgstr "Másolás"
+
+msgid "Copy details"
+msgstr "Részletek másolása"
+
+msgid "Copy the code"
+msgstr "Kód másolása"
+
+msgid "Corners"
+msgstr "Sarkok"
+
+msgid "Cover"
+msgstr "Borító"
+
+msgid "Covers"
+msgstr "Borítók"
+
+msgid "Crash report"
+msgstr "Összeomlási jelentés"
+
+msgid "Crash reports"
+msgstr "Összeomlási jelentések"
+
+msgid "Crossfade"
+msgstr "Áttűnés"
+
+msgid "Crown"
+msgstr "Korona"
+
+msgid "Current password"
+msgstr "Jelenlegi jelszó"
+
+msgid "Customize"
+msgstr "Testreszabás"
+
+msgid "Customize this page"
+msgstr "Az oldal testreszabása"
+
+msgid "Dark"
+msgstr "Sötét"
+
+msgid "Decline"
+msgstr "Elutasítás"
+
+msgid "Delete"
+msgstr "Törlés"
+
+msgid "Delete it"
+msgstr "Törlés"
+
+msgid "Details"
+msgstr "Részletek"
+
+msgid "Details of what’s playing"
+msgstr "A lejátszott tartalom részletei"
+
+msgid "Device"
+msgstr "Eszköz"
+
+msgid "Diamond"
+msgstr "Gyémánt"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Lehalkítja a zenét ott, ahol az ének szól, hogy az ének áttörjön"
+
+msgid "Direct play"
+msgstr "Közvetlen lejátszás"
+
+msgid "Disc"
+msgstr "Lemez"
+
+msgid "Disc menu"
+msgstr "Lemezmenü"
+
+msgid "Disc remote"
+msgstr "Lemeztávirányító"
+
+msgid "Discrimination"
+msgstr "Megkülönböztetés"
+
+msgid "Discs"
+msgstr "Lemezek"
+
+msgid "Dismiss"
+msgstr "Elvetés"
+
+msgid "Dock"
+msgstr "Dokk"
+
+msgid "Documents"
+msgstr "Dokumentumok"
+
+msgid "Done"
+msgstr "Kész"
+
+msgid "Doubling"
+msgstr "Duplázás"
+
+msgid "Down"
+msgstr "Le"
+
+msgid "Download"
+msgstr "Letöltés"
+
+msgid "Downloads"
+msgstr "Letöltések"
+
+msgid "Drama"
+msgstr "Dráma"
+
+msgid "Drift"
+msgstr "Sodródás"
+
+msgid "Drugs"
+msgstr "Drogok"
+
+msgid "Each song the same"
+msgstr "Minden dal egyformán"
+
+msgid "Earlier"
+msgstr "Korábban"
+
+msgid "Echo"
+msgstr "Visszhang"
+
+msgid "Echo repeats"
+msgstr "Visszhang ismétlései"
+
+msgid "Echo time"
+msgstr "Visszhang ideje"
+
+msgid "Edit"
+msgstr "Szerkesztés"
+
+msgid "Eject"
+msgstr "Kiadás"
+
+msgid "Empty"
+msgstr "Üres"
+
+msgid "End party"
+msgstr "Parti befejezése"
+
+msgid "End party for everyone"
+msgstr "Parti befejezése mindenkinek"
+
+msgid "English"
+msgstr "Angol"
+
+msgid "Episode"
+msgstr "Epizód"
+
+msgid "Errors"
+msgstr "Hibák"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Kiegyenlíti a hangos és halk részeket"
+
+msgid "Every library"
+msgstr "Minden könyvtár"
+
+msgid "Everyone"
+msgstr "Mindenki"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Mindenki lejátszhat, szüneteltethet és tekerhet"
+
+msgid "Everything"
+msgstr "Minden"
+
+msgid "Everything else"
+msgstr "Minden más"
+
+msgid "Failed"
+msgstr "Sikertelen"
+
+msgid "Favorite"
+msgstr "Kedvenc"
+
+msgid "Favorites"
+msgstr "Kedvencek"
+
+msgid "Female vocal, high"
+msgstr "Női hang, magas"
+
+msgid "Female vocal, low"
+msgstr "Női hang, mély"
+
+msgid "Female vocal, medium"
+msgstr "Női hang, közepes"
+
+msgid "File"
+msgstr "Fájl"
+
+msgid "Files"
+msgstr "Fájlok"
+
+msgid "Fill the screen"
+msgstr "Képernyő kitöltése"
+
+msgid "Find"
+msgstr "Keresés"
+
+msgid "Fit"
+msgstr "Igazítás"
+
+msgid "Flashing lights"
+msgstr "Villogó fények"
+
+msgid "Floating"
+msgstr "Lebegő"
+
+msgid "Flower"
+msgstr "Virág"
+
+msgid "Folder"
+msgstr "Mappa"
+
+msgid "Folders"
+msgstr "Mappák"
+
+msgid "Follow along"
+msgstr "Követés"
+
+msgid "Follow the server"
+msgstr "A szerver követése"
+
+msgid "Follows the theme"
+msgstr "A témát követi"
+
+msgid "For everyone"
+msgstr "Mindenkinek"
+
+msgid "Forced"
+msgstr "Kényszerített"
+
+msgid "Forgotten password?"
+msgstr "Elfelejtetted a jelszavad?"
+
+msgid "Forward 30 seconds"
+msgstr "Előre 30 másodpercet"
+
+msgid "Frame"
+msgstr "Képkocka"
+
+msgid "Free to choose"
+msgstr "Szabadon választható"
+
+msgid "Frightening scenes"
+msgstr "Ijesztő jelenetek"
+
+msgid "From"
+msgstr "Ettől"
+
+msgid "From a small room to a hall"
+msgstr "Kis szobától a teremig"
+
+msgid "From the start"
+msgstr "Az elejétől"
+
+msgid "Full guide"
+msgstr "Teljes műsorújság"
+
+msgid "Full quality"
+msgstr "Teljes minőség"
+
+msgid "Full screen"
+msgstr "Teljes képernyő"
+
+msgid "Fullscreen"
+msgstr "Teljes képernyő"
+
+msgid "Game"
+msgstr "Játék"
+
+msgid "Gamepad"
+msgstr "Játékvezérlő"
+
+msgid "Games"
+msgstr "Játékok"
+
+msgid "Genres"
+msgstr "Műfajok"
+
+msgid "Genres and tags"
+msgstr "Műfajok és címkék"
+
+msgid "Get a new code"
+msgstr "Új kód kérése"
+
+msgid "Go back in"
+msgstr "Visszatérés"
+
+msgid "Go to album"
+msgstr "Ugrás az albumhoz"
+
+msgid "Go to artist"
+msgstr "Ugrás az előadóhoz"
+
+msgid "Green"
+msgstr "Zöld"
+
+msgid "Grid"
+msgstr "Rács"
+
+msgid "Guest"
+msgstr "Vendég"
+
+msgid "Guide"
+msgstr "Műsorújság"
+
+msgid "Heart"
+msgstr "Szív"
+
+msgid "Help"
+msgstr "Súgó"
+
+msgid "Hidden"
+msgstr "Rejtett"
+
+msgid "Hide"
+msgstr "Elrejtés"
+
+msgid "Hide controls after"
+msgstr "Vezérlők elrejtése ennyi idő után"
+
+msgid "Hide the controls after"
+msgstr "Vezérlők elrejtése ennyi idő után:"
+
+msgid "Hints"
+msgstr "Tippek"
+
+msgid "History"
+msgstr "Előzmények"
+
+msgid "Hold OK"
+msgstr "OK nyomva tartása"
+
+msgid "Home"
+msgstr "Kezdőlap"
+
+msgid "Home and End"
+msgstr "Home és End"
+
+msgid "How"
+msgstr "Hogyan"
+
+msgid "How it looks"
+msgstr "Megjelenés"
+
+msgid "How long before it comes back"
+msgstr "Mennyi idő múlva tér vissza"
+
+msgid "How loud the echo is"
+msgstr "Milyen hangos a visszhang"
+
+msgid "How much each echo echoes again"
+msgstr "Mennyire visszhangzik újra minden visszhang"
+
+msgid "How this is playing"
+msgstr "Hogyan szól ez"
+
+msgid "How to update"
+msgstr "Hogyan frissíts"
+
+msgid "Huge"
+msgstr "Hatalmas"
+
+msgid "I've saved them"
+msgstr "Elmentettem őket"
+
+msgid "Import"
+msgstr "Importálás"
+
+msgid "In the menu"
+msgstr "A menüben"
+
+msgid "In the middle"
+msgstr "Középen"
+
+msgid "Info"
+msgstr "Infó"
+
+msgid "Initials"
+msgstr "Monogram"
+
+msgid "Intro"
+msgstr "Bevezető"
+
+msgid "Invite"
+msgstr "Meghívás"
+
+msgid "Invite someone"
+msgstr "Valaki meghívása"
+
+msgid "Invited"
+msgstr "Meghívva"
+
+msgid "Japanese"
+msgstr "Japán"
+
+msgid "Join"
+msgstr "Csatlakozás"
+
+msgid "Join with a code"
+msgstr "Csatlakozás kóddal"
+
+msgid "Just now"
+msgstr "Épp most"
+
+msgid "Keep it"
+msgstr "Megtartás"
+
+msgid "Keep watching"
+msgstr "Nézd tovább"
+
+msgid "Key"
+msgstr "Kulcs"
+
+msgid "Keyboard"
+msgstr "Billentyűzet"
+
+msgid "Keyboard shortcuts"
+msgstr "Billentyűparancsok"
+
+msgid "Keys"
+msgstr "Billentyűk"
+
+msgid "Kids"
+msgstr "Gyerekek"
+
+msgid "Kids profiles"
+msgstr "Gyerekprofilok"
+
+msgid "Kind of profile"
+msgstr "Profil típusa"
+
+msgid "LOADING"
+msgstr "BETÖLTÉS"
+
+msgid "Language"
+msgstr "Nyelv"
+
+msgid "Large"
+msgstr "Nagy"
+
+msgid "Larger"
+msgstr "Nagyobb"
+
+msgid "Larger preview"
+msgstr "Nagyobb előnézet"
+
+msgid "Last channel"
+msgstr "Előző csatorna"
+
+msgid "Later"
+msgstr "Később"
+
+msgid "Layout"
+msgstr "Elrendezés"
+
+msgid "Leave"
+msgstr "Kilépés"
+
+msgid "Leave TV mode"
+msgstr "Kilépés a TV-módból"
+
+msgid "Leave full screen"
+msgstr "Kilépés a teljes képernyőből"
+
+msgid "Left"
+msgstr "Balra"
+
+msgid "Left or right of center"
+msgstr "Középtől balra vagy jobbra"
+
+msgid "Legal notice"
+msgstr "Jogi nyilatkozat"
+
+msgid "Less"
+msgstr "Kevesebb"
+
+msgid "Let other devices play here"
+msgstr "Más eszközök lejátszhatnak itt"
+
+msgid "Letters"
+msgstr "Betűk"
+
+msgid "Libraries"
+msgstr "Könyvtárak"
+
+msgid "Library"
+msgstr "Könyvtár"
+
+msgid "Library health"
+msgstr "A könyvtár állapota"
+
+msgid "Light"
+msgstr "Világos"
+
+msgid "Like"
+msgstr "Tetszik"
+
+msgid "Liked"
+msgstr "Kedvelt"
+
+msgid "Limits"
+msgstr "Korlátok"
+
+msgid "Link"
+msgstr "Hivatkozás"
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Listening"
+msgstr "Hallgatás"
+
+msgid "Live TV"
+msgstr "Élő TV"
+
+msgid "Load state"
+msgstr "Állás betöltése"
+
+msgid "Loading"
+msgstr "Betöltés"
+
+msgid "Loading…"
+msgstr "Betöltés…"
+
+msgid "Look"
+msgstr "Megjelenés"
+
+msgid "Looking for the words…"
+msgstr "Dalszöveg keresése…"
+
+msgid "Looking…"
+msgstr "Keresés…"
+
+msgid "Low cut"
+msgstr "Mélyvágás"
+
+msgid "Low vocal, high"
+msgstr "Mély hang, magas"
+
+msgid "Low vocal, low"
+msgstr "Mély hang, mély"
+
+msgid "Low vocal, medium"
+msgstr "Mély hang, közepes"
+
+msgid "Lyrics"
+msgstr "Dalszöveg"
+
+msgid "Lyrics and karaoke"
+msgstr "Dalszövegek és karaoke"
+
+msgid "Made for you"
+msgstr "Neked készült"
+
+msgid "Main"
+msgstr "Fő"
+
+msgid "Make a link"
+msgstr "Hivatkozás készítése"
+
+msgid "Make host"
+msgstr "Legyen házigazda"
+
+msgid "Mark as not watched"
+msgstr "Megjelölés nem megnézettként"
+
+msgid "Mark as watched"
+msgstr "Megjelölés megnézettként"
+
+msgid "May"
+msgstr "máj."
+
+msgid "Media"
+msgstr "Média"
+
+msgid "Medium"
+msgstr "Közepes"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Menus and panels"
+msgstr "Menük és panelek"
+
+msgid "Messages"
+msgstr "Üzenetek"
+
+msgid "Mid-range vocal, high"
+msgstr "Középfekvésű hang, magas"
+
+msgid "Mid-range vocal, low"
+msgstr "Középfekvésű hang, mély"
+
+msgid "Mid-range vocal, medium"
+msgstr "Középfekvésű hang, közepes"
+
+msgid "Mini guide"
+msgstr "Mini műsorújság"
+
+msgid "Mini player"
+msgstr "Minilejátszó"
+
+msgid "Mix"
+msgstr "Keverés"
+
+msgid "Module protection"
+msgstr "Modulok védelme"
+
+msgid "Modules"
+msgstr "Modulok"
+
+msgid "Moon"
+msgstr "Hold"
+
+msgid "More"
+msgstr "Továbbiak"
+
+msgid "More info"
+msgstr "További információ"
+
+msgid "Most played"
+msgstr "Legtöbbet játszott"
+
+msgid "Move here"
+msgstr "Áthelyezés ide"
+
+msgid "Move it"
+msgstr "Áthelyezés"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Filmek"
+
+msgid "Music"
+msgstr "Zene"
+
+msgid "Mute"
+msgstr "Némítás"
+
+msgid "Mute or unmute"
+msgstr "Némítás be vagy ki"
+
+msgid "Name"
+msgstr "Név"
+
+msgid "Name (optional)"
+msgstr "Név (nem kötelező)"
+
+msgid "Name and logo"
+msgstr "Név és logó"
+
+msgid "Name and username"
+msgstr "Név és felhasználónév"
+
+msgid "Name to sign in with"
+msgstr "Bejelentkezési név"
+
+msgid "Needs a look"
+msgstr "Átnézendő"
+
+msgid "Network"
+msgstr "Hálózat"
+
+msgid "Never"
+msgstr "Soha"
+
+msgid "New"
+msgstr "Új"
+
+msgid "New album"
+msgstr "Új album"
+
+msgid "New here"
+msgstr "Új itt"
+
+msgid "New password"
+msgstr "Új jelszó"
+
+msgid "New playlist"
+msgstr "Új lejátszási lista"
+
+msgid "New sign-ins"
+msgstr "Új bejelentkezések"
+
+msgid "New titles"
+msgstr "Új címek"
+
+msgid "Next"
+msgstr "Következő"
+
+msgid "Next channel"
+msgstr "Következő csatorna"
+
+msgid "Next chapter"
+msgstr "Következő fejezet"
+
+msgid "Next episode"
+msgstr "Következő rész"
+
+msgid "Next line"
+msgstr "Következő sor"
+
+msgid "No"
+msgstr "Nem"
+
+msgid "No age limit"
+msgstr "Nincs korhatár"
+
+msgid "No language found"
+msgstr "Nincs ilyen nyelv"
+
+msgid "No limit"
+msgstr "Nincs korlát"
+
+msgid "None"
+msgstr "Nincs"
+
+msgid "Normal"
+msgstr "Normál"
+
+msgid "Not before"
+msgstr "Nem korábban, mint"
+
+msgid "Not connected"
+msgstr "Nincs csatlakoztatva"
+
+msgid "Not known"
+msgstr "Ismeretlen"
+
+msgid "Not now"
+msgstr "Most nem"
+
+msgid "Not set"
+msgstr "Nincs beállítva"
+
+msgid "Note"
+msgstr "Megjegyzés"
+
+msgid "Notes"
+msgstr "Jegyzetek"
+
+msgid "Nothing"
+msgstr "Semmi"
+
+msgid "Nothing is playing there."
+msgstr "Ott nem szól semmi."
+
+msgid "Nothing playing"
+msgstr "Nem szól semmi"
+
+msgid "Notifications"
+msgstr "Értesítések"
+
+msgid "Now"
+msgstr "Most"
+
+msgid "Now playing"
+msgstr "Most szól"
+
+msgid "Nudity"
+msgstr "Meztelenség"
+
+msgid "Numbers"
+msgstr "Számok"
+
+msgid "Off"
+msgstr "Ki"
+
+msgid "On"
+msgstr "Be"
+
+msgid "On a computer"
+msgstr "Számítógépen"
+
+msgid "On this device"
+msgstr "Ezen az eszközön"
+
+msgid "Only the host controls this watch party."
+msgstr "Csak a házigazda irányítja ezt a közös nézést."
+
+msgid "Open"
+msgstr "Megnyitás"
+
+msgid "Open settings"
+msgstr "Beállítások megnyitása"
+
+msgid "Options"
+msgstr "Beállítások"
+
+msgid "Orange"
+msgstr "Narancs"
+
+msgid "Order"
+msgstr "Sorrend"
+
+msgid "Original"
+msgstr "Eredeti"
+
+msgid "Other languages"
+msgstr "További nyelvek"
+
+msgid "Other versions"
+msgstr "Más változatok"
+
+msgid "Other ways to sign in"
+msgstr "A bejelentkezés egyéb módjai"
+
+msgid "Outline"
+msgstr "Körvonal"
+
+msgid "Over-under"
+msgstr "Egymás alatt"
+
+msgid "Overall level"
+msgstr "Összszint"
+
+msgid "Page"
+msgstr "Oldal"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up és Page Down"
+
+msgid "Pages"
+msgstr "Oldalak"
+
+msgid "Pan"
+msgstr "Panoráma"
+
+msgid "Paper"
+msgstr "Papír"
+
+msgid "Parents' PIN"
+msgstr "Szülői PIN-kód"
+
+msgid "Part skipped"
+msgstr "Rész átugorva"
+
+msgid "Party"
+msgstr "Parti"
+
+msgid "Password"
+msgstr "Jelszó"
+
+msgid "Pause"
+msgstr "Szünet"
+
+msgid "Paused"
+msgstr "Szüneteltetve"
+
+msgid "Paw"
+msgstr "Mancs"
+
+msgid "People"
+msgstr "Emberek"
+
+msgid "People and parental limits"
+msgstr "Személyek és szülői korlátozások"
+
+msgid "Person"
+msgstr "Személy"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Photo"
+msgstr "Fotó"
+
+msgid "Photos"
+msgstr "Fotók"
+
+msgid "Picture"
+msgstr "Kép"
+
+msgid "Picture in picture"
+msgstr "Kép a képben"
+
+msgid "Picture quality"
+msgstr "Képminőség"
+
+msgid "Pictures"
+msgstr "Képek"
+
+msgid "Pin"
+msgstr "Rögzítés"
+
+msgid "Pink"
+msgstr "Rózsaszín"
+
+msgid "Place"
+msgstr "Hely"
+
+msgid "Plain"
+msgstr "Egyszerű"
+
+msgid "Planet"
+msgstr "Bolygó"
+
+msgid "Play"
+msgstr "Lejátszás"
+
+msgid "Play from the start"
+msgstr "Lejátszás az elejéről"
+
+msgid "Play here"
+msgstr "Lejátszás itt"
+
+msgid "Play movie"
+msgstr "Film lejátszása"
+
+msgid "Play now"
+msgstr "Lejátszás most"
+
+msgid "Play on another device"
+msgstr "Lejátszás másik eszközön"
+
+msgid "Play on…"
+msgstr "Lejátszás itt…"
+
+msgid "Play or pause"
+msgstr "Lejátszás vagy szünet"
+
+msgid "Play the song"
+msgstr "Dal lejátszása"
+
+msgid "Play this album"
+msgstr "Album lejátszása"
+
+msgid "Playback speed"
+msgstr "Lejátszási sebesség"
+
+msgid "Player"
+msgstr "Lejátszó"
+
+msgid "Playing"
+msgstr "Lejátszás"
+
+msgid "Playing now"
+msgstr "Most játszott"
+
+msgid "Playing on other devices"
+msgstr "Lejátszás más eszközökön"
+
+msgid "Playing on this device"
+msgstr "Ezen az eszközön játsszák"
+
+msgid "Playing something"
+msgstr "Lejátszik valamit"
+
+msgid "Podcasts"
+msgstr "Podcastok"
+
+msgid "Position"
+msgstr "Pozíció"
+
+msgid "Presence"
+msgstr "Jelenlét"
+
+msgid "Presets"
+msgstr "Előbeállítások"
+
+msgid "Prev"
+msgstr "Előző"
+
+msgid "Preview"
+msgstr "Előnézet"
+
+msgid "Previous"
+msgstr "Előző"
+
+msgid "Previous chapter"
+msgstr "Előző fejezet"
+
+msgid "Previous line"
+msgstr "Előző sor"
+
+msgid "Purple"
+msgstr "Lila"
+
+msgid "Put back"
+msgstr "Visszaállítás"
+
+msgid "Put it back"
+msgstr "Visszaállítás"
+
+msgid "Quality"
+msgstr "Minőség"
+
+msgid "Quality: picture size and data"
+msgstr "Minőség: képméret és adatmennyiség"
+
+msgid "Queue"
+msgstr "Várólista"
+
+msgid "Quick version"
+msgstr "Gyors változat"
+
+msgid "Radio"
+msgstr "Rádió"
+
+msgid "Range"
+msgstr "Tartomány"
+
+msgid "Reaching your server away from home"
+msgstr "A szerver elérése otthonon kívülről"
+
+msgid "Read"
+msgstr "Olvasás"
+
+msgid "Reader"
+msgstr "Olvasó"
+
+msgid "Reading the file…"
+msgstr "A fájl olvasása…"
+
+msgid "Ready"
+msgstr "Kész"
+
+msgid "Recap"
+msgstr "Összefoglaló"
+
+msgid "Recent"
+msgstr "Legutóbbiak"
+
+msgid "Recently played"
+msgstr "Nemrég játszott"
+
+msgid "Recommended"
+msgstr "Ajánlott"
+
+msgid "Reconnecting…"
+msgstr "Újracsatlakozás…"
+
+msgid "Record"
+msgstr "Felvétel"
+
+msgid "Record every airing"
+msgstr "Minden sugárzás felvétele"
+
+msgid "Record in its sleeve"
+msgstr "Lemez a tokjában"
+
+msgid "Record player"
+msgstr "Lemezjátszó"
+
+msgid "Recording"
+msgstr "Felvétel"
+
+msgid "Recordings"
+msgstr "Felvételek"
+
+msgid "Red"
+msgstr "Piros"
+
+msgid "Redo"
+msgstr "Újra"
+
+msgid "Refresh"
+msgstr "Frissítés"
+
+msgid "Refuse"
+msgstr "Elutasítás"
+
+msgid "Remote"
+msgstr "Távirányító"
+
+msgid "Remote style"
+msgstr "Távirányító stílusa"
+
+msgid "Remove"
+msgstr "Eltávolítás"
+
+msgid "Remove it"
+msgstr "Eltávolítás"
+
+msgid "Remove the logo"
+msgstr "Logó eltávolítása"
+
+msgid "Removed"
+msgstr "Eltávolítva"
+
+msgid "Rename"
+msgstr "Átnevezés"
+
+msgid "Repeat"
+msgstr "Ismétlés"
+
+msgid "Replace"
+msgstr "Csere"
+
+msgid "Report"
+msgstr "Jelentés"
+
+msgid "Reset"
+msgstr "Visszaállítás"
+
+msgid "Restart"
+msgstr "Újraindítás"
+
+msgid "Restart now"
+msgstr "Újraindítás most"
+
+msgid "Results"
+msgstr "Találatok"
+
+msgid "Resume"
+msgstr "Folytatás"
+
+msgid "Retry"
+msgstr "Újra"
+
+msgid "Return"
+msgstr "Vissza"
+
+msgid "Reverb"
+msgstr "Zengés"
+
+msgid "Rewind"
+msgstr "Visszatekerés"
+
+msgid "Rewrapped"
+msgstr "Átcsomagolva"
+
+msgid "Right"
+msgstr "Jobbra"
+
+msgid "Rocket"
+msgstr "Rakéta"
+
+msgid "Room for the voice"
+msgstr "Hely az éneknek"
+
+msgid "Room size"
+msgstr "Teremméret"
+
+msgid "Round"
+msgstr "Kerek"
+
+msgid "Running"
+msgstr "Fut"
+
+msgid "Save"
+msgstr "Mentés"
+
+msgid "Save state"
+msgstr "Állás mentése"
+
+msgid "Save the queue as a playlist"
+msgstr "A várólista mentése lejátszási listaként"
+
+msgid "Save this view"
+msgstr "Nézet mentése"
+
+msgid "Saved"
+msgstr "Mentve"
+
+msgid "Saving…"
+msgstr "Mentés…"
+
+msgid "Scan"
+msgstr "Vizsgálat"
+
+msgid "Scan a QR code"
+msgstr "QR-kód beolvasása"
+
+msgid "Scan again"
+msgstr "Újravizsgálás"
+
+msgid "Scenes"
+msgstr "Jelenetek"
+
+msgid "Screen"
+msgstr "Képernyő"
+
+msgid "Screen time"
+msgstr "Képernyőidő"
+
+msgid "Screen time is over"
+msgstr "Lejárt a képernyőidő"
+
+msgid "Search"
+msgstr "Keresés"
+
+msgid "Search for lyrics"
+msgstr "Dalszöveg keresése"
+
+msgid "Search languages"
+msgstr "Nyelvek keresése"
+
+msgid "Search settings"
+msgstr "Keresés a beállításokban"
+
+msgid "Season"
+msgstr "Évad"
+
+msgid "See-through"
+msgstr "Átlátszóság"
+
+msgid "Seek bar"
+msgstr "Idősáv"
+
+msgid "Select"
+msgstr "Kiválasztás"
+
+msgid "Separated"
+msgstr "Szétválasztott"
+
+msgid "Server"
+msgstr "Szerver"
+
+msgid "Server address"
+msgstr "Szerver címe"
+
+msgid "Server update"
+msgstr "Szerverfrissítés"
+
+msgid "Set"
+msgstr "Beállítás"
+
+msgid "Set it up"
+msgstr "Beállítás"
+
+msgid "Set now"
+msgstr "Most beállítva"
+
+msgid "Set up"
+msgstr "Beállítás"
+
+msgid "Setting"
+msgstr "Beállítás"
+
+msgid "Settings"
+msgstr "Beállítások"
+
+msgid "Sex"
+msgstr "Szex"
+
+msgid "Share"
+msgstr "Megosztás"
+
+msgid "Share links"
+msgstr "Megosztási hivatkozások"
+
+msgid "Shared"
+msgstr "Megosztva"
+
+msgid "Sharing"
+msgstr "Megosztás"
+
+msgid "Show"
+msgstr "Megjelenítés"
+
+msgid "Show everything"
+msgstr "Összes megjelenítése"
+
+msgid "Show more"
+msgstr "Több megjelenítése"
+
+msgid "Show or hide the remote"
+msgstr "Távirányító megjelenítése vagy elrejtése"
+
+msgid "Shown"
+msgstr "Látható"
+
+msgid "Shows"
+msgstr "Sorozatok"
+
+msgid "Shuffle"
+msgstr "Keverés"
+
+msgid "Side by side"
+msgstr "Egymás mellett"
+
+msgid "Side menu"
+msgstr "Oldalsó menü"
+
+msgid "Sidebar"
+msgstr "Oldalsáv"
+
+msgid "Sign in"
+msgstr "Bejelentkezés"
+
+msgid "Sign in with your phone"
+msgstr "Bejelentkezés telefonnal"
+
+msgid "Sign it in"
+msgstr "Bejelentkeztetés"
+
+msgid "Sign it in as"
+msgstr "Bejelentkeztetés mint"
+
+msgid "Sign out"
+msgstr "Kijelentkezés"
+
+msgid "Sign-in"
+msgstr "Bejelentkezés"
+
+msgid "Sign-in and security"
+msgstr "Bejelentkezés és biztonság"
+
+msgid "Signed in"
+msgstr "Bejelentkezve"
+
+msgid "Signing in"
+msgstr "Bejelentkezés"
+
+msgid "Simple"
+msgstr "Egyszerű"
+
+msgid "Size"
+msgstr "Méret"
+
+msgid "Skip"
+msgstr "Átugrás"
+
+msgid "Skip by itself"
+msgstr "Átugrás magától"
+
+msgid "Skip credits"
+msgstr "Stáblista átugrása"
+
+msgid "Skipped"
+msgstr "Kihagyva"
+
+msgid "Skipping"
+msgstr "Átugrás"
+
+msgid "Sleep timer"
+msgstr "Elalváskapcsoló"
+
+msgid "Slower or faster"
+msgstr "Lassabban vagy gyorsabban"
+
+msgid "Small"
+msgstr "Kicsi"
+
+msgid "Smaller"
+msgstr "Kisebb"
+
+msgid "Smaller preview"
+msgstr "Kisebb előnézet"
+
+msgid "Something went wrong."
+msgstr "Hiba történt."
+
+msgid "Something you can't see"
+msgstr "Valami, amit nem láthatsz"
+
+msgid "Song"
+msgstr "Dal"
+
+msgid "Sound"
+msgstr "Hang"
+
+msgid "Sound off"
+msgstr "Hang ki"
+
+msgid "Sound on"
+msgstr "Hang be"
+
+msgid "Space"
+msgstr "Szóköz"
+
+msgid "Space or K"
+msgstr "Szóköz vagy K"
+
+msgid "Spacious"
+msgstr "Tágas"
+
+msgid "Speed"
+msgstr "Sebesség"
+
+msgid "Square"
+msgstr "Négyzet"
+
+msgid "Stack"
+msgstr "Verem"
+
+msgid "Standard"
+msgstr "Normál"
+
+msgid "Star"
+msgstr "Csillag"
+
+msgid "Start"
+msgstr "Indítás"
+
+msgid "Start a listening party"
+msgstr "Közös hallgatás indítása"
+
+msgid "Start a station from this song"
+msgstr "Állomás indítása ebből a dalból"
+
+msgid "Start a watch party"
+msgstr "Közös nézés indítása"
+
+msgid "Start again"
+msgstr "Újrakezdés"
+
+msgid "Start early"
+msgstr "Korábbi kezdés"
+
+msgid "Start over"
+msgstr "Újrakezdés"
+
+msgid "Stereo"
+msgstr "Sztereó"
+
+msgid "Stop"
+msgstr "Leállítás"
+
+msgid "Streaming"
+msgstr "Streamelés"
+
+msgid "Strong language"
+msgstr "Durva beszéd"
+
+msgid "Style"
+msgstr "Stílus"
+
+msgid "Subtitle size"
+msgstr "Feliratméret"
+
+msgid "Subtitles"
+msgstr "Feliratok"
+
+msgid "Sun"
+msgstr "Nap"
+
+msgid "Switch profile"
+msgstr "Profilváltás"
+
+msgid "System"
+msgstr "Rendszer"
+
+msgid "TV guide"
+msgstr "Műsorújság"
+
+msgid "TV mode"
+msgstr "TV-mód"
+
+msgid "TV shows"
+msgstr "Sorozatok"
+
+msgid "Tablet"
+msgstr "Táblagép"
+
+msgid "Tabs"
+msgstr "Fülek"
+
+msgid "Tags"
+msgstr "Címkék"
+
+msgid "Take all back"
+msgstr "Összes visszavonása"
+
+msgid "Taken"
+msgstr "Készült"
+
+msgid "Taken back"
+msgstr "Visszavonva"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Eltávolítja az e alatti dübörgést és levegővételt"
+
+msgid "Teal"
+msgstr "Kékeszöld"
+
+msgid "Technical details"
+msgstr "Technikai részletek"
+
+msgid "Testing"
+msgstr "Tesztelés"
+
+msgid "Text"
+msgstr "Szöveg"
+
+msgid "That didn't work"
+msgstr "Ez nem sikerült"
+
+msgid "That didn’t work."
+msgstr "Ez nem sikerült."
+
+msgid "That password isn't right."
+msgstr "Ez a jelszó nem helyes."
+
+msgid "The look's own"
+msgstr "A stílus saját témája"
+
+msgid "The low end of the music"
+msgstr "A zene mélyei"
+
+msgid "The low end of the voice"
+msgstr "Az ének mélyei"
+
+msgid "The parents' PIN"
+msgstr "A szülői PIN-kód"
+
+msgid "The sound of a room"
+msgstr "Egy terem hangja"
+
+msgid "The top of the music"
+msgstr "A zene magasai"
+
+msgid "Their password"
+msgstr "A jelszavuk"
+
+msgid "Theme"
+msgstr "Téma"
+
+msgid "Themes"
+msgstr "Témák"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Ez az alkalmazás egy olyan szerverhez csatlakozik, amelyet a tulajdonosa üzemeltet. Ami azon a szerveren van, az az övé, nem a WittyMediaServer projekté: a projekt, annak közreműködői és társult felei nem biztosítják, nem tárolják, nem támogatják és nem ellenőrzik."
+
+msgid "This device"
+msgstr "Ez az eszköz"
+
+msgid "This device can't do that."
+msgstr "Ez az eszköz erre nem képes."
+
+msgid "This disc"
+msgstr "Ez a lemez"
+
+msgid "This disc has no menus"
+msgstr "Ennek a lemeznek nincsenek menüi"
+
+msgid "This list"
+msgstr "Ez a lista"
+
+msgid "This page"
+msgstr "Ez az oldal"
+
+msgid "This server"
+msgstr "Ez a szerver"
+
+msgid "This song has no words"
+msgstr "Ennek a dalnak nincs szövege"
+
+msgid "Title"
+msgstr "Cím"
+
+msgid "Title menu"
+msgstr "Cím menü"
+
+msgid "Titles"
+msgstr "Címek"
+
+msgid "Today"
+msgstr "Ma"
+
+msgid "Top"
+msgstr "Felül"
+
+msgid "Top menu"
+msgstr "Főmenü"
+
+msgid "Top rated"
+msgstr "Legjobbra értékelt"
+
+msgid "Track"
+msgstr "Szám"
+
+msgid "Transcoding"
+msgstr "Átkódolás"
+
+msgid "Treble"
+msgstr "Magas"
+
+msgid "Tree"
+msgstr "Fa"
+
+msgid "Try again"
+msgstr "Újra"
+
+msgid "Tuning…"
+msgstr "Hangolás…"
+
+msgid "Turn it off"
+msgstr "Kikapcsolás"
+
+msgid "Turn off"
+msgstr "Kikapcsolás"
+
+msgid "Turn on"
+msgstr "Bekapcsolás"
+
+msgid "Two-step sign-in"
+msgstr "Kétlépcsős bejelentkezés"
+
+msgid "Two-tone"
+msgstr "Kéttónusú"
+
+msgid "Type the code from your authenticator app."
+msgstr "Írd be a hitelesítő alkalmazás kódját."
+
+msgid "Type your password."
+msgstr "Írd be a jelszavad."
+
+msgid "Typewriter"
+msgstr "Írógép"
+
+msgid "Under More"
+msgstr "A Továbbiak alatt"
+
+msgid "Undo"
+msgstr "Visszavonás"
+
+msgid "Undo changes"
+msgstr "Módosítások visszavonása"
+
+msgid "Undo the last one"
+msgstr "Az utolsó visszavonása"
+
+msgid "Undone"
+msgstr "Visszavonva"
+
+msgid "Up"
+msgstr "Fel"
+
+msgid "Up next"
+msgstr "Következik"
+
+msgid "Up one folder"
+msgstr "Egy mappával feljebb"
+
+msgid "Update now"
+msgstr "Frissítés most"
+
+msgid "Updates"
+msgstr "Frissítések"
+
+msgid "Use a password instead"
+msgstr "Inkább jelszót használok"
+
+msgid "Use another account"
+msgstr "Bejelentkezés másik fiókkal"
+
+msgid "Use it"
+msgstr "Használat"
+
+msgid "Use this"
+msgstr "Ennek használata"
+
+msgid "Use this folder"
+msgstr "Ennek a mappának a használata"
+
+msgid "Use this gradient"
+msgstr "Ennek a színátmenetnek a használata"
+
+msgid "Version"
+msgstr "Verzió"
+
+msgid "Video"
+msgstr "Videó"
+
+msgid "Video version"
+msgstr "Videóváltozat"
+
+msgid "Videos"
+msgstr "Videók"
+
+msgid "View"
+msgstr "Nézet"
+
+msgid "Viewing settings"
+msgstr "Megjelenítési beállítások"
+
+msgid "Violence"
+msgstr "Erőszak"
+
+msgid "Visualizer"
+msgstr "Vizualizáció"
+
+msgid "Voice"
+msgstr "Ének"
+
+msgid "Voice dynamics and place"
+msgstr "Ének dinamikája és helye"
+
+msgid "Voice echo and reverb"
+msgstr "Ének visszhangja és zengése"
+
+msgid "Voice tone"
+msgstr "Ének hangszíne"
+
+msgid "Volume"
+msgstr "Hangerő"
+
+msgid "Volume leveling"
+msgstr "Hangerő-kiegyenlítés"
+
+msgid "Volume up or down"
+msgstr "Hangerő fel vagy le"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Várakozás mindenkire, ha valakinél akad a videó"
+
+msgid "Waiting"
+msgstr "Várakozik"
+
+msgid "Waiting for the server"
+msgstr "Várakozás a szerverre"
+
+msgid "Warmth"
+msgstr "Melegség"
+
+msgid "Watch"
+msgstr "Nézés"
+
+msgid "Watch from the start"
+msgstr "Nézés az elejétől"
+
+msgid "Watch parties"
+msgstr "Közös nézések"
+
+msgid "Watch party"
+msgstr "Közös nézés"
+
+msgid "Watch the video"
+msgstr "Videó megnézése"
+
+msgid "Web address"
+msgstr "Webcím"
+
+msgid "Welcome"
+msgstr "Üdvözlünk"
+
+msgid "What they can do"
+msgstr "Mit tehetnek"
+
+msgid "What they see"
+msgstr "Mit látnak"
+
+msgid "What you change there applies on this TV too."
+msgstr "Amit ott módosítasz, ezen a tévén is érvényes."
+
+msgid "Where it is"
+msgstr "Hol van"
+
+msgid "Which channels"
+msgstr "Mely csatornák"
+
+msgid "White"
+msgstr "Fehér"
+
+msgid "Who sees it"
+msgstr "Ki látja"
+
+msgid "Who's watching?"
+msgstr "Ki néz?"
+
+msgid "Words"
+msgstr "Szöveg"
+
+msgid "Words on the accent"
+msgstr "Szöveg a kiemelőszínen"
+
+msgid "Working…"
+msgstr "Folyamatban…"
+
+msgid "Year"
+msgstr "Év"
+
+msgid "Yellow"
+msgstr "Sárga"
+
+msgid "Yes"
+msgstr "Igen"
+
+msgid "You"
+msgstr "Te"
+
+msgid "Your device"
+msgstr "Az Ön eszköze"
+
+msgid "Your devices"
+msgstr "Eszközeid"
+
+msgid "Your links"
+msgstr "Hivatkozásaid"
+
+msgid "Your own"
+msgstr "Saját"
+
+msgid "Your own badge is one or two characters."
+msgstr "A saját jelvényed egy vagy két karakter."
+
+msgid "Your own settings"
+msgstr "Saját beállítások"
+
+msgid "Your password"
+msgstr "A jelszavad"
+
+msgid "Zoom"
+msgstr "Nagyítás"

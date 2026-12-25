@@ -1,0 +1,2229 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: hi\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "पोर्ट 1 से 65535 के बीच की संख्या होती है।"
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "दूसरी, थोड़ी देर से आने वाली आवाज़, भरी-भरी ध्वनि के लिए"
+
+msgid "About"
+msgstr "परिचय"
+
+msgid "Above the timeline"
+msgstr "टाइमलाइन के ऊपर"
+
+msgid "Accent"
+msgstr "एक्सेंट"
+
+msgid "Accent, pointed at"
+msgstr "एक्सेंट, पॉइंट करने पर"
+
+msgid "Accept"
+msgstr "स्वीकारें"
+
+msgid "Activity"
+msgstr "गतिविधि"
+
+msgid "Activity settings"
+msgstr "गतिविधि सेटिंग्स"
+
+msgid "Add"
+msgstr "जोड़ें"
+
+msgid "Add a line"
+msgstr "पंक्ति जोड़ें"
+
+msgid "Add a profile"
+msgstr "प्रोफ़ाइल जोड़ें"
+
+msgid "Add one"
+msgstr "एक जोड़ें"
+
+msgid "Add to Watch later"
+msgstr "बाद में देखें में जोड़ें"
+
+msgid "Add to a playlist"
+msgstr "प्लेलिस्ट में जोड़ें"
+
+msgid "Add to favorites"
+msgstr "पसंदीदा में जोड़ें"
+
+msgid "Added"
+msgstr "जोड़ा गया"
+
+msgid "Adjusts to your connection and settings"
+msgstr "आपके कनेक्शन और सेटिंग्स के हिसाब से बदलता है"
+
+msgid "Administrator"
+msgstr "व्यवस्थापक"
+
+msgid "Adult"
+msgstr "वयस्क"
+
+msgid "Advanced"
+msgstr "उन्नत"
+
+msgid "Advanced…"
+msgstr "उन्नत…"
+
+msgid "After this song"
+msgstr "इस गाने के बाद"
+
+msgid "Air"
+msgstr "एयर"
+
+msgid "Album"
+msgstr "एल्बम"
+
+msgid "Album art"
+msgstr "एल्बम आर्ट"
+
+msgid "Albums"
+msgstr "एल्बम"
+
+msgid "All"
+msgstr "सभी"
+
+msgid "All channels"
+msgstr "सभी चैनल"
+
+msgid "All of them"
+msgstr "सभी"
+
+msgid "Always allow"
+msgstr "हमेशा अनुमति दें"
+
+msgid "Always on"
+msgstr "हमेशा चालू"
+
+msgid "Amber"
+msgstr "एम्बर"
+
+msgid "Angle"
+msgstr "कोण"
+
+msgid "Arrange the menu"
+msgstr "मेनू सजाएँ"
+
+msgid "Artist"
+msgstr "कलाकार"
+
+msgid "As recorded"
+msgstr "जैसा रिकॉर्ड हुआ"
+
+msgid "Ask a parent"
+msgstr "किसी बड़े से पूछें"
+
+msgid "At home"
+msgstr "घर पर"
+
+msgid "At the end"
+msgstr "अंत में"
+
+msgid "Audio"
+msgstr "ऑडियो"
+
+msgid "Audio & language"
+msgstr "ऑडियो और भाषा"
+
+msgid "Audio and language"
+msgstr "ऑडियो और भाषा"
+
+msgid "Audio description"
+msgstr "ऑडियो विवरण"
+
+msgid "Audiobooks"
+msgstr "ऑडियोबुक"
+
+msgid "Auto"
+msgstr "अपने-आप"
+
+msgid "Automatic"
+msgstr "स्वचालित"
+
+msgid "Away"
+msgstr "दूर"
+
+msgid "Away from home"
+msgstr "घर से बाहर"
+
+msgid "Back"
+msgstr "वापस"
+
+msgid "Back 10 seconds"
+msgstr "10 सेकंड पीछे"
+
+msgid "Back 15 seconds"
+msgstr "15 सेकंड पीछे"
+
+msgid "Back to home"
+msgstr "होम पर वापस"
+
+msgid "Back to library"
+msgstr "लाइब्रेरी पर वापस"
+
+msgid "Back to live"
+msgstr "लाइव पर लौटें"
+
+msgid "Back to the guide"
+msgstr "गाइड पर लौटें"
+
+msgid "Background"
+msgstr "पृष्ठभूमि"
+
+msgid "Balanced"
+msgstr "संतुलित"
+
+msgid "Bars"
+msgstr "बार"
+
+msgid "Bass"
+msgstr "बेस"
+
+msgid "Behind the player"
+msgstr "प्लेयर के पीछे"
+
+msgid "Below the timeline"
+msgstr "टाइमलाइन के नीचे"
+
+msgid "Black"
+msgstr "काला"
+
+msgid "Blue"
+msgstr "नीला"
+
+msgid "Bolt"
+msgstr "बिजली"
+
+msgid "Book"
+msgstr "किताब"
+
+msgid "Bookmarks"
+msgstr "बुकमार्क"
+
+msgid "Books"
+msgstr "किताबें"
+
+msgid "Brightness and breath on top"
+msgstr "ऊपर की चमक और साँस"
+
+msgid "Brings the words forward"
+msgstr "बोलों को आगे लाता है"
+
+msgid "Button"
+msgstr "बटन"
+
+msgid "Buttons"
+msgstr "बटन"
+
+msgid "Camera"
+msgstr "कैमरा"
+
+msgid "Can't reach the server"
+msgstr "सर्वर तक नहीं पहुँच पा रहे"
+
+msgid "Cancel"
+msgstr "रद्द करें"
+
+msgid "Canceled"
+msgstr "रद्द किया गया"
+
+msgid "Canvas video"
+msgstr "कैनवास वीडियो"
+
+msgid "Can’t reach the server"
+msgstr "सर्वर तक नहीं पहुँच सके"
+
+msgid "Card"
+msgstr "कार्ड"
+
+msgid "Cards and fields"
+msgstr "कार्ड और फ़ील्ड"
+
+msgid "Cassette"
+msgstr "कैसेट"
+
+msgid "Center"
+msgstr "बीच में"
+
+msgid "Change"
+msgstr "बदलें"
+
+msgid "Change password"
+msgstr "पासवर्ड बदलें"
+
+msgid "Change server"
+msgstr "सर्वर बदलें"
+
+msgid "Change the port"
+msgstr "पोर्ट बदलें"
+
+msgid "Channel"
+msgstr "चैनल"
+
+msgid "Channel down"
+msgstr "चैनल नीचे"
+
+msgid "Channel up"
+msgstr "चैनल ऊपर"
+
+msgid "Channels"
+msgstr "चैनल"
+
+msgid "Chapter marks"
+msgstr "अध्याय चिह्न"
+
+msgid "Chapters"
+msgstr "अध्याय"
+
+msgid "Check"
+msgstr "जाँचें"
+
+msgid "Check again"
+msgstr "फिर से जाँचें"
+
+msgid "Check now"
+msgstr "अभी जाँचें"
+
+msgid "Checking"
+msgstr "जाँच हो रही है"
+
+msgid "Checking…"
+msgstr "जाँच हो रही है…"
+
+msgid "Choices"
+msgstr "विकल्प"
+
+msgid "Choose"
+msgstr "चुनें"
+
+msgid "Choose a file"
+msgstr "फ़ाइल चुनें"
+
+msgid "Choose a layout"
+msgstr "लेआउट चुनें"
+
+msgid "Choose subtitles"
+msgstr "सबटाइटल चुनें"
+
+msgid "Choose your language"
+msgstr "अपनी भाषा चुनें"
+
+msgid "Circle"
+msgstr "गोल"
+
+msgid "Classic"
+msgstr "क्लासिक"
+
+msgid "Clear"
+msgstr "साफ़ करें"
+
+msgid "Clear the search"
+msgstr "खोज साफ़ करें"
+
+msgid "Clear what's to come"
+msgstr "आगे आने वाला साफ़ करें"
+
+msgid "Close"
+msgstr "बंद करें"
+
+msgid "Close a window, or shrink the player"
+msgstr "विंडो बंद करें, या प्लेयर छोटा करें"
+
+msgid "Close quality"
+msgstr "गुणवत्ता बंद करें"
+
+msgid "Code"
+msgstr "कोड"
+
+msgid "Collections"
+msgstr "संग्रह"
+
+msgid "Color"
+msgstr "रंग"
+
+msgid "Colors"
+msgstr "रंग"
+
+msgid "Comfortable"
+msgstr "आरामदायक"
+
+msgid "Comments"
+msgstr "टिप्पणियाँ"
+
+msgid "Compact"
+msgstr "सघन"
+
+msgid "Compression"
+msgstr "कंप्रेशन"
+
+msgid "Confirm"
+msgstr "पुष्टि करें"
+
+msgid "Connect"
+msgstr "कनेक्ट करें"
+
+msgid "Connect a device"
+msgstr "डिवाइस कनेक्ट करें"
+
+msgid "Connected"
+msgstr "जुड़ा हुआ"
+
+msgid "Connected through a relay"
+msgstr "रिले से कनेक्ट है"
+
+msgid "Connecting…"
+msgstr "कनेक्ट हो रहा है…"
+
+msgid "Console"
+msgstr "कंसोल"
+
+msgid "Content filters"
+msgstr "सामग्री फ़िल्टर"
+
+msgid "Continue"
+msgstr "जारी रखें"
+
+msgid "Control"
+msgstr "नियंत्रण"
+
+msgid "Controller"
+msgstr "कंट्रोलर"
+
+msgid "Controllers"
+msgstr "कंट्रोलर"
+
+msgid "Controls"
+msgstr "नियंत्रण"
+
+msgid "Copied"
+msgstr "कॉपी हो गया"
+
+msgid "Copies for your devices"
+msgstr "आपके डिवाइस के लिए कॉपी"
+
+msgid "Copy"
+msgstr "कॉपी करें"
+
+msgid "Copy details"
+msgstr "विवरण कॉपी करें"
+
+msgid "Copy the code"
+msgstr "कोड कॉपी करें"
+
+msgid "Corners"
+msgstr "कोने"
+
+msgid "Cover"
+msgstr "कवर"
+
+msgid "Covers"
+msgstr "कवर"
+
+msgid "Crash report"
+msgstr "क्रैश रिपोर्ट"
+
+msgid "Crash reports"
+msgstr "क्रैश रिपोर्ट"
+
+msgid "Crossfade"
+msgstr "क्रॉसफ़ेड"
+
+msgid "Crown"
+msgstr "मुकुट"
+
+msgid "Current password"
+msgstr "मौजूदा पासवर्ड"
+
+msgid "Customize"
+msgstr "कस्टमाइज़ करें"
+
+msgid "Customize this page"
+msgstr "इस पेज को अपने हिसाब से बनाएँ"
+
+msgid "Dark"
+msgstr "गहरा"
+
+msgid "Decline"
+msgstr "अस्वीकार करें"
+
+msgid "Delete"
+msgstr "मिटाएँ"
+
+msgid "Delete it"
+msgstr "इसे हटाएँ"
+
+msgid "Details"
+msgstr "विवरण"
+
+msgid "Details of what’s playing"
+msgstr "जो चल रहा है उसका विवरण"
+
+msgid "Device"
+msgstr "डिवाइस"
+
+msgid "Diamond"
+msgstr "हीरा"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "जहाँ आवाज़ें होती हैं वहाँ संगीत को धीमा करता है, ताकि आवाज़ साफ़ सुनाई दे"
+
+msgid "Direct play"
+msgstr "सीधा प्ले"
+
+msgid "Disc"
+msgstr "डिस्क"
+
+msgid "Disc menu"
+msgstr "डिस्क मेनू"
+
+msgid "Disc remote"
+msgstr "डिस्क रिमोट"
+
+msgid "Discrimination"
+msgstr "भेदभाव"
+
+msgid "Discs"
+msgstr "डिस्क"
+
+msgid "Dismiss"
+msgstr "ख़ारिज करें"
+
+msgid "Dock"
+msgstr "डॉक"
+
+msgid "Documents"
+msgstr "दस्तावेज़"
+
+msgid "Done"
+msgstr "हो गया"
+
+msgid "Doubling"
+msgstr "डबलिंग"
+
+msgid "Down"
+msgstr "नीचे"
+
+msgid "Download"
+msgstr "डाउनलोड करें"
+
+msgid "Downloads"
+msgstr "डाउनलोड"
+
+msgid "Drama"
+msgstr "ड्रामा"
+
+msgid "Drift"
+msgstr "बहाव"
+
+msgid "Drugs"
+msgstr "ड्रग्स"
+
+msgid "Each song the same"
+msgstr "हर गाना एक जैसा"
+
+msgid "Earlier"
+msgstr "पहले"
+
+msgid "Echo"
+msgstr "इको"
+
+msgid "Echo repeats"
+msgstr "इको दोहराव"
+
+msgid "Echo time"
+msgstr "इको समय"
+
+msgid "Edit"
+msgstr "संपादित करें"
+
+msgid "Eject"
+msgstr "निकालें"
+
+msgid "Empty"
+msgstr "खाली"
+
+msgid "End party"
+msgstr "पार्टी ख़त्म करें"
+
+msgid "End party for everyone"
+msgstr "सबके लिए पार्टी ख़त्म करें"
+
+msgid "English"
+msgstr "अंग्रेज़ी"
+
+msgid "Episode"
+msgstr "एपिसोड"
+
+msgid "Errors"
+msgstr "त्रुटियाँ"
+
+msgid "Evens out loud and quiet lines"
+msgstr "तेज़ और धीमी पंक्तियों को बराबर करता है"
+
+msgid "Every library"
+msgstr "हर लाइब्रेरी"
+
+msgid "Everyone"
+msgstr "सभी"
+
+msgid "Everyone can play, pause and seek"
+msgstr "सभी चला, रोक और आगे-पीछे कर सकते हैं"
+
+msgid "Everything"
+msgstr "सब कुछ"
+
+msgid "Everything else"
+msgstr "बाकी सब"
+
+msgid "Failed"
+msgstr "विफल"
+
+msgid "Favorite"
+msgstr "पसंदीदा"
+
+msgid "Favorites"
+msgstr "पसंदीदा"
+
+msgid "Female vocal, high"
+msgstr "महिला स्वर, ऊँचा"
+
+msgid "Female vocal, low"
+msgstr "महिला स्वर, नीचा"
+
+msgid "Female vocal, medium"
+msgstr "महिला स्वर, मध्यम"
+
+msgid "File"
+msgstr "फ़ाइल"
+
+msgid "Files"
+msgstr "फ़ाइलें"
+
+msgid "Fill the screen"
+msgstr "स्क्रीन भरें"
+
+msgid "Find"
+msgstr "ढूँढें"
+
+msgid "Fit"
+msgstr "फ़िट"
+
+msgid "Flashing lights"
+msgstr "चमकती रोशनी"
+
+msgid "Floating"
+msgstr "तैरता हुआ"
+
+msgid "Flower"
+msgstr "फूल"
+
+msgid "Folder"
+msgstr "फ़ोल्डर"
+
+msgid "Folders"
+msgstr "फ़ोल्डर"
+
+msgid "Follow along"
+msgstr "साथ-साथ चलें"
+
+msgid "Follow the server"
+msgstr "सर्वर के अनुसार"
+
+msgid "Follows the theme"
+msgstr "थीम के अनुसार"
+
+msgid "For everyone"
+msgstr "सभी के लिए"
+
+msgid "Forced"
+msgstr "अनिवार्य"
+
+msgid "Forgotten password?"
+msgstr "पासवर्ड भूल गए?"
+
+msgid "Forward 30 seconds"
+msgstr "30 सेकंड आगे"
+
+msgid "Frame"
+msgstr "फ़्रेम"
+
+msgid "Free to choose"
+msgstr "चुनने की आज़ादी"
+
+msgid "Frightening scenes"
+msgstr "डरावने दृश्य"
+
+msgid "From"
+msgstr "से"
+
+msgid "From a small room to a hall"
+msgstr "छोटे कमरे से हॉल तक"
+
+msgid "From the start"
+msgstr "शुरुआत से"
+
+msgid "Full guide"
+msgstr "पूरा गाइड"
+
+msgid "Full quality"
+msgstr "पूरी गुणवत्ता"
+
+msgid "Full screen"
+msgstr "फ़ुल स्क्रीन"
+
+msgid "Fullscreen"
+msgstr "पूर्ण स्क्रीन"
+
+msgid "Game"
+msgstr "गेम"
+
+msgid "Gamepad"
+msgstr "गेमपैड"
+
+msgid "Games"
+msgstr "गेम"
+
+msgid "Genres"
+msgstr "शैलियाँ"
+
+msgid "Genres and tags"
+msgstr "शैलियाँ और टैग"
+
+msgid "Get a new code"
+msgstr "नया कोड लें"
+
+msgid "Go back in"
+msgstr "वापस जाएँ"
+
+msgid "Go to album"
+msgstr "एल्बम पर जाएँ"
+
+msgid "Go to artist"
+msgstr "कलाकार पर जाएँ"
+
+msgid "Green"
+msgstr "हरा"
+
+msgid "Grid"
+msgstr "ग्रिड"
+
+msgid "Guest"
+msgstr "मेहमान"
+
+msgid "Guide"
+msgstr "गाइड"
+
+msgid "Heart"
+msgstr "दिल"
+
+msgid "Help"
+msgstr "मदद"
+
+msgid "Hidden"
+msgstr "छिपा हुआ"
+
+msgid "Hide"
+msgstr "छिपाएँ"
+
+msgid "Hide controls after"
+msgstr "नियंत्रण इतनी देर बाद छिपाएँ"
+
+msgid "Hide the controls after"
+msgstr "इतने समय बाद नियंत्रण छिपाएँ"
+
+msgid "Hints"
+msgstr "संकेत"
+
+msgid "History"
+msgstr "इतिहास"
+
+msgid "Hold OK"
+msgstr "OK दबाए रखें"
+
+msgid "Home"
+msgstr "होम"
+
+msgid "Home and End"
+msgstr "Home और End"
+
+msgid "How"
+msgstr "कैसे"
+
+msgid "How it looks"
+msgstr "यह कैसा दिखता है"
+
+msgid "How long before it comes back"
+msgstr "वापस आने में कितना समय लगे"
+
+msgid "How loud the echo is"
+msgstr "इको कितना तेज़ हो"
+
+msgid "How much each echo echoes again"
+msgstr "हर इको फिर कितना गूँजे"
+
+msgid "How this is playing"
+msgstr "यह कैसे चल रहा है"
+
+msgid "How to update"
+msgstr "अपडेट कैसे करें"
+
+msgid "Huge"
+msgstr "विशाल"
+
+msgid "I've saved them"
+msgstr "मैंने सेव कर लिए"
+
+msgid "Import"
+msgstr "इंपोर्ट करें"
+
+msgid "In the menu"
+msgstr "मेनू में"
+
+msgid "In the middle"
+msgstr "बीच में"
+
+msgid "Info"
+msgstr "जानकारी"
+
+msgid "Initials"
+msgstr "नाम के पहले अक्षर"
+
+msgid "Intro"
+msgstr "इंट्रो"
+
+msgid "Invite"
+msgstr "आमंत्रित करें"
+
+msgid "Invite someone"
+msgstr "किसी को आमंत्रित करें"
+
+msgid "Invited"
+msgstr "आमंत्रित"
+
+msgid "Japanese"
+msgstr "जापानी"
+
+msgid "Join"
+msgstr "जुड़ें"
+
+msgid "Join with a code"
+msgstr "कोड से जुड़ें"
+
+msgid "Just now"
+msgstr "अभी-अभी"
+
+msgid "Karaoke"
+msgstr "कराओके"
+
+msgid "Keep it"
+msgstr "इसे रखें"
+
+msgid "Keep watching"
+msgstr "देखते रहें"
+
+msgid "Key"
+msgstr "कुंजी"
+
+msgid "Keyboard"
+msgstr "कीबोर्ड"
+
+msgid "Keyboard shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgid "Keys"
+msgstr "कुंजियाँ"
+
+msgid "Kids"
+msgstr "बच्चे"
+
+msgid "Kids profiles"
+msgstr "बच्चों की प्रोफ़ाइलें"
+
+msgid "Kind of profile"
+msgstr "प्रोफ़ाइल का प्रकार"
+
+msgid "LOADING"
+msgstr "लोड हो रहा है"
+
+msgid "Language"
+msgstr "भाषा"
+
+msgid "Large"
+msgstr "बड़ा"
+
+msgid "Larger"
+msgstr "बड़ा करें"
+
+msgid "Larger preview"
+msgstr "बड़ा प्रीव्यू"
+
+msgid "Last channel"
+msgstr "पिछला चैनल"
+
+msgid "Later"
+msgstr "बाद में"
+
+msgid "Layout"
+msgstr "लेआउट"
+
+msgid "Leave"
+msgstr "छोड़ें"
+
+msgid "Leave TV mode"
+msgstr "TV मोड से बाहर निकलें"
+
+msgid "Leave full screen"
+msgstr "फ़ुल स्क्रीन से बाहर निकलें"
+
+msgid "Left"
+msgstr "बाएँ"
+
+msgid "Left or right of center"
+msgstr "बीच से बाएँ या दाएँ"
+
+msgid "Legal notice"
+msgstr "कानूनी सूचना"
+
+msgid "Less"
+msgstr "कम"
+
+msgid "Let other devices play here"
+msgstr "दूसरे डिवाइस को यहाँ चलाने दें"
+
+msgid "Letters"
+msgstr "अक्षर"
+
+msgid "Libraries"
+msgstr "लाइब्रेरी"
+
+msgid "Library"
+msgstr "लाइब्रेरी"
+
+msgid "Library health"
+msgstr "लाइब्रेरी की स्थिति"
+
+msgid "Light"
+msgstr "हल्का"
+
+msgid "Like"
+msgstr "पसंद करें"
+
+msgid "Liked"
+msgstr "पसंद किए गए"
+
+msgid "Limits"
+msgstr "सीमाएँ"
+
+msgid "Link"
+msgstr "लिंक"
+
+msgid "List"
+msgstr "सूची"
+
+msgid "Listening"
+msgstr "सुनना"
+
+msgid "Live TV"
+msgstr "लाइव टीवी"
+
+msgid "Load state"
+msgstr "स्टेट लोड करें"
+
+msgid "Loading"
+msgstr "लोड हो रहा है"
+
+msgid "Loading…"
+msgstr "लोड हो रहा है…"
+
+msgid "Look"
+msgstr "रूप"
+
+msgid "Looking for the words…"
+msgstr "बोल ढूँढ रहे हैं…"
+
+msgid "Looking…"
+msgstr "खोज रहे हैं…"
+
+msgid "Low cut"
+msgstr "लो कट"
+
+msgid "Low vocal, high"
+msgstr "गहरा स्वर, ऊँचा"
+
+msgid "Low vocal, low"
+msgstr "गहरा स्वर, नीचा"
+
+msgid "Low vocal, medium"
+msgstr "गहरा स्वर, मध्यम"
+
+msgid "Lyrics"
+msgstr "बोल"
+
+msgid "Lyrics and karaoke"
+msgstr "बोल और कराओके"
+
+msgid "Made for you"
+msgstr "आपके लिए बना"
+
+msgid "Main"
+msgstr "मुख्य"
+
+msgid "Make a link"
+msgstr "लिंक बनाएँ"
+
+msgid "Make host"
+msgstr "होस्ट बनाएँ"
+
+msgid "Mark as not watched"
+msgstr "नहीं देखा के रूप में चिह्नित करें"
+
+msgid "Mark as watched"
+msgstr "देखा के रूप में चिह्नित करें"
+
+msgid "May"
+msgstr "मई"
+
+msgid "Media"
+msgstr "मीडिया"
+
+msgid "Medium"
+msgstr "मध्यम"
+
+msgid "Menu"
+msgstr "मेनू"
+
+msgid "Menus and panels"
+msgstr "मेन्यू और पैनल"
+
+msgid "Messages"
+msgstr "संदेश"
+
+msgid "Mid-range vocal, high"
+msgstr "मध्यम स्वर, ऊँचा"
+
+msgid "Mid-range vocal, low"
+msgstr "मध्यम स्वर, नीचा"
+
+msgid "Mid-range vocal, medium"
+msgstr "मध्यम स्वर, मध्यम"
+
+msgid "Mini"
+msgstr "मिनी"
+
+msgid "Mini guide"
+msgstr "मिनी गाइड"
+
+msgid "Mini player"
+msgstr "मिनी प्लेयर"
+
+msgid "Mix"
+msgstr "मिक्स"
+
+msgid "Module protection"
+msgstr "मॉड्यूल सुरक्षा"
+
+msgid "Modules"
+msgstr "मॉड्यूल"
+
+msgid "Mono"
+msgstr "मोनो"
+
+msgid "Moon"
+msgstr "चाँद"
+
+msgid "More"
+msgstr "और"
+
+msgid "More info"
+msgstr "और जानकारी"
+
+msgid "Most played"
+msgstr "सबसे ज़्यादा चलाए गए"
+
+msgid "Move here"
+msgstr "यहाँ ले आएँ"
+
+msgid "Move it"
+msgstr "इसे खिसकाएँ"
+
+msgid "Movie"
+msgstr "फ़िल्म"
+
+msgid "Movies"
+msgstr "फ़िल्में"
+
+msgid "Music"
+msgstr "संगीत"
+
+msgid "Mute"
+msgstr "म्यूट करें"
+
+msgid "Mute or unmute"
+msgstr "म्यूट या अनम्यूट करें"
+
+msgid "Name"
+msgstr "नाम"
+
+msgid "Name (optional)"
+msgstr "नाम (वैकल्पिक)"
+
+msgid "Name and logo"
+msgstr "नाम और लोगो"
+
+msgid "Name and username"
+msgstr "नाम और यूज़रनेम"
+
+msgid "Name to sign in with"
+msgstr "साइन इन का नाम"
+
+msgid "Needs a look"
+msgstr "देखने की ज़रूरत है"
+
+msgid "Network"
+msgstr "नेटवर्क"
+
+msgid "Never"
+msgstr "कभी नहीं"
+
+msgid "New"
+msgstr "नया"
+
+msgid "New album"
+msgstr "नया एल्बम"
+
+msgid "New here"
+msgstr "यहाँ नया"
+
+msgid "New password"
+msgstr "नया पासवर्ड"
+
+msgid "New playlist"
+msgstr "नई प्लेलिस्ट"
+
+msgid "New sign-ins"
+msgstr "नए साइन-इन"
+
+msgid "New titles"
+msgstr "नए शीर्षक"
+
+msgid "Next"
+msgstr "अगला"
+
+msgid "Next channel"
+msgstr "अगला चैनल"
+
+msgid "Next chapter"
+msgstr "अगला अध्याय"
+
+msgid "Next episode"
+msgstr "अगला एपिसोड"
+
+msgid "Next line"
+msgstr "अगली पंक्ति"
+
+msgid "Nightly"
+msgstr "नाइटली"
+
+msgid "No"
+msgstr "नहीं"
+
+msgid "No age limit"
+msgstr "कोई उम्र सीमा नहीं"
+
+msgid "No language found"
+msgstr "कोई भाषा नहीं मिली"
+
+msgid "No limit"
+msgstr "कोई सीमा नहीं"
+
+msgid "None"
+msgstr "कोई नहीं"
+
+msgid "Normal"
+msgstr "सामान्य"
+
+msgid "Not before"
+msgstr "इससे पहले नहीं"
+
+msgid "Not connected"
+msgstr "कनेक्ट नहीं है"
+
+msgid "Not known"
+msgstr "पता नहीं"
+
+msgid "Not now"
+msgstr "अभी नहीं"
+
+msgid "Not set"
+msgstr "सेट नहीं है"
+
+msgid "Note"
+msgstr "नोट"
+
+msgid "Notes"
+msgstr "नोट"
+
+msgid "Nothing"
+msgstr "कुछ नहीं"
+
+msgid "Nothing is playing there."
+msgstr "वहाँ कुछ नहीं चल रहा।"
+
+msgid "Nothing playing"
+msgstr "कुछ नहीं चल रहा"
+
+msgid "Notifications"
+msgstr "सूचनाएँ"
+
+msgid "Now"
+msgstr "अभी"
+
+msgid "Now playing"
+msgstr "अभी चल रहा है"
+
+msgid "Nudity"
+msgstr "नग्नता"
+
+msgid "Numbers"
+msgstr "अंक"
+
+msgid "OK"
+msgstr "ठीक है"
+
+msgid "Off"
+msgstr "बंद"
+
+msgid "On"
+msgstr "चालू"
+
+msgid "On a computer"
+msgstr "कंप्यूटर पर"
+
+msgid "On this device"
+msgstr "इस डिवाइस पर"
+
+msgid "Only the host controls this watch party."
+msgstr "इस वॉच पार्टी को केवल होस्ट नियंत्रित करता है।"
+
+msgid "Open"
+msgstr "खोलें"
+
+msgid "Open settings"
+msgstr "सेटिंग्स खोलें"
+
+msgid "Options"
+msgstr "विकल्प"
+
+msgid "Orange"
+msgstr "नारंगी"
+
+msgid "Order"
+msgstr "क्रम"
+
+msgid "Original"
+msgstr "मूल"
+
+msgid "Other languages"
+msgstr "अन्य भाषाएँ"
+
+msgid "Other versions"
+msgstr "दूसरे संस्करण"
+
+msgid "Other ways to sign in"
+msgstr "साइन इन करने के अन्य तरीके"
+
+msgid "Outline"
+msgstr "रूपरेखा"
+
+msgid "Over-under"
+msgstr "ऊपर-नीचे"
+
+msgid "Overall level"
+msgstr "कुल स्तर"
+
+msgid "Page"
+msgstr "पेज"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up और Page Down"
+
+msgid "Pages"
+msgstr "पेज"
+
+msgid "Pan"
+msgstr "पैन"
+
+msgid "Paper"
+msgstr "काग़ज़"
+
+msgid "Parents' PIN"
+msgstr "माता-पिता का PIN"
+
+msgid "Part skipped"
+msgstr "भाग छोड़ा गया"
+
+msgid "Party"
+msgstr "पार्टी"
+
+msgid "Password"
+msgstr "पासवर्ड"
+
+msgid "Pause"
+msgstr "रोकें"
+
+msgid "Paused"
+msgstr "रुका हुआ"
+
+msgid "Paw"
+msgstr "पंजा"
+
+msgid "People"
+msgstr "लोग"
+
+msgid "People and parental limits"
+msgstr "लोग और अभिभावक सीमाएँ"
+
+msgid "Person"
+msgstr "व्यक्ति"
+
+msgid "Phone"
+msgstr "फ़ोन"
+
+msgid "Photo"
+msgstr "फ़ोटो"
+
+msgid "Photos"
+msgstr "फ़ोटो"
+
+msgid "Picture"
+msgstr "तस्वीर"
+
+msgid "Picture in picture"
+msgstr "पिक्चर इन पिक्चर"
+
+msgid "Picture quality"
+msgstr "चित्र गुणवत्ता"
+
+msgid "Pictures"
+msgstr "तस्वीरें"
+
+msgid "Pin"
+msgstr "पिन करें"
+
+msgid "Pink"
+msgstr "गुलाबी"
+
+msgid "Place"
+msgstr "जगह"
+
+msgid "Plain"
+msgstr "सादा"
+
+msgid "Planet"
+msgstr "ग्रह"
+
+msgid "Play"
+msgstr "चलाएँ"
+
+msgid "Play from the start"
+msgstr "शुरू से चलाएँ"
+
+msgid "Play here"
+msgstr "यहाँ चलाएँ"
+
+msgid "Play movie"
+msgstr "फ़िल्म चलाएँ"
+
+msgid "Play now"
+msgstr "अभी चलाएँ"
+
+msgid "Play on another device"
+msgstr "दूसरे डिवाइस पर चलाएँ"
+
+msgid "Play on…"
+msgstr "इस पर चलाएँ…"
+
+msgid "Play or pause"
+msgstr "चलाएँ या रोकें"
+
+msgid "Play the song"
+msgstr "गाना चलाएँ"
+
+msgid "Play this album"
+msgstr "यह एल्बम चलाएँ"
+
+msgid "Playback speed"
+msgstr "चलाने की स्पीड"
+
+msgid "Player"
+msgstr "प्लेयर"
+
+msgid "Playing"
+msgstr "चल रहा है"
+
+msgid "Playing now"
+msgstr "अभी चल रहा है"
+
+msgid "Playing on other devices"
+msgstr "दूसरे डिवाइस पर चलाना"
+
+msgid "Playing on this device"
+msgstr "इस डिवाइस पर चल रहा है"
+
+msgid "Playing something"
+msgstr "कुछ चल रहा है"
+
+msgid "Podcasts"
+msgstr "पॉडकास्ट"
+
+msgid "Position"
+msgstr "जगह"
+
+msgid "Presence"
+msgstr "प्रेज़ेंस"
+
+msgid "Presets"
+msgstr "प्रीसेट"
+
+msgid "Prev"
+msgstr "पिछला"
+
+msgid "Preview"
+msgstr "प्रीव्यू"
+
+msgid "Previous"
+msgstr "पिछला"
+
+msgid "Previous chapter"
+msgstr "पिछला अध्याय"
+
+msgid "Previous line"
+msgstr "पिछली पंक्ति"
+
+msgid "Purple"
+msgstr "बैंगनी"
+
+msgid "Put back"
+msgstr "वापस रखें"
+
+msgid "Put it back"
+msgstr "इसे वापस रखें"
+
+msgid "Quality"
+msgstr "गुणवत्ता"
+
+msgid "Quality: picture size and data"
+msgstr "गुणवत्ता: तस्वीर का आकार और डेटा"
+
+msgid "Queue"
+msgstr "कतार"
+
+msgid "Quick version"
+msgstr "तेज़ संस्करण"
+
+msgid "Radio"
+msgstr "रेडियो"
+
+msgid "Range"
+msgstr "रेंज"
+
+msgid "Reaching your server away from home"
+msgstr "घर से दूर अपने सर्वर तक पहुँचना"
+
+msgid "Read"
+msgstr "पढ़ें"
+
+msgid "Reader"
+msgstr "रीडर"
+
+msgid "Reading the file…"
+msgstr "फ़ाइल पढ़ी जा रही है…"
+
+msgid "Ready"
+msgstr "तैयार"
+
+msgid "Recap"
+msgstr "रीकैप"
+
+msgid "Recent"
+msgstr "हाल का"
+
+msgid "Recently played"
+msgstr "हाल में चलाए गए"
+
+msgid "Recommended"
+msgstr "सुझाया गया"
+
+msgid "Reconnecting…"
+msgstr "फिर से जुड़ रहे हैं…"
+
+msgid "Record"
+msgstr "रिकॉर्ड करें"
+
+msgid "Record every airing"
+msgstr "हर प्रसारण रिकॉर्ड करें"
+
+msgid "Record in its sleeve"
+msgstr "अपने कवर में रिकॉर्ड"
+
+msgid "Record player"
+msgstr "रिकॉर्ड प्लेयर"
+
+msgid "Recording"
+msgstr "रिकॉर्डिंग"
+
+msgid "Recordings"
+msgstr "रिकॉर्डिंग"
+
+msgid "Red"
+msgstr "लाल"
+
+msgid "Redo"
+msgstr "फिर से करें"
+
+msgid "Refresh"
+msgstr "रीफ़्रेश करें"
+
+msgid "Refuse"
+msgstr "मना करें"
+
+msgid "Remote"
+msgstr "रिमोट"
+
+msgid "Remote style"
+msgstr "रिमोट शैली"
+
+msgid "Remove"
+msgstr "हटाएँ"
+
+msgid "Remove it"
+msgstr "इसे हटाएँ"
+
+msgid "Remove the logo"
+msgstr "लोगो हटाएँ"
+
+msgid "Removed"
+msgstr "हटाया गया"
+
+msgid "Rename"
+msgstr "नाम बदलें"
+
+msgid "Repeat"
+msgstr "दोहराएँ"
+
+msgid "Replace"
+msgstr "बदलें"
+
+msgid "Report"
+msgstr "रिपोर्ट"
+
+msgid "Reset"
+msgstr "रीसेट करें"
+
+msgid "Restart"
+msgstr "रीस्टार्ट करें"
+
+msgid "Restart now"
+msgstr "अभी रीस्टार्ट करें"
+
+msgid "Results"
+msgstr "नतीजे"
+
+msgid "Resume"
+msgstr "फिर से शुरू करें"
+
+msgid "Retry"
+msgstr "फिर कोशिश करें"
+
+msgid "Return"
+msgstr "वापस"
+
+msgid "Reverb"
+msgstr "रिवर्ब"
+
+msgid "Rewind"
+msgstr "रिवाइंड"
+
+msgid "Rewrapped"
+msgstr "फिर से पैक किया गया"
+
+msgid "Right"
+msgstr "दाएँ"
+
+msgid "Rocket"
+msgstr "रॉकेट"
+
+msgid "Room for the voice"
+msgstr "आवाज़ के लिए जगह"
+
+msgid "Room size"
+msgstr "कमरे का आकार"
+
+msgid "Round"
+msgstr "गोल"
+
+msgid "Running"
+msgstr "चल रहा है"
+
+msgid "Save"
+msgstr "सेव करें"
+
+msgid "Save state"
+msgstr "स्टेट सेव करें"
+
+msgid "Save the queue as a playlist"
+msgstr "कतार को प्लेलिस्ट के रूप में सेव करें"
+
+msgid "Save this view"
+msgstr "यह व्यू सेव करें"
+
+msgid "Saved"
+msgstr "सेव हो गया"
+
+msgid "Saving…"
+msgstr "सेव हो रहा है…"
+
+msgid "Scan"
+msgstr "स्कैन"
+
+msgid "Scan a QR code"
+msgstr "QR कोड स्कैन करें"
+
+msgid "Scan again"
+msgstr "फिर से स्कैन करें"
+
+msgid "Scenes"
+msgstr "दृश्य"
+
+msgid "Screen"
+msgstr "स्क्रीन"
+
+msgid "Screen time"
+msgstr "स्क्रीन टाइम"
+
+msgid "Screen time is over"
+msgstr "स्क्रीन टाइम खत्म हो गया"
+
+msgid "Search"
+msgstr "खोजें"
+
+msgid "Search for lyrics"
+msgstr "बोल खोजें"
+
+msgid "Search languages"
+msgstr "भाषाएँ खोजें"
+
+msgid "Search settings"
+msgstr "सेटिंग्स में खोजें"
+
+msgid "Season"
+msgstr "सीज़न"
+
+msgid "See-through"
+msgstr "पारदर्शिता"
+
+msgid "Seek bar"
+msgstr "सीक बार"
+
+msgid "Select"
+msgstr "चुनें"
+
+msgid "Separated"
+msgstr "अलग किया गया"
+
+msgid "Server"
+msgstr "सर्वर"
+
+msgid "Server address"
+msgstr "सर्वर का पता"
+
+msgid "Server update"
+msgstr "सर्वर अपडेट"
+
+msgid "Set"
+msgstr "सेट करें"
+
+msgid "Set it up"
+msgstr "इसे सेट करें"
+
+msgid "Set now"
+msgstr "अभी सेट है"
+
+msgid "Set up"
+msgstr "सेट करें"
+
+msgid "Setting"
+msgstr "सेटिंग"
+
+msgid "Settings"
+msgstr "सेटिंग्स"
+
+msgid "Sex"
+msgstr "यौन सामग्री"
+
+msgid "Share"
+msgstr "शेयर करें"
+
+msgid "Share links"
+msgstr "शेयर लिंक"
+
+msgid "Shared"
+msgstr "साझा"
+
+msgid "Sharing"
+msgstr "शेयरिंग"
+
+msgid "Show"
+msgstr "दिखाएँ"
+
+msgid "Show everything"
+msgstr "सब कुछ दिखाएँ"
+
+msgid "Show more"
+msgstr "और दिखाएँ"
+
+msgid "Show or hide the remote"
+msgstr "रिमोट दिखाएँ या छिपाएँ"
+
+msgid "Shown"
+msgstr "दिखाया गया"
+
+msgid "Shows"
+msgstr "शो"
+
+msgid "Shuffle"
+msgstr "शफ़ल"
+
+msgid "Side by side"
+msgstr "अगल-बगल"
+
+msgid "Side menu"
+msgstr "साइड मेनू"
+
+msgid "Sidebar"
+msgstr "साइडबार"
+
+msgid "Sign in"
+msgstr "साइन इन करें"
+
+msgid "Sign in with your phone"
+msgstr "अपने फ़ोन से साइन इन करें"
+
+msgid "Sign it in"
+msgstr "इसे साइन इन करें"
+
+msgid "Sign it in as"
+msgstr "इसे इस रूप में साइन इन करें"
+
+msgid "Sign out"
+msgstr "साइन आउट करें"
+
+msgid "Sign-in"
+msgstr "साइन-इन"
+
+msgid "Sign-in and security"
+msgstr "साइन-इन और सुरक्षा"
+
+msgid "Signed in"
+msgstr "साइन इन है"
+
+msgid "Signing in"
+msgstr "साइन इन"
+
+msgid "Simple"
+msgstr "सरल"
+
+msgid "Size"
+msgstr "साइज़"
+
+msgid "Skip"
+msgstr "छोड़ें"
+
+msgid "Skip by itself"
+msgstr "अपने-आप छोड़ें"
+
+msgid "Skip credits"
+msgstr "क्रेडिट छोड़ें"
+
+msgid "Skipped"
+msgstr "छोड़ा गया"
+
+msgid "Skipping"
+msgstr "छोड़ा जा रहा है"
+
+msgid "Sleep timer"
+msgstr "स्लीप टाइमर"
+
+msgid "Slower or faster"
+msgstr "धीमा या तेज़"
+
+msgid "Small"
+msgstr "छोटा"
+
+msgid "Smaller"
+msgstr "छोटा करें"
+
+msgid "Smaller preview"
+msgstr "छोटा प्रीव्यू"
+
+msgid "Something went wrong."
+msgstr "कुछ गड़बड़ हो गई।"
+
+msgid "Something you can't see"
+msgstr "कुछ ऐसा जो आप नहीं देख सकते"
+
+msgid "Song"
+msgstr "गाना"
+
+msgid "Sound"
+msgstr "ध्वनि"
+
+msgid "Sound off"
+msgstr "आवाज़ बंद"
+
+msgid "Sound on"
+msgstr "आवाज़ चालू"
+
+msgid "Space"
+msgstr "स्पेस"
+
+msgid "Space or K"
+msgstr "स्पेस या K"
+
+msgid "Spacious"
+msgstr "खुला"
+
+msgid "Speed"
+msgstr "गति"
+
+msgid "Square"
+msgstr "वर्गाकार"
+
+msgid "Stack"
+msgstr "स्टैक"
+
+msgid "Standard"
+msgstr "मानक"
+
+msgid "Star"
+msgstr "तारा"
+
+msgid "Start"
+msgstr "शुरू करें"
+
+msgid "Start a listening party"
+msgstr "लिसनिंग पार्टी शुरू करें"
+
+msgid "Start a station from this song"
+msgstr "इस गाने से स्टेशन शुरू करें"
+
+msgid "Start a watch party"
+msgstr "वॉच पार्टी शुरू करें"
+
+msgid "Start again"
+msgstr "फिर से शुरू करें"
+
+msgid "Start early"
+msgstr "जल्दी शुरू करें"
+
+msgid "Start over"
+msgstr "फिर से शुरू करें"
+
+msgid "Stereo"
+msgstr "स्टीरियो"
+
+msgid "Stop"
+msgstr "रोकें"
+
+msgid "Streaming"
+msgstr "स्ट्रीमिंग"
+
+msgid "Strong language"
+msgstr "अभद्र भाषा"
+
+msgid "Style"
+msgstr "स्टाइल"
+
+msgid "Subtitle size"
+msgstr "सबटाइटल का आकार"
+
+msgid "Subtitles"
+msgstr "सबटाइटल"
+
+msgid "Sun"
+msgstr "सूरज"
+
+msgid "Switch profile"
+msgstr "प्रोफ़ाइल बदलें"
+
+msgid "System"
+msgstr "सिस्टम"
+
+msgid "TV guide"
+msgstr "टीवी गाइड"
+
+msgid "TV mode"
+msgstr "टीवी मोड"
+
+msgid "TV shows"
+msgstr "टीवी शो"
+
+msgid "Tablet"
+msgstr "टैबलेट"
+
+msgid "Tabs"
+msgstr "टैब"
+
+msgid "Tags"
+msgstr "टैग"
+
+msgid "Take all back"
+msgstr "सारी छूट वापस लें"
+
+msgid "Taken"
+msgstr "लिया गया"
+
+msgid "Taken back"
+msgstr "वापस लिया गया"
+
+msgid "Takes out rumble and breath below this"
+msgstr "इससे नीचे की गड़गड़ाहट और साँस हटाता है"
+
+msgid "Teal"
+msgstr "टील"
+
+msgid "Technical details"
+msgstr "तकनीकी जानकारी"
+
+msgid "Testing"
+msgstr "टेस्टिंग"
+
+msgid "Text"
+msgstr "टेक्स्ट"
+
+msgid "That didn't work"
+msgstr "वह नहीं हो सका"
+
+msgid "That didn’t work."
+msgstr "वह काम नहीं किया।"
+
+msgid "That password isn't right."
+msgstr "वह पासवर्ड सही नहीं है।"
+
+msgid "The look's own"
+msgstr "लुक का अपना"
+
+msgid "The low end of the music"
+msgstr "संगीत का निचला हिस्सा"
+
+msgid "The low end of the voice"
+msgstr "आवाज़ का निचला हिस्सा"
+
+msgid "The parents' PIN"
+msgstr "माता-पिता का PIN"
+
+msgid "The sound of a room"
+msgstr "कमरे की ध्वनि"
+
+msgid "The top of the music"
+msgstr "संगीत का ऊपरी हिस्सा"
+
+msgid "Their password"
+msgstr "उनका पासवर्ड"
+
+msgid "Theme"
+msgstr "थीम"
+
+msgid "Themes"
+msgstr "थीम"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "यह ऐप उस सर्वर से कनेक्ट होता है जिसे उसका मालिक चलाता है। उस सर्वर पर जो है वह उनका है, WittyMediaServer प्रोजेक्ट का नहीं: प्रोजेक्ट, उसके योगदानकर्ता और सहयोगी उसे न देते हैं, न होस्ट करते हैं, न समर्थन करते हैं और न जाँचते हैं।"
+
+msgid "This device"
+msgstr "यह डिवाइस"
+
+msgid "This device can't do that."
+msgstr "यह डिवाइस ऐसा नहीं कर सकता।"
+
+msgid "This disc"
+msgstr "यह डिस्क"
+
+msgid "This disc has no menus"
+msgstr "इस डिस्क में मेनू नहीं हैं"
+
+msgid "This list"
+msgstr "यह सूची"
+
+msgid "This page"
+msgstr "यह पेज"
+
+msgid "This server"
+msgstr "यह सर्वर"
+
+msgid "This song has no words"
+msgstr "इस गाने में बोल नहीं हैं"
+
+msgid "Title"
+msgstr "शीर्षक"
+
+msgid "Title menu"
+msgstr "टाइटल मेनू"
+
+msgid "Titles"
+msgstr "टाइटल"
+
+msgid "Today"
+msgstr "आज"
+
+msgid "Top"
+msgstr "ऊपर"
+
+msgid "Top menu"
+msgstr "मुख्य मेनू"
+
+msgid "Top rated"
+msgstr "सबसे ऊँची रेटिंग"
+
+msgid "Track"
+msgstr "ट्रैक"
+
+msgid "Transcoding"
+msgstr "ट्रांसकोडिंग"
+
+msgid "Treble"
+msgstr "ट्रेबल"
+
+msgid "Tree"
+msgstr "पेड़"
+
+msgid "Try again"
+msgstr "फिर से कोशिश करें"
+
+msgid "Tuning…"
+msgstr "ट्यून हो रहा है…"
+
+msgid "Turn it off"
+msgstr "इसे बंद करें"
+
+msgid "Turn off"
+msgstr "बंद करें"
+
+msgid "Turn on"
+msgstr "चालू करें"
+
+msgid "Two-step sign-in"
+msgstr "दो-चरण साइन-इन"
+
+msgid "Two-tone"
+msgstr "दो रंग"
+
+msgid "Type the code from your authenticator app."
+msgstr "अपने ऑथेंटिकेटर ऐप का कोड लिखें।"
+
+msgid "Type your password."
+msgstr "अपना पासवर्ड लिखें।"
+
+msgid "Typewriter"
+msgstr "टाइपराइटर"
+
+msgid "Under More"
+msgstr "“और” के अंतर्गत"
+
+msgid "Undo"
+msgstr "पूर्ववत करें"
+
+msgid "Undo changes"
+msgstr "बदलाव पूर्ववत करें"
+
+msgid "Undo the last one"
+msgstr "पिछला पूर्ववत करें"
+
+msgid "Undone"
+msgstr "पूर्ववत किया गया"
+
+msgid "Up"
+msgstr "ऊपर"
+
+msgid "Up next"
+msgstr "आगे"
+
+msgid "Up one folder"
+msgstr "एक फ़ोल्डर ऊपर"
+
+msgid "Update now"
+msgstr "अभी अपडेट करें"
+
+msgid "Updates"
+msgstr "अपडेट"
+
+msgid "Use a password instead"
+msgstr "इसकी जगह पासवर्ड इस्तेमाल करें"
+
+msgid "Use another account"
+msgstr "किसी दूसरे खाते से साइन इन करें"
+
+msgid "Use it"
+msgstr "इसे इस्तेमाल करें"
+
+msgid "Use this"
+msgstr "यह इस्तेमाल करें"
+
+msgid "Use this folder"
+msgstr "यह फ़ोल्डर इस्तेमाल करें"
+
+msgid "Use this gradient"
+msgstr "यह ग्रेडिएंट इस्तेमाल करें"
+
+msgid "Version"
+msgstr "संस्करण"
+
+msgid "Video"
+msgstr "वीडियो"
+
+msgid "Video version"
+msgstr "वीडियो संस्करण"
+
+msgid "Videos"
+msgstr "वीडियो"
+
+msgid "View"
+msgstr "व्यू"
+
+msgid "Viewing settings"
+msgstr "देखने की सेटिंग्स"
+
+msgid "Violence"
+msgstr "हिंसा"
+
+msgid "Visualizer"
+msgstr "विज़ुअलाइज़र"
+
+msgid "Voice"
+msgstr "आवाज़"
+
+msgid "Voice dynamics and place"
+msgstr "आवाज़ की डायनैमिक्स और जगह"
+
+msgid "Voice echo and reverb"
+msgstr "आवाज़ का इको और रिवर्ब"
+
+msgid "Voice tone"
+msgstr "आवाज़ का टोन"
+
+msgid "Volume"
+msgstr "वॉल्यूम"
+
+msgid "Volume leveling"
+msgstr "वॉल्यूम लेवलिंग"
+
+msgid "Volume up or down"
+msgstr "वॉल्यूम ऊपर या नीचे"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "किसी का वीडियो अटकने पर सबका इंतज़ार करें"
+
+msgid "Waiting"
+msgstr "इंतज़ार में"
+
+msgid "Waiting for the server"
+msgstr "सर्वर का इंतज़ार"
+
+msgid "Warmth"
+msgstr "गर्माहट"
+
+msgid "Watch"
+msgstr "देखें"
+
+msgid "Watch from the start"
+msgstr "शुरुआत से देखें"
+
+msgid "Watch parties"
+msgstr "वॉच पार्टी"
+
+msgid "Watch party"
+msgstr "वॉच पार्टी"
+
+msgid "Watch the video"
+msgstr "वीडियो देखें"
+
+msgid "Web address"
+msgstr "वेब पता"
+
+msgid "Welcome"
+msgstr "स्वागत है"
+
+msgid "What they can do"
+msgstr "वे क्या कर सकते हैं"
+
+msgid "What they see"
+msgstr "वे क्या देखते हैं"
+
+msgid "What you change there applies on this TV too."
+msgstr "वहाँ आप जो बदलते हैं, वह इस टीवी पर भी लागू होता है।"
+
+msgid "Where it is"
+msgstr "यह कहाँ है"
+
+msgid "Which channels"
+msgstr "कौन-से चैनल"
+
+msgid "White"
+msgstr "सफ़ेद"
+
+msgid "Who sees it"
+msgstr "इसे कौन देखता है"
+
+msgid "Who's watching?"
+msgstr "कौन देख रहा है?"
+
+msgid "Words"
+msgstr "शब्द"
+
+msgid "Words on the accent"
+msgstr "एक्सेंट पर शब्द"
+
+msgid "Working…"
+msgstr "काम चल रहा है…"
+
+msgid "Year"
+msgstr "साल"
+
+msgid "Yellow"
+msgstr "पीला"
+
+msgid "Yes"
+msgstr "हाँ"
+
+msgid "You"
+msgstr "आप"
+
+msgid "Your device"
+msgstr "आपका डिवाइस"
+
+msgid "Your devices"
+msgstr "आपके डिवाइस"
+
+msgid "Your links"
+msgstr "आपके लिंक"
+
+msgid "Your own"
+msgstr "आपका अपना"
+
+msgid "Your own badge is one or two characters."
+msgstr "आपका अपना बैज एक या दो अक्षरों का होता है।"
+
+msgid "Your own settings"
+msgstr "आपकी अपनी सेटिंग्स"
+
+msgid "Your password"
+msgstr "आपका पासवर्ड"
+
+msgid "Zoom"
+msgstr "ज़ूम"

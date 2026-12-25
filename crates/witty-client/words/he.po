@@ -1,0 +1,2229 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: he\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "פורט הוא מספר בין 1 ל-65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "קול שני, מעט מאוחר, לצליל מלא יותר"
+
+msgid "About"
+msgstr "אודות"
+
+msgid "Above the timeline"
+msgstr "מעל ציר הזמן"
+
+msgid "Accent"
+msgstr "צבע הדגשה"
+
+msgid "Accent, pointed at"
+msgstr "צבע הדגשה, בהצבעה"
+
+msgid "Accept"
+msgstr "אישור"
+
+msgid "Activity"
+msgstr "פעילות"
+
+msgid "Activity settings"
+msgstr "הגדרות פעילות"
+
+msgid "Add"
+msgstr "הוספה"
+
+msgid "Add a line"
+msgstr "הוספת שורה"
+
+msgid "Add a profile"
+msgstr "הוספת פרופיל"
+
+msgid "Add one"
+msgstr "הוספת אחת"
+
+msgid "Add to Watch later"
+msgstr "הוספה לצפייה מאוחר יותר"
+
+msgid "Add to a playlist"
+msgstr "הוספה לפלייליסט"
+
+msgid "Add to favorites"
+msgstr "הוספה למועדפים"
+
+msgid "Added"
+msgstr "נוסף"
+
+msgid "Adjusts to your connection and settings"
+msgstr "מתאים את עצמו לחיבור ולהגדרות שלך"
+
+msgid "Administrator"
+msgstr "מנהל"
+
+msgid "Adult"
+msgstr "מבוגר"
+
+msgid "Advanced"
+msgstr "מתקדם"
+
+msgid "Advanced…"
+msgstr "מתקדם…"
+
+msgid "After this song"
+msgstr "אחרי השיר הזה"
+
+msgid "Air"
+msgstr "אוויר"
+
+msgid "Album"
+msgstr "אלבום"
+
+msgid "Album art"
+msgstr "עטיפת האלבום"
+
+msgid "Albums"
+msgstr "אלבומים"
+
+msgid "All"
+msgstr "הכול"
+
+msgid "All channels"
+msgstr "כל הערוצים"
+
+msgid "All of them"
+msgstr "את כולם"
+
+msgid "Always allow"
+msgstr "תמיד לאפשר"
+
+msgid "Always on"
+msgstr "תמיד פועל"
+
+msgid "Amber"
+msgstr "ענבר"
+
+msgid "Angle"
+msgstr "זווית"
+
+msgid "Arrange the menu"
+msgstr "סידור התפריט"
+
+msgid "Artist"
+msgstr "אמן"
+
+msgid "As recorded"
+msgstr "כפי שהוקלט"
+
+msgid "Ask a parent"
+msgstr "כדאי לבקש מהורה"
+
+msgid "At home"
+msgstr "בבית"
+
+msgid "At the end"
+msgstr "בסוף"
+
+msgid "Audio"
+msgstr "שמע"
+
+msgid "Audio & language"
+msgstr "שמע ושפה"
+
+msgid "Audio and language"
+msgstr "שמע ושפה"
+
+msgid "Audio description"
+msgstr "תיאור קולי"
+
+msgid "Audiobooks"
+msgstr "ספרי שמע"
+
+msgid "Auto"
+msgstr "אוטומטי"
+
+msgid "Automatic"
+msgstr "אוטומטי"
+
+msgid "Away"
+msgstr "לא נמצא"
+
+msgid "Away from home"
+msgstr "מחוץ לבית"
+
+msgid "Back"
+msgstr "חזרה"
+
+msgid "Back 10 seconds"
+msgstr "אחורה 10 שניות"
+
+msgid "Back 15 seconds"
+msgstr "אחורה 15 שניות"
+
+msgid "Back to home"
+msgstr "חזרה לדף הבית"
+
+msgid "Back to library"
+msgstr "חזרה לספרייה"
+
+msgid "Back to live"
+msgstr "חזרה לשידור החי"
+
+msgid "Back to the guide"
+msgstr "חזרה למדריך"
+
+msgid "Background"
+msgstr "רקע"
+
+msgid "Balanced"
+msgstr "מאוזן"
+
+msgid "Bars"
+msgstr "עמודות"
+
+msgid "Bass"
+msgstr "בס"
+
+msgid "Behind the player"
+msgstr "מאחורי הנגן"
+
+msgid "Below the timeline"
+msgstr "מתחת לציר הזמן"
+
+msgid "Black"
+msgstr "שחור"
+
+msgid "Blue"
+msgstr "כחול"
+
+msgid "Bolt"
+msgstr "ברק"
+
+msgid "Book"
+msgstr "ספר"
+
+msgid "Bookmarks"
+msgstr "סימניות"
+
+msgid "Books"
+msgstr "ספרים"
+
+msgid "Brightness and breath on top"
+msgstr "בהירות ונשימה למעלה"
+
+msgid "Brings the words forward"
+msgstr "מבליט את המילים"
+
+msgid "Button"
+msgstr "כפתור"
+
+msgid "Buttons"
+msgstr "כפתורים"
+
+msgid "Camera"
+msgstr "מצלמה"
+
+msgid "Can't reach the server"
+msgstr "אין גישה לשרת"
+
+msgid "Cancel"
+msgstr "ביטול"
+
+msgid "Canceled"
+msgstr "בוטל"
+
+msgid "Canvas video"
+msgstr "סרטון קנבס"
+
+msgid "Can’t reach the server"
+msgstr "אין גישה לשרת"
+
+msgid "Card"
+msgstr "כרטיס"
+
+msgid "Cards and fields"
+msgstr "כרטיסים ושדות"
+
+msgid "Cassette"
+msgstr "קלטת"
+
+msgid "Center"
+msgstr "מרכז"
+
+msgid "Change"
+msgstr "שינוי"
+
+msgid "Change password"
+msgstr "שינוי סיסמה"
+
+msgid "Change server"
+msgstr "החלפת שרת"
+
+msgid "Change the port"
+msgstr "שינוי הפורט"
+
+msgid "Channel"
+msgstr "ערוץ"
+
+msgid "Channel down"
+msgstr "ערוץ למטה"
+
+msgid "Channel up"
+msgstr "ערוץ למעלה"
+
+msgid "Channels"
+msgstr "ערוצים"
+
+msgid "Chapter marks"
+msgstr "סימוני פרקים"
+
+msgid "Chapters"
+msgstr "פרקים"
+
+msgid "Check"
+msgstr "בדיקה"
+
+msgid "Check again"
+msgstr "בדיקה חוזרת"
+
+msgid "Check now"
+msgstr "בדיקה עכשיו"
+
+msgid "Checking"
+msgstr "בודקים"
+
+msgid "Checking…"
+msgstr "בודק…"
+
+msgid "Choices"
+msgstr "אפשרויות"
+
+msgid "Choose"
+msgstr "בחירה"
+
+msgid "Choose a file"
+msgstr "בחירת קובץ"
+
+msgid "Choose a layout"
+msgstr "בחירת פריסה"
+
+msgid "Choose subtitles"
+msgstr "בחירת כתוביות"
+
+msgid "Choose your language"
+msgstr "בחרו את השפה שלכם"
+
+msgid "Circle"
+msgstr "עיגול"
+
+msgid "Classic"
+msgstr "קלאסי"
+
+msgid "Clear"
+msgstr "ניקוי"
+
+msgid "Clear the search"
+msgstr "ניקוי החיפוש"
+
+msgid "Clear what's to come"
+msgstr "ניקוי מה שבהמשך"
+
+msgid "Close"
+msgstr "סגירה"
+
+msgid "Close a window, or shrink the player"
+msgstr "סגירת חלון או הקטנת הנגן"
+
+msgid "Close quality"
+msgstr "סגירת האיכות"
+
+msgid "Code"
+msgstr "קוד"
+
+msgid "Collections"
+msgstr "אוספים"
+
+msgid "Color"
+msgstr "צבע"
+
+msgid "Colors"
+msgstr "צבעים"
+
+msgid "Comfortable"
+msgstr "נוח"
+
+msgid "Comments"
+msgstr "תגובות"
+
+msgid "Compact"
+msgstr "צפוף"
+
+msgid "Compression"
+msgstr "דחיסה"
+
+msgid "Confirm"
+msgstr "אישור"
+
+msgid "Connect"
+msgstr "התחברות"
+
+msgid "Connect a device"
+msgstr "חיבור מכשיר"
+
+msgid "Connected"
+msgstr "מחובר"
+
+msgid "Connected through a relay"
+msgstr "מחובר דרך ממסר"
+
+msgid "Connecting…"
+msgstr "מתחבר…"
+
+msgid "Console"
+msgstr "קונסולה"
+
+msgid "Content filters"
+msgstr "מסנני תוכן"
+
+msgid "Continue"
+msgstr "המשך"
+
+msgid "Control"
+msgstr "שליטה"
+
+msgid "Controller"
+msgstr "בקר"
+
+msgid "Controllers"
+msgstr "בקרים"
+
+msgid "Controls"
+msgstr "פקדים"
+
+msgid "Copied"
+msgstr "הועתק"
+
+msgid "Copies for your devices"
+msgstr "עותקים למכשירים שלך"
+
+msgid "Copy"
+msgstr "העתקה"
+
+msgid "Copy details"
+msgstr "העתק פרטים"
+
+msgid "Copy the code"
+msgstr "העתקת הקוד"
+
+msgid "Corners"
+msgstr "פינות"
+
+msgid "Cover"
+msgstr "עטיפה"
+
+msgid "Covers"
+msgstr "עטיפות"
+
+msgid "Crash report"
+msgstr "דוח קריסה"
+
+msgid "Crash reports"
+msgstr "דוחות קריסה"
+
+msgid "Crossfade"
+msgstr "מעבר הדרגתי"
+
+msgid "Crown"
+msgstr "כתר"
+
+msgid "Current password"
+msgstr "סיסמה נוכחית"
+
+msgid "Customize"
+msgstr "התאמה אישית"
+
+msgid "Customize this page"
+msgstr "התאמה אישית של הדף הזה"
+
+msgid "Dark"
+msgstr "כהה"
+
+msgid "Decline"
+msgstr "דחייה"
+
+msgid "Delete"
+msgstr "מחיקה"
+
+msgid "Delete it"
+msgstr "למחוק אותו"
+
+msgid "Details"
+msgstr "פרטים"
+
+msgid "Details of what’s playing"
+msgstr "פרטים על מה שמתנגן"
+
+msgid "Device"
+msgstr "מכשיר"
+
+msgid "Diamond"
+msgstr "יהלום"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "מנמיך את המוזיקה במקום שבו הקולות נמצאים, כדי שהקול יעבור"
+
+msgid "Direct play"
+msgstr "הפעלה ישירה"
+
+msgid "Disc"
+msgstr "דיסק"
+
+msgid "Disc menu"
+msgstr "תפריט הדיסק"
+
+msgid "Disc remote"
+msgstr "שלט הדיסק"
+
+msgid "Discrimination"
+msgstr "אפליה"
+
+msgid "Discs"
+msgstr "דיסקים"
+
+msgid "Dismiss"
+msgstr "סגירה"
+
+msgid "Dock"
+msgstr "מעגן"
+
+msgid "Documents"
+msgstr "מסמכים"
+
+msgid "Done"
+msgstr "סיום"
+
+msgid "Doubling"
+msgstr "הכפלה"
+
+msgid "Down"
+msgstr "למטה"
+
+msgid "Download"
+msgstr "הורדה"
+
+msgid "Downloads"
+msgstr "הורדות"
+
+msgid "Drama"
+msgstr "דרמה"
+
+msgid "Drift"
+msgstr "ריחוף"
+
+msgid "Drugs"
+msgstr "סמים"
+
+msgid "Each song the same"
+msgstr "כל השירים באותה עוצמה"
+
+msgid "Earlier"
+msgstr "קודם"
+
+msgid "Echo"
+msgstr "הד"
+
+msgid "Echo repeats"
+msgstr "חזרות הד"
+
+msgid "Echo time"
+msgstr "זמן הד"
+
+msgid "Edit"
+msgstr "עריכה"
+
+msgid "Eject"
+msgstr "הוצא"
+
+msgid "Empty"
+msgstr "ריק"
+
+msgid "End party"
+msgstr "סיום הצפייה המשותפת"
+
+msgid "End party for everyone"
+msgstr "סיום הצפייה המשותפת לכולם"
+
+msgid "English"
+msgstr "אנגלית"
+
+msgid "Episode"
+msgstr "פרק"
+
+msgid "Errors"
+msgstr "שגיאות"
+
+msgid "Evens out loud and quiet lines"
+msgstr "מאזן בין שורות חזקות ושקטות"
+
+msgid "Every library"
+msgstr "כל הספריות"
+
+msgid "Everyone"
+msgstr "כולם"
+
+msgid "Everyone can play, pause and seek"
+msgstr "כולם יכולים להפעיל, להשהות ולדלג"
+
+msgid "Everything"
+msgstr "הכול"
+
+msgid "Everything else"
+msgstr "כל השאר"
+
+msgid "Failed"
+msgstr "נכשל"
+
+msgid "Favorite"
+msgstr "מועדף"
+
+msgid "Favorites"
+msgstr "מועדפים"
+
+msgid "Female vocal, high"
+msgstr "קול נשי, גבוה"
+
+msgid "Female vocal, low"
+msgstr "קול נשי, נמוך"
+
+msgid "Female vocal, medium"
+msgstr "קול נשי, בינוני"
+
+msgid "File"
+msgstr "קובץ"
+
+msgid "Files"
+msgstr "קבצים"
+
+msgid "Fill the screen"
+msgstr "מילוי המסך"
+
+msgid "Find"
+msgstr "חיפוש"
+
+msgid "Fit"
+msgstr "התאמה"
+
+msgid "Flashing lights"
+msgstr "אורות מהבהבים"
+
+msgid "Floating"
+msgstr "צף"
+
+msgid "Flower"
+msgstr "פרח"
+
+msgid "Folder"
+msgstr "תיקייה"
+
+msgid "Folders"
+msgstr "תיקיות"
+
+msgid "Follow along"
+msgstr "מעקב"
+
+msgid "Follow the server"
+msgstr "לפי השרת"
+
+msgid "Follows the theme"
+msgstr "לפי ערכת הנושא"
+
+msgid "For everyone"
+msgstr "לכולם"
+
+msgid "Forced"
+msgstr "מאולצות"
+
+msgid "Forgotten password?"
+msgstr "שכחת את הסיסמה?"
+
+msgid "Forward 30 seconds"
+msgstr "קדימה 30 שניות"
+
+msgid "Frame"
+msgstr "פריים"
+
+msgid "Free to choose"
+msgstr "בחירה חופשית"
+
+msgid "Frightening scenes"
+msgstr "סצנות מפחידות"
+
+msgid "From"
+msgstr "מ־"
+
+msgid "From a small room to a hall"
+msgstr "מחדר קטן ועד אולם"
+
+msgid "From the start"
+msgstr "מההתחלה"
+
+msgid "Full guide"
+msgstr "המדריך המלא"
+
+msgid "Full quality"
+msgstr "איכות מלאה"
+
+msgid "Full screen"
+msgstr "מסך מלא"
+
+msgid "Fullscreen"
+msgstr "מסך מלא"
+
+msgid "Game"
+msgstr "משחק"
+
+msgid "Gamepad"
+msgstr "שלט משחק"
+
+msgid "Games"
+msgstr "משחקים"
+
+msgid "Genres"
+msgstr "ז׳אנרים"
+
+msgid "Genres and tags"
+msgstr "ז׳אנרים ותגיות"
+
+msgid "Get a new code"
+msgstr "קבלת קוד חדש"
+
+msgid "Go back in"
+msgstr "חזרה פנימה"
+
+msgid "Go to album"
+msgstr "מעבר לאלבום"
+
+msgid "Go to artist"
+msgstr "מעבר לאמן"
+
+msgid "Green"
+msgstr "ירוק"
+
+msgid "Grid"
+msgstr "רשת"
+
+msgid "Guest"
+msgstr "אורח"
+
+msgid "Guide"
+msgstr "מדריך"
+
+msgid "Heart"
+msgstr "לב"
+
+msgid "Help"
+msgstr "עזרה"
+
+msgid "Hidden"
+msgstr "מוסתר"
+
+msgid "Hide"
+msgstr "הסתרה"
+
+msgid "Hide controls after"
+msgstr "הסתרת הפקדים אחרי"
+
+msgid "Hide the controls after"
+msgstr "להסתיר את הפקדים אחרי"
+
+msgid "Hints"
+msgstr "רמזים"
+
+msgid "History"
+msgstr "היסטוריה"
+
+msgid "Hold OK"
+msgstr "החזקת OK"
+
+msgid "Home"
+msgstr "בית"
+
+msgid "Home and End"
+msgstr "Home ו-End"
+
+msgid "How"
+msgstr "איך"
+
+msgid "How it looks"
+msgstr "איך זה נראה"
+
+msgid "How long before it comes back"
+msgstr "כמה זמן עד שהוא חוזר"
+
+msgid "How loud the echo is"
+msgstr "כמה חזק ההד"
+
+msgid "How much each echo echoes again"
+msgstr "כמה כל הד חוזר שוב"
+
+msgid "How this is playing"
+msgstr "איך זה מתנגן"
+
+msgid "How to update"
+msgstr "איך לעדכן"
+
+msgid "Huge"
+msgstr "ענק"
+
+msgid "I've saved them"
+msgstr "שמרתי אותם"
+
+msgid "Import"
+msgstr "ייבוא"
+
+msgid "In the menu"
+msgstr "בתפריט"
+
+msgid "In the middle"
+msgstr "באמצע"
+
+msgid "Info"
+msgstr "מידע"
+
+msgid "Initials"
+msgstr "ראשי תיבות"
+
+msgid "Intro"
+msgstr "פתיח"
+
+msgid "Invite"
+msgstr "הזמנה"
+
+msgid "Invite someone"
+msgstr "הזמן מישהו"
+
+msgid "Invited"
+msgstr "הוזמן"
+
+msgid "Japanese"
+msgstr "יפנית"
+
+msgid "Join"
+msgstr "הצטרפות"
+
+msgid "Join with a code"
+msgstr "הצטרפות עם קוד"
+
+msgid "Just now"
+msgstr "ממש עכשיו"
+
+msgid "Karaoke"
+msgstr "קריוקי"
+
+msgid "Keep it"
+msgstr "השארה"
+
+msgid "Keep watching"
+msgstr "להמשיך לצפות"
+
+msgid "Key"
+msgstr "מפתח"
+
+msgid "Keyboard"
+msgstr "מקלדת"
+
+msgid "Keyboard shortcuts"
+msgstr "קיצורי מקלדת"
+
+msgid "Keys"
+msgstr "מקשים"
+
+msgid "Kids"
+msgstr "ילדים"
+
+msgid "Kids profiles"
+msgstr "פרופילי ילדים"
+
+msgid "Kind of profile"
+msgstr "סוג הפרופיל"
+
+msgid "LOADING"
+msgstr "טוען"
+
+msgid "Language"
+msgstr "שפה"
+
+msgid "Large"
+msgstr "גדול"
+
+msgid "Larger"
+msgstr "גדול יותר"
+
+msgid "Larger preview"
+msgstr "תצוגה מקדימה גדולה יותר"
+
+msgid "Last channel"
+msgstr "הערוץ הקודם"
+
+msgid "Later"
+msgstr "מאוחר יותר"
+
+msgid "Layout"
+msgstr "פריסה"
+
+msgid "Leave"
+msgstr "יציאה"
+
+msgid "Leave TV mode"
+msgstr "יציאה ממצב טלוויזיה"
+
+msgid "Leave full screen"
+msgstr "יציאה ממסך מלא"
+
+msgid "Left"
+msgstr "שמאל"
+
+msgid "Left or right of center"
+msgstr "שמאלה או ימינה מהמרכז"
+
+msgid "Legal notice"
+msgstr "הודעה משפטית"
+
+msgid "Less"
+msgstr "פחות"
+
+msgid "Let other devices play here"
+msgstr "לאפשר למכשירים אחרים לנגן כאן"
+
+msgid "Letters"
+msgstr "אותיות"
+
+msgid "Libraries"
+msgstr "ספריות"
+
+msgid "Library"
+msgstr "ספרייה"
+
+msgid "Library health"
+msgstr "תקינות הספרייה"
+
+msgid "Light"
+msgstr "בהיר"
+
+msgid "Like"
+msgstr "אהבתי"
+
+msgid "Liked"
+msgstr "אהבתי"
+
+msgid "Limits"
+msgstr "מגבלות"
+
+msgid "Link"
+msgstr "קישור"
+
+msgid "List"
+msgstr "רשימה"
+
+msgid "Listening"
+msgstr "מאזין"
+
+msgid "Live TV"
+msgstr "טלוויזיה בשידור חי"
+
+msgid "Load state"
+msgstr "טען מצב"
+
+msgid "Loading"
+msgstr "טוען"
+
+msgid "Loading…"
+msgstr "טוען…"
+
+msgid "Look"
+msgstr "מראה"
+
+msgid "Looking for the words…"
+msgstr "מחפש את המילים…"
+
+msgid "Looking…"
+msgstr "מחפש…"
+
+msgid "Low cut"
+msgstr "חיתוך נמוכים"
+
+msgid "Low vocal, high"
+msgstr "קול נמוך, גבוה"
+
+msgid "Low vocal, low"
+msgstr "קול נמוך, נמוך"
+
+msgid "Low vocal, medium"
+msgstr "קול נמוך, בינוני"
+
+msgid "Lyrics"
+msgstr "מילים"
+
+msgid "Lyrics and karaoke"
+msgstr "מילים וקריוקי"
+
+msgid "Made for you"
+msgstr "נוצר בשבילך"
+
+msgid "Main"
+msgstr "ראשי"
+
+msgid "Make a link"
+msgstr "יצירת קישור"
+
+msgid "Make host"
+msgstr "הפיכה למארח"
+
+msgid "Mark as not watched"
+msgstr "סימון כלא נצפה"
+
+msgid "Mark as watched"
+msgstr "סימון כנצפה"
+
+msgid "May"
+msgstr "מאי"
+
+msgid "Media"
+msgstr "מדיה"
+
+msgid "Medium"
+msgstr "בינוני"
+
+msgid "Menu"
+msgstr "תפריט"
+
+msgid "Menus and panels"
+msgstr "תפריטים וחלוניות"
+
+msgid "Messages"
+msgstr "הודעות"
+
+msgid "Mid-range vocal, high"
+msgstr "קול בינוני, גבוה"
+
+msgid "Mid-range vocal, low"
+msgstr "קול בינוני, נמוך"
+
+msgid "Mid-range vocal, medium"
+msgstr "קול בינוני, בינוני"
+
+msgid "Mini"
+msgstr "מוקטן"
+
+msgid "Mini guide"
+msgstr "מדריך מוקטן"
+
+msgid "Mini player"
+msgstr "נגן מוקטן"
+
+msgid "Mix"
+msgstr "מיקס"
+
+msgid "Module protection"
+msgstr "הגנת מודולים"
+
+msgid "Modules"
+msgstr "מודולים"
+
+msgid "Mono"
+msgstr "מונו"
+
+msgid "Moon"
+msgstr "ירח"
+
+msgid "More"
+msgstr "עוד"
+
+msgid "More info"
+msgstr "מידע נוסף"
+
+msgid "Most played"
+msgstr "הכי מנוגנים"
+
+msgid "Move here"
+msgstr "העברה לכאן"
+
+msgid "Move it"
+msgstr "להעביר"
+
+msgid "Movie"
+msgstr "סרט"
+
+msgid "Movies"
+msgstr "סרטים"
+
+msgid "Music"
+msgstr "מוזיקה"
+
+msgid "Mute"
+msgstr "השתקה"
+
+msgid "Mute or unmute"
+msgstr "השתקה או ביטול השתקה"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "Name (optional)"
+msgstr "שם (לא חובה)"
+
+msgid "Name and logo"
+msgstr "שם ולוגו"
+
+msgid "Name and username"
+msgstr "שם ושם משתמש"
+
+msgid "Name to sign in with"
+msgstr "שם לכניסה"
+
+msgid "Needs a look"
+msgstr "כדאי לבדוק"
+
+msgid "Network"
+msgstr "רשת"
+
+msgid "Never"
+msgstr "אף פעם"
+
+msgid "New"
+msgstr "חדש"
+
+msgid "New album"
+msgstr "אלבום חדש"
+
+msgid "New here"
+msgstr "חדש כאן"
+
+msgid "New password"
+msgstr "סיסמה חדשה"
+
+msgid "New playlist"
+msgstr "פלייליסט חדש"
+
+msgid "New sign-ins"
+msgstr "כניסות חדשות"
+
+msgid "New titles"
+msgstr "כותרים חדשים"
+
+msgid "Next"
+msgstr "הבא"
+
+msgid "Next channel"
+msgstr "הערוץ הבא"
+
+msgid "Next chapter"
+msgstr "הפרק הבא"
+
+msgid "Next episode"
+msgstr "הפרק הבא"
+
+msgid "Next line"
+msgstr "השורה הבאה"
+
+msgid "Nightly"
+msgstr "לילי (Nightly)"
+
+msgid "No"
+msgstr "לא"
+
+msgid "No age limit"
+msgstr "ללא הגבלת גיל"
+
+msgid "No language found"
+msgstr "לא נמצאה שפה"
+
+msgid "No limit"
+msgstr "ללא הגבלה"
+
+msgid "None"
+msgstr "אין"
+
+msgid "Normal"
+msgstr "רגיל"
+
+msgid "Not before"
+msgstr "לא לפני"
+
+msgid "Not connected"
+msgstr "לא מחובר"
+
+msgid "Not known"
+msgstr "לא ידוע"
+
+msgid "Not now"
+msgstr "לא עכשיו"
+
+msgid "Not set"
+msgstr "לא מוגדר"
+
+msgid "Note"
+msgstr "הערה"
+
+msgid "Notes"
+msgstr "הערות"
+
+msgid "Nothing"
+msgstr "כלום"
+
+msgid "Nothing is playing there."
+msgstr "שם לא מתנגן כלום."
+
+msgid "Nothing playing"
+msgstr "לא מתנגן כלום"
+
+msgid "Notifications"
+msgstr "התראות"
+
+msgid "Now"
+msgstr "עכשיו"
+
+msgid "Now playing"
+msgstr "מתנגן עכשיו"
+
+msgid "Nudity"
+msgstr "עירום"
+
+msgid "Numbers"
+msgstr "מספרים"
+
+msgid "OK"
+msgstr "אישור"
+
+msgid "Off"
+msgstr "כבוי"
+
+msgid "On"
+msgstr "פועל"
+
+msgid "On a computer"
+msgstr "במחשב"
+
+msgid "On this device"
+msgstr "במכשיר הזה"
+
+msgid "Only the host controls this watch party."
+msgstr "רק המארח שולט בצפייה המשותפת הזו."
+
+msgid "Open"
+msgstr "פתיחה"
+
+msgid "Open settings"
+msgstr "פתיחת ההגדרות"
+
+msgid "Options"
+msgstr "אפשרויות"
+
+msgid "Orange"
+msgstr "כתום"
+
+msgid "Order"
+msgstr "סדר"
+
+msgid "Original"
+msgstr "מקורי"
+
+msgid "Other languages"
+msgstr "שפות אחרות"
+
+msgid "Other versions"
+msgstr "גרסאות אחרות"
+
+msgid "Other ways to sign in"
+msgstr "דרכים נוספות להיכנס"
+
+msgid "Outline"
+msgstr "קווי מתאר"
+
+msgid "Over-under"
+msgstr "למעלה-למטה"
+
+msgid "Overall level"
+msgstr "רמה כללית"
+
+msgid "Page"
+msgstr "עמוד"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up ו־Page Down"
+
+msgid "Pages"
+msgstr "דפים"
+
+msgid "Pan"
+msgstr "פאן"
+
+msgid "Paper"
+msgstr "נייר"
+
+msgid "Parents' PIN"
+msgstr "PIN הורים"
+
+msgid "Part skipped"
+msgstr "חלק דולג"
+
+msgid "Party"
+msgstr "ביחד"
+
+msgid "Password"
+msgstr "סיסמה"
+
+msgid "Pause"
+msgstr "השהיה"
+
+msgid "Paused"
+msgstr "מושהה"
+
+msgid "Paw"
+msgstr "כפה"
+
+msgid "People"
+msgstr "אנשים"
+
+msgid "People and parental limits"
+msgstr "אנשים והגבלות הורים"
+
+msgid "Person"
+msgstr "אדם"
+
+msgid "Phone"
+msgstr "טלפון"
+
+msgid "Photo"
+msgstr "תמונה"
+
+msgid "Photos"
+msgstr "תמונות"
+
+msgid "Picture"
+msgstr "תמונה"
+
+msgid "Picture in picture"
+msgstr "תמונה בתוך תמונה"
+
+msgid "Picture quality"
+msgstr "איכות תמונה"
+
+msgid "Pictures"
+msgstr "תמונות"
+
+msgid "Pin"
+msgstr "הצמדה"
+
+msgid "Pink"
+msgstr "ורוד"
+
+msgid "Place"
+msgstr "מקום"
+
+msgid "Plain"
+msgstr "פשוט"
+
+msgid "Planet"
+msgstr "כוכב לכת"
+
+msgid "Play"
+msgstr "הפעלה"
+
+msgid "Play from the start"
+msgstr "לנגן מההתחלה"
+
+msgid "Play here"
+msgstr "הפעלה כאן"
+
+msgid "Play movie"
+msgstr "הפעלת הסרט"
+
+msgid "Play now"
+msgstr "הפעלה עכשיו"
+
+msgid "Play on another device"
+msgstr "הפעלה במכשיר אחר"
+
+msgid "Play on…"
+msgstr "הפעלה ב…"
+
+msgid "Play or pause"
+msgstr "הפעלה או השהיה"
+
+msgid "Play the song"
+msgstr "הפעלת השיר"
+
+msgid "Play this album"
+msgstr "הפעלת האלבום הזה"
+
+msgid "Playback speed"
+msgstr "מהירות הפעלה"
+
+msgid "Player"
+msgstr "נגן"
+
+msgid "Playing"
+msgstr "מתנגן"
+
+msgid "Playing now"
+msgstr "מתנגן עכשיו"
+
+msgid "Playing on other devices"
+msgstr "ניגון במכשירים אחרים"
+
+msgid "Playing on this device"
+msgstr "מופעל במכשיר הזה"
+
+msgid "Playing something"
+msgstr "מנגן משהו"
+
+msgid "Podcasts"
+msgstr "פודקאסטים"
+
+msgid "Position"
+msgstr "מיקום"
+
+msgid "Presence"
+msgstr "נוכחות"
+
+msgid "Presets"
+msgstr "הגדרות מוכנות"
+
+msgid "Prev"
+msgstr "הקודם"
+
+msgid "Preview"
+msgstr "תצוגה מקדימה"
+
+msgid "Previous"
+msgstr "הקודם"
+
+msgid "Previous chapter"
+msgstr "הפרק הקודם"
+
+msgid "Previous line"
+msgstr "השורה הקודמת"
+
+msgid "Purple"
+msgstr "סגול"
+
+msgid "Put back"
+msgstr "החזרה"
+
+msgid "Put it back"
+msgstr "להחזיר את זה"
+
+msgid "Quality"
+msgstr "איכות"
+
+msgid "Quality: picture size and data"
+msgstr "איכות: גודל תמונה ונתונים"
+
+msgid "Queue"
+msgstr "תור"
+
+msgid "Quick version"
+msgstr "גרסה מהירה"
+
+msgid "Radio"
+msgstr "רדיו"
+
+msgid "Range"
+msgstr "טווח"
+
+msgid "Reaching your server away from home"
+msgstr "גישה לשרת שלך מחוץ לבית"
+
+msgid "Read"
+msgstr "קריאה"
+
+msgid "Reader"
+msgstr "קורא"
+
+msgid "Reading the file…"
+msgstr "קורא את הקובץ…"
+
+msgid "Ready"
+msgstr "מוכן"
+
+msgid "Recap"
+msgstr "תקציר"
+
+msgid "Recent"
+msgstr "אחרונים"
+
+msgid "Recently played"
+msgstr "הושמעו לאחרונה"
+
+msgid "Recommended"
+msgstr "מומלץ"
+
+msgid "Reconnecting…"
+msgstr "מתחבר מחדש…"
+
+msgid "Record"
+msgstr "הקלטה"
+
+msgid "Record every airing"
+msgstr "הקלטת כל שידור"
+
+msgid "Record in its sleeve"
+msgstr "תקליט בעטיפה שלו"
+
+msgid "Record player"
+msgstr "פטיפון"
+
+msgid "Recording"
+msgstr "הקלטה"
+
+msgid "Recordings"
+msgstr "הקלטות"
+
+msgid "Red"
+msgstr "אדום"
+
+msgid "Redo"
+msgstr "ביצוע מחדש"
+
+msgid "Refresh"
+msgstr "רענון"
+
+msgid "Refuse"
+msgstr "דחייה"
+
+msgid "Remote"
+msgstr "שלט"
+
+msgid "Remote style"
+msgstr "סגנון השלט"
+
+msgid "Remove"
+msgstr "הסרה"
+
+msgid "Remove it"
+msgstr "הסרה"
+
+msgid "Remove the logo"
+msgstr "הסרת הלוגו"
+
+msgid "Removed"
+msgstr "הוסר"
+
+msgid "Rename"
+msgstr "שינוי שם"
+
+msgid "Repeat"
+msgstr "חזרה על"
+
+msgid "Replace"
+msgstr "החלפה"
+
+msgid "Report"
+msgstr "דוח"
+
+msgid "Reset"
+msgstr "איפוס"
+
+msgid "Restart"
+msgstr "הפעלה מחדש"
+
+msgid "Restart now"
+msgstr "הפעלה מחדש עכשיו"
+
+msgid "Results"
+msgstr "תוצאות"
+
+msgid "Resume"
+msgstr "המשך"
+
+msgid "Retry"
+msgstr "ניסיון חוזר"
+
+msgid "Return"
+msgstr "חזרה"
+
+msgid "Reverb"
+msgstr "הדהוד"
+
+msgid "Rewind"
+msgstr "הרצה לאחור"
+
+msgid "Rewrapped"
+msgstr "נארז מחדש"
+
+msgid "Right"
+msgstr "ימין"
+
+msgid "Rocket"
+msgstr "טיל"
+
+msgid "Room for the voice"
+msgstr "מקום לקול"
+
+msgid "Room size"
+msgstr "גודל החדר"
+
+msgid "Round"
+msgstr "מעוגל"
+
+msgid "Running"
+msgstr "פועל"
+
+msgid "Save"
+msgstr "שמירה"
+
+msgid "Save state"
+msgstr "שמור מצב"
+
+msgid "Save the queue as a playlist"
+msgstr "שמירת התור כפלייליסט"
+
+msgid "Save this view"
+msgstr "שמירת התצוגה הזו"
+
+msgid "Saved"
+msgstr "נשמר"
+
+msgid "Saving…"
+msgstr "שומר…"
+
+msgid "Scan"
+msgstr "סריקה"
+
+msgid "Scan a QR code"
+msgstr "סריקת קוד QR"
+
+msgid "Scan again"
+msgstr "סריקה מחדש"
+
+msgid "Scenes"
+msgstr "סצנות"
+
+msgid "Screen"
+msgstr "מסך"
+
+msgid "Screen time"
+msgstr "זמן מסך"
+
+msgid "Screen time is over"
+msgstr "זמן המסך נגמר"
+
+msgid "Search"
+msgstr "חיפוש"
+
+msgid "Search for lyrics"
+msgstr "חיפוש מילים"
+
+msgid "Search languages"
+msgstr "חיפוש שפות"
+
+msgid "Search settings"
+msgstr "חיפוש בהגדרות"
+
+msgid "Season"
+msgstr "עונה"
+
+msgid "See-through"
+msgstr "שקיפות"
+
+msgid "Seek bar"
+msgstr "פס ההתקדמות"
+
+msgid "Select"
+msgstr "בחירה"
+
+msgid "Separated"
+msgstr "מופרד"
+
+msgid "Server"
+msgstr "שרת"
+
+msgid "Server address"
+msgstr "כתובת שרת"
+
+msgid "Server update"
+msgstr "עדכון שרת"
+
+msgid "Set"
+msgstr "הגדרה"
+
+msgid "Set it up"
+msgstr "להגדיר"
+
+msgid "Set now"
+msgstr "מוגדר כעת"
+
+msgid "Set up"
+msgstr "הגדרה"
+
+msgid "Setting"
+msgstr "הגדרה"
+
+msgid "Settings"
+msgstr "הגדרות"
+
+msgid "Sex"
+msgstr "מין"
+
+msgid "Share"
+msgstr "שיתוף"
+
+msgid "Share links"
+msgstr "קישורי שיתוף"
+
+msgid "Shared"
+msgstr "משותף"
+
+msgid "Sharing"
+msgstr "שיתוף"
+
+msgid "Show"
+msgstr "הצגה"
+
+msgid "Show everything"
+msgstr "הצגת הכול"
+
+msgid "Show more"
+msgstr "הצגת עוד"
+
+msgid "Show or hide the remote"
+msgstr "הצגה או הסתרה של השלט"
+
+msgid "Shown"
+msgstr "מוצג"
+
+msgid "Shows"
+msgstr "סדרות"
+
+msgid "Shuffle"
+msgstr "ערבוב"
+
+msgid "Side by side"
+msgstr "זה לצד זה"
+
+msgid "Side menu"
+msgstr "תפריט צדדי"
+
+msgid "Sidebar"
+msgstr "סרגל צד"
+
+msgid "Sign in"
+msgstr "כניסה"
+
+msgid "Sign in with your phone"
+msgstr "כניסה עם הטלפון"
+
+msgid "Sign it in"
+msgstr "לחבר אותה"
+
+msgid "Sign it in as"
+msgstr "לחבר בתור"
+
+msgid "Sign out"
+msgstr "התנתקות"
+
+msgid "Sign-in"
+msgstr "כניסה"
+
+msgid "Sign-in and security"
+msgstr "התחברות ואבטחה"
+
+msgid "Signed in"
+msgstr "מחובר"
+
+msgid "Signing in"
+msgstr "מתחבר"
+
+msgid "Simple"
+msgstr "פשוט"
+
+msgid "Size"
+msgstr "גודל"
+
+msgid "Skip"
+msgstr "דילוג"
+
+msgid "Skip by itself"
+msgstr "דילוג אוטומטי"
+
+msgid "Skip credits"
+msgstr "דילוג על כתוביות הסיום"
+
+msgid "Skipped"
+msgstr "דולג"
+
+msgid "Skipping"
+msgstr "דילוג"
+
+msgid "Sleep timer"
+msgstr "טיימר שינה"
+
+msgid "Slower or faster"
+msgstr "לאט יותר או מהר יותר"
+
+msgid "Small"
+msgstr "קטן"
+
+msgid "Smaller"
+msgstr "קטן יותר"
+
+msgid "Smaller preview"
+msgstr "תצוגה מקדימה קטנה יותר"
+
+msgid "Something went wrong."
+msgstr "משהו השתבש."
+
+msgid "Something you can't see"
+msgstr "משהו שאין לך גישה לראות"
+
+msgid "Song"
+msgstr "שיר"
+
+msgid "Sound"
+msgstr "צליל"
+
+msgid "Sound off"
+msgstr "קול מושתק"
+
+msgid "Sound on"
+msgstr "קול פועל"
+
+msgid "Space"
+msgstr "רווח"
+
+msgid "Space or K"
+msgstr "רווח או K"
+
+msgid "Spacious"
+msgstr "מרווח"
+
+msgid "Speed"
+msgstr "מהירות"
+
+msgid "Square"
+msgstr "ריבוע"
+
+msgid "Stack"
+msgstr "ערימה"
+
+msgid "Standard"
+msgstr "רגיל"
+
+msgid "Star"
+msgstr "כוכב"
+
+msgid "Start"
+msgstr "התחלה"
+
+msgid "Start a listening party"
+msgstr "התחלת האזנה משותפת"
+
+msgid "Start a station from this song"
+msgstr "יצירת תחנה מהשיר הזה"
+
+msgid "Start a watch party"
+msgstr "התחלת צפייה משותפת"
+
+msgid "Start again"
+msgstr "התחלה מחדש"
+
+msgid "Start early"
+msgstr "להתחיל מוקדם"
+
+msgid "Start over"
+msgstr "מההתחלה"
+
+msgid "Stereo"
+msgstr "סטריאו"
+
+msgid "Stop"
+msgstr "עצירה"
+
+msgid "Streaming"
+msgstr "הזרמה"
+
+msgid "Strong language"
+msgstr "שפה בוטה"
+
+msgid "Style"
+msgstr "סגנון"
+
+msgid "Subtitle size"
+msgstr "גודל הכתוביות"
+
+msgid "Subtitles"
+msgstr "כתוביות"
+
+msgid "Sun"
+msgstr "שמש"
+
+msgid "Switch profile"
+msgstr "החלפת פרופיל"
+
+msgid "System"
+msgstr "מערכת"
+
+msgid "TV guide"
+msgstr "מדריך שידורים"
+
+msgid "TV mode"
+msgstr "מצב טלוויזיה"
+
+msgid "TV shows"
+msgstr "סדרות טלוויזיה"
+
+msgid "Tablet"
+msgstr "טאבלט"
+
+msgid "Tabs"
+msgstr "כרטיסיות"
+
+msgid "Tags"
+msgstr "תגיות"
+
+msgid "Take all back"
+msgstr "ביטול כל ההיתרים"
+
+msgid "Taken"
+msgstr "צולם"
+
+msgid "Taken back"
+msgstr "בוטל"
+
+msgid "Takes out rumble and breath below this"
+msgstr "מסיר זמזום נמוך ונשימות מתחת לזה"
+
+msgid "Teal"
+msgstr "טורקיז"
+
+msgid "Technical details"
+msgstr "פרטים טכניים"
+
+msgid "Testing"
+msgstr "בדיקות (Testing)"
+
+msgid "Text"
+msgstr "טקסט"
+
+msgid "That didn't work"
+msgstr "זה לא עבד"
+
+msgid "That didn’t work."
+msgstr "זה לא הצליח."
+
+msgid "That password isn't right."
+msgstr "הסיסמה הזו לא נכונה."
+
+msgid "The look's own"
+msgstr "של הסגנון"
+
+msgid "The low end of the music"
+msgstr "הצד הנמוך של המוזיקה"
+
+msgid "The low end of the voice"
+msgstr "הצד הנמוך של הקול"
+
+msgid "The parents' PIN"
+msgstr "ה־PIN של ההורים"
+
+msgid "The sound of a room"
+msgstr "הצליל של חדר"
+
+msgid "The top of the music"
+msgstr "הצד הגבוה של המוזיקה"
+
+msgid "Their password"
+msgstr "הסיסמה שלהם"
+
+msgid "Theme"
+msgstr "ערכת נושא"
+
+msgid "Themes"
+msgstr "ערכות נושא"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "האפליקציה הזו מתחברת לשרת שהבעלים שלו מפעילים. מה שיש בשרת הזה שייך להם, ולא לפרויקט WittyMediaServer: הפרויקט, התורמים שלו והגורמים הקשורים אליו אינם מספקים, מארחים, תומכים או בודקים אותו."
+
+msgid "This device"
+msgstr "המכשיר הזה"
+
+msgid "This device can't do that."
+msgstr "המכשיר הזה לא יכול לעשות את זה."
+
+msgid "This disc"
+msgstr "הדיסק הזה"
+
+msgid "This disc has no menus"
+msgstr "לדיסק הזה אין תפריטים"
+
+msgid "This list"
+msgstr "הרשימה הזו"
+
+msgid "This page"
+msgstr "הדף הזה"
+
+msgid "This server"
+msgstr "השרת הזה"
+
+msgid "This song has no words"
+msgstr "לשיר הזה אין מילים"
+
+msgid "Title"
+msgstr "כותר"
+
+msgid "Title menu"
+msgstr "תפריט הכותר"
+
+msgid "Titles"
+msgstr "כותרים"
+
+msgid "Today"
+msgstr "היום"
+
+msgid "Top"
+msgstr "למעלה"
+
+msgid "Top menu"
+msgstr "תפריט ראשי"
+
+msgid "Top rated"
+msgstr "הכי מדורגים"
+
+msgid "Track"
+msgstr "רצועה"
+
+msgid "Transcoding"
+msgstr "המרת קידוד"
+
+msgid "Treble"
+msgstr "טרבל"
+
+msgid "Tree"
+msgstr "עץ"
+
+msgid "Try again"
+msgstr "ניסיון חוזר"
+
+msgid "Tuning…"
+msgstr "מכוונן…"
+
+msgid "Turn it off"
+msgstr "לכבות את זה"
+
+msgid "Turn off"
+msgstr "כיבוי"
+
+msgid "Turn on"
+msgstr "הפעלה"
+
+msgid "Two-step sign-in"
+msgstr "כניסה דו־שלבית"
+
+msgid "Two-tone"
+msgstr "דו־גוני"
+
+msgid "Type the code from your authenticator app."
+msgstr "הקלידו את הקוד מאפליקציית האימות."
+
+msgid "Type your password."
+msgstr "הקלידו את הסיסמה."
+
+msgid "Typewriter"
+msgstr "מכונת כתיבה"
+
+msgid "Under More"
+msgstr "תחת עוד"
+
+msgid "Undo"
+msgstr "ביטול פעולה"
+
+msgid "Undo changes"
+msgstr "ביטול השינויים"
+
+msgid "Undo the last one"
+msgstr "ביטול האחרון"
+
+msgid "Undone"
+msgstr "בוטל"
+
+msgid "Up"
+msgstr "למעלה"
+
+msgid "Up next"
+msgstr "הבא בתור"
+
+msgid "Up one folder"
+msgstr "תיקייה אחת למעלה"
+
+msgid "Update now"
+msgstr "לעדכן עכשיו"
+
+msgid "Updates"
+msgstr "עדכונים"
+
+msgid "Use a password instead"
+msgstr "להשתמש בסיסמה במקום"
+
+msgid "Use another account"
+msgstr "כניסה עם חשבון אחר"
+
+msgid "Use it"
+msgstr "שימוש"
+
+msgid "Use this"
+msgstr "להשתמש בזה"
+
+msgid "Use this folder"
+msgstr "שימוש בתיקייה הזו"
+
+msgid "Use this gradient"
+msgstr "שימוש במעבר הצבע הזה"
+
+msgid "Version"
+msgstr "גרסה"
+
+msgid "Video"
+msgstr "וידאו"
+
+msgid "Video version"
+msgstr "גרסת וידאו"
+
+msgid "Videos"
+msgstr "סרטונים"
+
+msgid "View"
+msgstr "תצוגה"
+
+msgid "Viewing settings"
+msgstr "הגדרות תצוגה"
+
+msgid "Violence"
+msgstr "אלימות"
+
+msgid "Visualizer"
+msgstr "ויזואליזציה"
+
+msgid "Voice"
+msgstr "קול"
+
+msgid "Voice dynamics and place"
+msgstr "דינמיקה ומיקום הקול"
+
+msgid "Voice echo and reverb"
+msgstr "הד והדהוד לקול"
+
+msgid "Voice tone"
+msgstr "גוון הקול"
+
+msgid "Volume"
+msgstr "עוצמת שמע"
+
+msgid "Volume leveling"
+msgstr "איזון עוצמה"
+
+msgid "Volume up or down"
+msgstr "הגברה או החלשה"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "המתנה לכולם כשהסרטון של מישהו נתקע"
+
+msgid "Waiting"
+msgstr "ממתין"
+
+msgid "Waiting for the server"
+msgstr "ממתין לשרת"
+
+msgid "Warmth"
+msgstr "חמימות"
+
+msgid "Watch"
+msgstr "צפייה"
+
+msgid "Watch from the start"
+msgstr "צפייה מההתחלה"
+
+msgid "Watch parties"
+msgstr "מסיבות צפייה"
+
+msgid "Watch party"
+msgstr "צפייה משותפת"
+
+msgid "Watch the video"
+msgstr "צפייה בסרטון"
+
+msgid "Web address"
+msgstr "כתובת אינטרנט"
+
+msgid "Welcome"
+msgstr "ברוכים הבאים"
+
+msgid "What they can do"
+msgstr "מה הם יכולים לעשות"
+
+msgid "What they see"
+msgstr "מה הם רואים"
+
+msgid "What you change there applies on this TV too."
+msgstr "מה שמשנים שם חל גם על הטלוויזיה הזו."
+
+msgid "Where it is"
+msgstr "איפה זה נמצא"
+
+msgid "Which channels"
+msgstr "אילו ערוצים"
+
+msgid "White"
+msgstr "לבן"
+
+msgid "Who sees it"
+msgstr "מי רואה את זה"
+
+msgid "Who's watching?"
+msgstr "מי צופה?"
+
+msgid "Words"
+msgstr "מילים"
+
+msgid "Words on the accent"
+msgstr "מילים על צבע ההדגשה"
+
+msgid "Working…"
+msgstr "עובד…"
+
+msgid "Year"
+msgstr "שנה"
+
+msgid "Yellow"
+msgstr "צהוב"
+
+msgid "Yes"
+msgstr "כן"
+
+msgid "You"
+msgstr "אתה"
+
+msgid "Your device"
+msgstr "המכשיר שלכם"
+
+msgid "Your devices"
+msgstr "המכשירים שלך"
+
+msgid "Your links"
+msgstr "הקישורים שלך"
+
+msgid "Your own"
+msgstr "משלך"
+
+msgid "Your own badge is one or two characters."
+msgstr "התג שלכם הוא תו אחד או שניים."
+
+msgid "Your own settings"
+msgstr "ההגדרות שלך"
+
+msgid "Your password"
+msgstr "הסיסמה שלך"
+
+msgid "Zoom"
+msgstr "זום"

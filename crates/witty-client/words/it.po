@@ -1,0 +1,2136 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Una porta è un numero da 1 a 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Una seconda voce, leggermente in ritardo, per un suono più pieno"
+
+msgid "About"
+msgstr "Informazioni"
+
+msgid "Above the timeline"
+msgstr "Sopra la barra di avanzamento"
+
+msgid "Accent"
+msgstr "Accento"
+
+msgid "Accent, pointed at"
+msgstr "Colore principale, al passaggio"
+
+msgid "Accept"
+msgstr "Accetta"
+
+msgid "Activity"
+msgstr "Attività"
+
+msgid "Activity settings"
+msgstr "Impostazioni attività"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Add a line"
+msgstr "Aggiungi una riga"
+
+msgid "Add a profile"
+msgstr "Aggiungi un profilo"
+
+msgid "Add one"
+msgstr "Aggiungine una"
+
+msgid "Add to Watch later"
+msgstr "Aggiungi a Guarda più tardi"
+
+msgid "Add to a playlist"
+msgstr "Aggiungi a una playlist"
+
+msgid "Add to favorites"
+msgstr "Aggiungi ai preferiti"
+
+msgid "Added"
+msgstr "Aggiunto"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Si adatta alla tua connessione e alle tue impostazioni"
+
+msgid "Administrator"
+msgstr "Amministratore"
+
+msgid "Adult"
+msgstr "Adulto"
+
+msgid "Advanced"
+msgstr "Avanzate"
+
+msgid "Advanced…"
+msgstr "Avanzate…"
+
+msgid "After this song"
+msgstr "Dopo questo brano"
+
+msgid "Air"
+msgstr "Aria"
+
+msgid "Album art"
+msgstr "Copertina dell’album"
+
+msgid "Albums"
+msgstr "Album"
+
+msgid "All"
+msgstr "Tutti"
+
+msgid "All channels"
+msgstr "Tutti i canali"
+
+msgid "All of them"
+msgstr "Tutti"
+
+msgid "Always allow"
+msgstr "Consenti sempre"
+
+msgid "Always on"
+msgstr "Sempre attivo"
+
+msgid "Amber"
+msgstr "Ambra"
+
+msgid "Angle"
+msgstr "Angolo"
+
+msgid "Arrange the menu"
+msgstr "Disponi il menu"
+
+msgid "Artist"
+msgstr "Artista"
+
+msgid "As recorded"
+msgstr "Come registrato"
+
+msgid "Ask a parent"
+msgstr "Chiedi a un genitore"
+
+msgid "At home"
+msgstr "A casa"
+
+msgid "At the end"
+msgstr "Alla fine"
+
+msgid "Audio & language"
+msgstr "Audio e lingua"
+
+msgid "Audio and language"
+msgstr "Audio e lingua"
+
+msgid "Audio description"
+msgstr "Audiodescrizione"
+
+msgid "Audiobooks"
+msgstr "Audiolibri"
+
+msgid "Auto"
+msgstr "Automatica"
+
+msgid "Automatic"
+msgstr "Automatico"
+
+msgid "Away"
+msgstr "Assente"
+
+msgid "Away from home"
+msgstr "Fuori casa"
+
+msgid "Back"
+msgstr "Indietro"
+
+msgid "Back 10 seconds"
+msgstr "Indietro di 10 secondi"
+
+msgid "Back 15 seconds"
+msgstr "Indietro di 15 secondi"
+
+msgid "Back to home"
+msgstr "Torna alla home"
+
+msgid "Back to library"
+msgstr "Torna alla libreria"
+
+msgid "Back to live"
+msgstr "Torna alla diretta"
+
+msgid "Back to the guide"
+msgstr "Torna alla guida"
+
+msgid "Background"
+msgstr "Sfondo"
+
+msgid "Balanced"
+msgstr "Bilanciato"
+
+msgid "Bars"
+msgstr "Barre"
+
+msgid "Bass"
+msgstr "Bassi"
+
+msgid "Behind the player"
+msgstr "Dietro il player"
+
+msgid "Below the timeline"
+msgstr "Sotto la barra di avanzamento"
+
+msgid "Black"
+msgstr "Nero"
+
+msgid "Blue"
+msgstr "Blu"
+
+msgid "Bolt"
+msgstr "Fulmine"
+
+msgid "Book"
+msgstr "Libro"
+
+msgid "Bookmarks"
+msgstr "Segnalibri"
+
+msgid "Books"
+msgstr "Libri"
+
+msgid "Brightness and breath on top"
+msgstr "Brillantezza e respiro sugli acuti"
+
+msgid "Brings the words forward"
+msgstr "Porta le parole in primo piano"
+
+msgid "Button"
+msgstr "Pulsante"
+
+msgid "Buttons"
+msgstr "Pulsanti"
+
+msgid "Camera"
+msgstr "Fotocamera"
+
+msgid "Can't reach the server"
+msgstr "Impossibile raggiungere il server"
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Canceled"
+msgstr "Annullato"
+
+msgid "Canvas video"
+msgstr "Video Canvas"
+
+msgid "Can’t reach the server"
+msgstr "Impossibile raggiungere il server"
+
+msgid "Card"
+msgstr "Scheda"
+
+msgid "Cards and fields"
+msgstr "Schede e campi"
+
+msgid "Cassette"
+msgstr "Cassetta"
+
+msgid "Center"
+msgstr "Centro"
+
+msgid "Change"
+msgstr "Cambia"
+
+msgid "Change password"
+msgstr "Cambia password"
+
+msgid "Change server"
+msgstr "Cambia server"
+
+msgid "Change the port"
+msgstr "Cambia la porta"
+
+msgid "Channel"
+msgstr "Canale"
+
+msgid "Channel down"
+msgstr "Canale precedente"
+
+msgid "Channel up"
+msgstr "Canale successivo"
+
+msgid "Channels"
+msgstr "Canali"
+
+msgid "Chapter marks"
+msgstr "Segni dei capitoli"
+
+msgid "Chapters"
+msgstr "Capitoli"
+
+msgid "Check"
+msgstr "Controlla"
+
+msgid "Check again"
+msgstr "Controlla di nuovo"
+
+msgid "Check now"
+msgstr "Controlla ora"
+
+msgid "Checking"
+msgstr "Controllo in corso"
+
+msgid "Checking…"
+msgstr "Controllo…"
+
+msgid "Choices"
+msgstr "Scelte"
+
+msgid "Choose"
+msgstr "Scegli"
+
+msgid "Choose a file"
+msgstr "Scegli un file"
+
+msgid "Choose a layout"
+msgstr "Scegli un layout"
+
+msgid "Choose subtitles"
+msgstr "Scegli i sottotitoli"
+
+msgid "Choose your language"
+msgstr "Scegli la tua lingua"
+
+msgid "Circle"
+msgstr "Cerchio"
+
+msgid "Classic"
+msgstr "Classico"
+
+msgid "Clear"
+msgstr "Cancella"
+
+msgid "Clear the search"
+msgstr "Cancella la ricerca"
+
+msgid "Clear what's to come"
+msgstr "Svuota i prossimi"
+
+msgid "Close"
+msgstr "Chiudi"
+
+msgid "Close a window, or shrink the player"
+msgstr "Chiudi una finestra o rimpicciolisci il player"
+
+msgid "Close quality"
+msgstr "Chiudi qualità"
+
+msgid "Code"
+msgstr "Codice"
+
+msgid "Collections"
+msgstr "Raccolte"
+
+msgid "Color"
+msgstr "Colore"
+
+msgid "Colors"
+msgstr "Colori"
+
+msgid "Comfortable"
+msgstr "Comodo"
+
+msgid "Comments"
+msgstr "Commenti"
+
+msgid "Compact"
+msgstr "Compatto"
+
+msgid "Compression"
+msgstr "Compressione"
+
+msgid "Confirm"
+msgstr "Conferma"
+
+msgid "Connect"
+msgstr "Connetti"
+
+msgid "Connect a device"
+msgstr "Collega un dispositivo"
+
+msgid "Connected"
+msgstr "Connesso"
+
+msgid "Connected through a relay"
+msgstr "Connesso tramite un relay"
+
+msgid "Connecting…"
+msgstr "Connessione…"
+
+msgid "Content filters"
+msgstr "Filtri dei contenuti"
+
+msgid "Continue"
+msgstr "Continua"
+
+msgid "Control"
+msgstr "Controllo"
+
+msgid "Controllers"
+msgstr "Controller"
+
+msgid "Controls"
+msgstr "Comandi"
+
+msgid "Copied"
+msgstr "Copiato"
+
+msgid "Copies for your devices"
+msgstr "Copie per i tuoi dispositivi"
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Copy details"
+msgstr "Copia i dettagli"
+
+msgid "Copy the code"
+msgstr "Copia il codice"
+
+msgid "Corners"
+msgstr "Angoli"
+
+msgid "Cover"
+msgstr "Copertina"
+
+msgid "Covers"
+msgstr "Copertine"
+
+msgid "Crash report"
+msgstr "Rapporto di arresto anomalo"
+
+msgid "Crash reports"
+msgstr "Segnalazioni di arresti anomali"
+
+msgid "Crossfade"
+msgstr "Dissolvenza incrociata"
+
+msgid "Crown"
+msgstr "Corona"
+
+msgid "Current password"
+msgstr "Password attuale"
+
+msgid "Customize"
+msgstr "Personalizza"
+
+msgid "Customize this page"
+msgstr "Personalizza questa pagina"
+
+msgid "Dark"
+msgstr "Scuro"
+
+msgid "Decline"
+msgstr "Rifiuta"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Delete it"
+msgstr "Eliminalo"
+
+msgid "Details"
+msgstr "Dettagli"
+
+msgid "Details of what’s playing"
+msgstr "Dettagli della riproduzione"
+
+msgid "Device"
+msgstr "Dispositivo"
+
+msgid "Diamond"
+msgstr "Diamante"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Abbassa la musica dove stanno le voci, così la voce si sente"
+
+msgid "Direct play"
+msgstr "Riproduzione diretta"
+
+msgid "Disc"
+msgstr "Disco"
+
+msgid "Disc menu"
+msgstr "Menu del disco"
+
+msgid "Disc remote"
+msgstr "Telecomando del disco"
+
+msgid "Discrimination"
+msgstr "Discriminazione"
+
+msgid "Discs"
+msgstr "Dischi"
+
+msgid "Dismiss"
+msgstr "Ignora"
+
+msgid "Documents"
+msgstr "Documenti"
+
+msgid "Done"
+msgstr "Fatto"
+
+msgid "Doubling"
+msgstr "Raddoppio"
+
+msgid "Down"
+msgstr "Giù"
+
+msgid "Download"
+msgstr "Scarica"
+
+msgid "Downloads"
+msgstr "Download"
+
+msgid "Drama"
+msgstr "Drammatico"
+
+msgid "Drift"
+msgstr "Deriva"
+
+msgid "Drugs"
+msgstr "Droghe"
+
+msgid "Each song the same"
+msgstr "Ogni brano allo stesso livello"
+
+msgid "Earlier"
+msgstr "Precedenti"
+
+msgid "Echo"
+msgstr "Eco"
+
+msgid "Echo repeats"
+msgstr "Ripetizioni dell’eco"
+
+msgid "Echo time"
+msgstr "Tempo dell’eco"
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Eject"
+msgstr "Espelli"
+
+msgid "Empty"
+msgstr "Vuoto"
+
+msgid "End party"
+msgstr "Termina la sessione"
+
+msgid "End party for everyone"
+msgstr "Termina la sessione per tutti"
+
+msgid "English"
+msgstr "Inglese"
+
+msgid "Enter"
+msgstr "Invio"
+
+msgid "Episode"
+msgstr "Episodio"
+
+msgid "Errors"
+msgstr "Errori"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Uniforma le frasi forti e quelle deboli"
+
+msgid "Every library"
+msgstr "Tutte le librerie"
+
+msgid "Everyone"
+msgstr "Tutti"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Tutti possono riprodurre, mettere in pausa e spostarsi"
+
+msgid "Everything"
+msgstr "Tutto"
+
+msgid "Everything else"
+msgstr "Tutto il resto"
+
+msgid "Failed"
+msgstr "Non riuscito"
+
+msgid "Favorite"
+msgstr "Preferito"
+
+msgid "Favorites"
+msgstr "Preferiti"
+
+msgid "Female vocal, high"
+msgstr "Voce femminile, acuta"
+
+msgid "Female vocal, low"
+msgstr "Voce femminile, grave"
+
+msgid "Female vocal, medium"
+msgstr "Voce femminile, media"
+
+msgid "Files"
+msgstr "File"
+
+msgid "Fill the screen"
+msgstr "Riempi lo schermo"
+
+msgid "Find"
+msgstr "Trova"
+
+msgid "Fit"
+msgstr "Adatta"
+
+msgid "Flashing lights"
+msgstr "Luci lampeggianti"
+
+msgid "Floating"
+msgstr "Fluttuante"
+
+msgid "Flower"
+msgstr "Fiore"
+
+msgid "Folder"
+msgstr "Cartella"
+
+msgid "Folders"
+msgstr "Cartelle"
+
+msgid "Follow along"
+msgstr "Segui"
+
+msgid "Follow the server"
+msgstr "Segui il server"
+
+msgid "Follows the theme"
+msgstr "Segue il tema"
+
+msgid "For everyone"
+msgstr "Per tutti"
+
+msgid "Forced"
+msgstr "Forzati"
+
+msgid "Forgotten password?"
+msgstr "Password dimenticata?"
+
+msgid "Forward 30 seconds"
+msgstr "Avanti di 30 secondi"
+
+msgid "Frame"
+msgstr "Fotogramma"
+
+msgid "Free to choose"
+msgstr "Libera scelta"
+
+msgid "Frightening scenes"
+msgstr "Scene che fanno paura"
+
+msgid "From"
+msgstr "Da"
+
+msgid "From a small room to a hall"
+msgstr "Da una stanza piccola a una sala"
+
+msgid "From the start"
+msgstr "Dall’inizio"
+
+msgid "Full guide"
+msgstr "Guida completa"
+
+msgid "Full quality"
+msgstr "Qualità piena"
+
+msgid "Full screen"
+msgstr "Schermo intero"
+
+msgid "Fullscreen"
+msgstr "Schermo intero"
+
+msgid "Game"
+msgstr "Gioco"
+
+msgid "Games"
+msgstr "Giochi"
+
+msgid "Genres"
+msgstr "Generi"
+
+msgid "Genres and tags"
+msgstr "Generi e tag"
+
+msgid "Get a new code"
+msgstr "Ottieni un nuovo codice"
+
+msgid "Go back in"
+msgstr "Rientra"
+
+msgid "Go to album"
+msgstr "Vai all’album"
+
+msgid "Go to artist"
+msgstr "Vai all’artista"
+
+msgid "Green"
+msgstr "Verde"
+
+msgid "Grid"
+msgstr "Griglia"
+
+msgid "Guest"
+msgstr "Ospite"
+
+msgid "Guide"
+msgstr "Guida"
+
+msgid "Heart"
+msgstr "Cuore"
+
+msgid "Help"
+msgstr "Aiuto"
+
+msgid "Hidden"
+msgstr "Nascosto"
+
+msgid "Hide"
+msgstr "Nascondi"
+
+msgid "Hide controls after"
+msgstr "Nascondi i comandi dopo"
+
+msgid "Hide the controls after"
+msgstr "Nascondi i controlli dopo"
+
+msgid "Hints"
+msgstr "Suggerimenti"
+
+msgid "History"
+msgstr "Cronologia"
+
+msgid "Hold OK"
+msgstr "Tieni premuto OK"
+
+msgid "Home and End"
+msgstr "Inizio e Fine"
+
+msgid "How"
+msgstr "Come"
+
+msgid "How it looks"
+msgstr "Come appare"
+
+msgid "How long before it comes back"
+msgstr "Quanto tempo prima che ritorni"
+
+msgid "How loud the echo is"
+msgstr "Quanto è forte l’eco"
+
+msgid "How much each echo echoes again"
+msgstr "Quanto si ripete ogni eco"
+
+msgid "How this is playing"
+msgstr "Come viene riprodotto"
+
+msgid "How to update"
+msgstr "Come aggiornare"
+
+msgid "Huge"
+msgstr "Enorme"
+
+msgid "I've saved them"
+msgstr "Li ho salvati"
+
+msgid "Import"
+msgstr "Importa"
+
+msgid "In the menu"
+msgstr "Nel menu"
+
+msgid "In the middle"
+msgstr "Al centro"
+
+msgid "Initials"
+msgstr "Iniziali"
+
+msgid "Intro"
+msgstr "Sigla"
+
+msgid "Invite"
+msgstr "Invita"
+
+msgid "Invite someone"
+msgstr "Invita qualcuno"
+
+msgid "Invited"
+msgstr "Invitato"
+
+msgid "Japanese"
+msgstr "Giapponese"
+
+msgid "Join"
+msgstr "Partecipa"
+
+msgid "Join with a code"
+msgstr "Unisciti con un codice"
+
+msgid "Just now"
+msgstr "Proprio ora"
+
+msgid "Keep it"
+msgstr "Tienilo"
+
+msgid "Keep watching"
+msgstr "Continua a guardare"
+
+msgid "Key"
+msgstr "Chiave"
+
+msgid "Keyboard"
+msgstr "Tastiera"
+
+msgid "Keyboard shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgid "Keys"
+msgstr "Tasti"
+
+msgid "Kids"
+msgstr "Bambini"
+
+msgid "Kids profiles"
+msgstr "Profili bambini"
+
+msgid "Kind of profile"
+msgstr "Tipo di profilo"
+
+msgid "LOADING"
+msgstr "CARICAMENTO"
+
+msgid "Language"
+msgstr "Lingua"
+
+msgid "Large"
+msgstr "Grande"
+
+msgid "Larger"
+msgstr "Più grande"
+
+msgid "Larger preview"
+msgstr "Anteprima più grande"
+
+msgid "Last channel"
+msgstr "Ultimo canale"
+
+msgid "Later"
+msgstr "Più tardi"
+
+msgid "Leave"
+msgstr "Esci"
+
+msgid "Leave TV mode"
+msgstr "Esci dalla modalità TV"
+
+msgid "Leave full screen"
+msgstr "Esci dallo schermo intero"
+
+msgid "Left"
+msgstr "Sinistra"
+
+msgid "Left or right of center"
+msgstr "A sinistra o a destra del centro"
+
+msgid "Legal notice"
+msgstr "Note legali"
+
+msgid "Less"
+msgstr "Meno"
+
+msgid "Let other devices play here"
+msgstr "Consenti ad altri dispositivi di riprodurre qui"
+
+msgid "Letters"
+msgstr "Lettere"
+
+msgid "Libraries"
+msgstr "Librerie"
+
+msgid "Library"
+msgstr "Libreria"
+
+msgid "Library health"
+msgstr "Stato della libreria"
+
+msgid "Light"
+msgstr "Chiaro"
+
+msgid "Like"
+msgstr "Mi piace"
+
+msgid "Liked"
+msgstr "Mi piace"
+
+msgid "Limits"
+msgstr "Limiti"
+
+msgid "List"
+msgstr "Elenco"
+
+msgid "Listening"
+msgstr "Ascolto"
+
+msgid "Live TV"
+msgstr "TV in diretta"
+
+msgid "Load state"
+msgstr "Carica lo stato"
+
+msgid "Loading"
+msgstr "Caricamento"
+
+msgid "Loading…"
+msgstr "Caricamento…"
+
+msgid "Look"
+msgstr "Aspetto"
+
+msgid "Looking for the words…"
+msgstr "Ricerca del testo…"
+
+msgid "Looking…"
+msgstr "Ricerca…"
+
+msgid "Low cut"
+msgstr "Taglio dei bassi"
+
+msgid "Low vocal, high"
+msgstr "Voce grave, acuta"
+
+msgid "Low vocal, low"
+msgstr "Voce grave, grave"
+
+msgid "Low vocal, medium"
+msgstr "Voce grave, media"
+
+msgid "Lyrics"
+msgstr "Testi"
+
+msgid "Lyrics and karaoke"
+msgstr "Testi e karaoke"
+
+msgid "Made for you"
+msgstr "Creato per te"
+
+msgid "Main"
+msgstr "Principale"
+
+msgid "Make a link"
+msgstr "Crea un link"
+
+msgid "Make host"
+msgstr "Rendi organizzatore"
+
+msgid "Mark as not watched"
+msgstr "Segna come non visto"
+
+msgid "Mark as watched"
+msgstr "Segna come visto"
+
+msgid "May"
+msgstr "mag"
+
+msgid "Media"
+msgstr "Multimedia"
+
+msgid "Medium"
+msgstr "Medio"
+
+msgid "Menus and panels"
+msgstr "Menu e pannelli"
+
+msgid "Messages"
+msgstr "Messaggi"
+
+msgid "Mid-range vocal, high"
+msgstr "Voce media, acuta"
+
+msgid "Mid-range vocal, low"
+msgstr "Voce media, grave"
+
+msgid "Mid-range vocal, medium"
+msgstr "Voce media, media"
+
+msgid "Mini guide"
+msgstr "Mini guida"
+
+msgid "Module protection"
+msgstr "Protezione dei moduli"
+
+msgid "Modules"
+msgstr "Moduli"
+
+msgid "Moon"
+msgstr "Luna"
+
+msgid "More"
+msgstr "Altro"
+
+msgid "More info"
+msgstr "Altre informazioni"
+
+msgid "Most played"
+msgstr "Più riprodotti"
+
+msgid "Move here"
+msgstr "Sposta qui"
+
+msgid "Move it"
+msgstr "Spostalo"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Film"
+
+msgid "Music"
+msgstr "Musica"
+
+msgid "Mute"
+msgstr "Disattiva audio"
+
+msgid "Mute or unmute"
+msgstr "Disattiva o riattiva l’audio"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "Name (optional)"
+msgstr "Nome (facoltativo)"
+
+msgid "Name and logo"
+msgstr "Nome e logo"
+
+msgid "Name and username"
+msgstr "Nome e nome utente"
+
+msgid "Name to sign in with"
+msgstr "Nome per accedere"
+
+msgid "Needs a look"
+msgstr "Da controllare"
+
+msgid "Network"
+msgstr "Rete"
+
+msgid "Never"
+msgstr "Mai"
+
+msgid "New"
+msgstr "Nuovo"
+
+msgid "New album"
+msgstr "Nuovo album"
+
+msgid "New here"
+msgstr "Novità"
+
+msgid "New password"
+msgstr "Nuova password"
+
+msgid "New playlist"
+msgstr "Nuova playlist"
+
+msgid "New sign-ins"
+msgstr "Nuovi accessi"
+
+msgid "New titles"
+msgstr "Nuovi titoli"
+
+msgid "Next"
+msgstr "Avanti"
+
+msgid "Next channel"
+msgstr "Canale successivo"
+
+msgid "Next chapter"
+msgstr "Capitolo successivo"
+
+msgid "Next episode"
+msgstr "Episodio successivo"
+
+msgid "Next line"
+msgstr "Riga successiva"
+
+msgid "No age limit"
+msgstr "Nessun limite di età"
+
+msgid "No language found"
+msgstr "Nessuna lingua trovata"
+
+msgid "No limit"
+msgstr "Nessun limite"
+
+msgid "None"
+msgstr "Nessuno"
+
+msgid "Normal"
+msgstr "Normale"
+
+msgid "Not before"
+msgstr "Non prima delle"
+
+msgid "Not connected"
+msgstr "Non connesso"
+
+msgid "Not known"
+msgstr "Sconosciuto"
+
+msgid "Not now"
+msgstr "Non ora"
+
+msgid "Not set"
+msgstr "Non impostato"
+
+msgid "Note"
+msgstr "Nota"
+
+msgid "Notes"
+msgstr "Note"
+
+msgid "Nothing"
+msgstr "Niente"
+
+msgid "Nothing is playing there."
+msgstr "Lì non c’è nulla in riproduzione."
+
+msgid "Nothing playing"
+msgstr "Nessuna riproduzione"
+
+msgid "Notifications"
+msgstr "Notifiche"
+
+msgid "Now"
+msgstr "Ora"
+
+msgid "Now playing"
+msgstr "In riproduzione"
+
+msgid "Nudity"
+msgstr "Nudità"
+
+msgid "Numbers"
+msgstr "Numeri"
+
+msgid "Off"
+msgstr "Disattivato"
+
+msgid "On"
+msgstr "Attivato"
+
+msgid "On a computer"
+msgstr "Su un computer"
+
+msgid "On this device"
+msgstr "Su questo dispositivo"
+
+msgid "Only the host controls this watch party."
+msgstr "Solo l’organizzatore controlla questa visione di gruppo."
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Open settings"
+msgstr "Apri le impostazioni"
+
+msgid "Options"
+msgstr "Opzioni"
+
+msgid "Orange"
+msgstr "Arancione"
+
+msgid "Order"
+msgstr "Ordine"
+
+msgid "Original"
+msgstr "Originale"
+
+msgid "Other languages"
+msgstr "Altre lingue"
+
+msgid "Other versions"
+msgstr "Altre versioni"
+
+msgid "Other ways to sign in"
+msgstr "Altri modi per accedere"
+
+msgid "Outline"
+msgstr "Contorno"
+
+msgid "Over-under"
+msgstr "Sopra-sotto"
+
+msgid "Overall level"
+msgstr "Livello generale"
+
+msgid "Page"
+msgstr "Pagina"
+
+msgid "Page Up and Page Down"
+msgstr "Pagina su e Pagina giù"
+
+msgid "Pages"
+msgstr "Pagine"
+
+msgid "Pan"
+msgstr "Panning"
+
+msgid "Paper"
+msgstr "Carta"
+
+msgid "Parents' PIN"
+msgstr "PIN dei genitori"
+
+msgid "Part skipped"
+msgstr "Parte saltata"
+
+msgid "Party"
+msgstr "Gruppo"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Paused"
+msgstr "In pausa"
+
+msgid "Paw"
+msgstr "Zampa"
+
+msgid "People"
+msgstr "Persone"
+
+msgid "People and parental limits"
+msgstr "Persone e controllo genitori"
+
+msgid "Person"
+msgstr "Persona"
+
+msgid "Phone"
+msgstr "Telefono"
+
+msgid "Photo"
+msgstr "Foto"
+
+msgid "Photos"
+msgstr "Foto"
+
+msgid "Picture"
+msgstr "Immagine"
+
+msgid "Picture quality"
+msgstr "Qualità dell’immagine"
+
+msgid "Pictures"
+msgstr "Immagini"
+
+msgid "Pin"
+msgstr "Fissa"
+
+msgid "Pink"
+msgstr "Rosa"
+
+msgid "Place"
+msgstr "Luogo"
+
+msgid "Plain"
+msgstr "Semplice"
+
+msgid "Planet"
+msgstr "Pianeta"
+
+msgid "Play"
+msgstr "Riproduci"
+
+msgid "Play from the start"
+msgstr "Riproduci dall’inizio"
+
+msgid "Play here"
+msgstr "Riproduci qui"
+
+msgid "Play movie"
+msgstr "Riproduci il film"
+
+msgid "Play now"
+msgstr "Riproduci ora"
+
+msgid "Play on another device"
+msgstr "Riproduci su un altro dispositivo"
+
+msgid "Play on…"
+msgstr "Riproduci su…"
+
+msgid "Play or pause"
+msgstr "Riproduci o metti in pausa"
+
+msgid "Play the song"
+msgstr "Riproduci il brano"
+
+msgid "Play this album"
+msgstr "Riproduci questo album"
+
+msgid "Playback speed"
+msgstr "Velocità di riproduzione"
+
+msgid "Player"
+msgstr "Lettore"
+
+msgid "Playing"
+msgstr "In riproduzione"
+
+msgid "Playing now"
+msgstr "In riproduzione"
+
+msgid "Playing on other devices"
+msgstr "Riproduzione su altri dispositivi"
+
+msgid "Playing on this device"
+msgstr "In riproduzione su questo dispositivo"
+
+msgid "Playing something"
+msgstr "Riproduzione in corso"
+
+msgid "Podcasts"
+msgstr "Podcast"
+
+msgid "Position"
+msgstr "Posizione"
+
+msgid "Presence"
+msgstr "Presenza"
+
+msgid "Presets"
+msgstr "Preimpostazioni"
+
+msgid "Prev"
+msgstr "Prec."
+
+msgid "Preview"
+msgstr "Anteprima"
+
+msgid "Previous"
+msgstr "Precedente"
+
+msgid "Previous chapter"
+msgstr "Capitolo precedente"
+
+msgid "Previous line"
+msgstr "Riga precedente"
+
+msgid "Purple"
+msgstr "Viola"
+
+msgid "Put back"
+msgstr "Ripristina"
+
+msgid "Put it back"
+msgstr "Rimettilo"
+
+msgid "Quality"
+msgstr "Qualità"
+
+msgid "Quality: picture size and data"
+msgstr "Qualità: dimensione dell’immagine e dati"
+
+msgid "Queue"
+msgstr "Coda"
+
+msgid "Quick version"
+msgstr "Versione rapida"
+
+msgid "Range"
+msgstr "Intervallo"
+
+msgid "Reaching your server away from home"
+msgstr "Raggiungere il server fuori casa"
+
+msgid "Read"
+msgstr "Leggi"
+
+msgid "Reader"
+msgstr "Lettore di libri"
+
+msgid "Reading the file…"
+msgstr "Lettura del file…"
+
+msgid "Ready"
+msgstr "Pronto"
+
+msgid "Recap"
+msgstr "Riassunto"
+
+msgid "Recent"
+msgstr "Recenti"
+
+msgid "Recently played"
+msgstr "Ascoltate di recente"
+
+msgid "Recommended"
+msgstr "Consigliato"
+
+msgid "Reconnecting…"
+msgstr "Riconnessione…"
+
+msgid "Record"
+msgstr "Registra"
+
+msgid "Record every airing"
+msgstr "Registra ogni messa in onda"
+
+msgid "Record in its sleeve"
+msgstr "Disco nella sua custodia"
+
+msgid "Record player"
+msgstr "Giradischi"
+
+msgid "Recording"
+msgstr "Registrazione"
+
+msgid "Recordings"
+msgstr "Registrazioni"
+
+msgid "Red"
+msgstr "Rosso"
+
+msgid "Redo"
+msgstr "Ripeti"
+
+msgid "Refresh"
+msgstr "Aggiorna"
+
+msgid "Refuse"
+msgstr "Rifiuta"
+
+msgid "Remote"
+msgstr "Telecomando"
+
+msgid "Remote style"
+msgstr "Stile del telecomando"
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Remove it"
+msgstr "Rimuovilo"
+
+msgid "Remove the logo"
+msgstr "Rimuovi il logo"
+
+msgid "Removed"
+msgstr "Rimosso"
+
+msgid "Rename"
+msgstr "Rinomina"
+
+msgid "Repeat"
+msgstr "Ripeti"
+
+msgid "Replace"
+msgstr "Sostituisci"
+
+msgid "Report"
+msgstr "Rapporto"
+
+msgid "Reset"
+msgstr "Ripristina"
+
+msgid "Restart"
+msgstr "Riavvia"
+
+msgid "Restart now"
+msgstr "Riavvia ora"
+
+msgid "Results"
+msgstr "Risultati"
+
+msgid "Resume"
+msgstr "Riprendi"
+
+msgid "Retry"
+msgstr "Riprova"
+
+msgid "Return"
+msgstr "Indietro"
+
+msgid "Reverb"
+msgstr "Riverbero"
+
+msgid "Rewind"
+msgstr "Riavvolgi"
+
+msgid "Rewrapped"
+msgstr "Rimuxato"
+
+msgid "Right"
+msgstr "Destra"
+
+msgid "Rocket"
+msgstr "Razzo"
+
+msgid "Room for the voice"
+msgstr "Spazio per la voce"
+
+msgid "Room size"
+msgstr "Dimensione della stanza"
+
+msgid "Round"
+msgstr "Arrotondato"
+
+msgid "Running"
+msgstr "In esecuzione"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Save state"
+msgstr "Salva lo stato"
+
+msgid "Save the queue as a playlist"
+msgstr "Salva la coda come playlist"
+
+msgid "Save this view"
+msgstr "Salva questa vista"
+
+msgid "Saved"
+msgstr "Salvato"
+
+msgid "Saving…"
+msgstr "Salvataggio…"
+
+msgid "Scan"
+msgstr "Scansione"
+
+msgid "Scan a QR code"
+msgstr "Scansiona un codice QR"
+
+msgid "Scan again"
+msgstr "Scansiona di nuovo"
+
+msgid "Scenes"
+msgstr "Scene"
+
+msgid "Screen"
+msgstr "Schermata"
+
+msgid "Screen time"
+msgstr "Tempo davanti allo schermo"
+
+msgid "Screen time is over"
+msgstr "Il tempo davanti allo schermo è finito"
+
+msgid "Search"
+msgstr "Cerca"
+
+msgid "Search for lyrics"
+msgstr "Cerca il testo"
+
+msgid "Search languages"
+msgstr "Cerca lingue"
+
+msgid "Search settings"
+msgstr "Cerca nelle impostazioni"
+
+msgid "Season"
+msgstr "Stagione"
+
+msgid "See-through"
+msgstr "Trasparenza"
+
+msgid "Seek bar"
+msgstr "Barra di avanzamento"
+
+msgid "Select"
+msgstr "Seleziona"
+
+msgid "Separated"
+msgstr "Separato"
+
+msgid "Server address"
+msgstr "Indirizzo del server"
+
+msgid "Server update"
+msgstr "Aggiornamento del server"
+
+msgid "Set"
+msgstr "Imposta"
+
+msgid "Set it up"
+msgstr "Configuralo"
+
+msgid "Set now"
+msgstr "Valori attuali"
+
+msgid "Set up"
+msgstr "Configura"
+
+msgid "Setting"
+msgstr "Impostazione"
+
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgid "Sex"
+msgstr "Sesso"
+
+msgid "Share"
+msgstr "Condividi"
+
+msgid "Share links"
+msgstr "Link di condivisione"
+
+msgid "Shared"
+msgstr "Condiviso"
+
+msgid "Sharing"
+msgstr "Condivisione"
+
+msgid "Show"
+msgstr "Mostra"
+
+msgid "Show everything"
+msgstr "Mostra tutto"
+
+msgid "Show more"
+msgstr "Mostra altro"
+
+msgid "Show or hide the remote"
+msgstr "Mostra o nascondi il telecomando"
+
+msgid "Shown"
+msgstr "Visibile"
+
+msgid "Shows"
+msgstr "Serie"
+
+msgid "Shuffle"
+msgstr "Casuale"
+
+msgid "Side by side"
+msgstr "Affiancato"
+
+msgid "Side menu"
+msgstr "Menu laterale"
+
+msgid "Sidebar"
+msgstr "Barra laterale"
+
+msgid "Sign in"
+msgstr "Accedi"
+
+msgid "Sign in with your phone"
+msgstr "Accedi con il telefono"
+
+msgid "Sign it in"
+msgstr "Fai accedere"
+
+msgid "Sign it in as"
+msgstr "Fai accedere come"
+
+msgid "Sign out"
+msgstr "Esci"
+
+msgid "Sign-in"
+msgstr "Accesso"
+
+msgid "Sign-in and security"
+msgstr "Accesso e sicurezza"
+
+msgid "Signed in"
+msgstr "Accesso effettuato"
+
+msgid "Signing in"
+msgstr "Accesso"
+
+msgid "Simple"
+msgstr "Semplice"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Skip"
+msgstr "Salta"
+
+msgid "Skip by itself"
+msgstr "Salta da solo"
+
+msgid "Skip credits"
+msgstr "Salta i titoli di coda"
+
+msgid "Skipped"
+msgstr "Saltato"
+
+msgid "Skipping"
+msgstr "Salto"
+
+msgid "Sleep timer"
+msgstr "Timer di spegnimento"
+
+msgid "Slower or faster"
+msgstr "Più lento o più veloce"
+
+msgid "Small"
+msgstr "Piccolo"
+
+msgid "Smaller"
+msgstr "Più piccola"
+
+msgid "Smaller preview"
+msgstr "Anteprima più piccola"
+
+msgid "Something went wrong."
+msgstr "Qualcosa è andato storto."
+
+msgid "Something you can't see"
+msgstr "Qualcosa che non puoi vedere"
+
+msgid "Song"
+msgstr "Brano"
+
+msgid "Sound"
+msgstr "Audio"
+
+msgid "Sound off"
+msgstr "Audio disattivato"
+
+msgid "Sound on"
+msgstr "Audio attivo"
+
+msgid "Space"
+msgstr "Spazio"
+
+msgid "Space or K"
+msgstr "Spazio o K"
+
+msgid "Spacious"
+msgstr "Ampio"
+
+msgid "Speed"
+msgstr "Velocità"
+
+msgid "Square"
+msgstr "Quadrato"
+
+msgid "Stack"
+msgstr "Pila"
+
+msgid "Star"
+msgstr "Stella"
+
+msgid "Start"
+msgstr "Avvia"
+
+msgid "Start a listening party"
+msgstr "Avvia un ascolto di gruppo"
+
+msgid "Start a station from this song"
+msgstr "Avvia una stazione da questo brano"
+
+msgid "Start a watch party"
+msgstr "Avvia una visione di gruppo"
+
+msgid "Start again"
+msgstr "Ricomincia"
+
+msgid "Start early"
+msgstr "Inizia prima"
+
+msgid "Start over"
+msgstr "Ricomincia"
+
+msgid "Stop"
+msgstr "Ferma"
+
+msgid "Strong language"
+msgstr "Linguaggio forte"
+
+msgid "Style"
+msgstr "Stile"
+
+msgid "Subtitle size"
+msgstr "Dimensione dei sottotitoli"
+
+msgid "Subtitles"
+msgstr "Sottotitoli"
+
+msgid "Sun"
+msgstr "Sole"
+
+msgid "Switch profile"
+msgstr "Cambia profilo"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "TV guide"
+msgstr "Guida TV"
+
+msgid "TV mode"
+msgstr "Modalità TV"
+
+msgid "TV shows"
+msgstr "Serie TV"
+
+msgid "Tabs"
+msgstr "Schede"
+
+msgid "Tags"
+msgstr "Tag"
+
+msgid "Take all back"
+msgstr "Revoca tutto"
+
+msgid "Taken"
+msgstr "Scattata"
+
+msgid "Taken back"
+msgstr "Annullato"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Elimina rimbombo e respiro al di sotto di questo valore"
+
+msgid "Teal"
+msgstr "Verde acqua"
+
+msgid "Technical details"
+msgstr "Dettagli tecnici"
+
+msgid "Text"
+msgstr "Testo"
+
+msgid "That didn't work"
+msgstr "Non ha funzionato"
+
+msgid "That didn’t work."
+msgstr "Non ha funzionato."
+
+msgid "That password isn't right."
+msgstr "Questa password non è corretta."
+
+msgid "The look's own"
+msgstr "Quello dello stile"
+
+msgid "The low end of the music"
+msgstr "I bassi della musica"
+
+msgid "The low end of the voice"
+msgstr "I bassi della voce"
+
+msgid "The parents' PIN"
+msgstr "Il PIN dei genitori"
+
+msgid "The sound of a room"
+msgstr "Il suono di una stanza"
+
+msgid "The top of the music"
+msgstr "Gli acuti della musica"
+
+msgid "Their password"
+msgstr "La sua password"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Themes"
+msgstr "Temi"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Questa app si collega a un server gestito dal suo proprietario. Ciò che si trova su quel server appartiene a lui, non al progetto WittyMediaServer: il progetto, i suoi collaboratori e affiliati non lo forniscono, non lo ospitano, non lo approvano e non lo controllano."
+
+msgid "This device"
+msgstr "Questo dispositivo"
+
+msgid "This device can't do that."
+msgstr "Questo dispositivo non può farlo."
+
+msgid "This disc"
+msgstr "Questo disco"
+
+msgid "This disc has no menus"
+msgstr "Questo disco non ha menu"
+
+msgid "This list"
+msgstr "Questo elenco"
+
+msgid "This page"
+msgstr "Questa pagina"
+
+msgid "This server"
+msgstr "Questo server"
+
+msgid "This song has no words"
+msgstr "Questo brano non ha testo"
+
+msgid "Title"
+msgstr "Titolo"
+
+msgid "Title menu"
+msgstr "Menu del titolo"
+
+msgid "Titles"
+msgstr "Titoli"
+
+msgid "Today"
+msgstr "Oggi"
+
+msgid "Top"
+msgstr "In alto"
+
+msgid "Top menu"
+msgstr "Menu principale"
+
+msgid "Top rated"
+msgstr "I più votati"
+
+msgid "Track"
+msgstr "Brano"
+
+msgid "Transcoding"
+msgstr "Transcodifica"
+
+msgid "Treble"
+msgstr "Acuti"
+
+msgid "Tree"
+msgstr "Albero"
+
+msgid "Try again"
+msgstr "Riprova"
+
+msgid "Tuning…"
+msgstr "Sintonizzazione…"
+
+msgid "Turn it off"
+msgstr "Disattivalo"
+
+msgid "Turn off"
+msgstr "Disattiva"
+
+msgid "Turn on"
+msgstr "Attiva"
+
+msgid "Two-step sign-in"
+msgstr "Accesso in due passaggi"
+
+msgid "Two-tone"
+msgstr "Bicolore"
+
+msgid "Type the code from your authenticator app."
+msgstr "Digita il codice della tua app di autenticazione."
+
+msgid "Type your password."
+msgstr "Digita la tua password."
+
+msgid "Typewriter"
+msgstr "Macchina da scrivere"
+
+msgid "Under More"
+msgstr "Sotto Altro"
+
+msgid "Undo"
+msgstr "Annulla"
+
+msgid "Undo changes"
+msgstr "Annulla le modifiche"
+
+msgid "Undo the last one"
+msgstr "Annulla l’ultimo"
+
+msgid "Undone"
+msgstr "Annullato"
+
+msgid "Up"
+msgstr "Su"
+
+msgid "Up next"
+msgstr "A seguire"
+
+msgid "Up one folder"
+msgstr "Su di una cartella"
+
+msgid "Update now"
+msgstr "Aggiorna ora"
+
+msgid "Updates"
+msgstr "Aggiornamenti"
+
+msgid "Use a password instead"
+msgstr "Usa invece una password"
+
+msgid "Use another account"
+msgstr "Accedi con un altro account"
+
+msgid "Use it"
+msgstr "Usalo"
+
+msgid "Use this"
+msgstr "Usa questo"
+
+msgid "Use this folder"
+msgstr "Usa questa cartella"
+
+msgid "Use this gradient"
+msgstr "Usa questa sfumatura"
+
+msgid "Version"
+msgstr "Versione"
+
+msgid "Video version"
+msgstr "Versione video"
+
+msgid "Videos"
+msgstr "Video"
+
+msgid "View"
+msgstr "Vista"
+
+msgid "Viewing settings"
+msgstr "Impostazioni di visualizzazione"
+
+msgid "Violence"
+msgstr "Violenza"
+
+msgid "Visualizer"
+msgstr "Visualizzatore"
+
+msgid "Voice"
+msgstr "Voce"
+
+msgid "Voice dynamics and place"
+msgstr "Dinamica e posizione della voce"
+
+msgid "Voice echo and reverb"
+msgstr "Eco e riverbero della voce"
+
+msgid "Voice tone"
+msgstr "Timbro della voce"
+
+msgid "Volume leveling"
+msgstr "Normalizzazione del volume"
+
+msgid "Volume up or down"
+msgstr "Alza o abbassa il volume"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Aspetta tutti quando il video di qualcuno si blocca"
+
+msgid "Waiting"
+msgstr "In attesa"
+
+msgid "Waiting for the server"
+msgstr "In attesa del server"
+
+msgid "Warmth"
+msgstr "Calore"
+
+msgid "Watch"
+msgstr "Guarda"
+
+msgid "Watch from the start"
+msgstr "Guarda dall’inizio"
+
+msgid "Watch parties"
+msgstr "Visioni di gruppo"
+
+msgid "Watch party"
+msgstr "Visione di gruppo"
+
+msgid "Watch the video"
+msgstr "Guarda il video"
+
+msgid "Web address"
+msgstr "Indirizzo web"
+
+msgid "Welcome"
+msgstr "Benvenuto"
+
+msgid "What they can do"
+msgstr "Cosa può fare"
+
+msgid "What they see"
+msgstr "Cosa vede"
+
+msgid "What you change there applies on this TV too."
+msgstr "Ciò che cambi lì vale anche su questa TV."
+
+msgid "Where it is"
+msgstr "Dove si trova"
+
+msgid "Which channels"
+msgstr "Quali canali"
+
+msgid "White"
+msgstr "Bianco"
+
+msgid "Who sees it"
+msgstr "Chi lo vede"
+
+msgid "Who's watching?"
+msgstr "Chi sta guardando?"
+
+msgid "Words"
+msgstr "Testo"
+
+msgid "Words on the accent"
+msgstr "Testo sul colore principale"
+
+msgid "Working…"
+msgstr "In corso…"
+
+msgid "Year"
+msgstr "Anno"
+
+msgid "Yellow"
+msgstr "Giallo"
+
+msgid "Yes"
+msgstr "Sì"
+
+msgid "You"
+msgstr "Tu"
+
+msgid "Your device"
+msgstr "Il tuo dispositivo"
+
+msgid "Your devices"
+msgstr "I tuoi dispositivi"
+
+msgid "Your links"
+msgstr "I tuoi link"
+
+msgid "Your own"
+msgstr "Personalizzato"
+
+msgid "Your own badge is one or two characters."
+msgstr "Il tuo distintivo è di uno o due caratteri."
+
+msgid "Your own settings"
+msgstr "Impostazioni personali"
+
+msgid "Your password"
+msgstr "La tua password"

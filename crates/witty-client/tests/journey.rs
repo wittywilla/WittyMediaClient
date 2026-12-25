@@ -310,6 +310,8 @@ impl Person {
         // Nothing here asks the real network for servers: what is asked goes where nothing listens.
         client
             .find_servers_at(([127, 0, 0, 1], 9).into(), witty_client::FindRules { quiet: true, ..Default::default() });
+        // A new install asks for the language first; `language.rs` is about that.
+        client.keep_language();
         (client, woken, player)
     }
 
@@ -2234,7 +2236,8 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
 
     let file = sam.folder.join("device.json");
     let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(kept, serde_json::json!({"guide": {"rows": 7, "screenTint": "#d81b60"}}));
+    let guide = serde_json::json!({"rows": 7, "screenTint": "#d81b60"});
+    assert_eq!(kept, serde_json::json!({"guide": guide, "witty-client": {"languageAsked": true}}));
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

@@ -1,0 +1,2226 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: th\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "พอร์ตคือตัวเลขตั้งแต่ 1 ถึง 65535"
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "เสียงที่สองที่ช้ากว่าเล็กน้อย เพื่อเสียงที่หนาขึ้น"
+
+msgid "About"
+msgstr "เกี่ยวกับ"
+
+msgid "Above the timeline"
+msgstr "เหนือไทม์ไลน์"
+
+msgid "Accent"
+msgstr "สีเน้น"
+
+msgid "Accent, pointed at"
+msgstr "สีเน้น เมื่อชี้"
+
+msgid "Accept"
+msgstr "ยอมรับ"
+
+msgid "Activity"
+msgstr "กิจกรรม"
+
+msgid "Activity settings"
+msgstr "การตั้งค่ากิจกรรม"
+
+msgid "Add"
+msgstr "เพิ่ม"
+
+msgid "Add a line"
+msgstr "เพิ่มบรรทัด"
+
+msgid "Add a profile"
+msgstr "เพิ่มโปรไฟล์"
+
+msgid "Add one"
+msgstr "เพิ่ม"
+
+msgid "Add to Watch later"
+msgstr "เพิ่มในดูภายหลัง"
+
+msgid "Add to a playlist"
+msgstr "เพิ่มลงในเพลย์ลิสต์"
+
+msgid "Add to favorites"
+msgstr "เพิ่มในรายการโปรด"
+
+msgid "Added"
+msgstr "เพิ่มแล้ว"
+
+msgid "Adjusts to your connection and settings"
+msgstr "ปรับตามการเชื่อมต่อและการตั้งค่าของคุณ"
+
+msgid "Administrator"
+msgstr "ผู้ดูแลระบบ"
+
+msgid "Adult"
+msgstr "ผู้ใหญ่"
+
+msgid "Advanced"
+msgstr "ขั้นสูง"
+
+msgid "Advanced…"
+msgstr "ขั้นสูง…"
+
+msgid "After this song"
+msgstr "หลังเพลงนี้"
+
+msgid "Air"
+msgstr "ความโปร่ง"
+
+msgid "Album"
+msgstr "อัลบั้ม"
+
+msgid "Album art"
+msgstr "ภาพปกอัลบั้ม"
+
+msgid "Albums"
+msgstr "อัลบั้ม"
+
+msgid "All"
+msgstr "ทั้งหมด"
+
+msgid "All channels"
+msgstr "ทุกช่อง"
+
+msgid "All of them"
+msgstr "ทั้งหมด"
+
+msgid "Always allow"
+msgstr "อนุญาตเสมอ"
+
+msgid "Always on"
+msgstr "เปิดตลอด"
+
+msgid "Amber"
+msgstr "อำพัน"
+
+msgid "Angle"
+msgstr "มุมกล้อง"
+
+msgid "Arrange the menu"
+msgstr "จัดเรียงเมนู"
+
+msgid "Artist"
+msgstr "ศิลปิน"
+
+msgid "As recorded"
+msgstr "ตามต้นฉบับ"
+
+msgid "Ask a parent"
+msgstr "ถามผู้ปกครอง"
+
+msgid "At home"
+msgstr "ที่บ้าน"
+
+msgid "At the end"
+msgstr "ท้ายสุด"
+
+msgid "Audio"
+msgstr "เสียง"
+
+msgid "Audio & language"
+msgstr "เสียงและภาษา"
+
+msgid "Audio and language"
+msgstr "เสียงและภาษา"
+
+msgid "Audio description"
+msgstr "เสียงบรรยายภาพ"
+
+msgid "Audiobooks"
+msgstr "หนังสือเสียง"
+
+msgid "Auto"
+msgstr "อัตโนมัติ"
+
+msgid "Automatic"
+msgstr "อัตโนมัติ"
+
+msgid "Away"
+msgstr "ไม่อยู่"
+
+msgid "Away from home"
+msgstr "นอกบ้าน"
+
+msgid "Back"
+msgstr "กลับ"
+
+msgid "Back 10 seconds"
+msgstr "ถอยหลัง 10 วินาที"
+
+msgid "Back 15 seconds"
+msgstr "ถอยหลัง 15 วินาที"
+
+msgid "Back to home"
+msgstr "กลับหน้าหลัก"
+
+msgid "Back to library"
+msgstr "กลับไปที่คลังสื่อ"
+
+msgid "Back to live"
+msgstr "กลับไปถ่ายทอดสด"
+
+msgid "Back to the guide"
+msgstr "กลับไปที่คู่มือ"
+
+msgid "Background"
+msgstr "พื้นหลัง"
+
+msgid "Balanced"
+msgstr "สมดุล"
+
+msgid "Bars"
+msgstr "แท่ง"
+
+msgid "Bass"
+msgstr "เสียงทุ้ม"
+
+msgid "Behind the player"
+msgstr "ด้านหลังเพลเยอร์"
+
+msgid "Below the timeline"
+msgstr "ใต้ไทม์ไลน์"
+
+msgid "Black"
+msgstr "ดำ"
+
+msgid "Blue"
+msgstr "น้ำเงิน"
+
+msgid "Bolt"
+msgstr "สายฟ้า"
+
+msgid "Book"
+msgstr "หนังสือ"
+
+msgid "Bookmarks"
+msgstr "บุ๊กมาร์ก"
+
+msgid "Books"
+msgstr "หนังสือ"
+
+msgid "Brightness and breath on top"
+msgstr "ความสดใสและลมหายใจด้านบน"
+
+msgid "Brings the words forward"
+msgstr "ดึงเนื้อร้องให้เด่นขึ้น"
+
+msgid "Button"
+msgstr "ปุ่ม"
+
+msgid "Buttons"
+msgstr "ปุ่ม"
+
+msgid "Camera"
+msgstr "กล้อง"
+
+msgid "Can't reach the server"
+msgstr "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"
+
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+msgid "Canceled"
+msgstr "ยกเลิกแล้ว"
+
+msgid "Canvas video"
+msgstr "วิดีโอแคนวาส"
+
+msgid "Can’t reach the server"
+msgstr "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"
+
+msgid "Card"
+msgstr "การ์ด"
+
+msgid "Cards and fields"
+msgstr "การ์ดและช่องกรอก"
+
+msgid "Cassette"
+msgstr "เทปคาสเซ็ต"
+
+msgid "Center"
+msgstr "กึ่งกลาง"
+
+msgid "Change"
+msgstr "เปลี่ยน"
+
+msgid "Change password"
+msgstr "เปลี่ยนรหัสผ่าน"
+
+msgid "Change server"
+msgstr "เปลี่ยนเซิร์ฟเวอร์"
+
+msgid "Change the port"
+msgstr "เปลี่ยนพอร์ต"
+
+msgid "Channel"
+msgstr "ช่อง"
+
+msgid "Channel down"
+msgstr "ช่องถัดลง"
+
+msgid "Channel up"
+msgstr "ช่องถัดขึ้น"
+
+msgid "Channels"
+msgstr "ช่อง"
+
+msgid "Chapter marks"
+msgstr "จุดแบ่งบท"
+
+msgid "Chapters"
+msgstr "บท"
+
+msgid "Check"
+msgstr "ตรวจสอบ"
+
+msgid "Check again"
+msgstr "ตรวจสอบอีกครั้ง"
+
+msgid "Check now"
+msgstr "ตรวจสอบตอนนี้"
+
+msgid "Checking"
+msgstr "กำลังตรวจสอบ"
+
+msgid "Checking…"
+msgstr "กำลังตรวจสอบ…"
+
+msgid "Choices"
+msgstr "ตัวเลือก"
+
+msgid "Choose"
+msgstr "เลือก"
+
+msgid "Choose a file"
+msgstr "เลือกไฟล์"
+
+msgid "Choose a layout"
+msgstr "เลือกเลย์เอาต์"
+
+msgid "Choose subtitles"
+msgstr "เลือกคำบรรยาย"
+
+msgid "Choose your language"
+msgstr "เลือกภาษาของคุณ"
+
+msgid "Circle"
+msgstr "วงกลม"
+
+msgid "Classic"
+msgstr "คลาสสิก"
+
+msgid "Clear"
+msgstr "ล้าง"
+
+msgid "Clear the search"
+msgstr "ล้างการค้นหา"
+
+msgid "Clear what's to come"
+msgstr "ล้างรายการที่จะเล่นต่อ"
+
+msgid "Close"
+msgstr "ปิด"
+
+msgid "Close a window, or shrink the player"
+msgstr "ปิดหน้าต่าง หรือย่อเพลเยอร์"
+
+msgid "Close quality"
+msgstr "ปิดคุณภาพ"
+
+msgid "Code"
+msgstr "รหัส"
+
+msgid "Collections"
+msgstr "คอลเลกชัน"
+
+msgid "Color"
+msgstr "สี"
+
+msgid "Colors"
+msgstr "สี"
+
+msgid "Comfortable"
+msgstr "สบายตา"
+
+msgid "Comments"
+msgstr "ความคิดเห็น"
+
+msgid "Compact"
+msgstr "กะทัดรัด"
+
+msgid "Compression"
+msgstr "การบีบอัดเสียง"
+
+msgid "Confirm"
+msgstr "ยืนยัน"
+
+msgid "Connect"
+msgstr "เชื่อมต่อ"
+
+msgid "Connect a device"
+msgstr "เชื่อมต่ออุปกรณ์"
+
+msgid "Connected"
+msgstr "เชื่อมต่อแล้ว"
+
+msgid "Connected through a relay"
+msgstr "เชื่อมต่อผ่านรีเลย์"
+
+msgid "Connecting…"
+msgstr "กำลังเชื่อมต่อ…"
+
+msgid "Console"
+msgstr "เครื่องเกม"
+
+msgid "Content filters"
+msgstr "ตัวกรองเนื้อหา"
+
+msgid "Continue"
+msgstr "ดำเนินการต่อ"
+
+msgid "Control"
+msgstr "การควบคุม"
+
+msgid "Controller"
+msgstr "คอนโทรลเลอร์"
+
+msgid "Controllers"
+msgstr "คอนโทรลเลอร์"
+
+msgid "Controls"
+msgstr "ตัวควบคุม"
+
+msgid "Copied"
+msgstr "คัดลอกแล้ว"
+
+msgid "Copies for your devices"
+msgstr "สำเนาสำหรับอุปกรณ์ของคุณ"
+
+msgid "Copy"
+msgstr "คัดลอก"
+
+msgid "Copy details"
+msgstr "คัดลอกรายละเอียด"
+
+msgid "Copy the code"
+msgstr "คัดลอกรหัส"
+
+msgid "Corners"
+msgstr "มุม"
+
+msgid "Cover"
+msgstr "ปก"
+
+msgid "Covers"
+msgstr "ปก"
+
+msgid "Crash report"
+msgstr "รายงานการหยุดทำงาน"
+
+msgid "Crash reports"
+msgstr "รายงานข้อขัดข้อง"
+
+msgid "Crossfade"
+msgstr "ครอสเฟด"
+
+msgid "Crown"
+msgstr "มงกุฎ"
+
+msgid "Current password"
+msgstr "รหัสผ่านปัจจุบัน"
+
+msgid "Customize"
+msgstr "ปรับแต่ง"
+
+msgid "Customize this page"
+msgstr "ปรับแต่งหน้านี้"
+
+msgid "Dark"
+msgstr "มืด"
+
+msgid "Decline"
+msgstr "ปฏิเสธ"
+
+msgid "Delete"
+msgstr "ลบ"
+
+msgid "Delete it"
+msgstr "ลบ"
+
+msgid "Details"
+msgstr "รายละเอียด"
+
+msgid "Details of what’s playing"
+msgstr "รายละเอียดของสิ่งที่กำลังเล่น"
+
+msgid "Device"
+msgstr "อุปกรณ์"
+
+msgid "Diamond"
+msgstr "เพชร"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "ลดเสียงดนตรีในช่วงที่มีเสียงร้อง เพื่อให้เสียงร้องชัดขึ้น"
+
+msgid "Direct play"
+msgstr "เล่นโดยตรง"
+
+msgid "Disc"
+msgstr "แผ่นดิสก์"
+
+msgid "Disc menu"
+msgstr "เมนูแผ่น"
+
+msgid "Disc remote"
+msgstr "รีโมตดิสก์"
+
+msgid "Discrimination"
+msgstr "การเลือกปฏิบัติ"
+
+msgid "Discs"
+msgstr "แผ่นดิสก์"
+
+msgid "Dismiss"
+msgstr "ปิด"
+
+msgid "Dock"
+msgstr "ด็อก"
+
+msgid "Documents"
+msgstr "เอกสาร"
+
+msgid "Done"
+msgstr "เสร็จสิ้น"
+
+msgid "Doubling"
+msgstr "เสียงซ้อน"
+
+msgid "Down"
+msgstr "ลง"
+
+msgid "Download"
+msgstr "ดาวน์โหลด"
+
+msgid "Downloads"
+msgstr "ดาวน์โหลด"
+
+msgid "Drama"
+msgstr "ดราม่า"
+
+msgid "Drift"
+msgstr "ล่องลอย"
+
+msgid "Drugs"
+msgstr "ยาเสพติด"
+
+msgid "Each song the same"
+msgstr "ทุกเพลงเท่ากัน"
+
+msgid "Earlier"
+msgstr "ก่อนหน้านี้"
+
+msgid "Echo"
+msgstr "เอคโค่"
+
+msgid "Echo repeats"
+msgstr "การซ้ำของเอคโค่"
+
+msgid "Echo time"
+msgstr "ระยะเวลาเอคโค่"
+
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgid "Eject"
+msgstr "ดีดออก"
+
+msgid "Empty"
+msgstr "ว่าง"
+
+msgid "End party"
+msgstr "จบปาร์ตี้"
+
+msgid "End party for everyone"
+msgstr "จบปาร์ตี้สำหรับทุกคน"
+
+msgid "Episode"
+msgstr "ตอน"
+
+msgid "Errors"
+msgstr "ข้อผิดพลาด"
+
+msgid "Evens out loud and quiet lines"
+msgstr "ปรับท่อนที่ดังและเบาให้สม่ำเสมอ"
+
+msgid "Every library"
+msgstr "ทุกคลังสื่อ"
+
+msgid "Everyone"
+msgstr "ทุกคน"
+
+msgid "Everyone can play, pause and seek"
+msgstr "ทุกคนสามารถเล่น หยุดชั่วคราว และเลื่อนได้"
+
+msgid "Everything"
+msgstr "ทุกอย่าง"
+
+msgid "Everything else"
+msgstr "อื่น ๆ ทั้งหมด"
+
+msgid "Failed"
+msgstr "ล้มเหลว"
+
+msgid "Favorite"
+msgstr "รายการโปรด"
+
+msgid "Favorites"
+msgstr "รายการโปรด"
+
+msgid "Female vocal, high"
+msgstr "เสียงผู้หญิง สูง"
+
+msgid "Female vocal, low"
+msgstr "เสียงผู้หญิง ต่ำ"
+
+msgid "Female vocal, medium"
+msgstr "เสียงผู้หญิง กลาง"
+
+msgid "File"
+msgstr "ไฟล์"
+
+msgid "Files"
+msgstr "ไฟล์"
+
+msgid "Fill the screen"
+msgstr "เต็มจอ"
+
+msgid "Find"
+msgstr "ค้นหา"
+
+msgid "Fit"
+msgstr "พอดี"
+
+msgid "Flashing lights"
+msgstr "แสงกะพริบ"
+
+msgid "Floating"
+msgstr "ลอย"
+
+msgid "Flower"
+msgstr "ดอกไม้"
+
+msgid "Folder"
+msgstr "โฟลเดอร์"
+
+msgid "Folders"
+msgstr "โฟลเดอร์"
+
+msgid "Follow along"
+msgstr "ติดตามไปด้วย"
+
+msgid "Follow the server"
+msgstr "ตามเซิร์ฟเวอร์"
+
+msgid "Follows the theme"
+msgstr "ตามธีม"
+
+msgid "For everyone"
+msgstr "สำหรับทุกคน"
+
+msgid "Forced"
+msgstr "บังคับ"
+
+msgid "Forgotten password?"
+msgstr "ลืมรหัสผ่านใช่ไหม"
+
+msgid "Forward 30 seconds"
+msgstr "เดินหน้า 30 วินาที"
+
+msgid "Frame"
+msgstr "เฟรม"
+
+msgid "Free to choose"
+msgstr "เลือกได้อิสระ"
+
+msgid "Frightening scenes"
+msgstr "ฉากน่ากลัว"
+
+msgid "From"
+msgstr "จาก"
+
+msgid "From a small room to a hall"
+msgstr "จากห้องเล็กไปจนถึงห้องโถง"
+
+msgid "From the start"
+msgstr "ตั้งแต่ต้น"
+
+msgid "Full guide"
+msgstr "คู่มือเต็ม"
+
+msgid "Full quality"
+msgstr "คุณภาพเต็ม"
+
+msgid "Full screen"
+msgstr "เต็มจอ"
+
+msgid "Fullscreen"
+msgstr "เต็มหน้าจอ"
+
+msgid "Game"
+msgstr "เกม"
+
+msgid "Gamepad"
+msgstr "เกมแพด"
+
+msgid "Games"
+msgstr "เกม"
+
+msgid "Genres"
+msgstr "แนว"
+
+msgid "Genres and tags"
+msgstr "ประเภทและแท็ก"
+
+msgid "Get a new code"
+msgstr "รับรหัสใหม่"
+
+msgid "Go back in"
+msgstr "กลับเข้าไป"
+
+msgid "Go to album"
+msgstr "ไปที่อัลบั้ม"
+
+msgid "Go to artist"
+msgstr "ไปที่ศิลปิน"
+
+msgid "Green"
+msgstr "เขียว"
+
+msgid "Grid"
+msgstr "ตาราง"
+
+msgid "Guest"
+msgstr "ผู้เยี่ยมชม"
+
+msgid "Guide"
+msgstr "คู่มือ"
+
+msgid "Heart"
+msgstr "หัวใจ"
+
+msgid "Help"
+msgstr "ความช่วยเหลือ"
+
+msgid "Hidden"
+msgstr "ซ่อนอยู่"
+
+msgid "Hide"
+msgstr "ซ่อน"
+
+msgid "Hide controls after"
+msgstr "ซ่อนตัวควบคุมหลังจาก"
+
+msgid "Hide the controls after"
+msgstr "ซ่อนปุ่มควบคุมหลังจาก"
+
+msgid "Hints"
+msgstr "คำแนะนำ"
+
+msgid "History"
+msgstr "ประวัติ"
+
+msgid "Hold OK"
+msgstr "กด OK ค้าง"
+
+msgid "Home"
+msgstr "หน้าหลัก"
+
+msgid "Home and End"
+msgstr "Home และ End"
+
+msgid "How"
+msgstr "วิธี"
+
+msgid "How it looks"
+msgstr "หน้าตา"
+
+msgid "How long before it comes back"
+msgstr "นานเท่าไรก่อนจะสะท้อนกลับมา"
+
+msgid "How loud the echo is"
+msgstr "เอคโค่ดังแค่ไหน"
+
+msgid "How much each echo echoes again"
+msgstr "แต่ละเอคโค่สะท้อนซ้ำมากแค่ไหน"
+
+msgid "How this is playing"
+msgstr "เล่นอย่างไร"
+
+msgid "How to update"
+msgstr "วิธีอัปเดต"
+
+msgid "Huge"
+msgstr "ใหญ่มาก"
+
+msgid "I've saved them"
+msgstr "บันทึกแล้ว"
+
+msgid "Import"
+msgstr "นำเข้า"
+
+msgid "In the menu"
+msgstr "ในเมนู"
+
+msgid "In the middle"
+msgstr "ตรงกลาง"
+
+msgid "Info"
+msgstr "ข้อมูล"
+
+msgid "Initials"
+msgstr "อักษรย่อ"
+
+msgid "Intro"
+msgstr "อินโทร"
+
+msgid "Invite"
+msgstr "เชิญ"
+
+msgid "Invite someone"
+msgstr "เชิญใครสักคน"
+
+msgid "Invited"
+msgstr "เชิญแล้ว"
+
+msgid "Japanese"
+msgstr "ภาษาญี่ปุ่น"
+
+msgid "Join"
+msgstr "เข้าร่วม"
+
+msgid "Join with a code"
+msgstr "เข้าร่วมด้วยรหัส"
+
+msgid "Just now"
+msgstr "เมื่อสักครู่"
+
+msgid "Karaoke"
+msgstr "คาราโอเกะ"
+
+msgid "Keep it"
+msgstr "เก็บไว้"
+
+msgid "Keep watching"
+msgstr "ดูต่อไป"
+
+msgid "Key"
+msgstr "คีย์"
+
+msgid "Keyboard"
+msgstr "แป้นพิมพ์"
+
+msgid "Keyboard shortcuts"
+msgstr "แป้นพิมพ์ลัด"
+
+msgid "Keys"
+msgstr "ปุ่ม"
+
+msgid "Kids"
+msgstr "เด็ก"
+
+msgid "Kids profiles"
+msgstr "โปรไฟล์เด็ก"
+
+msgid "Kind of profile"
+msgstr "ประเภทโปรไฟล์"
+
+msgid "LOADING"
+msgstr "กำลังโหลด"
+
+msgid "Language"
+msgstr "ภาษา"
+
+msgid "Large"
+msgstr "ใหญ่"
+
+msgid "Larger"
+msgstr "ใหญ่ขึ้น"
+
+msgid "Larger preview"
+msgstr "ตัวอย่างใหญ่ขึ้น"
+
+msgid "Last channel"
+msgstr "ช่องก่อนหน้า"
+
+msgid "Later"
+msgstr "ภายหลัง"
+
+msgid "Layout"
+msgstr "เลย์เอาต์"
+
+msgid "Leave"
+msgstr "ออก"
+
+msgid "Leave TV mode"
+msgstr "ออกจากโหมดทีวี"
+
+msgid "Leave full screen"
+msgstr "ออกจากโหมดเต็มจอ"
+
+msgid "Left"
+msgstr "ซ้าย"
+
+msgid "Left or right of center"
+msgstr "ซ้ายหรือขวาของกึ่งกลาง"
+
+msgid "Legal notice"
+msgstr "ประกาศทางกฎหมาย"
+
+msgid "Less"
+msgstr "น้อยลง"
+
+msgid "Let other devices play here"
+msgstr "ให้อุปกรณ์อื่นเล่นที่นี่"
+
+msgid "Letters"
+msgstr "ตัวอักษร"
+
+msgid "Libraries"
+msgstr "คลังสื่อ"
+
+msgid "Library"
+msgstr "คลังสื่อ"
+
+msgid "Library health"
+msgstr "สภาพของคลัง"
+
+msgid "Light"
+msgstr "สว่าง"
+
+msgid "Like"
+msgstr "ถูกใจ"
+
+msgid "Liked"
+msgstr "ถูกใจ"
+
+msgid "Limits"
+msgstr "ขีดจำกัด"
+
+msgid "Link"
+msgstr "ลิงก์"
+
+msgid "List"
+msgstr "รายการ"
+
+msgid "Listening"
+msgstr "การฟัง"
+
+msgid "Live TV"
+msgstr "ทีวีสด"
+
+msgid "Load state"
+msgstr "โหลดสถานะ"
+
+msgid "Loading"
+msgstr "กำลังโหลด"
+
+msgid "Loading…"
+msgstr "กำลังโหลด…"
+
+msgid "Look"
+msgstr "หน้าตา"
+
+msgid "Looking for the words…"
+msgstr "กำลังหาเนื้อเพลง…"
+
+msgid "Looking…"
+msgstr "กำลังค้นหา…"
+
+msgid "Low cut"
+msgstr "ตัดเสียงต่ำ"
+
+msgid "Low vocal, high"
+msgstr "เสียงต่ำ สูง"
+
+msgid "Low vocal, low"
+msgstr "เสียงต่ำ ต่ำ"
+
+msgid "Low vocal, medium"
+msgstr "เสียงต่ำ กลาง"
+
+msgid "Lyrics"
+msgstr "เนื้อเพลง"
+
+msgid "Lyrics and karaoke"
+msgstr "เนื้อเพลงและคาราโอเกะ"
+
+msgid "Made for you"
+msgstr "ทำมาเพื่อคุณ"
+
+msgid "Main"
+msgstr "หลัก"
+
+msgid "Make a link"
+msgstr "สร้างลิงก์"
+
+msgid "Make host"
+msgstr "ตั้งเป็นโฮสต์"
+
+msgid "Mark as not watched"
+msgstr "ทำเครื่องหมายว่ายังไม่ได้ดู"
+
+msgid "Mark as watched"
+msgstr "ทำเครื่องหมายว่าดูแล้ว"
+
+msgid "May"
+msgstr "พ.ค."
+
+msgid "Media"
+msgstr "สื่อ"
+
+msgid "Medium"
+msgstr "กลาง"
+
+msgid "Menu"
+msgstr "เมนู"
+
+msgid "Menus and panels"
+msgstr "เมนูและแผง"
+
+msgid "Messages"
+msgstr "ข้อความ"
+
+msgid "Mid-range vocal, high"
+msgstr "เสียงกลาง สูง"
+
+msgid "Mid-range vocal, low"
+msgstr "เสียงกลาง ต่ำ"
+
+msgid "Mid-range vocal, medium"
+msgstr "เสียงกลาง กลาง"
+
+msgid "Mini"
+msgstr "มินิ"
+
+msgid "Mini guide"
+msgstr "คู่มือย่อ"
+
+msgid "Mini player"
+msgstr "มินิเพลเยอร์"
+
+msgid "Mix"
+msgstr "มิกซ์"
+
+msgid "Module protection"
+msgstr "การป้องกันโมดูล"
+
+msgid "Modules"
+msgstr "โมดูล"
+
+msgid "Mono"
+msgstr "โมโน"
+
+msgid "Moon"
+msgstr "พระจันทร์"
+
+msgid "More"
+msgstr "เพิ่มเติม"
+
+msgid "More info"
+msgstr "ข้อมูลเพิ่มเติม"
+
+msgid "Most played"
+msgstr "เล่นบ่อยที่สุด"
+
+msgid "Move here"
+msgstr "ย้ายมาที่นี่"
+
+msgid "Move it"
+msgstr "ย้าย"
+
+msgid "Movie"
+msgstr "ภาพยนตร์"
+
+msgid "Movies"
+msgstr "ภาพยนตร์"
+
+msgid "Music"
+msgstr "เพลง"
+
+msgid "Mute"
+msgstr "ปิดเสียง"
+
+msgid "Mute or unmute"
+msgstr "ปิดหรือเปิดเสียง"
+
+msgid "Name"
+msgstr "ชื่อ"
+
+msgid "Name (optional)"
+msgstr "ชื่อ (ไม่บังคับ)"
+
+msgid "Name and logo"
+msgstr "ชื่อและโลโก้"
+
+msgid "Name and username"
+msgstr "ชื่อและชื่อผู้ใช้"
+
+msgid "Name to sign in with"
+msgstr "ชื่อที่ใช้ลงชื่อเข้าใช้"
+
+msgid "Needs a look"
+msgstr "ควรตรวจดู"
+
+msgid "Network"
+msgstr "เครือข่าย"
+
+msgid "Never"
+msgstr "ไม่เลย"
+
+msgid "New"
+msgstr "ใหม่"
+
+msgid "New album"
+msgstr "อัลบั้มใหม่"
+
+msgid "New here"
+msgstr "มาใหม่"
+
+msgid "New password"
+msgstr "รหัสผ่านใหม่"
+
+msgid "New playlist"
+msgstr "เพลย์ลิสต์ใหม่"
+
+msgid "New sign-ins"
+msgstr "การลงชื่อเข้าใช้ใหม่"
+
+msgid "New titles"
+msgstr "ชื่อเรื่องใหม่"
+
+msgid "Next"
+msgstr "ถัดไป"
+
+msgid "Next channel"
+msgstr "ช่องถัดไป"
+
+msgid "Next chapter"
+msgstr "ตอนถัดไป"
+
+msgid "Next episode"
+msgstr "ตอนถัดไป"
+
+msgid "Next line"
+msgstr "บรรทัดถัดไป"
+
+msgid "Nightly"
+msgstr "รายคืน"
+
+msgid "No"
+msgstr "ไม่"
+
+msgid "No age limit"
+msgstr "ไม่จำกัดอายุ"
+
+msgid "No language found"
+msgstr "ไม่พบภาษา"
+
+msgid "No limit"
+msgstr "ไม่จำกัด"
+
+msgid "None"
+msgstr "ไม่มี"
+
+msgid "Normal"
+msgstr "ปกติ"
+
+msgid "Not before"
+msgstr "ไม่ก่อน"
+
+msgid "Not connected"
+msgstr "ไม่ได้เชื่อมต่อ"
+
+msgid "Not known"
+msgstr "ไม่ทราบ"
+
+msgid "Not now"
+msgstr "ไม่ใช่ตอนนี้"
+
+msgid "Not set"
+msgstr "ไม่ได้ตั้งค่า"
+
+msgid "Note"
+msgstr "หมายเหตุ"
+
+msgid "Notes"
+msgstr "บันทึกช่วยจำ"
+
+msgid "Nothing"
+msgstr "ไม่มี"
+
+msgid "Nothing is playing there."
+msgstr "ไม่มีสิ่งที่กำลังเล่นอยู่ที่นั่น"
+
+msgid "Nothing playing"
+msgstr "ไม่มีสิ่งที่กำลังเล่น"
+
+msgid "Notifications"
+msgstr "การแจ้งเตือน"
+
+msgid "Now"
+msgstr "ตอนนี้"
+
+msgid "Now playing"
+msgstr "กำลังเล่น"
+
+msgid "Nudity"
+msgstr "ภาพเปลือย"
+
+msgid "Numbers"
+msgstr "ตัวเลข"
+
+msgid "OK"
+msgstr "ตกลง"
+
+msgid "Off"
+msgstr "ปิด"
+
+msgid "On"
+msgstr "เปิด"
+
+msgid "On a computer"
+msgstr "บนคอมพิวเตอร์"
+
+msgid "On this device"
+msgstr "บนอุปกรณ์นี้"
+
+msgid "Only the host controls this watch party."
+msgstr "เฉพาะโฮสต์เท่านั้นที่ควบคุมการดูด้วยกันนี้"
+
+msgid "Open"
+msgstr "เปิด"
+
+msgid "Open settings"
+msgstr "เปิดการตั้งค่า"
+
+msgid "Options"
+msgstr "ตัวเลือก"
+
+msgid "Orange"
+msgstr "ส้ม"
+
+msgid "Order"
+msgstr "ลำดับ"
+
+msgid "Original"
+msgstr "ต้นฉบับ"
+
+msgid "Other languages"
+msgstr "ภาษาอื่น"
+
+msgid "Other versions"
+msgstr "เวอร์ชันอื่น"
+
+msgid "Other ways to sign in"
+msgstr "วิธีลงชื่อเข้าใช้อื่น"
+
+msgid "Outline"
+msgstr "เส้นขอบ"
+
+msgid "Over-under"
+msgstr "บน-ล่าง"
+
+msgid "Overall level"
+msgstr "ระดับโดยรวม"
+
+msgid "Page"
+msgstr "หน้า"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up และ Page Down"
+
+msgid "Pages"
+msgstr "หน้า"
+
+msgid "Pan"
+msgstr "แพน"
+
+msgid "Paper"
+msgstr "กระดาษ"
+
+msgid "Parents' PIN"
+msgstr "PIN ผู้ปกครอง"
+
+msgid "Part skipped"
+msgstr "ข้ามส่วนนี้แล้ว"
+
+msgid "Party"
+msgstr "ปาร์ตี้"
+
+msgid "Password"
+msgstr "รหัสผ่าน"
+
+msgid "Pause"
+msgstr "หยุดชั่วคราว"
+
+msgid "Paused"
+msgstr "หยุดชั่วคราวแล้ว"
+
+msgid "Paw"
+msgstr "อุ้งเท้า"
+
+msgid "People"
+msgstr "ผู้คน"
+
+msgid "People and parental limits"
+msgstr "ผู้คนและการควบคุมโดยผู้ปกครอง"
+
+msgid "Person"
+msgstr "บุคคล"
+
+msgid "Phone"
+msgstr "โทรศัพท์"
+
+msgid "Photo"
+msgstr "ภาพถ่าย"
+
+msgid "Photos"
+msgstr "รูปภาพ"
+
+msgid "Picture"
+msgstr "ภาพ"
+
+msgid "Picture in picture"
+msgstr "ภาพซ้อนภาพ"
+
+msgid "Picture quality"
+msgstr "คุณภาพของภาพ"
+
+msgid "Pictures"
+msgstr "รูปภาพ"
+
+msgid "Pin"
+msgstr "ปักหมุด"
+
+msgid "Pink"
+msgstr "ชมพู"
+
+msgid "Place"
+msgstr "สถานที่"
+
+msgid "Plain"
+msgstr "เรียบ"
+
+msgid "Planet"
+msgstr "ดาวเคราะห์"
+
+msgid "Play"
+msgstr "เล่น"
+
+msgid "Play from the start"
+msgstr "เล่นตั้งแต่ต้น"
+
+msgid "Play here"
+msgstr "เล่นที่นี่"
+
+msgid "Play movie"
+msgstr "เล่นภาพยนตร์"
+
+msgid "Play now"
+msgstr "เล่นเลย"
+
+msgid "Play on another device"
+msgstr "เล่นบนอุปกรณ์อื่น"
+
+msgid "Play on…"
+msgstr "เล่นบน…"
+
+msgid "Play or pause"
+msgstr "เล่นหรือหยุดชั่วคราว"
+
+msgid "Play the song"
+msgstr "เล่นเพลง"
+
+msgid "Play this album"
+msgstr "เล่นอัลบั้มนี้"
+
+msgid "Playback speed"
+msgstr "ความเร็วในการเล่น"
+
+msgid "Player"
+msgstr "เครื่องเล่น"
+
+msgid "Playing"
+msgstr "กำลังเล่น"
+
+msgid "Playing now"
+msgstr "กำลังเล่นอยู่"
+
+msgid "Playing on other devices"
+msgstr "เล่นบนอุปกรณ์อื่น"
+
+msgid "Playing on this device"
+msgstr "กำลังเล่นบนอุปกรณ์นี้"
+
+msgid "Playing something"
+msgstr "กำลังเล่นบางอย่าง"
+
+msgid "Podcasts"
+msgstr "พอดแคสต์"
+
+msgid "Position"
+msgstr "ตำแหน่ง"
+
+msgid "Presence"
+msgstr "ความเด่นชัด"
+
+msgid "Presets"
+msgstr "ค่าที่ตั้งไว้"
+
+msgid "Prev"
+msgstr "ก่อนหน้า"
+
+msgid "Preview"
+msgstr "ตัวอย่าง"
+
+msgid "Previous"
+msgstr "ก่อนหน้า"
+
+msgid "Previous chapter"
+msgstr "ตอนก่อนหน้า"
+
+msgid "Previous line"
+msgstr "บรรทัดก่อนหน้า"
+
+msgid "Purple"
+msgstr "ม่วง"
+
+msgid "Put back"
+msgstr "นำกลับมา"
+
+msgid "Put it back"
+msgstr "นำกลับมา"
+
+msgid "Quality"
+msgstr "คุณภาพ"
+
+msgid "Quality: picture size and data"
+msgstr "คุณภาพ: ขนาดภาพและปริมาณข้อมูล"
+
+msgid "Queue"
+msgstr "คิว"
+
+msgid "Quick version"
+msgstr "เวอร์ชันด่วน"
+
+msgid "Radio"
+msgstr "วิทยุ"
+
+msgid "Range"
+msgstr "ช่วง"
+
+msgid "Reaching your server away from home"
+msgstr "การเข้าถึงเซิร์ฟเวอร์ของคุณจากนอกบ้าน"
+
+msgid "Read"
+msgstr "อ่าน"
+
+msgid "Reader"
+msgstr "ตัวอ่าน"
+
+msgid "Reading the file…"
+msgstr "กำลังอ่านไฟล์…"
+
+msgid "Ready"
+msgstr "พร้อม"
+
+msgid "Recap"
+msgstr "สรุปตอนก่อน"
+
+msgid "Recent"
+msgstr "ล่าสุด"
+
+msgid "Recently played"
+msgstr "เล่นล่าสุด"
+
+msgid "Recommended"
+msgstr "แนะนำ"
+
+msgid "Reconnecting…"
+msgstr "กำลังเชื่อมต่อใหม่…"
+
+msgid "Record"
+msgstr "บันทึก"
+
+msgid "Record every airing"
+msgstr "บันทึกทุกการออกอากาศ"
+
+msgid "Record in its sleeve"
+msgstr "แผ่นเสียงในซอง"
+
+msgid "Record player"
+msgstr "เครื่องเล่นแผ่นเสียง"
+
+msgid "Recording"
+msgstr "การบันทึก"
+
+msgid "Recordings"
+msgstr "การบันทึก"
+
+msgid "Red"
+msgstr "แดง"
+
+msgid "Redo"
+msgstr "ทำซ้ำ"
+
+msgid "Refresh"
+msgstr "รีเฟรช"
+
+msgid "Refuse"
+msgstr "ปฏิเสธ"
+
+msgid "Remote"
+msgstr "รีโมต"
+
+msgid "Remote style"
+msgstr "สไตล์รีโมต"
+
+msgid "Remove"
+msgstr "นำออก"
+
+msgid "Remove it"
+msgstr "นำออก"
+
+msgid "Remove the logo"
+msgstr "นำโลโก้ออก"
+
+msgid "Removed"
+msgstr "นำออกแล้ว"
+
+msgid "Rename"
+msgstr "เปลี่ยนชื่อ"
+
+msgid "Repeat"
+msgstr "เล่นซ้ำ"
+
+msgid "Replace"
+msgstr "แทนที่"
+
+msgid "Report"
+msgstr "รายงาน"
+
+msgid "Reset"
+msgstr "รีเซ็ต"
+
+msgid "Restart"
+msgstr "รีสตาร์ต"
+
+msgid "Restart now"
+msgstr "รีสตาร์ตเลย"
+
+msgid "Results"
+msgstr "ผลลัพธ์"
+
+msgid "Resume"
+msgstr "ทำต่อ"
+
+msgid "Retry"
+msgstr "ลองอีกครั้ง"
+
+msgid "Return"
+msgstr "กลับ"
+
+msgid "Reverb"
+msgstr "รีเวิร์บ"
+
+msgid "Rewind"
+msgstr "กรอกลับ"
+
+msgid "Rewrapped"
+msgstr "บรรจุใหม่"
+
+msgid "Right"
+msgstr "ขวา"
+
+msgid "Rocket"
+msgstr "จรวด"
+
+msgid "Room for the voice"
+msgstr "พื้นที่สำหรับเสียงร้อง"
+
+msgid "Room size"
+msgstr "ขนาดห้อง"
+
+msgid "Round"
+msgstr "มน"
+
+msgid "Running"
+msgstr "กำลังทำงาน"
+
+msgid "Save"
+msgstr "บันทึก"
+
+msgid "Save state"
+msgstr "บันทึกสถานะ"
+
+msgid "Save the queue as a playlist"
+msgstr "บันทึกคิวเป็นเพลย์ลิสต์"
+
+msgid "Save this view"
+msgstr "บันทึกมุมมองนี้"
+
+msgid "Saved"
+msgstr "บันทึกแล้ว"
+
+msgid "Saving…"
+msgstr "กำลังบันทึก…"
+
+msgid "Scan"
+msgstr "สแกน"
+
+msgid "Scan a QR code"
+msgstr "สแกน QR โค้ด"
+
+msgid "Scan again"
+msgstr "สแกนอีกครั้ง"
+
+msgid "Scenes"
+msgstr "ฉาก"
+
+msgid "Screen"
+msgstr "หน้าจอ"
+
+msgid "Screen time"
+msgstr "เวลาหน้าจอ"
+
+msgid "Screen time is over"
+msgstr "หมดเวลาหน้าจอแล้ว"
+
+msgid "Search"
+msgstr "ค้นหา"
+
+msgid "Search for lyrics"
+msgstr "ค้นหาเนื้อเพลง"
+
+msgid "Search languages"
+msgstr "ค้นหาภาษา"
+
+msgid "Search settings"
+msgstr "ค้นหาการตั้งค่า"
+
+msgid "Season"
+msgstr "ซีซัน"
+
+msgid "See-through"
+msgstr "โปร่งใส"
+
+msgid "Seek bar"
+msgstr "แถบเลื่อนตำแหน่ง"
+
+msgid "Select"
+msgstr "เลือก"
+
+msgid "Separated"
+msgstr "แยกส่วน"
+
+msgid "Server"
+msgstr "เซิร์ฟเวอร์"
+
+msgid "Server address"
+msgstr "ที่อยู่เซิร์ฟเวอร์"
+
+msgid "Server update"
+msgstr "อัปเดตเซิร์ฟเวอร์"
+
+msgid "Set"
+msgstr "ตั้งค่า"
+
+msgid "Set it up"
+msgstr "ตั้งค่า"
+
+msgid "Set now"
+msgstr "ตั้งค่าปัจจุบัน"
+
+msgid "Set up"
+msgstr "ตั้งค่า"
+
+msgid "Setting"
+msgstr "การตั้งค่า"
+
+msgid "Settings"
+msgstr "การตั้งค่า"
+
+msgid "Sex"
+msgstr "เรื่องทางเพศ"
+
+msgid "Share"
+msgstr "แชร์"
+
+msgid "Share links"
+msgstr "ลิงก์แชร์"
+
+msgid "Shared"
+msgstr "แชร์"
+
+msgid "Sharing"
+msgstr "การแชร์"
+
+msgid "Show"
+msgstr "แสดง"
+
+msgid "Show everything"
+msgstr "แสดงทั้งหมด"
+
+msgid "Show more"
+msgstr "แสดงเพิ่มเติม"
+
+msgid "Show or hide the remote"
+msgstr "แสดงหรือซ่อนรีโมต"
+
+msgid "Shown"
+msgstr "แสดงอยู่"
+
+msgid "Shows"
+msgstr "รายการ"
+
+msgid "Shuffle"
+msgstr "สุ่ม"
+
+msgid "Side by side"
+msgstr "ซ้าย-ขวา"
+
+msgid "Side menu"
+msgstr "เมนูด้านข้าง"
+
+msgid "Sidebar"
+msgstr "แถบด้านข้าง"
+
+msgid "Sign in"
+msgstr "ลงชื่อเข้าใช้"
+
+msgid "Sign in with your phone"
+msgstr "ลงชื่อเข้าใช้ด้วยโทรศัพท์"
+
+msgid "Sign it in"
+msgstr "ลงชื่อเข้าใช้ให้"
+
+msgid "Sign it in as"
+msgstr "ลงชื่อเข้าใช้ในชื่อ"
+
+msgid "Sign out"
+msgstr "ออกจากระบบ"
+
+msgid "Sign-in"
+msgstr "หน้าลงชื่อเข้าใช้"
+
+msgid "Sign-in and security"
+msgstr "การลงชื่อเข้าใช้และความปลอดภัย"
+
+msgid "Signed in"
+msgstr "ลงชื่อเข้าใช้แล้ว"
+
+msgid "Signing in"
+msgstr "การลงชื่อเข้าใช้"
+
+msgid "Simple"
+msgstr "ง่าย"
+
+msgid "Size"
+msgstr "ขนาด"
+
+msgid "Skip"
+msgstr "ข้าม"
+
+msgid "Skip by itself"
+msgstr "ข้ามเอง"
+
+msgid "Skip credits"
+msgstr "ข้ามเครดิต"
+
+msgid "Skipped"
+msgstr "ข้ามแล้ว"
+
+msgid "Skipping"
+msgstr "การข้าม"
+
+msgid "Sleep timer"
+msgstr "ตั้งเวลาปิด"
+
+msgid "Slower or faster"
+msgstr "ช้าลงหรือเร็วขึ้น"
+
+msgid "Small"
+msgstr "เล็ก"
+
+msgid "Smaller"
+msgstr "เล็กลง"
+
+msgid "Smaller preview"
+msgstr "ตัวอย่างเล็กลง"
+
+msgid "Something went wrong."
+msgstr "เกิดข้อผิดพลาด"
+
+msgid "Something you can't see"
+msgstr "รายการที่คุณมองไม่เห็น"
+
+msgid "Song"
+msgstr "เพลง"
+
+msgid "Sound"
+msgstr "เสียง"
+
+msgid "Sound off"
+msgstr "ปิดเสียง"
+
+msgid "Sound on"
+msgstr "เปิดเสียง"
+
+msgid "Space"
+msgstr "เว้นวรรค"
+
+msgid "Space or K"
+msgstr "Space หรือ K"
+
+msgid "Spacious"
+msgstr "กว้างขวาง"
+
+msgid "Speed"
+msgstr "ความเร็ว"
+
+msgid "Square"
+msgstr "สี่เหลี่ยมจัตุรัส"
+
+msgid "Stack"
+msgstr "เรียงซ้อน"
+
+msgid "Standard"
+msgstr "มาตรฐาน"
+
+msgid "Star"
+msgstr "ดาว"
+
+msgid "Start"
+msgstr "เริ่ม"
+
+msgid "Start a listening party"
+msgstr "เริ่มฟังด้วยกัน"
+
+msgid "Start a station from this song"
+msgstr "เริ่มสถานีจากเพลงนี้"
+
+msgid "Start a watch party"
+msgstr "เริ่มดูด้วยกัน"
+
+msgid "Start again"
+msgstr "เริ่มใหม่"
+
+msgid "Start early"
+msgstr "เริ่มก่อน"
+
+msgid "Start over"
+msgstr "เริ่มใหม่"
+
+msgid "Stereo"
+msgstr "สเตอริโอ"
+
+msgid "Stop"
+msgstr "หยุด"
+
+msgid "Streaming"
+msgstr "การสตรีม"
+
+msgid "Strong language"
+msgstr "ภาษาหยาบคาย"
+
+msgid "Style"
+msgstr "สไตล์"
+
+msgid "Subtitle size"
+msgstr "ขนาดคำบรรยาย"
+
+msgid "Subtitles"
+msgstr "คำบรรยาย"
+
+msgid "Sun"
+msgstr "พระอาทิตย์"
+
+msgid "Switch profile"
+msgstr "สลับโปรไฟล์"
+
+msgid "System"
+msgstr "ระบบ"
+
+msgid "TV guide"
+msgstr "ผังรายการทีวี"
+
+msgid "TV mode"
+msgstr "โหมดทีวี"
+
+msgid "TV shows"
+msgstr "รายการทีวี"
+
+msgid "Tablet"
+msgstr "แท็บเล็ต"
+
+msgid "Tabs"
+msgstr "แท็บ"
+
+msgid "Tags"
+msgstr "แท็ก"
+
+msgid "Take all back"
+msgstr "ยกเลิกการอนุญาตทั้งหมด"
+
+msgid "Taken"
+msgstr "ถ่ายเมื่อ"
+
+msgid "Taken back"
+msgstr "ย้อนกลับแล้ว"
+
+msgid "Takes out rumble and breath below this"
+msgstr "ตัดเสียงกระหึ่มและลมหายใจที่ต่ำกว่านี้ออก"
+
+msgid "Teal"
+msgstr "เขียวอมฟ้า"
+
+msgid "Technical details"
+msgstr "รายละเอียดทางเทคนิค"
+
+msgid "Testing"
+msgstr "ทดสอบ"
+
+msgid "Text"
+msgstr "ข้อความ"
+
+msgid "That didn't work"
+msgstr "ไม่สำเร็จ"
+
+msgid "That didn’t work."
+msgstr "ไม่สำเร็จ"
+
+msgid "That password isn't right."
+msgstr "รหัสผ่านไม่ถูกต้อง"
+
+msgid "The look's own"
+msgstr "ของหน้าตาเอง"
+
+msgid "The low end of the music"
+msgstr "เสียงต่ำของดนตรี"
+
+msgid "The low end of the voice"
+msgstr "เสียงต่ำของเสียงร้อง"
+
+msgid "The parents' PIN"
+msgstr "PIN ผู้ปกครอง"
+
+msgid "The sound of a room"
+msgstr "เสียงของห้อง"
+
+msgid "The top of the music"
+msgstr "เสียงสูงของดนตรี"
+
+msgid "Their password"
+msgstr "รหัสผ่านของเขา"
+
+msgid "Theme"
+msgstr "ธีม"
+
+msgid "Themes"
+msgstr "ธีม"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "แอปนี้เชื่อมต่อกับเซิร์ฟเวอร์ที่เจ้าของดูแล สิ่งที่อยู่บนเซิร์ฟเวอร์นั้นเป็นของเจ้าของ ไม่ใช่ของโครงการ WittyMediaServer: โครงการ ผู้ร่วมพัฒนา และบริษัทในเครือไม่ได้จัดหา โฮสต์ รับรอง หรือตรวจสอบสิ่งเหล่านั้น"
+
+msgid "This device"
+msgstr "อุปกรณ์นี้"
+
+msgid "This device can't do that."
+msgstr "อุปกรณ์นี้ทำแบบนั้นไม่ได้"
+
+msgid "This disc"
+msgstr "ดิสก์นี้"
+
+msgid "This disc has no menus"
+msgstr "ดิสก์นี้ไม่มีเมนู"
+
+msgid "This list"
+msgstr "รายการนี้"
+
+msgid "This page"
+msgstr "หน้านี้"
+
+msgid "This server"
+msgstr "เซิร์ฟเวอร์นี้"
+
+msgid "This song has no words"
+msgstr "เพลงนี้ไม่มีเนื้อร้อง"
+
+msgid "Title"
+msgstr "ชื่อเรื่อง"
+
+msgid "Title menu"
+msgstr "เมนูชื่อเรื่อง"
+
+msgid "Titles"
+msgstr "เรื่อง"
+
+msgid "Today"
+msgstr "วันนี้"
+
+msgid "Top"
+msgstr "ด้านบน"
+
+msgid "Top menu"
+msgstr "เมนูหลัก"
+
+msgid "Top rated"
+msgstr "คะแนนสูงสุด"
+
+msgid "Track"
+msgstr "แทร็ก"
+
+msgid "Transcoding"
+msgstr "กำลังแปลงรหัส"
+
+msgid "Treble"
+msgstr "เสียงแหลม"
+
+msgid "Tree"
+msgstr "ต้นไม้"
+
+msgid "Try again"
+msgstr "ลองอีกครั้ง"
+
+msgid "Tuning…"
+msgstr "กำลังจูน…"
+
+msgid "Turn it off"
+msgstr "ปิด"
+
+msgid "Turn off"
+msgstr "ปิด"
+
+msgid "Turn on"
+msgstr "เปิด"
+
+msgid "Two-step sign-in"
+msgstr "การลงชื่อเข้าใช้แบบสองขั้นตอน"
+
+msgid "Two-tone"
+msgstr "สองสี"
+
+msgid "Type the code from your authenticator app."
+msgstr "พิมพ์รหัสจากแอปยืนยันตัวตนของคุณ"
+
+msgid "Type your password."
+msgstr "พิมพ์รหัสผ่านของคุณ"
+
+msgid "Typewriter"
+msgstr "พิมพ์ดีด"
+
+msgid "Under More"
+msgstr "ใต้ เพิ่มเติม"
+
+msgid "Undo"
+msgstr "เลิกทำ"
+
+msgid "Undo changes"
+msgstr "เลิกทำการเปลี่ยนแปลง"
+
+msgid "Undo the last one"
+msgstr "เลิกทำครั้งล่าสุด"
+
+msgid "Undone"
+msgstr "เลิกทำแล้ว"
+
+msgid "Up"
+msgstr "ขึ้น"
+
+msgid "Up next"
+msgstr "ถัดไป"
+
+msgid "Up one folder"
+msgstr "ขึ้นไปหนึ่งโฟลเดอร์"
+
+msgid "Update now"
+msgstr "อัปเดตตอนนี้"
+
+msgid "Updates"
+msgstr "การอัปเดต"
+
+msgid "Use a password instead"
+msgstr "ใช้รหัสผ่านแทน"
+
+msgid "Use another account"
+msgstr "ลงชื่อเข้าใช้ด้วยบัญชีอื่น"
+
+msgid "Use it"
+msgstr "ใช้"
+
+msgid "Use this"
+msgstr "ใช้อันนี้"
+
+msgid "Use this folder"
+msgstr "ใช้โฟลเดอร์นี้"
+
+msgid "Use this gradient"
+msgstr "ใช้การไล่สีนี้"
+
+msgid "Version"
+msgstr "เวอร์ชัน"
+
+msgid "Video"
+msgstr "วิดีโอ"
+
+msgid "Video version"
+msgstr "เวอร์ชันวิดีโอ"
+
+msgid "Videos"
+msgstr "วิดีโอ"
+
+msgid "View"
+msgstr "มุมมอง"
+
+msgid "Viewing settings"
+msgstr "การตั้งค่าการรับชม"
+
+msgid "Violence"
+msgstr "ความรุนแรง"
+
+msgid "Visualizer"
+msgstr "วิชวลไลเซอร์"
+
+msgid "Voice"
+msgstr "เสียงร้อง"
+
+msgid "Voice dynamics and place"
+msgstr "ไดนามิกและตำแหน่งของเสียงร้อง"
+
+msgid "Voice echo and reverb"
+msgstr "เอคโค่และรีเวิร์บของเสียงร้อง"
+
+msgid "Voice tone"
+msgstr "โทนเสียงร้อง"
+
+msgid "Volume"
+msgstr "ระดับเสียง"
+
+msgid "Volume leveling"
+msgstr "ปรับระดับเสียงให้เท่ากัน"
+
+msgid "Volume up or down"
+msgstr "เพิ่มหรือลดระดับเสียง"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "รอทุกคนเมื่อวิดีโอของใครสักคนสะดุด"
+
+msgid "Waiting"
+msgstr "กำลังรอ"
+
+msgid "Waiting for the server"
+msgstr "กำลังรอเซิร์ฟเวอร์"
+
+msgid "Warmth"
+msgstr "ความอบอุ่น"
+
+msgid "Watch"
+msgstr "ดู"
+
+msgid "Watch from the start"
+msgstr "ดูตั้งแต่ต้น"
+
+msgid "Watch parties"
+msgstr "ดูด้วยกัน"
+
+msgid "Watch party"
+msgstr "ดูด้วยกัน"
+
+msgid "Watch the video"
+msgstr "ดูวิดีโอ"
+
+msgid "Web address"
+msgstr "ที่อยู่เว็บ"
+
+msgid "Welcome"
+msgstr "ยินดีต้อนรับ"
+
+msgid "What they can do"
+msgstr "สิ่งที่ทำได้"
+
+msgid "What they see"
+msgstr "สิ่งที่เห็น"
+
+msgid "What you change there applies on this TV too."
+msgstr "สิ่งที่คุณเปลี่ยนที่นั่นจะมีผลกับทีวีเครื่องนี้ด้วย"
+
+msgid "Where it is"
+msgstr "ตำแหน่ง"
+
+msgid "Which channels"
+msgstr "ช่องที่แสดง"
+
+msgid "White"
+msgstr "ขาว"
+
+msgid "Who sees it"
+msgstr "ใครเห็นได้"
+
+msgid "Who's watching?"
+msgstr "ใครกำลังดูอยู่"
+
+msgid "Words"
+msgstr "เนื้อเพลง"
+
+msgid "Words on the accent"
+msgstr "ข้อความบนสีเน้น"
+
+msgid "Working…"
+msgstr "กำลังทำงาน…"
+
+msgid "Year"
+msgstr "ปี"
+
+msgid "Yellow"
+msgstr "เหลือง"
+
+msgid "Yes"
+msgstr "ใช่"
+
+msgid "You"
+msgstr "คุณ"
+
+msgid "Your device"
+msgstr "อุปกรณ์ของคุณ"
+
+msgid "Your devices"
+msgstr "อุปกรณ์ของคุณ"
+
+msgid "Your links"
+msgstr "ลิงก์ของคุณ"
+
+msgid "Your own"
+msgstr "ของคุณเอง"
+
+msgid "Your own badge is one or two characters."
+msgstr "ป้ายของคุณเองมีหนึ่งหรือสองตัวอักษร"
+
+msgid "Your own settings"
+msgstr "การตั้งค่าของคุณเอง"
+
+msgid "Your password"
+msgstr "รหัสผ่านของคุณ"
+
+msgid "Zoom"
+msgstr "ซูม"

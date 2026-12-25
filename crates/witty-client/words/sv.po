@@ -1,0 +1,2139 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: sv\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "En port är ett tal från 1 till 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "En andra, lite senare röst, för ett fylligare ljud"
+
+msgid "About"
+msgstr "Om"
+
+msgid "Above the timeline"
+msgstr "Ovanför tidslinjen"
+
+msgid "Accent, pointed at"
+msgstr "Accent, under pekaren"
+
+msgid "Accept"
+msgstr "Godkänn"
+
+msgid "Activity"
+msgstr "Aktivitet"
+
+msgid "Activity settings"
+msgstr "Aktivitetsinställningar"
+
+msgid "Add"
+msgstr "Lägg till"
+
+msgid "Add a line"
+msgstr "Lägg till en rad"
+
+msgid "Add a profile"
+msgstr "Lägg till en profil"
+
+msgid "Add one"
+msgstr "Lägg till en"
+
+msgid "Add to Watch later"
+msgstr "Lägg till i Titta senare"
+
+msgid "Add to a playlist"
+msgstr "Lägg till i en spellista"
+
+msgid "Add to favorites"
+msgstr "Lägg till i favoriter"
+
+msgid "Added"
+msgstr "Tillagd"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Anpassar sig efter din anslutning och dina inställningar"
+
+msgid "Administrator"
+msgstr "Administratör"
+
+msgid "Adult"
+msgstr "Vuxen"
+
+msgid "Advanced"
+msgstr "Avancerat"
+
+msgid "Advanced…"
+msgstr "Avancerat …"
+
+msgid "After this song"
+msgstr "Efter den här låten"
+
+msgid "Air"
+msgstr "Luft"
+
+msgid "Album art"
+msgstr "Albumomslag"
+
+msgid "Albums"
+msgstr "Album"
+
+msgid "All"
+msgstr "Alla"
+
+msgid "All channels"
+msgstr "Alla kanaler"
+
+msgid "All of them"
+msgstr "Alla"
+
+msgid "Always allow"
+msgstr "Tillåt alltid"
+
+msgid "Always on"
+msgstr "Alltid på"
+
+msgid "Amber"
+msgstr "Bärnsten"
+
+msgid "Angle"
+msgstr "Vinkel"
+
+msgid "Arrange the menu"
+msgstr "Ordna menyn"
+
+msgid "As recorded"
+msgstr "Som inspelat"
+
+msgid "Ask a parent"
+msgstr "Fråga en förälder"
+
+msgid "At home"
+msgstr "Hemma"
+
+msgid "At the end"
+msgstr "Sist"
+
+msgid "Audio"
+msgstr "Ljud"
+
+msgid "Audio & language"
+msgstr "Ljud och språk"
+
+msgid "Audio and language"
+msgstr "Ljud och språk"
+
+msgid "Audio description"
+msgstr "Syntolkning"
+
+msgid "Audiobooks"
+msgstr "Ljudböcker"
+
+msgid "Auto"
+msgstr "Automatisk"
+
+msgid "Automatic"
+msgstr "Automatiskt"
+
+msgid "Away"
+msgstr "Borta"
+
+msgid "Away from home"
+msgstr "Hemifrån"
+
+msgid "Back"
+msgstr "Tillbaka"
+
+msgid "Back 10 seconds"
+msgstr "Bakåt 10 sekunder"
+
+msgid "Back 15 seconds"
+msgstr "Bakåt 15 sekunder"
+
+msgid "Back to home"
+msgstr "Tillbaka till startsidan"
+
+msgid "Back to library"
+msgstr "Tillbaka till biblioteket"
+
+msgid "Back to live"
+msgstr "Tillbaka till direkt"
+
+msgid "Back to the guide"
+msgstr "Tillbaka till guiden"
+
+msgid "Background"
+msgstr "Bakgrund"
+
+msgid "Balanced"
+msgstr "Balanserat"
+
+msgid "Bars"
+msgstr "Staplar"
+
+msgid "Bass"
+msgstr "Bas"
+
+msgid "Behind the player"
+msgstr "Bakom spelaren"
+
+msgid "Below the timeline"
+msgstr "Under tidslinjen"
+
+msgid "Black"
+msgstr "Svart"
+
+msgid "Blue"
+msgstr "Blå"
+
+msgid "Bolt"
+msgstr "Blixt"
+
+msgid "Book"
+msgstr "Bok"
+
+msgid "Bookmarks"
+msgstr "Bokmärken"
+
+msgid "Books"
+msgstr "Böcker"
+
+msgid "Brightness and breath on top"
+msgstr "Klarhet och luftighet i toppen"
+
+msgid "Brings the words forward"
+msgstr "Lyfter fram orden"
+
+msgid "Button"
+msgstr "Knapp"
+
+msgid "Buttons"
+msgstr "Knappar"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Can't reach the server"
+msgstr "Kan inte nå servern"
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Canceled"
+msgstr "Avbruten"
+
+msgid "Canvas video"
+msgstr "Canvas-video"
+
+msgid "Can’t reach the server"
+msgstr "Kan inte nå servern"
+
+msgid "Card"
+msgstr "Kort"
+
+msgid "Cards and fields"
+msgstr "Kort och fält"
+
+msgid "Cassette"
+msgstr "Kassettband"
+
+msgid "Center"
+msgstr "Mitten"
+
+msgid "Change"
+msgstr "Ändra"
+
+msgid "Change password"
+msgstr "Byt lösenord"
+
+msgid "Change server"
+msgstr "Byt server"
+
+msgid "Change the port"
+msgstr "Byt port"
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "Channel down"
+msgstr "Kanal ned"
+
+msgid "Channel up"
+msgstr "Kanal upp"
+
+msgid "Channels"
+msgstr "Kanaler"
+
+msgid "Chapter marks"
+msgstr "Kapitelmarkeringar"
+
+msgid "Chapters"
+msgstr "Kapitel"
+
+msgid "Check"
+msgstr "Kontrollera"
+
+msgid "Check again"
+msgstr "Kontrollera igen"
+
+msgid "Check now"
+msgstr "Kontrollera nu"
+
+msgid "Checking"
+msgstr "Kontrollerar"
+
+msgid "Checking…"
+msgstr "Kontrollerar…"
+
+msgid "Choices"
+msgstr "Val"
+
+msgid "Choose"
+msgstr "Välj"
+
+msgid "Choose a file"
+msgstr "Välj en fil"
+
+msgid "Choose a layout"
+msgstr "Välj en layout"
+
+msgid "Choose subtitles"
+msgstr "Välj undertexter"
+
+msgid "Choose your language"
+msgstr "Välj ditt språk"
+
+msgid "Circle"
+msgstr "Cirkel"
+
+msgid "Classic"
+msgstr "Klassisk"
+
+msgid "Clear"
+msgstr "Rensa"
+
+msgid "Clear the search"
+msgstr "Rensa sökningen"
+
+msgid "Clear what's to come"
+msgstr "Rensa det som kommer"
+
+msgid "Close"
+msgstr "Stäng"
+
+msgid "Close a window, or shrink the player"
+msgstr "Stäng ett fönster eller förminska spelaren"
+
+msgid "Close quality"
+msgstr "Stäng kvalitet"
+
+msgid "Code"
+msgstr "Kod"
+
+msgid "Collections"
+msgstr "Samlingar"
+
+msgid "Color"
+msgstr "Färg"
+
+msgid "Colors"
+msgstr "Färger"
+
+msgid "Comfortable"
+msgstr "Bekvämt"
+
+msgid "Comments"
+msgstr "Kommentarer"
+
+msgid "Compact"
+msgstr "Kompakt"
+
+msgid "Compression"
+msgstr "Kompression"
+
+msgid "Confirm"
+msgstr "Bekräfta"
+
+msgid "Connect"
+msgstr "Anslut"
+
+msgid "Connect a device"
+msgstr "Anslut en enhet"
+
+msgid "Connected"
+msgstr "Ansluten"
+
+msgid "Connected through a relay"
+msgstr "Ansluten via ett relä"
+
+msgid "Connecting…"
+msgstr "Ansluter…"
+
+msgid "Console"
+msgstr "Konsol"
+
+msgid "Content filters"
+msgstr "Innehållsfilter"
+
+msgid "Continue"
+msgstr "Fortsätt"
+
+msgid "Control"
+msgstr "Styrning"
+
+msgid "Controller"
+msgstr "Handkontroll"
+
+msgid "Controllers"
+msgstr "Handkontroller"
+
+msgid "Controls"
+msgstr "Kontroller"
+
+msgid "Copied"
+msgstr "Kopierat"
+
+msgid "Copies for your devices"
+msgstr "Kopior till dina enheter"
+
+msgid "Copy"
+msgstr "Kopiera"
+
+msgid "Copy details"
+msgstr "Kopiera detaljer"
+
+msgid "Copy the code"
+msgstr "Kopiera koden"
+
+msgid "Corners"
+msgstr "Hörn"
+
+msgid "Cover"
+msgstr "Omslag"
+
+msgid "Covers"
+msgstr "Omslag"
+
+msgid "Crash report"
+msgstr "Kraschrapport"
+
+msgid "Crash reports"
+msgstr "Kraschrapporter"
+
+msgid "Crossfade"
+msgstr "Övertoning"
+
+msgid "Crown"
+msgstr "Krona"
+
+msgid "Current password"
+msgstr "Nuvarande lösenord"
+
+msgid "Customize"
+msgstr "Anpassa"
+
+msgid "Customize this page"
+msgstr "Anpassa den här sidan"
+
+msgid "Dark"
+msgstr "Mörkt"
+
+msgid "Decline"
+msgstr "Avböj"
+
+msgid "Delete"
+msgstr "Radera"
+
+msgid "Delete it"
+msgstr "Radera den"
+
+msgid "Details"
+msgstr "Detaljer"
+
+msgid "Details of what’s playing"
+msgstr "Detaljer om det som spelas"
+
+msgid "Device"
+msgstr "Enhet"
+
+msgid "Diamond"
+msgstr "Diamant"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Sänker musiken där rösterna ligger, så att rösten hörs"
+
+msgid "Direct play"
+msgstr "Direktuppspelning"
+
+msgid "Disc"
+msgstr "Skiva"
+
+msgid "Disc menu"
+msgstr "Skivmeny"
+
+msgid "Disc remote"
+msgstr "Skivfjärrkontroll"
+
+msgid "Discrimination"
+msgstr "Diskriminering"
+
+msgid "Discs"
+msgstr "Skivor"
+
+msgid "Dismiss"
+msgstr "Stäng"
+
+msgid "Dock"
+msgstr "Docka"
+
+msgid "Documents"
+msgstr "Dokument"
+
+msgid "Done"
+msgstr "Klar"
+
+msgid "Doubling"
+msgstr "Dubblering"
+
+msgid "Down"
+msgstr "Ner"
+
+msgid "Download"
+msgstr "Ladda ner"
+
+msgid "Downloads"
+msgstr "Nedladdningar"
+
+msgid "Drugs"
+msgstr "Droger"
+
+msgid "Each song the same"
+msgstr "Alla låtar lika"
+
+msgid "Earlier"
+msgstr "Tidigare"
+
+msgid "Echo"
+msgstr "Eko"
+
+msgid "Echo repeats"
+msgstr "Ekots upprepningar"
+
+msgid "Echo time"
+msgstr "Ekotid"
+
+msgid "Edit"
+msgstr "Redigera"
+
+msgid "Eject"
+msgstr "Mata ut"
+
+msgid "Empty"
+msgstr "Tom"
+
+msgid "End party"
+msgstr "Avsluta festen"
+
+msgid "End party for everyone"
+msgstr "Avsluta festen för alla"
+
+msgid "English"
+msgstr "Engelska"
+
+msgid "Episode"
+msgstr "Avsnitt"
+
+msgid "Errors"
+msgstr "Fel"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Jämnar ut starka och svaga rader"
+
+msgid "Every library"
+msgstr "Alla bibliotek"
+
+msgid "Everyone"
+msgstr "Alla"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Alla kan spela, pausa och spola"
+
+msgid "Everything"
+msgstr "Allt"
+
+msgid "Everything else"
+msgstr "Allt annat"
+
+msgid "Failed"
+msgstr "Misslyckades"
+
+msgid "Favorite"
+msgstr "Favorit"
+
+msgid "Favorites"
+msgstr "Favoriter"
+
+msgid "Female vocal, high"
+msgstr "Kvinnoröst, hög"
+
+msgid "Female vocal, low"
+msgstr "Kvinnoröst, låg"
+
+msgid "Female vocal, medium"
+msgstr "Kvinnoröst, mellan"
+
+msgid "File"
+msgstr "Fil"
+
+msgid "Files"
+msgstr "Filer"
+
+msgid "Fill the screen"
+msgstr "Fyll skärmen"
+
+msgid "Find"
+msgstr "Hitta"
+
+msgid "Fit"
+msgstr "Anpassa"
+
+msgid "Flashing lights"
+msgstr "Blinkande ljus"
+
+msgid "Floating"
+msgstr "Flytande"
+
+msgid "Flower"
+msgstr "Blomma"
+
+msgid "Folder"
+msgstr "Mapp"
+
+msgid "Folders"
+msgstr "Mappar"
+
+msgid "Follow along"
+msgstr "Följ med"
+
+msgid "Follow the server"
+msgstr "Följ servern"
+
+msgid "Follows the theme"
+msgstr "Följer temat"
+
+msgid "For everyone"
+msgstr "För alla"
+
+msgid "Forced"
+msgstr "Tvingade"
+
+msgid "Forgotten password?"
+msgstr "Glömt lösenordet?"
+
+msgid "Forward 30 seconds"
+msgstr "Framåt 30 sekunder"
+
+msgid "Frame"
+msgstr "Bildruta"
+
+msgid "Free to choose"
+msgstr "Fritt val"
+
+msgid "Frightening scenes"
+msgstr "Skrämmande scener"
+
+msgid "From"
+msgstr "Från"
+
+msgid "From a small room to a hall"
+msgstr "Från ett litet rum till en sal"
+
+msgid "From the start"
+msgstr "Från början"
+
+msgid "Full guide"
+msgstr "Hela guiden"
+
+msgid "Full quality"
+msgstr "Full kvalitet"
+
+msgid "Full screen"
+msgstr "Helskärm"
+
+msgid "Fullscreen"
+msgstr "Helskärm"
+
+msgid "Game"
+msgstr "Spel"
+
+msgid "Gamepad"
+msgstr "Spelkontroll"
+
+msgid "Games"
+msgstr "Spel"
+
+msgid "Genres"
+msgstr "Genrer"
+
+msgid "Genres and tags"
+msgstr "Genrer och taggar"
+
+msgid "Get a new code"
+msgstr "Hämta en ny kod"
+
+msgid "Go back in"
+msgstr "Gå in igen"
+
+msgid "Go to album"
+msgstr "Gå till albumet"
+
+msgid "Go to artist"
+msgstr "Gå till artisten"
+
+msgid "Green"
+msgstr "Grön"
+
+msgid "Grid"
+msgstr "Rutnät"
+
+msgid "Guest"
+msgstr "Gäst"
+
+msgid "Heart"
+msgstr "Hjärta"
+
+msgid "Help"
+msgstr "Hjälp"
+
+msgid "Hidden"
+msgstr "Dold"
+
+msgid "Hide"
+msgstr "Dölj"
+
+msgid "Hide controls after"
+msgstr "Dölj kontroller efter"
+
+msgid "Hide the controls after"
+msgstr "Dölj kontrollerna efter"
+
+msgid "Hints"
+msgstr "Tips"
+
+msgid "History"
+msgstr "Historik"
+
+msgid "Hold OK"
+msgstr "Håll in OK"
+
+msgid "Home"
+msgstr "Hem"
+
+msgid "Home and End"
+msgstr "Home och End"
+
+msgid "How"
+msgstr "Hur"
+
+msgid "How it looks"
+msgstr "Hur det ser ut"
+
+msgid "How long before it comes back"
+msgstr "Hur lång tid innan det kommer tillbaka"
+
+msgid "How loud the echo is"
+msgstr "Hur starkt ekot är"
+
+msgid "How much each echo echoes again"
+msgstr "Hur mycket varje eko ekar igen"
+
+msgid "How this is playing"
+msgstr "Så spelas detta"
+
+msgid "How to update"
+msgstr "Så uppdaterar du"
+
+msgid "Huge"
+msgstr "Enorm"
+
+msgid "I've saved them"
+msgstr "Jag har sparat dem"
+
+msgid "Import"
+msgstr "Importera"
+
+msgid "In the menu"
+msgstr "I menyn"
+
+msgid "In the middle"
+msgstr "I mitten"
+
+msgid "Initials"
+msgstr "Initialer"
+
+msgid "Invite"
+msgstr "Bjud in"
+
+msgid "Invite someone"
+msgstr "Bjud in någon"
+
+msgid "Invited"
+msgstr "Inbjuden"
+
+msgid "Japanese"
+msgstr "Japanska"
+
+msgid "Join"
+msgstr "Gå med"
+
+msgid "Join with a code"
+msgstr "Anslut med en kod"
+
+msgid "Just now"
+msgstr "Nyss"
+
+msgid "Keep it"
+msgstr "Behåll den"
+
+msgid "Keep watching"
+msgstr "Titta vidare"
+
+msgid "Key"
+msgstr "Nyckel"
+
+msgid "Keyboard"
+msgstr "Tangentbord"
+
+msgid "Keyboard shortcuts"
+msgstr "Kortkommandon"
+
+msgid "Keys"
+msgstr "Tangenter"
+
+msgid "Kids"
+msgstr "Barn"
+
+msgid "Kids profiles"
+msgstr "Barnprofiler"
+
+msgid "Kind of profile"
+msgstr "Typ av profil"
+
+msgid "LOADING"
+msgstr "LADDAR"
+
+msgid "Language"
+msgstr "Språk"
+
+msgid "Large"
+msgstr "Stor"
+
+msgid "Larger"
+msgstr "Större"
+
+msgid "Larger preview"
+msgstr "Större förhandsvisning"
+
+msgid "Last channel"
+msgstr "Senaste kanalen"
+
+msgid "Later"
+msgstr "Senare"
+
+msgid "Leave"
+msgstr "Lämna"
+
+msgid "Leave TV mode"
+msgstr "Lämna tv-läge"
+
+msgid "Leave full screen"
+msgstr "Lämna helskärm"
+
+msgid "Left"
+msgstr "Vänster"
+
+msgid "Left or right of center"
+msgstr "Vänster eller höger om mitten"
+
+msgid "Legal notice"
+msgstr "Juridisk information"
+
+msgid "Less"
+msgstr "Mindre"
+
+msgid "Let other devices play here"
+msgstr "Låt andra enheter spela här"
+
+msgid "Letters"
+msgstr "Bokstäver"
+
+msgid "Libraries"
+msgstr "Bibliotek"
+
+msgid "Library"
+msgstr "Bibliotek"
+
+msgid "Library health"
+msgstr "Bibliotekets hälsa"
+
+msgid "Light"
+msgstr "Ljust"
+
+msgid "Like"
+msgstr "Gilla"
+
+msgid "Liked"
+msgstr "Gillade"
+
+msgid "Limits"
+msgstr "Gränser"
+
+msgid "Link"
+msgstr "Länk"
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Listening"
+msgstr "Lyssnar"
+
+msgid "Live TV"
+msgstr "Live-tv"
+
+msgid "Load state"
+msgstr "Läs in tillstånd"
+
+msgid "Loading"
+msgstr "Läser in"
+
+msgid "Loading…"
+msgstr "Läser in…"
+
+msgid "Look"
+msgstr "Utseende"
+
+msgid "Looking for the words…"
+msgstr "Letar efter texten…"
+
+msgid "Looking…"
+msgstr "Letar…"
+
+msgid "Low cut"
+msgstr "Lågcut"
+
+msgid "Low vocal, high"
+msgstr "Djup röst, hög"
+
+msgid "Low vocal, low"
+msgstr "Djup röst, låg"
+
+msgid "Low vocal, medium"
+msgstr "Djup röst, mellan"
+
+msgid "Lyrics"
+msgstr "Låttext"
+
+msgid "Lyrics and karaoke"
+msgstr "Låttexter och karaoke"
+
+msgid "Made for you"
+msgstr "Gjort för dig"
+
+msgid "Main"
+msgstr "Huvud"
+
+msgid "Make a link"
+msgstr "Skapa en länk"
+
+msgid "Make host"
+msgstr "Gör till värd"
+
+msgid "Mark as not watched"
+msgstr "Markera som inte sedd"
+
+msgid "Mark as watched"
+msgstr "Markera som sedd"
+
+msgid "May"
+msgstr "maj"
+
+msgid "Media"
+msgstr "Medier"
+
+msgid "Medium"
+msgstr "Mellan"
+
+msgid "Menu"
+msgstr "Meny"
+
+msgid "Menus and panels"
+msgstr "Menyer och paneler"
+
+msgid "Messages"
+msgstr "Meddelanden"
+
+msgid "Mid-range vocal, high"
+msgstr "Mellanröst, hög"
+
+msgid "Mid-range vocal, low"
+msgstr "Mellanröst, låg"
+
+msgid "Mid-range vocal, medium"
+msgstr "Mellanröst, mellan"
+
+msgid "Mini guide"
+msgstr "Miniguide"
+
+msgid "Mini player"
+msgstr "Minispelare"
+
+msgid "Module protection"
+msgstr "Modulskydd"
+
+msgid "Modules"
+msgstr "Moduler"
+
+msgid "Moon"
+msgstr "Måne"
+
+msgid "More"
+msgstr "Mer"
+
+msgid "More info"
+msgstr "Mer information"
+
+msgid "Most played"
+msgstr "Mest spelade"
+
+msgid "Move here"
+msgstr "Flytta hit"
+
+msgid "Move it"
+msgstr "Flytta den"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Filmer"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Mute"
+msgstr "Ljud av"
+
+msgid "Mute or unmute"
+msgstr "Ljud av eller på"
+
+msgid "Name"
+msgstr "Namn"
+
+msgid "Name (optional)"
+msgstr "Namn (valfritt)"
+
+msgid "Name and logo"
+msgstr "Namn och logotyp"
+
+msgid "Name and username"
+msgstr "Namn och användarnamn"
+
+msgid "Name to sign in with"
+msgstr "Namn att logga in med"
+
+msgid "Needs a look"
+msgstr "Behöver ses över"
+
+msgid "Network"
+msgstr "Nätverk"
+
+msgid "Never"
+msgstr "Aldrig"
+
+msgid "New"
+msgstr "Ny"
+
+msgid "New album"
+msgstr "Nytt album"
+
+msgid "New here"
+msgstr "Ny här"
+
+msgid "New password"
+msgstr "Nytt lösenord"
+
+msgid "New playlist"
+msgstr "Ny spellista"
+
+msgid "New sign-ins"
+msgstr "Nya inloggningar"
+
+msgid "New titles"
+msgstr "Nya titlar"
+
+msgid "Next"
+msgstr "Nästa"
+
+msgid "Next channel"
+msgstr "Nästa kanal"
+
+msgid "Next chapter"
+msgstr "Nästa kapitel"
+
+msgid "Next episode"
+msgstr "Nästa avsnitt"
+
+msgid "Next line"
+msgstr "Nästa rad"
+
+msgid "No"
+msgstr "Nej"
+
+msgid "No age limit"
+msgstr "Ingen åldersgräns"
+
+msgid "No language found"
+msgstr "Inget språk hittades"
+
+msgid "No limit"
+msgstr "Ingen gräns"
+
+msgid "None"
+msgstr "Ingen"
+
+msgid "Not before"
+msgstr "Inte före"
+
+msgid "Not connected"
+msgstr "Inte ansluten"
+
+msgid "Not known"
+msgstr "Okänt"
+
+msgid "Not now"
+msgstr "Inte nu"
+
+msgid "Not set"
+msgstr "Inte angivet"
+
+msgid "Note"
+msgstr "Obs"
+
+msgid "Notes"
+msgstr "Anteckningar"
+
+msgid "Nothing"
+msgstr "Ingenting"
+
+msgid "Nothing is playing there."
+msgstr "Inget spelas där."
+
+msgid "Nothing playing"
+msgstr "Inget spelas"
+
+msgid "Notifications"
+msgstr "Aviseringar"
+
+msgid "Now"
+msgstr "Nu"
+
+msgid "Now playing"
+msgstr "Spelas nu"
+
+msgid "Nudity"
+msgstr "Nakenhet"
+
+msgid "Numbers"
+msgstr "Tal"
+
+msgid "Off"
+msgstr "Av"
+
+msgid "On"
+msgstr "På"
+
+msgid "On a computer"
+msgstr "På en dator"
+
+msgid "On this device"
+msgstr "På den här enheten"
+
+msgid "Only the host controls this watch party."
+msgstr "Bara värden styr den här tittarfesten."
+
+msgid "Open"
+msgstr "Öppna"
+
+msgid "Open settings"
+msgstr "Öppna inställningar"
+
+msgid "Options"
+msgstr "Alternativ"
+
+msgid "Order"
+msgstr "Ordning"
+
+msgid "Other languages"
+msgstr "Andra språk"
+
+msgid "Other versions"
+msgstr "Andra versioner"
+
+msgid "Other ways to sign in"
+msgstr "Andra sätt att logga in"
+
+msgid "Outline"
+msgstr "Kontur"
+
+msgid "Over-under"
+msgstr "Över-under"
+
+msgid "Overall level"
+msgstr "Total nivå"
+
+msgid "Page"
+msgstr "Sida"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up och Page Down"
+
+msgid "Pages"
+msgstr "Sidor"
+
+msgid "Pan"
+msgstr "Panorering"
+
+msgid "Paper"
+msgstr "Papper"
+
+msgid "Parents' PIN"
+msgstr "Föräldrarnas PIN-kod"
+
+msgid "Part skipped"
+msgstr "Del hoppades över"
+
+msgid "Party"
+msgstr "Fest"
+
+msgid "Password"
+msgstr "Lösenord"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Paused"
+msgstr "Pausad"
+
+msgid "Paw"
+msgstr "Tass"
+
+msgid "People"
+msgstr "Personer"
+
+msgid "People and parental limits"
+msgstr "Personer och föräldrakontroll"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Photo"
+msgstr "Foto"
+
+msgid "Photos"
+msgstr "Foton"
+
+msgid "Picture"
+msgstr "Bild"
+
+msgid "Picture in picture"
+msgstr "Bild-i-bild"
+
+msgid "Picture quality"
+msgstr "Bildkvalitet"
+
+msgid "Pictures"
+msgstr "Bilder"
+
+msgid "Pin"
+msgstr "Fäst"
+
+msgid "Pink"
+msgstr "Rosa"
+
+msgid "Place"
+msgstr "Plats"
+
+msgid "Plain"
+msgstr "Enkel"
+
+msgid "Play"
+msgstr "Spela upp"
+
+msgid "Play from the start"
+msgstr "Spela från början"
+
+msgid "Play here"
+msgstr "Spela här"
+
+msgid "Play movie"
+msgstr "Spela filmen"
+
+msgid "Play now"
+msgstr "Spela nu"
+
+msgid "Play on another device"
+msgstr "Spela upp på en annan enhet"
+
+msgid "Play on…"
+msgstr "Spela på…"
+
+msgid "Play or pause"
+msgstr "Spela eller pausa"
+
+msgid "Play the song"
+msgstr "Spela låten"
+
+msgid "Play this album"
+msgstr "Spela det här albumet"
+
+msgid "Playback speed"
+msgstr "Uppspelningshastighet"
+
+msgid "Player"
+msgstr "Spelare"
+
+msgid "Playing"
+msgstr "Spelar"
+
+msgid "Playing now"
+msgstr "Spelas nu"
+
+msgid "Playing on other devices"
+msgstr "Uppspelning på andra enheter"
+
+msgid "Playing on this device"
+msgstr "Spelas upp på den här enheten"
+
+msgid "Playing something"
+msgstr "Spelar något"
+
+msgid "Podcasts"
+msgstr "Poddar"
+
+msgid "Position"
+msgstr "Placering"
+
+msgid "Presence"
+msgstr "Närvaro"
+
+msgid "Presets"
+msgstr "Förval"
+
+msgid "Prev"
+msgstr "Föreg."
+
+msgid "Preview"
+msgstr "Förhandsvisning"
+
+msgid "Previous"
+msgstr "Föregående"
+
+msgid "Previous chapter"
+msgstr "Föregående kapitel"
+
+msgid "Previous line"
+msgstr "Föregående rad"
+
+msgid "Purple"
+msgstr "Lila"
+
+msgid "Put back"
+msgstr "Lägg tillbaka"
+
+msgid "Put it back"
+msgstr "Lägg tillbaka den"
+
+msgid "Quality"
+msgstr "Kvalitet"
+
+msgid "Quality: picture size and data"
+msgstr "Kvalitet: bildstorlek och datamängd"
+
+msgid "Queue"
+msgstr "Kö"
+
+msgid "Quick version"
+msgstr "Snabbversion"
+
+msgid "Range"
+msgstr "Intervall"
+
+msgid "Reaching your server away from home"
+msgstr "Nå din server hemifrån"
+
+msgid "Read"
+msgstr "Läs"
+
+msgid "Reader"
+msgstr "Läsare"
+
+msgid "Reading the file…"
+msgstr "Läser filen…"
+
+msgid "Ready"
+msgstr "Klar"
+
+msgid "Recap"
+msgstr "Sammanfattning"
+
+msgid "Recent"
+msgstr "Senaste"
+
+msgid "Recently played"
+msgstr "Nyligen spelat"
+
+msgid "Recommended"
+msgstr "Rekommenderas"
+
+msgid "Reconnecting…"
+msgstr "Återansluter…"
+
+msgid "Record"
+msgstr "Spela in"
+
+msgid "Record every airing"
+msgstr "Spela in varje sändning"
+
+msgid "Record in its sleeve"
+msgstr "Skiva i sitt fodral"
+
+msgid "Record player"
+msgstr "Skivspelare"
+
+msgid "Recording"
+msgstr "Inspelning"
+
+msgid "Recordings"
+msgstr "Inspelningar"
+
+msgid "Red"
+msgstr "Röd"
+
+msgid "Redo"
+msgstr "Gör om"
+
+msgid "Refresh"
+msgstr "Uppdatera"
+
+msgid "Refuse"
+msgstr "Neka"
+
+msgid "Remote"
+msgstr "Fjärrkontroll"
+
+msgid "Remote style"
+msgstr "Fjärrkontrollens stil"
+
+msgid "Remove"
+msgstr "Ta bort"
+
+msgid "Remove it"
+msgstr "Ta bort den"
+
+msgid "Remove the logo"
+msgstr "Ta bort logotypen"
+
+msgid "Removed"
+msgstr "Borttagen"
+
+msgid "Rename"
+msgstr "Byt namn"
+
+msgid "Repeat"
+msgstr "Upprepa"
+
+msgid "Replace"
+msgstr "Ersätt"
+
+msgid "Report"
+msgstr "Rapport"
+
+msgid "Reset"
+msgstr "Återställ"
+
+msgid "Restart"
+msgstr "Starta om"
+
+msgid "Restart now"
+msgstr "Starta om nu"
+
+msgid "Results"
+msgstr "Resultat"
+
+msgid "Resume"
+msgstr "Återuppta"
+
+msgid "Retry"
+msgstr "Försök igen"
+
+msgid "Return"
+msgstr "Tillbaka"
+
+msgid "Reverb"
+msgstr "Efterklang"
+
+msgid "Rewind"
+msgstr "Spola tillbaka"
+
+msgid "Rewrapped"
+msgstr "Ompaketerad"
+
+msgid "Right"
+msgstr "Höger"
+
+msgid "Rocket"
+msgstr "Raket"
+
+msgid "Room for the voice"
+msgstr "Plats för rösten"
+
+msgid "Room size"
+msgstr "Rumsstorlek"
+
+msgid "Round"
+msgstr "Rund"
+
+msgid "Running"
+msgstr "Körs"
+
+msgid "Save"
+msgstr "Spara"
+
+msgid "Save state"
+msgstr "Spara tillstånd"
+
+msgid "Save the queue as a playlist"
+msgstr "Spara kön som spellista"
+
+msgid "Save this view"
+msgstr "Spara den här vyn"
+
+msgid "Saved"
+msgstr "Sparat"
+
+msgid "Saving…"
+msgstr "Sparar…"
+
+msgid "Scan"
+msgstr "Skanning"
+
+msgid "Scan a QR code"
+msgstr "Skanna en QR-kod"
+
+msgid "Scan again"
+msgstr "Skanna igen"
+
+msgid "Scenes"
+msgstr "Scener"
+
+msgid "Screen"
+msgstr "Skärm"
+
+msgid "Screen time"
+msgstr "Skärmtid"
+
+msgid "Screen time is over"
+msgstr "Skärmtiden är slut"
+
+msgid "Search"
+msgstr "Sök"
+
+msgid "Search for lyrics"
+msgstr "Sök efter låttext"
+
+msgid "Search languages"
+msgstr "Sök språk"
+
+msgid "Search settings"
+msgstr "Sök i inställningar"
+
+msgid "Season"
+msgstr "Säsong"
+
+msgid "See-through"
+msgstr "Genomskinlighet"
+
+msgid "Seek bar"
+msgstr "Tidslinje"
+
+msgid "Select"
+msgstr "Välj"
+
+msgid "Separated"
+msgstr "Separerad"
+
+msgid "Server address"
+msgstr "Serveradress"
+
+msgid "Server update"
+msgstr "Serveruppdatering"
+
+msgid "Set"
+msgstr "Ange"
+
+msgid "Set it up"
+msgstr "Konfigurera"
+
+msgid "Set now"
+msgstr "Inställt nu"
+
+msgid "Set up"
+msgstr "Konfigurera"
+
+msgid "Setting"
+msgstr "Inställning"
+
+msgid "Settings"
+msgstr "Inställningar"
+
+msgid "Share"
+msgstr "Dela"
+
+msgid "Share links"
+msgstr "Delningslänkar"
+
+msgid "Shared"
+msgstr "Delad"
+
+msgid "Sharing"
+msgstr "Delning"
+
+msgid "Show"
+msgstr "Visa"
+
+msgid "Show everything"
+msgstr "Visa allt"
+
+msgid "Show more"
+msgstr "Visa mer"
+
+msgid "Show or hide the remote"
+msgstr "Visa eller dölj fjärrkontrollen"
+
+msgid "Shown"
+msgstr "Visas"
+
+msgid "Shows"
+msgstr "Serier"
+
+msgid "Shuffle"
+msgstr "Blanda"
+
+msgid "Side by side"
+msgstr "Sida vid sida"
+
+msgid "Side menu"
+msgstr "Sidomeny"
+
+msgid "Sidebar"
+msgstr "Sidofält"
+
+msgid "Sign in"
+msgstr "Logga in"
+
+msgid "Sign in with your phone"
+msgstr "Logga in med din telefon"
+
+msgid "Sign it in"
+msgstr "Logga in den"
+
+msgid "Sign it in as"
+msgstr "Logga in den som"
+
+msgid "Sign out"
+msgstr "Logga ut"
+
+msgid "Sign-in"
+msgstr "Inloggning"
+
+msgid "Sign-in and security"
+msgstr "Inloggning och säkerhet"
+
+msgid "Signed in"
+msgstr "Inloggad"
+
+msgid "Signing in"
+msgstr "Loggar in"
+
+msgid "Simple"
+msgstr "Enkel"
+
+msgid "Size"
+msgstr "Storlek"
+
+msgid "Skip"
+msgstr "Hoppa över"
+
+msgid "Skip by itself"
+msgstr "Hoppa över av sig själv"
+
+msgid "Skip credits"
+msgstr "Hoppa över eftertexter"
+
+msgid "Skipped"
+msgstr "Hoppades över"
+
+msgid "Skipping"
+msgstr "Hoppar över"
+
+msgid "Sleep timer"
+msgstr "Insomningstimer"
+
+msgid "Slower or faster"
+msgstr "Långsammare eller snabbare"
+
+msgid "Small"
+msgstr "Liten"
+
+msgid "Smaller"
+msgstr "Mindre"
+
+msgid "Smaller preview"
+msgstr "Mindre förhandsvisning"
+
+msgid "Something went wrong."
+msgstr "Något gick fel."
+
+msgid "Something you can't see"
+msgstr "Något du inte kan se"
+
+msgid "Song"
+msgstr "Låt"
+
+msgid "Sound"
+msgstr "Ljud"
+
+msgid "Sound off"
+msgstr "Ljud av"
+
+msgid "Sound on"
+msgstr "Ljud på"
+
+msgid "Space"
+msgstr "Mellanslag"
+
+msgid "Space or K"
+msgstr "Mellanslag eller K"
+
+msgid "Spacious"
+msgstr "Rymligt"
+
+msgid "Speed"
+msgstr "Hastighet"
+
+msgid "Square"
+msgstr "Kvadrat"
+
+msgid "Stack"
+msgstr "Stapel"
+
+msgid "Star"
+msgstr "Stjärna"
+
+msgid "Start"
+msgstr "Starta"
+
+msgid "Start a listening party"
+msgstr "Starta en lyssnarfest"
+
+msgid "Start a station from this song"
+msgstr "Starta en station från den här låten"
+
+msgid "Start a watch party"
+msgstr "Starta en tittarfest"
+
+msgid "Start again"
+msgstr "Börja om"
+
+msgid "Start early"
+msgstr "Börja tidigare"
+
+msgid "Start over"
+msgstr "Börja om"
+
+msgid "Stop"
+msgstr "Stoppa"
+
+msgid "Streaming"
+msgstr "Strömning"
+
+msgid "Strong language"
+msgstr "Grovt språk"
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "Subtitle size"
+msgstr "Textstorlek"
+
+msgid "Subtitles"
+msgstr "Undertexter"
+
+msgid "Sun"
+msgstr "Sol"
+
+msgid "Switch profile"
+msgstr "Byt profil"
+
+msgid "TV guide"
+msgstr "Tv-guide"
+
+msgid "TV mode"
+msgstr "Tv-läge"
+
+msgid "TV shows"
+msgstr "Tv-serier"
+
+msgid "Tablet"
+msgstr "Surfplatta"
+
+msgid "Tabs"
+msgstr "Flikar"
+
+msgid "Tags"
+msgstr "Taggar"
+
+msgid "Take all back"
+msgstr "Ta tillbaka allt"
+
+msgid "Taken"
+msgstr "Tagen"
+
+msgid "Taken back"
+msgstr "Tillbakatagen"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Tar bort muller och andning under detta"
+
+msgid "Teal"
+msgstr "Blågrön"
+
+msgid "Technical details"
+msgstr "Tekniska detaljer"
+
+msgid "That didn't work"
+msgstr "Det fungerade inte"
+
+msgid "That didn’t work."
+msgstr "Det fungerade inte."
+
+msgid "That password isn't right."
+msgstr "Lösenordet är fel."
+
+msgid "The look's own"
+msgstr "Stilens eget"
+
+msgid "The low end of the music"
+msgstr "Musikens bas"
+
+msgid "The low end of the voice"
+msgstr "Röstens djup"
+
+msgid "The parents' PIN"
+msgstr "Föräldrarnas PIN-kod"
+
+msgid "The sound of a room"
+msgstr "Ljudet av ett rum"
+
+msgid "The top of the music"
+msgstr "Musikens diskant"
+
+msgid "Their password"
+msgstr "Deras lösenord"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Themes"
+msgstr "Teman"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Den här appen ansluter till en server som dess ägare driver. Det som finns på den servern är ägarens, inte WittyMediaServer-projektets: projektet, dess bidragsgivare och anknutna parter tillhandahåller, lagrar, godkänner eller kontrollerar det inte."
+
+msgid "This device"
+msgstr "Den här enheten"
+
+msgid "This device can't do that."
+msgstr "Den här enheten kan inte göra det."
+
+msgid "This disc"
+msgstr "Den här skivan"
+
+msgid "This disc has no menus"
+msgstr "Den här skivan har inga menyer"
+
+msgid "This list"
+msgstr "Den här listan"
+
+msgid "This page"
+msgstr "Den här sidan"
+
+msgid "This server"
+msgstr "Den här servern"
+
+msgid "This song has no words"
+msgstr "Den här låten har ingen text"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Title menu"
+msgstr "Titelmeny"
+
+msgid "Titles"
+msgstr "Titlar"
+
+msgid "Today"
+msgstr "I dag"
+
+msgid "Top"
+msgstr "Överst"
+
+msgid "Top menu"
+msgstr "Huvudmeny"
+
+msgid "Top rated"
+msgstr "Högst betyg"
+
+msgid "Track"
+msgstr "Spår"
+
+msgid "Transcoding"
+msgstr "Omkodar"
+
+msgid "Treble"
+msgstr "Diskant"
+
+msgid "Tree"
+msgstr "Träd"
+
+msgid "Try again"
+msgstr "Försök igen"
+
+msgid "Tuning…"
+msgstr "Ställer in …"
+
+msgid "Turn it off"
+msgstr "Stäng av den"
+
+msgid "Turn off"
+msgstr "Stäng av"
+
+msgid "Turn on"
+msgstr "Slå på"
+
+msgid "Two-step sign-in"
+msgstr "Tvåstegsinloggning"
+
+msgid "Two-tone"
+msgstr "Tvåfärgad"
+
+msgid "Type the code from your authenticator app."
+msgstr "Skriv koden från din autentiseringsapp."
+
+msgid "Type your password."
+msgstr "Skriv ditt lösenord."
+
+msgid "Typewriter"
+msgstr "Skrivmaskin"
+
+msgid "Under More"
+msgstr "Under Mer"
+
+msgid "Undo"
+msgstr "Ångra"
+
+msgid "Undo changes"
+msgstr "Ångra ändringar"
+
+msgid "Undo the last one"
+msgstr "Ångra den senaste"
+
+msgid "Undone"
+msgstr "Ångrat"
+
+msgid "Up"
+msgstr "Upp"
+
+msgid "Up next"
+msgstr "Härnäst"
+
+msgid "Up one folder"
+msgstr "Upp en mapp"
+
+msgid "Update now"
+msgstr "Uppdatera nu"
+
+msgid "Updates"
+msgstr "Uppdateringar"
+
+msgid "Use a password instead"
+msgstr "Använd ett lösenord i stället"
+
+msgid "Use another account"
+msgstr "Logga in med ett annat konto"
+
+msgid "Use it"
+msgstr "Använd"
+
+msgid "Use this"
+msgstr "Använd det här"
+
+msgid "Use this folder"
+msgstr "Använd den här mappen"
+
+msgid "Use this gradient"
+msgstr "Använd den här toningen"
+
+msgid "Video version"
+msgstr "Videoversion"
+
+msgid "Videos"
+msgstr "Videor"
+
+msgid "View"
+msgstr "Vy"
+
+msgid "Viewing settings"
+msgstr "Visningsinställningar"
+
+msgid "Violence"
+msgstr "Våld"
+
+msgid "Visualizer"
+msgstr "Visualisering"
+
+msgid "Voice"
+msgstr "Röst"
+
+msgid "Voice dynamics and place"
+msgstr "Röstens dynamik och placering"
+
+msgid "Voice echo and reverb"
+msgstr "Eko och efterklang på rösten"
+
+msgid "Voice tone"
+msgstr "Röstens klang"
+
+msgid "Volume"
+msgstr "Volym"
+
+msgid "Volume leveling"
+msgstr "Volymutjämning"
+
+msgid "Volume up or down"
+msgstr "Volym upp eller ned"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Vänta på alla när någons video hackar"
+
+msgid "Waiting"
+msgstr "Väntar"
+
+msgid "Waiting for the server"
+msgstr "Väntar på servern"
+
+msgid "Warmth"
+msgstr "Värme"
+
+msgid "Watch"
+msgstr "Titta"
+
+msgid "Watch from the start"
+msgstr "Titta från början"
+
+msgid "Watch parties"
+msgstr "Tittarfester"
+
+msgid "Watch party"
+msgstr "Tittarfest"
+
+msgid "Watch the video"
+msgstr "Titta på videon"
+
+msgid "Web address"
+msgstr "Webbadress"
+
+msgid "Welcome"
+msgstr "Välkommen"
+
+msgid "What they can do"
+msgstr "Vad de kan göra"
+
+msgid "What they see"
+msgstr "Vad de ser"
+
+msgid "What you change there applies on this TV too."
+msgstr "Det du ändrar där gäller även på den här tv:n."
+
+msgid "Where it is"
+msgstr "Var den finns"
+
+msgid "Which channels"
+msgstr "Vilka kanaler"
+
+msgid "White"
+msgstr "Vit"
+
+msgid "Who sees it"
+msgstr "Vem som ser den"
+
+msgid "Who's watching?"
+msgstr "Vem tittar?"
+
+msgid "Words"
+msgstr "Text"
+
+msgid "Words on the accent"
+msgstr "Ord på accentfärgen"
+
+msgid "Working…"
+msgstr "Arbetar…"
+
+msgid "Year"
+msgstr "År"
+
+msgid "Yellow"
+msgstr "Gul"
+
+msgid "Yes"
+msgstr "Ja"
+
+msgid "You"
+msgstr "Du"
+
+msgid "Your device"
+msgstr "Din enhet"
+
+msgid "Your devices"
+msgstr "Dina enheter"
+
+msgid "Your links"
+msgstr "Dina länkar"
+
+msgid "Your own"
+msgstr "Egen"
+
+msgid "Your own badge is one or two characters."
+msgstr "Din egen bricka är ett eller två tecken."
+
+msgid "Your own settings"
+msgstr "Dina egna inställningar"
+
+msgid "Your password"
+msgstr "Ditt lösenord"
+
+msgid "Zoom"
+msgstr "Zooma"

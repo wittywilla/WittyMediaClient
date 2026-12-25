@@ -1,0 +1,2202 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fi\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Portti on luku väliltä 1–65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Toinen, hieman jäljessä tuleva laulu täyteläisempään ääneen"
+
+msgid "About"
+msgstr "Tietoja"
+
+msgid "Above the timeline"
+msgstr "Aikajanan yläpuolella"
+
+msgid "Accent"
+msgstr "Korostus"
+
+msgid "Accent, pointed at"
+msgstr "Korostusväri osoitettuna"
+
+msgid "Accept"
+msgstr "Hyväksy"
+
+msgid "Activity"
+msgstr "Toiminta"
+
+msgid "Activity settings"
+msgstr "Toiminnan asetukset"
+
+msgid "Add"
+msgstr "Lisää"
+
+msgid "Add a line"
+msgstr "Lisää rivi"
+
+msgid "Add a profile"
+msgstr "Lisää profiili"
+
+msgid "Add one"
+msgstr "Lisää yksi"
+
+msgid "Add to Watch later"
+msgstr "Lisää Katso myöhemmin -listaan"
+
+msgid "Add to a playlist"
+msgstr "Lisää soittolistaan"
+
+msgid "Add to favorites"
+msgstr "Lisää suosikkeihin"
+
+msgid "Added"
+msgstr "Lisätty"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Mukautuu yhteyteesi ja asetuksiisi"
+
+msgid "Administrator"
+msgstr "Ylläpitäjä"
+
+msgid "Adult"
+msgstr "Aikuinen"
+
+msgid "Advanced"
+msgstr "Lisäasetukset"
+
+msgid "Advanced…"
+msgstr "Lisäasetukset…"
+
+msgid "After this song"
+msgstr "Tämän kappaleen jälkeen"
+
+msgid "Air"
+msgstr "Ilmavuus"
+
+msgid "Album"
+msgstr "Albumi"
+
+msgid "Album art"
+msgstr "Albumin kansikuva"
+
+msgid "Albums"
+msgstr "Albumit"
+
+msgid "All"
+msgstr "Kaikki"
+
+msgid "All channels"
+msgstr "Kaikki kanavat"
+
+msgid "All of them"
+msgstr "Kaikki"
+
+msgid "Always allow"
+msgstr "Salli aina"
+
+msgid "Always on"
+msgstr "Aina päällä"
+
+msgid "Amber"
+msgstr "Meripihka"
+
+msgid "Angle"
+msgstr "Kulma"
+
+msgid "Arrange the menu"
+msgstr "Järjestä valikko"
+
+msgid "Artist"
+msgstr "Artisti"
+
+msgid "As recorded"
+msgstr "Kuten äänitetty"
+
+msgid "Ask a parent"
+msgstr "Kysy vanhemmalta"
+
+msgid "At home"
+msgstr "Kotona"
+
+msgid "At the end"
+msgstr "Loppuun"
+
+msgid "Audio"
+msgstr "Ääni"
+
+msgid "Audio & language"
+msgstr "Ääni ja kieli"
+
+msgid "Audio and language"
+msgstr "Ääni ja kieli"
+
+msgid "Audio description"
+msgstr "Kuvailutulkkaus"
+
+msgid "Audiobooks"
+msgstr "Äänikirjat"
+
+msgid "Auto"
+msgstr "Automaattinen"
+
+msgid "Automatic"
+msgstr "Automaattinen"
+
+msgid "Away"
+msgstr "Poissa"
+
+msgid "Away from home"
+msgstr "Kodin ulkopuolella"
+
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Back 10 seconds"
+msgstr "10 sekuntia taaksepäin"
+
+msgid "Back 15 seconds"
+msgstr "15 sekuntia taaksepäin"
+
+msgid "Back to home"
+msgstr "Takaisin etusivulle"
+
+msgid "Back to library"
+msgstr "Takaisin kirjastoon"
+
+msgid "Back to live"
+msgstr "Takaisin suoraan lähetykseen"
+
+msgid "Back to the guide"
+msgstr "Takaisin oppaaseen"
+
+msgid "Background"
+msgstr "Tausta"
+
+msgid "Balanced"
+msgstr "Tasapainoinen"
+
+msgid "Bars"
+msgstr "Palkit"
+
+msgid "Bass"
+msgstr "Basso"
+
+msgid "Behind the player"
+msgstr "Soittimen takana"
+
+msgid "Below the timeline"
+msgstr "Aikajanan alapuolella"
+
+msgid "Black"
+msgstr "Musta"
+
+msgid "Blue"
+msgstr "Sininen"
+
+msgid "Bolt"
+msgstr "Salama"
+
+msgid "Book"
+msgstr "Kirja"
+
+msgid "Bookmarks"
+msgstr "Kirjanmerkit"
+
+msgid "Books"
+msgstr "Kirjat"
+
+msgid "Brightness and breath on top"
+msgstr "Kirkkautta ja hengitystä pintaan"
+
+msgid "Brings the words forward"
+msgstr "Tuo sanat esiin"
+
+msgid "Button"
+msgstr "Painike"
+
+msgid "Buttons"
+msgstr "Painikkeet"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Can't reach the server"
+msgstr "Palvelimeen ei saada yhteyttä"
+
+msgid "Cancel"
+msgstr "Peruuta"
+
+msgid "Canceled"
+msgstr "Peruttu"
+
+msgid "Canvas video"
+msgstr "Canvas-video"
+
+msgid "Can’t reach the server"
+msgstr "Palvelimeen ei saada yhteyttä"
+
+msgid "Card"
+msgstr "Kortti"
+
+msgid "Cards and fields"
+msgstr "Kortit ja kentät"
+
+msgid "Cassette"
+msgstr "Kasetti"
+
+msgid "Center"
+msgstr "Keskellä"
+
+msgid "Change"
+msgstr "Vaihda"
+
+msgid "Change password"
+msgstr "Vaihda salasana"
+
+msgid "Change server"
+msgstr "Vaihda palvelinta"
+
+msgid "Change the port"
+msgstr "Vaihda portti"
+
+msgid "Channel"
+msgstr "Kanava"
+
+msgid "Channel down"
+msgstr "Kanava alas"
+
+msgid "Channel up"
+msgstr "Kanava ylös"
+
+msgid "Channels"
+msgstr "Kanavat"
+
+msgid "Chapter marks"
+msgstr "Lukumerkit"
+
+msgid "Chapters"
+msgstr "Luvut"
+
+msgid "Check"
+msgstr "Tarkista"
+
+msgid "Check again"
+msgstr "Tarkista uudelleen"
+
+msgid "Check now"
+msgstr "Tarkista nyt"
+
+msgid "Checking"
+msgstr "Tarkistetaan"
+
+msgid "Checking…"
+msgstr "Tarkistetaan…"
+
+msgid "Choices"
+msgstr "Valinnat"
+
+msgid "Choose"
+msgstr "Valitse"
+
+msgid "Choose a file"
+msgstr "Valitse tiedosto"
+
+msgid "Choose a layout"
+msgstr "Valitse asettelu"
+
+msgid "Choose subtitles"
+msgstr "Valitse tekstitys"
+
+msgid "Choose your language"
+msgstr "Valitse kielesi"
+
+msgid "Circle"
+msgstr "Ympyrä"
+
+msgid "Classic"
+msgstr "Klassinen"
+
+msgid "Clear"
+msgstr "Tyhjennä"
+
+msgid "Clear the search"
+msgstr "Tyhjennä haku"
+
+msgid "Clear what's to come"
+msgstr "Tyhjennä tulevat"
+
+msgid "Close"
+msgstr "Sulje"
+
+msgid "Close a window, or shrink the player"
+msgstr "Sulje ikkuna tai pienennä soitin"
+
+msgid "Close quality"
+msgstr "Sulje laatu"
+
+msgid "Code"
+msgstr "Koodi"
+
+msgid "Collections"
+msgstr "Kokoelmat"
+
+msgid "Color"
+msgstr "Väri"
+
+msgid "Colors"
+msgstr "Värit"
+
+msgid "Comfortable"
+msgstr "Väljä"
+
+msgid "Comments"
+msgstr "Kommentit"
+
+msgid "Compact"
+msgstr "Tiivis"
+
+msgid "Compression"
+msgstr "Kompressio"
+
+msgid "Confirm"
+msgstr "Vahvista"
+
+msgid "Connect"
+msgstr "Yhdistä"
+
+msgid "Connect a device"
+msgstr "Yhdistä laite"
+
+msgid "Connected"
+msgstr "Yhdistetty"
+
+msgid "Connected through a relay"
+msgstr "Yhdistetty välittimen kautta"
+
+msgid "Connecting…"
+msgstr "Yhdistetään…"
+
+msgid "Console"
+msgstr "Konsoli"
+
+msgid "Content filters"
+msgstr "Sisältösuodattimet"
+
+msgid "Continue"
+msgstr "Jatka"
+
+msgid "Control"
+msgstr "Ohjaus"
+
+msgid "Controller"
+msgstr "Peliohjain"
+
+msgid "Controllers"
+msgstr "Ohjaimet"
+
+msgid "Controls"
+msgstr "Säätimet"
+
+msgid "Copied"
+msgstr "Kopioitu"
+
+msgid "Copies for your devices"
+msgstr "Kopiot laitteillesi"
+
+msgid "Copy"
+msgstr "Kopioi"
+
+msgid "Copy details"
+msgstr "Kopioi tiedot"
+
+msgid "Copy the code"
+msgstr "Kopioi koodi"
+
+msgid "Corners"
+msgstr "Kulmat"
+
+msgid "Cover"
+msgstr "Kansi"
+
+msgid "Covers"
+msgstr "Kannet"
+
+msgid "Crash report"
+msgstr "Kaatumisraportti"
+
+msgid "Crash reports"
+msgstr "Kaatumisraportit"
+
+msgid "Crossfade"
+msgstr "Ristihäivytys"
+
+msgid "Crown"
+msgstr "Kruunu"
+
+msgid "Current password"
+msgstr "Nykyinen salasana"
+
+msgid "Customize"
+msgstr "Mukauta"
+
+msgid "Customize this page"
+msgstr "Mukauta tätä sivua"
+
+msgid "Dark"
+msgstr "Tumma"
+
+msgid "Decline"
+msgstr "Hylkää"
+
+msgid "Delete"
+msgstr "Poista"
+
+msgid "Delete it"
+msgstr "Poista se"
+
+msgid "Details"
+msgstr "Tiedot"
+
+msgid "Details of what’s playing"
+msgstr "Toistettavan tiedot"
+
+msgid "Device"
+msgstr "Laite"
+
+msgid "Diamond"
+msgstr "Timantti"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Hiljentää musiikkia siltä kohdalta, jossa laulu on, jotta laulu kuuluu"
+
+msgid "Direct play"
+msgstr "Suora toisto"
+
+msgid "Disc"
+msgstr "Levy"
+
+msgid "Disc menu"
+msgstr "Levyvalikko"
+
+msgid "Disc remote"
+msgstr "Levyn kaukosäädin"
+
+msgid "Discrimination"
+msgstr "Syrjintä"
+
+msgid "Discs"
+msgstr "Levyt"
+
+msgid "Dismiss"
+msgstr "Sulje"
+
+msgid "Dock"
+msgstr "Telakka"
+
+msgid "Documents"
+msgstr "Tiedostot"
+
+msgid "Done"
+msgstr "Valmis"
+
+msgid "Doubling"
+msgstr "Tuplaus"
+
+msgid "Down"
+msgstr "Alas"
+
+msgid "Download"
+msgstr "Lataa"
+
+msgid "Downloads"
+msgstr "Lataukset"
+
+msgid "Drama"
+msgstr "Draama"
+
+msgid "Drift"
+msgstr "Ajelehdinta"
+
+msgid "Drugs"
+msgstr "Huumeet"
+
+msgid "Each song the same"
+msgstr "Jokainen kappale samoin"
+
+msgid "Earlier"
+msgstr "Aiemmin"
+
+msgid "Echo"
+msgstr "Kaiku"
+
+msgid "Echo repeats"
+msgstr "Kaiun toistot"
+
+msgid "Echo time"
+msgstr "Kaiun viive"
+
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgid "Eject"
+msgstr "Poista levy"
+
+msgid "Empty"
+msgstr "Tyhjä"
+
+msgid "End party"
+msgstr "Lopeta yhteistoisto"
+
+msgid "End party for everyone"
+msgstr "Lopeta yhteistoisto kaikilta"
+
+msgid "English"
+msgstr "Englanti"
+
+msgid "Episode"
+msgstr "Jakso"
+
+msgid "Errors"
+msgstr "Virheet"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Tasoittaa kovat ja hiljaiset kohdat"
+
+msgid "Every library"
+msgstr "Kaikki kirjastot"
+
+msgid "Everyone"
+msgstr "Kaikki"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Kaikki voivat toistaa, tauottaa ja siirtyä"
+
+msgid "Everything"
+msgstr "Kaikki"
+
+msgid "Everything else"
+msgstr "Kaikki muu"
+
+msgid "Failed"
+msgstr "Epäonnistui"
+
+msgid "Favorite"
+msgstr "Suosikki"
+
+msgid "Favorites"
+msgstr "Suosikit"
+
+msgid "Female vocal, high"
+msgstr "Naisääni, korkea"
+
+msgid "Female vocal, low"
+msgstr "Naisääni, matala"
+
+msgid "Female vocal, medium"
+msgstr "Naisääni, keski"
+
+msgid "File"
+msgstr "Tiedosto"
+
+msgid "Files"
+msgstr "Tiedostot"
+
+msgid "Fill the screen"
+msgstr "Täytä näyttö"
+
+msgid "Find"
+msgstr "Etsi"
+
+msgid "Fit"
+msgstr "Sovita"
+
+msgid "Flashing lights"
+msgstr "Vilkkuvat valot"
+
+msgid "Floating"
+msgstr "Kelluva"
+
+msgid "Flower"
+msgstr "Kukka"
+
+msgid "Folder"
+msgstr "Kansio"
+
+msgid "Folders"
+msgstr "Kansiot"
+
+msgid "Follow along"
+msgstr "Seuraa mukana"
+
+msgid "Follow the server"
+msgstr "Seuraa palvelinta"
+
+msgid "Follows the theme"
+msgstr "Seuraa teemaa"
+
+msgid "For everyone"
+msgstr "Kaikille"
+
+msgid "Forced"
+msgstr "Pakotettu"
+
+msgid "Forgotten password?"
+msgstr "Unohditko salasanasi?"
+
+msgid "Forward 30 seconds"
+msgstr "30 sekuntia eteenpäin"
+
+msgid "Frame"
+msgstr "Ruutu"
+
+msgid "Free to choose"
+msgstr "Vapaasti valittavissa"
+
+msgid "Frightening scenes"
+msgstr "Pelottavat kohtaukset"
+
+msgid "From"
+msgstr "Mistä"
+
+msgid "From a small room to a hall"
+msgstr "Pienestä huoneesta saliin"
+
+msgid "From the start"
+msgstr "Alusta"
+
+msgid "Full guide"
+msgstr "Koko opas"
+
+msgid "Full quality"
+msgstr "Täysi laatu"
+
+msgid "Full screen"
+msgstr "Koko näyttö"
+
+msgid "Fullscreen"
+msgstr "Koko näyttö"
+
+msgid "Game"
+msgstr "Peli"
+
+msgid "Gamepad"
+msgstr "Peliohjain"
+
+msgid "Games"
+msgstr "Pelit"
+
+msgid "Genres"
+msgstr "Lajityypit"
+
+msgid "Genres and tags"
+msgstr "Lajityypit ja tunnisteet"
+
+msgid "Get a new code"
+msgstr "Hae uusi koodi"
+
+msgid "Go back in"
+msgstr "Palaa sisään"
+
+msgid "Go to album"
+msgstr "Siirry albumiin"
+
+msgid "Go to artist"
+msgstr "Siirry artistiin"
+
+msgid "Green"
+msgstr "Vihreä"
+
+msgid "Grid"
+msgstr "Ruudukko"
+
+msgid "Guest"
+msgstr "Vieras"
+
+msgid "Guide"
+msgstr "Opas"
+
+msgid "Heart"
+msgstr "Sydän"
+
+msgid "Help"
+msgstr "Ohje"
+
+msgid "Hidden"
+msgstr "Piilotettu"
+
+msgid "Hide"
+msgstr "Piilota"
+
+msgid "Hide controls after"
+msgstr "Piilota säätimet ajan kuluttua"
+
+msgid "Hide the controls after"
+msgstr "Piilota säätimet, kun on kulunut"
+
+msgid "Hints"
+msgstr "Vihjeet"
+
+msgid "History"
+msgstr "Historia"
+
+msgid "Hold OK"
+msgstr "Pidä OK painettuna"
+
+msgid "Home"
+msgstr "Etusivu"
+
+msgid "Home and End"
+msgstr "Home ja End"
+
+msgid "How"
+msgstr "Miten"
+
+msgid "How it looks"
+msgstr "Miltä se näyttää"
+
+msgid "How long before it comes back"
+msgstr "Kuinka pian se palaa"
+
+msgid "How loud the echo is"
+msgstr "Kuinka kova kaiku on"
+
+msgid "How much each echo echoes again"
+msgstr "Kuinka paljon kukin kaiku kaikuu uudelleen"
+
+msgid "How this is playing"
+msgstr "Näin tätä toistetaan"
+
+msgid "How to update"
+msgstr "Miten päivitetään"
+
+msgid "Huge"
+msgstr "Valtava"
+
+msgid "I've saved them"
+msgstr "Olen tallentanut ne"
+
+msgid "Import"
+msgstr "Tuo"
+
+msgid "In the menu"
+msgstr "Valikossa"
+
+msgid "In the middle"
+msgstr "Keskellä"
+
+msgid "Info"
+msgstr "Tiedot"
+
+msgid "Initials"
+msgstr "Nimikirjaimet"
+
+msgid "Intro"
+msgstr "Alkutunnus"
+
+msgid "Invite"
+msgstr "Kutsu"
+
+msgid "Invite someone"
+msgstr "Kutsu joku"
+
+msgid "Invited"
+msgstr "Kutsuttu"
+
+msgid "Japanese"
+msgstr "Japani"
+
+msgid "Join"
+msgstr "Liity"
+
+msgid "Join with a code"
+msgstr "Liity koodilla"
+
+msgid "Just now"
+msgstr "Juuri nyt"
+
+msgid "Keep it"
+msgstr "Säilytä"
+
+msgid "Keep watching"
+msgstr "Jatka katselua"
+
+msgid "Key"
+msgstr "Avain"
+
+msgid "Keyboard"
+msgstr "Näppäimistö"
+
+msgid "Keyboard shortcuts"
+msgstr "Pikanäppäimet"
+
+msgid "Keys"
+msgstr "Näppäimet"
+
+msgid "Kids"
+msgstr "Lapset"
+
+msgid "Kids profiles"
+msgstr "Lasten profiilit"
+
+msgid "Kind of profile"
+msgstr "Profiilin tyyppi"
+
+msgid "LOADING"
+msgstr "LADATAAN"
+
+msgid "Language"
+msgstr "Kieli"
+
+msgid "Large"
+msgstr "Suuri"
+
+msgid "Larger"
+msgstr "Suurempi"
+
+msgid "Larger preview"
+msgstr "Suurempi esikatselu"
+
+msgid "Last channel"
+msgstr "Edellinen kanava"
+
+msgid "Later"
+msgstr "Myöhemmin"
+
+msgid "Layout"
+msgstr "Asettelu"
+
+msgid "Leave"
+msgstr "Poistu"
+
+msgid "Leave TV mode"
+msgstr "Poistu TV-tilasta"
+
+msgid "Leave full screen"
+msgstr "Poistu koko näytöstä"
+
+msgid "Left"
+msgstr "Vasen"
+
+msgid "Left or right of center"
+msgstr "Vasemmalle tai oikealle keskeltä"
+
+msgid "Legal notice"
+msgstr "Oikeudellinen huomautus"
+
+msgid "Less"
+msgstr "Vähemmän"
+
+msgid "Let other devices play here"
+msgstr "Salli muiden laitteiden toistaa täällä"
+
+msgid "Letters"
+msgstr "Kirjaimet"
+
+msgid "Libraries"
+msgstr "Kirjastot"
+
+msgid "Library"
+msgstr "Kirjasto"
+
+msgid "Library health"
+msgstr "Kirjaston kunto"
+
+msgid "Light"
+msgstr "Vaalea"
+
+msgid "Like"
+msgstr "Tykkää"
+
+msgid "Liked"
+msgstr "Tykätyt"
+
+msgid "Limits"
+msgstr "Rajoitukset"
+
+msgid "Link"
+msgstr "Linkki"
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Listening"
+msgstr "Kuuntelu"
+
+msgid "Live TV"
+msgstr "Suora TV"
+
+msgid "Load state"
+msgstr "Lataa tila"
+
+msgid "Loading"
+msgstr "Ladataan"
+
+msgid "Loading…"
+msgstr "Ladataan…"
+
+msgid "Look"
+msgstr "Ulkoasu"
+
+msgid "Looking for the words…"
+msgstr "Etsitään sanoja…"
+
+msgid "Looking…"
+msgstr "Etsitään…"
+
+msgid "Low cut"
+msgstr "Matalien leikkaus"
+
+msgid "Low vocal, high"
+msgstr "Matala ääni, korkea"
+
+msgid "Low vocal, low"
+msgstr "Matala ääni, matala"
+
+msgid "Low vocal, medium"
+msgstr "Matala ääni, keski"
+
+msgid "Lyrics"
+msgstr "Sanoitukset"
+
+msgid "Lyrics and karaoke"
+msgstr "Sanoitukset ja karaoke"
+
+msgid "Made for you"
+msgstr "Sinulle tehty"
+
+msgid "Main"
+msgstr "Pää"
+
+msgid "Make a link"
+msgstr "Luo linkki"
+
+msgid "Make host"
+msgstr "Tee isännäksi"
+
+msgid "Mark as not watched"
+msgstr "Merkitse katsomattomaksi"
+
+msgid "Mark as watched"
+msgstr "Merkitse katsotuksi"
+
+msgid "May"
+msgstr "touko"
+
+msgid "Medium"
+msgstr "Keskikokoinen"
+
+msgid "Menu"
+msgstr "Valikko"
+
+msgid "Menus and panels"
+msgstr "Valikot ja paneelit"
+
+msgid "Messages"
+msgstr "Viestit"
+
+msgid "Mid-range vocal, high"
+msgstr "Keskiääni, korkea"
+
+msgid "Mid-range vocal, low"
+msgstr "Keskiääni, matala"
+
+msgid "Mid-range vocal, medium"
+msgstr "Keskiääni, keski"
+
+msgid "Mini guide"
+msgstr "Miniopas"
+
+msgid "Mini player"
+msgstr "Minisoitin"
+
+msgid "Mix"
+msgstr "Miksaus"
+
+msgid "Module protection"
+msgstr "Moduulien suojaus"
+
+msgid "Modules"
+msgstr "Moduulit"
+
+msgid "Moon"
+msgstr "Kuu"
+
+msgid "More"
+msgstr "Lisää"
+
+msgid "More info"
+msgstr "Lisätietoja"
+
+msgid "Most played"
+msgstr "Eniten toistetut"
+
+msgid "Move here"
+msgstr "Siirrä tänne"
+
+msgid "Move it"
+msgstr "Siirrä se"
+
+msgid "Movie"
+msgstr "Elokuva"
+
+msgid "Movies"
+msgstr "Elokuvat"
+
+msgid "Music"
+msgstr "Musiikki"
+
+msgid "Mute"
+msgstr "Mykistä"
+
+msgid "Mute or unmute"
+msgstr "Mykistä tai poista mykistys"
+
+msgid "Name"
+msgstr "Nimi"
+
+msgid "Name (optional)"
+msgstr "Nimi (valinnainen)"
+
+msgid "Name and logo"
+msgstr "Nimi ja logo"
+
+msgid "Name and username"
+msgstr "Nimi ja käyttäjänimi"
+
+msgid "Name to sign in with"
+msgstr "Nimi, jolla kirjaudut"
+
+msgid "Needs a look"
+msgstr "Vaatii tarkistusta"
+
+msgid "Network"
+msgstr "Verkko"
+
+msgid "Never"
+msgstr "Ei koskaan"
+
+msgid "New"
+msgstr "Uusi"
+
+msgid "New album"
+msgstr "Uusi albumi"
+
+msgid "New here"
+msgstr "Uutta täällä"
+
+msgid "New password"
+msgstr "Uusi salasana"
+
+msgid "New playlist"
+msgstr "Uusi soittolista"
+
+msgid "New sign-ins"
+msgstr "Uudet kirjautumiset"
+
+msgid "New titles"
+msgstr "Uudet nimikkeet"
+
+msgid "Next"
+msgstr "Seuraava"
+
+msgid "Next channel"
+msgstr "Seuraava kanava"
+
+msgid "Next chapter"
+msgstr "Seuraava luku"
+
+msgid "Next episode"
+msgstr "Seuraava jakso"
+
+msgid "Next line"
+msgstr "Seuraava rivi"
+
+msgid "No"
+msgstr "Ei"
+
+msgid "No age limit"
+msgstr "Ei ikärajaa"
+
+msgid "No language found"
+msgstr "Kieltä ei löytynyt"
+
+msgid "No limit"
+msgstr "Ei rajaa"
+
+msgid "None"
+msgstr "Ei mitään"
+
+msgid "Normal"
+msgstr "Normaali"
+
+msgid "Not before"
+msgstr "Ei ennen"
+
+msgid "Not connected"
+msgstr "Ei yhdistetty"
+
+msgid "Not known"
+msgstr "Ei tiedossa"
+
+msgid "Not now"
+msgstr "Ei nyt"
+
+msgid "Not set"
+msgstr "Ei asetettu"
+
+msgid "Note"
+msgstr "Huomautus"
+
+msgid "Notes"
+msgstr "Muistiinpanot"
+
+msgid "Nothing"
+msgstr "Ei mitään"
+
+msgid "Nothing is playing there."
+msgstr "Siellä ei toisteta mitään."
+
+msgid "Nothing playing"
+msgstr "Mitään ei toisteta"
+
+msgid "Notifications"
+msgstr "Ilmoitukset"
+
+msgid "Now"
+msgstr "Nyt"
+
+msgid "Now playing"
+msgstr "Nyt toistetaan"
+
+msgid "Nudity"
+msgstr "Alastomuus"
+
+msgid "Numbers"
+msgstr "Numerot"
+
+msgid "Off"
+msgstr "Pois"
+
+msgid "On"
+msgstr "Päällä"
+
+msgid "On a computer"
+msgstr "Tietokoneella"
+
+msgid "On this device"
+msgstr "Tällä laitteella"
+
+msgid "Only the host controls this watch party."
+msgstr "Vain isäntä ohjaa tätä yhteiskatselua."
+
+msgid "Open"
+msgstr "Avaa"
+
+msgid "Open settings"
+msgstr "Avaa asetukset"
+
+msgid "Options"
+msgstr "Valinnat"
+
+msgid "Orange"
+msgstr "Oranssi"
+
+msgid "Order"
+msgstr "Järjestys"
+
+msgid "Original"
+msgstr "Alkuperäinen"
+
+msgid "Other languages"
+msgstr "Muut kielet"
+
+msgid "Other versions"
+msgstr "Muut versiot"
+
+msgid "Other ways to sign in"
+msgstr "Muut tavat kirjautua"
+
+msgid "Outline"
+msgstr "Ääriviiva"
+
+msgid "Over-under"
+msgstr "Ylä-ala"
+
+msgid "Overall level"
+msgstr "Kokonaistaso"
+
+msgid "Page"
+msgstr "Sivu"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up ja Page Down"
+
+msgid "Pages"
+msgstr "Sivut"
+
+msgid "Pan"
+msgstr "Panorointi"
+
+msgid "Paper"
+msgstr "Paperi"
+
+msgid "Parents' PIN"
+msgstr "Vanhempien PIN"
+
+msgid "Part skipped"
+msgstr "Osa ohitettu"
+
+msgid "Party"
+msgstr "Yhdessä"
+
+msgid "Password"
+msgstr "Salasana"
+
+msgid "Pause"
+msgstr "Tauko"
+
+msgid "Paused"
+msgstr "Keskeytetty"
+
+msgid "Paw"
+msgstr "Tassu"
+
+msgid "People"
+msgstr "Ihmiset"
+
+msgid "People and parental limits"
+msgstr "Henkilöt ja lapsilukko"
+
+msgid "Person"
+msgstr "Henkilö"
+
+msgid "Phone"
+msgstr "Puhelin"
+
+msgid "Photo"
+msgstr "Valokuva"
+
+msgid "Photos"
+msgstr "Valokuvat"
+
+msgid "Picture"
+msgstr "Kuva"
+
+msgid "Picture in picture"
+msgstr "Kuva kuvassa"
+
+msgid "Picture quality"
+msgstr "Kuvanlaatu"
+
+msgid "Pictures"
+msgstr "Kuvat"
+
+msgid "Pin"
+msgstr "Kiinnitä"
+
+msgid "Pink"
+msgstr "Pinkki"
+
+msgid "Place"
+msgstr "Paikka"
+
+msgid "Plain"
+msgstr "Pelkistetty"
+
+msgid "Planet"
+msgstr "Planeetta"
+
+msgid "Play"
+msgstr "Toista"
+
+msgid "Play from the start"
+msgstr "Toista alusta"
+
+msgid "Play here"
+msgstr "Toista täällä"
+
+msgid "Play movie"
+msgstr "Toista elokuva"
+
+msgid "Play now"
+msgstr "Toista nyt"
+
+msgid "Play on another device"
+msgstr "Toista toisella laitteella"
+
+msgid "Play on…"
+msgstr "Toista laitteella…"
+
+msgid "Play or pause"
+msgstr "Toista tai tauota"
+
+msgid "Play the song"
+msgstr "Toista kappale"
+
+msgid "Play this album"
+msgstr "Toista tämä albumi"
+
+msgid "Playback speed"
+msgstr "Toistonopeus"
+
+msgid "Player"
+msgstr "Soitin"
+
+msgid "Playing"
+msgstr "Toistetaan"
+
+msgid "Playing now"
+msgstr "Toistetaan nyt"
+
+msgid "Playing on other devices"
+msgstr "Toisto muilla laitteilla"
+
+msgid "Playing on this device"
+msgstr "Toistetaan tällä laitteella"
+
+msgid "Playing something"
+msgstr "Toistaa jotakin"
+
+msgid "Podcasts"
+msgstr "Podcastit"
+
+msgid "Position"
+msgstr "Kohta"
+
+msgid "Presence"
+msgstr "Läsnäolo"
+
+msgid "Presets"
+msgstr "Valmiit asetukset"
+
+msgid "Prev"
+msgstr "Edell."
+
+msgid "Preview"
+msgstr "Esikatselu"
+
+msgid "Previous"
+msgstr "Edellinen"
+
+msgid "Previous chapter"
+msgstr "Edellinen luku"
+
+msgid "Previous line"
+msgstr "Edellinen rivi"
+
+msgid "Purple"
+msgstr "Violetti"
+
+msgid "Put back"
+msgstr "Palauta"
+
+msgid "Put it back"
+msgstr "Palauta se"
+
+msgid "Quality"
+msgstr "Laatu"
+
+msgid "Quality: picture size and data"
+msgstr "Laatu: kuvan koko ja datamäärä"
+
+msgid "Queue"
+msgstr "Jono"
+
+msgid "Quick version"
+msgstr "Pikaversio"
+
+msgid "Range"
+msgstr "Alue"
+
+msgid "Reaching your server away from home"
+msgstr "Palvelimen tavoittaminen kodin ulkopuolelta"
+
+msgid "Read"
+msgstr "Lue"
+
+msgid "Reader"
+msgstr "Lukija"
+
+msgid "Reading the file…"
+msgstr "Luetaan tiedostoa…"
+
+msgid "Ready"
+msgstr "Valmis"
+
+msgid "Recap"
+msgstr "Kertaus"
+
+msgid "Recent"
+msgstr "Viimeisimmät"
+
+msgid "Recently played"
+msgstr "Äskettäin toistetut"
+
+msgid "Recommended"
+msgstr "Suositeltu"
+
+msgid "Reconnecting…"
+msgstr "Yhdistetään uudelleen…"
+
+msgid "Record"
+msgstr "Tallenna"
+
+msgid "Record every airing"
+msgstr "Tallenna jokainen esityskerta"
+
+msgid "Record in its sleeve"
+msgstr "Levy kotelossaan"
+
+msgid "Record player"
+msgstr "Levysoitin"
+
+msgid "Recording"
+msgstr "Tallennus"
+
+msgid "Recordings"
+msgstr "Tallenteet"
+
+msgid "Red"
+msgstr "Punainen"
+
+msgid "Redo"
+msgstr "Tee uudelleen"
+
+msgid "Refresh"
+msgstr "Päivitä"
+
+msgid "Refuse"
+msgstr "Hylkää"
+
+msgid "Remote"
+msgstr "Kaukosäädin"
+
+msgid "Remote style"
+msgstr "Kaukosäätimen tyyli"
+
+msgid "Remove"
+msgstr "Poista"
+
+msgid "Remove it"
+msgstr "Poista se"
+
+msgid "Remove the logo"
+msgstr "Poista logo"
+
+msgid "Removed"
+msgstr "Poistettu"
+
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+msgid "Repeat"
+msgstr "Toista uudelleen"
+
+msgid "Replace"
+msgstr "Korvaa"
+
+msgid "Report"
+msgstr "Raportti"
+
+msgid "Reset"
+msgstr "Palauta"
+
+msgid "Restart"
+msgstr "Käynnistä uudelleen"
+
+msgid "Restart now"
+msgstr "Käynnistä uudelleen nyt"
+
+msgid "Results"
+msgstr "Tulokset"
+
+msgid "Resume"
+msgstr "Jatka"
+
+msgid "Retry"
+msgstr "Yritä uudelleen"
+
+msgid "Return"
+msgstr "Palaa"
+
+msgid "Reverb"
+msgstr "Jälkikaiunta"
+
+msgid "Rewind"
+msgstr "Kelaa taaksepäin"
+
+msgid "Rewrapped"
+msgstr "Uudelleenpakattu"
+
+msgid "Right"
+msgstr "Oikea"
+
+msgid "Rocket"
+msgstr "Raketti"
+
+msgid "Room for the voice"
+msgstr "Tilaa laululle"
+
+msgid "Room size"
+msgstr "Huoneen koko"
+
+msgid "Round"
+msgstr "Pyöreä"
+
+msgid "Running"
+msgstr "Käynnissä"
+
+msgid "Save"
+msgstr "Tallenna"
+
+msgid "Save state"
+msgstr "Tallenna tila"
+
+msgid "Save the queue as a playlist"
+msgstr "Tallenna jono soittolistaksi"
+
+msgid "Save this view"
+msgstr "Tallenna tämä näkymä"
+
+msgid "Saved"
+msgstr "Tallennettu"
+
+msgid "Saving…"
+msgstr "Tallennetaan…"
+
+msgid "Scan"
+msgstr "Skannaa"
+
+msgid "Scan a QR code"
+msgstr "Skannaa QR-koodi"
+
+msgid "Scan again"
+msgstr "Tarkista uudelleen"
+
+msgid "Scenes"
+msgstr "Kohtaukset"
+
+msgid "Screen"
+msgstr "Näkymä"
+
+msgid "Screen time"
+msgstr "Ruutuaika"
+
+msgid "Screen time is over"
+msgstr "Ruutuaika on loppu"
+
+msgid "Search"
+msgstr "Haku"
+
+msgid "Search for lyrics"
+msgstr "Hae sanoja"
+
+msgid "Search languages"
+msgstr "Hae kieliä"
+
+msgid "Search settings"
+msgstr "Hae asetuksista"
+
+msgid "Season"
+msgstr "Kausi"
+
+msgid "See-through"
+msgstr "Läpinäkyvä"
+
+msgid "Seek bar"
+msgstr "Aikajana"
+
+msgid "Select"
+msgstr "Valitse"
+
+msgid "Separated"
+msgstr "Eroteltu"
+
+msgid "Server"
+msgstr "Palvelin"
+
+msgid "Server address"
+msgstr "Palvelimen osoite"
+
+msgid "Server update"
+msgstr "Palvelimen päivitys"
+
+msgid "Set"
+msgstr "Aseta"
+
+msgid "Set it up"
+msgstr "Ota käyttöön"
+
+msgid "Set now"
+msgstr "Nyt asetettu"
+
+msgid "Set up"
+msgstr "Määritä"
+
+msgid "Setting"
+msgstr "Asetus"
+
+msgid "Settings"
+msgstr "Asetukset"
+
+msgid "Sex"
+msgstr "Seksi"
+
+msgid "Share"
+msgstr "Jaa"
+
+msgid "Share links"
+msgstr "Jakolinkit"
+
+msgid "Shared"
+msgstr "Jaettu"
+
+msgid "Sharing"
+msgstr "Jakaminen"
+
+msgid "Show"
+msgstr "Näytä"
+
+msgid "Show everything"
+msgstr "Näytä kaikki"
+
+msgid "Show more"
+msgstr "Näytä lisää"
+
+msgid "Show or hide the remote"
+msgstr "Näytä tai piilota kaukosäädin"
+
+msgid "Shown"
+msgstr "Näkyvissä"
+
+msgid "Shows"
+msgstr "Sarjat"
+
+msgid "Shuffle"
+msgstr "Sekoita"
+
+msgid "Side by side"
+msgstr "Rinnakkain"
+
+msgid "Side menu"
+msgstr "Sivuvalikko"
+
+msgid "Sidebar"
+msgstr "Sivupalkki"
+
+msgid "Sign in"
+msgstr "Kirjaudu sisään"
+
+msgid "Sign in with your phone"
+msgstr "Kirjaudu puhelimella"
+
+msgid "Sign it in"
+msgstr "Kirjaa se sisään"
+
+msgid "Sign it in as"
+msgstr "Kirjaa se sisään käyttäjänä"
+
+msgid "Sign out"
+msgstr "Kirjaudu ulos"
+
+msgid "Sign-in"
+msgstr "Kirjautuminen"
+
+msgid "Sign-in and security"
+msgstr "Kirjautuminen ja tietoturva"
+
+msgid "Signed in"
+msgstr "Kirjautunut"
+
+msgid "Signing in"
+msgstr "Kirjaudutaan"
+
+msgid "Simple"
+msgstr "Yksinkertainen"
+
+msgid "Size"
+msgstr "Koko"
+
+msgid "Skip"
+msgstr "Ohita"
+
+msgid "Skip by itself"
+msgstr "Ohita itsestään"
+
+msgid "Skip credits"
+msgstr "Ohita lopputekstit"
+
+msgid "Skipped"
+msgstr "Ohitettu"
+
+msgid "Skipping"
+msgstr "Ohitukset"
+
+msgid "Sleep timer"
+msgstr "Uniajastin"
+
+msgid "Slower or faster"
+msgstr "Hitaammin tai nopeammin"
+
+msgid "Small"
+msgstr "Pieni"
+
+msgid "Smaller"
+msgstr "Pienempi"
+
+msgid "Smaller preview"
+msgstr "Pienempi esikatselu"
+
+msgid "Something went wrong."
+msgstr "Jokin meni vikaan."
+
+msgid "Something you can't see"
+msgstr "Jotain, mitä et voi nähdä"
+
+msgid "Song"
+msgstr "Kappale"
+
+msgid "Sound"
+msgstr "Ääni"
+
+msgid "Sound off"
+msgstr "Ääni pois"
+
+msgid "Sound on"
+msgstr "Ääni päällä"
+
+msgid "Space"
+msgstr "Välilyönti"
+
+msgid "Space or K"
+msgstr "Välilyönti tai K"
+
+msgid "Spacious"
+msgstr "Tilava"
+
+msgid "Speed"
+msgstr "Nopeus"
+
+msgid "Square"
+msgstr "Neliö"
+
+msgid "Stack"
+msgstr "Pino"
+
+msgid "Standard"
+msgstr "Vakio"
+
+msgid "Star"
+msgstr "Tähti"
+
+msgid "Start"
+msgstr "Aloita"
+
+msgid "Start a listening party"
+msgstr "Aloita yhteiskuuntelu"
+
+msgid "Start a station from this song"
+msgstr "Aloita asema tästä kappaleesta"
+
+msgid "Start a watch party"
+msgstr "Aloita yhteiskatselu"
+
+msgid "Start again"
+msgstr "Aloita alusta"
+
+msgid "Start early"
+msgstr "Aloita aiemmin"
+
+msgid "Start over"
+msgstr "Aloita alusta"
+
+msgid "Stop"
+msgstr "Pysäytä"
+
+msgid "Streaming"
+msgstr "Suoratoisto"
+
+msgid "Strong language"
+msgstr "Rumaa kieltä"
+
+msgid "Style"
+msgstr "Tyyli"
+
+msgid "Subtitle size"
+msgstr "Tekstityksen koko"
+
+msgid "Subtitles"
+msgstr "Tekstitykset"
+
+msgid "Sun"
+msgstr "Aurinko"
+
+msgid "Switch profile"
+msgstr "Vaihda profiilia"
+
+msgid "System"
+msgstr "Järjestelmä"
+
+msgid "TV guide"
+msgstr "TV-opas"
+
+msgid "TV mode"
+msgstr "TV-tila"
+
+msgid "TV shows"
+msgstr "TV-sarjat"
+
+msgid "Tablet"
+msgstr "Tabletti"
+
+msgid "Tabs"
+msgstr "Välilehdet"
+
+msgid "Tags"
+msgstr "Tunnisteet"
+
+msgid "Take all back"
+msgstr "Peru kaikki luvat"
+
+msgid "Taken"
+msgstr "Otettu"
+
+msgid "Taken back"
+msgstr "Peruttu"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Poistaa jyrinän ja hengityksen tämän alapuolelta"
+
+msgid "Teal"
+msgstr "Sinivihreä"
+
+msgid "Technical details"
+msgstr "Tekniset tiedot"
+
+msgid "Testing"
+msgstr "Testaus"
+
+msgid "Text"
+msgstr "Teksti"
+
+msgid "That didn't work"
+msgstr "Se ei onnistunut"
+
+msgid "That didn’t work."
+msgstr "Se ei onnistunut."
+
+msgid "That password isn't right."
+msgstr "Salasana on väärä."
+
+msgid "The look's own"
+msgstr "Tyylin oma"
+
+msgid "The low end of the music"
+msgstr "Musiikin matalat äänet"
+
+msgid "The low end of the voice"
+msgstr "Laulun matalat äänet"
+
+msgid "The parents' PIN"
+msgstr "Vanhempien PIN"
+
+msgid "The sound of a room"
+msgstr "Huoneen ääni"
+
+msgid "The top of the music"
+msgstr "Musiikin korkeat äänet"
+
+msgid "Their password"
+msgstr "Hänen salasanansa"
+
+msgid "Theme"
+msgstr "Teema"
+
+msgid "Themes"
+msgstr "Teemat"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Tämä sovellus muodostaa yhteyden palvelimeen, jota sen omistaja ylläpitää. Palvelimella oleva sisältö on omistajan, ei WittyMediaServer-projektin: projekti, sen avustajat ja siihen liittyvät tahot eivät tarjoa, isännöi, suosittele eivätkä tarkista sitä."
+
+msgid "This device"
+msgstr "Tämä laite"
+
+msgid "This device can't do that."
+msgstr "Tämä laite ei pysty siihen."
+
+msgid "This disc"
+msgstr "Tämä levy"
+
+msgid "This disc has no menus"
+msgstr "Tällä levyllä ei ole valikoita"
+
+msgid "This list"
+msgstr "Tämä luettelo"
+
+msgid "This page"
+msgstr "Tämä sivu"
+
+msgid "This server"
+msgstr "Tämä palvelin"
+
+msgid "This song has no words"
+msgstr "Tässä kappaleessa ei ole sanoja"
+
+msgid "Title"
+msgstr "Nimi"
+
+msgid "Title menu"
+msgstr "Nimikevalikko"
+
+msgid "Titles"
+msgstr "Nimikkeet"
+
+msgid "Today"
+msgstr "Tänään"
+
+msgid "Top"
+msgstr "Ylhäällä"
+
+msgid "Top menu"
+msgstr "Päävalikko"
+
+msgid "Top rated"
+msgstr "Parhaiten arvioidut"
+
+msgid "Track"
+msgstr "Kappale"
+
+msgid "Transcoding"
+msgstr "Muunnetaan"
+
+msgid "Treble"
+msgstr "Diskantti"
+
+msgid "Tree"
+msgstr "Puu"
+
+msgid "Try again"
+msgstr "Yritä uudelleen"
+
+msgid "Tuning…"
+msgstr "Viritetään…"
+
+msgid "Turn it off"
+msgstr "Poista käytöstä"
+
+msgid "Turn off"
+msgstr "Poista käytöstä"
+
+msgid "Turn on"
+msgstr "Ota käyttöön"
+
+msgid "Two-step sign-in"
+msgstr "Kaksivaiheinen kirjautuminen"
+
+msgid "Two-tone"
+msgstr "Kaksisävyinen"
+
+msgid "Type the code from your authenticator app."
+msgstr "Kirjoita todennussovelluksesi koodi."
+
+msgid "Type your password."
+msgstr "Kirjoita salasanasi."
+
+msgid "Typewriter"
+msgstr "Kirjoituskone"
+
+msgid "Under More"
+msgstr "Kohdassa Lisää"
+
+msgid "Undo"
+msgstr "Kumoa"
+
+msgid "Undo changes"
+msgstr "Kumoa muutokset"
+
+msgid "Undo the last one"
+msgstr "Kumoa viimeisin"
+
+msgid "Undone"
+msgstr "Kumottu"
+
+msgid "Up"
+msgstr "Ylös"
+
+msgid "Up next"
+msgstr "Seuraavaksi"
+
+msgid "Up one folder"
+msgstr "Yksi kansio ylöspäin"
+
+msgid "Update now"
+msgstr "Päivitä nyt"
+
+msgid "Updates"
+msgstr "Päivitykset"
+
+msgid "Use a password instead"
+msgstr "Käytä sen sijaan salasanaa"
+
+msgid "Use another account"
+msgstr "Kirjaudu toisella tilillä"
+
+msgid "Use it"
+msgstr "Käytä"
+
+msgid "Use this"
+msgstr "Käytä tätä"
+
+msgid "Use this folder"
+msgstr "Käytä tätä kansiota"
+
+msgid "Use this gradient"
+msgstr "Käytä tätä liukuväriä"
+
+msgid "Version"
+msgstr "Versio"
+
+msgid "Video version"
+msgstr "Videoversio"
+
+msgid "Videos"
+msgstr "Videot"
+
+msgid "View"
+msgstr "Näkymä"
+
+msgid "Viewing settings"
+msgstr "Katseluasetukset"
+
+msgid "Violence"
+msgstr "Väkivalta"
+
+msgid "Visualizer"
+msgstr "Visualisointi"
+
+msgid "Voice"
+msgstr "Laulu"
+
+msgid "Voice dynamics and place"
+msgstr "Laulun dynamiikka ja sijainti"
+
+msgid "Voice echo and reverb"
+msgstr "Laulun kaiku ja jälkikaiunta"
+
+msgid "Voice tone"
+msgstr "Laulun sävy"
+
+msgid "Volume"
+msgstr "Äänenvoimakkuus"
+
+msgid "Volume leveling"
+msgstr "Äänenvoimakkuuden tasaus"
+
+msgid "Volume up or down"
+msgstr "Äänenvoimakkuus ylös tai alas"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Odota kaikkia, kun jonkun video pysähtyy"
+
+msgid "Waiting"
+msgstr "Odottaa"
+
+msgid "Waiting for the server"
+msgstr "Odotetaan palvelinta"
+
+msgid "Warmth"
+msgstr "Lämpö"
+
+msgid "Watch"
+msgstr "Katso"
+
+msgid "Watch from the start"
+msgstr "Katso alusta"
+
+msgid "Watch parties"
+msgstr "Yhteiskatselut"
+
+msgid "Watch party"
+msgstr "Yhteiskatselu"
+
+msgid "Watch the video"
+msgstr "Katso video"
+
+msgid "Web address"
+msgstr "Verkko-osoite"
+
+msgid "Welcome"
+msgstr "Tervetuloa"
+
+msgid "What they can do"
+msgstr "Mitä he voivat tehdä"
+
+msgid "What they see"
+msgstr "Mitä he näkevät"
+
+msgid "What you change there applies on this TV too."
+msgstr "Siellä tekemäsi muutokset koskevat myös tätä televisiota."
+
+msgid "Where it is"
+msgstr "Missä se on"
+
+msgid "Which channels"
+msgstr "Mitkä kanavat"
+
+msgid "White"
+msgstr "Valkoinen"
+
+msgid "Who sees it"
+msgstr "Kuka sen näkee"
+
+msgid "Who's watching?"
+msgstr "Kuka katsoo?"
+
+msgid "Words"
+msgstr "Sanat"
+
+msgid "Words on the accent"
+msgstr "Teksti korostusvärin päällä"
+
+msgid "Working…"
+msgstr "Työskennellään…"
+
+msgid "Year"
+msgstr "Vuosi"
+
+msgid "Yellow"
+msgstr "Keltainen"
+
+msgid "Yes"
+msgstr "Kyllä"
+
+msgid "You"
+msgstr "Sinä"
+
+msgid "Your device"
+msgstr "Sinun laitteesi"
+
+msgid "Your devices"
+msgstr "Laitteesi"
+
+msgid "Your links"
+msgstr "Linkkisi"
+
+msgid "Your own"
+msgstr "Oma"
+
+msgid "Your own badge is one or two characters."
+msgstr "Oma tunnuksesi on yhden tai kahden merkin mittainen."
+
+msgid "Your own settings"
+msgstr "Omat asetukset"
+
+msgid "Your password"
+msgstr "Salasanasi"
+
+msgid "Zoom"
+msgstr "Zoomaus"

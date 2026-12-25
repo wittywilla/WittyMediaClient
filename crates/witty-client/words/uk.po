@@ -1,0 +1,2226 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: uk\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Порт — це число від 1 до 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Другий, трохи запізнілий голос для повнішого звучання"
+
+msgid "About"
+msgstr "Про програму"
+
+msgid "Above the timeline"
+msgstr "Над шкалою часу"
+
+msgid "Accent"
+msgstr "Акцент"
+
+msgid "Accent, pointed at"
+msgstr "Акцент під час наведення"
+
+msgid "Accept"
+msgstr "Прийняти"
+
+msgid "Activity"
+msgstr "Активність"
+
+msgid "Activity settings"
+msgstr "Налаштування активності"
+
+msgid "Add"
+msgstr "Додати"
+
+msgid "Add a line"
+msgstr "Додати рядок"
+
+msgid "Add a profile"
+msgstr "Додати профіль"
+
+msgid "Add one"
+msgstr "Додати"
+
+msgid "Add to Watch later"
+msgstr "Додати до «Переглянути пізніше»"
+
+msgid "Add to a playlist"
+msgstr "Додати до плейлиста"
+
+msgid "Add to favorites"
+msgstr "Додати в улюблені"
+
+msgid "Added"
+msgstr "Додано"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Підлаштовується під з’єднання та налаштування"
+
+msgid "Administrator"
+msgstr "Адміністратор"
+
+msgid "Adult"
+msgstr "Дорослий"
+
+msgid "Advanced"
+msgstr "Додатково"
+
+msgid "Advanced…"
+msgstr "Додатково…"
+
+msgid "After this song"
+msgstr "Після цієї пісні"
+
+msgid "Air"
+msgstr "Повітря"
+
+msgid "Album"
+msgstr "Альбом"
+
+msgid "Album art"
+msgstr "Обкладинка альбому"
+
+msgid "Albums"
+msgstr "Альбоми"
+
+msgid "All"
+msgstr "Усі"
+
+msgid "All channels"
+msgstr "Усі канали"
+
+msgid "All of them"
+msgstr "Усі"
+
+msgid "Always allow"
+msgstr "Завжди дозволяти"
+
+msgid "Always on"
+msgstr "Завжди ввімкнено"
+
+msgid "Amber"
+msgstr "Бурштиновий"
+
+msgid "Angle"
+msgstr "Ракурс"
+
+msgid "Arrange the menu"
+msgstr "Упорядкувати меню"
+
+msgid "Artist"
+msgstr "Виконавець"
+
+msgid "As recorded"
+msgstr "Як записано"
+
+msgid "Ask a parent"
+msgstr "Попросіть когось із батьків"
+
+msgid "At home"
+msgstr "Удома"
+
+msgid "At the end"
+msgstr "Наприкінці"
+
+msgid "Audio"
+msgstr "Аудіо"
+
+msgid "Audio & language"
+msgstr "Звук і мова"
+
+msgid "Audio and language"
+msgstr "Звук і мова"
+
+msgid "Audio description"
+msgstr "Аудіоопис"
+
+msgid "Audiobooks"
+msgstr "Аудіокниги"
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Automatic"
+msgstr "Автоматично"
+
+msgid "Away"
+msgstr "Відсутній"
+
+msgid "Away from home"
+msgstr "Поза домом"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Back 10 seconds"
+msgstr "Назад на 10 секунд"
+
+msgid "Back 15 seconds"
+msgstr "Назад на 15 секунд"
+
+msgid "Back to home"
+msgstr "На головну"
+
+msgid "Back to library"
+msgstr "Назад до бібліотеки"
+
+msgid "Back to live"
+msgstr "Повернутися в ефір"
+
+msgid "Back to the guide"
+msgstr "Повернутися до гіда"
+
+msgid "Background"
+msgstr "Тло"
+
+msgid "Balanced"
+msgstr "Збалансовано"
+
+msgid "Bars"
+msgstr "Стовпці"
+
+msgid "Bass"
+msgstr "Низькі"
+
+msgid "Behind the player"
+msgstr "За плеєром"
+
+msgid "Below the timeline"
+msgstr "Під шкалою часу"
+
+msgid "Black"
+msgstr "Чорний"
+
+msgid "Blue"
+msgstr "Синій"
+
+msgid "Bolt"
+msgstr "Блискавка"
+
+msgid "Book"
+msgstr "Книга"
+
+msgid "Bookmarks"
+msgstr "Закладки"
+
+msgid "Books"
+msgstr "Книги"
+
+msgid "Brightness and breath on top"
+msgstr "Яскравість і подих згори"
+
+msgid "Brings the words forward"
+msgstr "Виводить слова вперед"
+
+msgid "Button"
+msgstr "Кнопка"
+
+msgid "Buttons"
+msgstr "Кнопки"
+
+msgid "Camera"
+msgstr "Камера"
+
+msgid "Can't reach the server"
+msgstr "Не вдається зв’язатися із сервером"
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Canceled"
+msgstr "Скасовано"
+
+msgid "Canvas video"
+msgstr "Відео Canvas"
+
+msgid "Can’t reach the server"
+msgstr "Не вдається зв’язатися із сервером"
+
+msgid "Card"
+msgstr "Картка"
+
+msgid "Cards and fields"
+msgstr "Картки й поля"
+
+msgid "Cassette"
+msgstr "Касета"
+
+msgid "Center"
+msgstr "По центру"
+
+msgid "Change"
+msgstr "Змінити"
+
+msgid "Change password"
+msgstr "Змінити пароль"
+
+msgid "Change server"
+msgstr "Змінити сервер"
+
+msgid "Change the port"
+msgstr "Змінити порт"
+
+msgid "Channel"
+msgstr "Канал"
+
+msgid "Channel down"
+msgstr "Канал вниз"
+
+msgid "Channel up"
+msgstr "Канал вгору"
+
+msgid "Channels"
+msgstr "Канали"
+
+msgid "Chapter marks"
+msgstr "Позначки розділів"
+
+msgid "Chapters"
+msgstr "Розділи"
+
+msgid "Check"
+msgstr "Перевірити"
+
+msgid "Check again"
+msgstr "Перевірити знову"
+
+msgid "Check now"
+msgstr "Перевірити зараз"
+
+msgid "Checking"
+msgstr "Перевірка"
+
+msgid "Checking…"
+msgstr "Перевірка…"
+
+msgid "Choices"
+msgstr "Варіанти вибору"
+
+msgid "Choose"
+msgstr "Вибрати"
+
+msgid "Choose a file"
+msgstr "Вибрати файл"
+
+msgid "Choose a layout"
+msgstr "Виберіть макет"
+
+msgid "Choose subtitles"
+msgstr "Вибрати субтитри"
+
+msgid "Choose your language"
+msgstr "Виберіть мову"
+
+msgid "Circle"
+msgstr "Коло"
+
+msgid "Classic"
+msgstr "Класичний"
+
+msgid "Clear"
+msgstr "Очистити"
+
+msgid "Clear the search"
+msgstr "Очистити пошук"
+
+msgid "Clear what's to come"
+msgstr "Очистити наступне"
+
+msgid "Close"
+msgstr "Закрити"
+
+msgid "Close a window, or shrink the player"
+msgstr "Закрити вікно або згорнути плеєр"
+
+msgid "Close quality"
+msgstr "Закрити якість"
+
+msgid "Code"
+msgstr "Код"
+
+msgid "Collections"
+msgstr "Колекції"
+
+msgid "Color"
+msgstr "Колір"
+
+msgid "Colors"
+msgstr "Кольори"
+
+msgid "Comfortable"
+msgstr "Просторий"
+
+msgid "Comments"
+msgstr "Коментарі"
+
+msgid "Compact"
+msgstr "Компактний"
+
+msgid "Compression"
+msgstr "Компресія"
+
+msgid "Confirm"
+msgstr "Підтвердити"
+
+msgid "Connect"
+msgstr "Під’єднати"
+
+msgid "Connect a device"
+msgstr "Під’єднати пристрій"
+
+msgid "Connected"
+msgstr "Під’єднано"
+
+msgid "Connected through a relay"
+msgstr "Під’єднано через ретранслятор"
+
+msgid "Connecting…"
+msgstr "Під’єднання…"
+
+msgid "Console"
+msgstr "Консоль"
+
+msgid "Content filters"
+msgstr "Фільтри вмісту"
+
+msgid "Continue"
+msgstr "Продовжити"
+
+msgid "Control"
+msgstr "Керування"
+
+msgid "Controller"
+msgstr "Контролер"
+
+msgid "Controllers"
+msgstr "Контролери"
+
+msgid "Controls"
+msgstr "Елементи керування"
+
+msgid "Copied"
+msgstr "Скопійовано"
+
+msgid "Copies for your devices"
+msgstr "Копії для ваших пристроїв"
+
+msgid "Copy"
+msgstr "Копіювати"
+
+msgid "Copy details"
+msgstr "Копіювати подробиці"
+
+msgid "Copy the code"
+msgstr "Скопіювати код"
+
+msgid "Corners"
+msgstr "Кути"
+
+msgid "Cover"
+msgstr "Обкладинка"
+
+msgid "Covers"
+msgstr "Обкладинки"
+
+msgid "Crash report"
+msgstr "Звіт про збій"
+
+msgid "Crash reports"
+msgstr "Звіти про збої"
+
+msgid "Crossfade"
+msgstr "Плавний перехід"
+
+msgid "Crown"
+msgstr "Корона"
+
+msgid "Current password"
+msgstr "Поточний пароль"
+
+msgid "Customize"
+msgstr "Налаштувати"
+
+msgid "Customize this page"
+msgstr "Налаштувати цю сторінку"
+
+msgid "Dark"
+msgstr "Темна"
+
+msgid "Decline"
+msgstr "Відхилити"
+
+msgid "Delete"
+msgstr "Видалити"
+
+msgid "Delete it"
+msgstr "Видалити це"
+
+msgid "Details"
+msgstr "Подробиці"
+
+msgid "Details of what’s playing"
+msgstr "Подробиці того, що відтворюється"
+
+msgid "Device"
+msgstr "Пристрій"
+
+msgid "Diamond"
+msgstr "Діамант"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Приглушує музику там, де звучать голоси, щоб голос було чути"
+
+msgid "Direct play"
+msgstr "Пряме відтворення"
+
+msgid "Disc"
+msgstr "Диск"
+
+msgid "Disc menu"
+msgstr "Меню диска"
+
+msgid "Disc remote"
+msgstr "Пульт диска"
+
+msgid "Discrimination"
+msgstr "Дискримінація"
+
+msgid "Discs"
+msgstr "Диски"
+
+msgid "Dismiss"
+msgstr "Закрити"
+
+msgid "Dock"
+msgstr "Панель"
+
+msgid "Documents"
+msgstr "Документи"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Doubling"
+msgstr "Подвоєння"
+
+msgid "Down"
+msgstr "Вниз"
+
+msgid "Download"
+msgstr "Завантажити"
+
+msgid "Downloads"
+msgstr "Завантаження"
+
+msgid "Drama"
+msgstr "Драма"
+
+msgid "Drift"
+msgstr "Дрейф"
+
+msgid "Drugs"
+msgstr "Наркотики"
+
+msgid "Each song the same"
+msgstr "Кожна пісня однаково"
+
+msgid "Earlier"
+msgstr "Раніше"
+
+msgid "Echo"
+msgstr "Відлуння"
+
+msgid "Echo repeats"
+msgstr "Повтори відлуння"
+
+msgid "Echo time"
+msgstr "Час відлуння"
+
+msgid "Edit"
+msgstr "Редагувати"
+
+msgid "Eject"
+msgstr "Витягти"
+
+msgid "Empty"
+msgstr "Порожньо"
+
+msgid "End party"
+msgstr "Завершити вечірку"
+
+msgid "End party for everyone"
+msgstr "Завершити вечірку для всіх"
+
+msgid "English"
+msgstr "Англійська"
+
+msgid "Episode"
+msgstr "Серія"
+
+msgid "Errors"
+msgstr "Помилки"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Вирівнює гучні й тихі рядки"
+
+msgid "Every library"
+msgstr "Усі бібліотеки"
+
+msgid "Everyone"
+msgstr "Усі"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Усі можуть відтворювати, призупиняти й перемотувати"
+
+msgid "Everything"
+msgstr "Усе"
+
+msgid "Everything else"
+msgstr "Усе інше"
+
+msgid "Failed"
+msgstr "Помилка"
+
+msgid "Favorite"
+msgstr "Улюблене"
+
+msgid "Favorites"
+msgstr "Улюблені"
+
+msgid "Female vocal, high"
+msgstr "Жіночий голос, високо"
+
+msgid "Female vocal, low"
+msgstr "Жіночий голос, низько"
+
+msgid "Female vocal, medium"
+msgstr "Жіночий голос, середньо"
+
+msgid "File"
+msgstr "Файл"
+
+msgid "Files"
+msgstr "Файли"
+
+msgid "Fill the screen"
+msgstr "Заповнити екран"
+
+msgid "Find"
+msgstr "Знайти"
+
+msgid "Fit"
+msgstr "Вмістити"
+
+msgid "Flashing lights"
+msgstr "Мерехтливе світло"
+
+msgid "Floating"
+msgstr "Плаваючий"
+
+msgid "Flower"
+msgstr "Квітка"
+
+msgid "Folder"
+msgstr "Папка"
+
+msgid "Folders"
+msgstr "Папки"
+
+msgid "Follow along"
+msgstr "Слідкувати"
+
+msgid "Follow the server"
+msgstr "Як на сервері"
+
+msgid "Follows the theme"
+msgstr "Як у темі"
+
+msgid "For everyone"
+msgstr "Для всіх"
+
+msgid "Forced"
+msgstr "Примусові"
+
+msgid "Forgotten password?"
+msgstr "Забули пароль?"
+
+msgid "Forward 30 seconds"
+msgstr "Вперед на 30 секунд"
+
+msgid "Frame"
+msgstr "Кадр"
+
+msgid "Free to choose"
+msgstr "Вільний вибір"
+
+msgid "Frightening scenes"
+msgstr "Страшні сцени"
+
+msgid "From"
+msgstr "Від"
+
+msgid "From a small room to a hall"
+msgstr "Від маленької кімнати до зали"
+
+msgid "From the start"
+msgstr "З початку"
+
+msgid "Full guide"
+msgstr "Увесь гід"
+
+msgid "Full quality"
+msgstr "Повна якість"
+
+msgid "Full screen"
+msgstr "На весь екран"
+
+msgid "Fullscreen"
+msgstr "На весь екран"
+
+msgid "Game"
+msgstr "Гра"
+
+msgid "Gamepad"
+msgstr "Геймпад"
+
+msgid "Games"
+msgstr "Ігри"
+
+msgid "Genres"
+msgstr "Жанри"
+
+msgid "Genres and tags"
+msgstr "Жанри й теги"
+
+msgid "Get a new code"
+msgstr "Отримати новий код"
+
+msgid "Go back in"
+msgstr "Повернутися"
+
+msgid "Go to album"
+msgstr "Перейти до альбому"
+
+msgid "Go to artist"
+msgstr "Перейти до виконавця"
+
+msgid "Green"
+msgstr "Зелений"
+
+msgid "Grid"
+msgstr "Сітка"
+
+msgid "Guest"
+msgstr "Гість"
+
+msgid "Guide"
+msgstr "Гід"
+
+msgid "Heart"
+msgstr "Серце"
+
+msgid "Help"
+msgstr "Довідка"
+
+msgid "Hidden"
+msgstr "Приховано"
+
+msgid "Hide"
+msgstr "Приховати"
+
+msgid "Hide controls after"
+msgstr "Приховувати елементи керування через"
+
+msgid "Hide the controls after"
+msgstr "Приховувати елементи керування через"
+
+msgid "Hints"
+msgstr "Підказки"
+
+msgid "History"
+msgstr "Історія"
+
+msgid "Hold OK"
+msgstr "Утримувати OK"
+
+msgid "Home"
+msgstr "Головна"
+
+msgid "Home and End"
+msgstr "Home і End"
+
+msgid "How"
+msgstr "Як"
+
+msgid "How it looks"
+msgstr "Як виглядає"
+
+msgid "How long before it comes back"
+msgstr "Через який час звучить повтор"
+
+msgid "How loud the echo is"
+msgstr "Гучність відлуння"
+
+msgid "How much each echo echoes again"
+msgstr "Наскільки кожне відлуння повторюється знову"
+
+msgid "How this is playing"
+msgstr "Як це відтворюється"
+
+msgid "How to update"
+msgstr "Як оновити"
+
+msgid "Huge"
+msgstr "Величезний"
+
+msgid "I've saved them"
+msgstr "Коди збережено"
+
+msgid "Import"
+msgstr "Імпорт"
+
+msgid "In the menu"
+msgstr "У меню"
+
+msgid "In the middle"
+msgstr "Посередині"
+
+msgid "Info"
+msgstr "Інформація"
+
+msgid "Initials"
+msgstr "Ініціали"
+
+msgid "Intro"
+msgstr "Вступ"
+
+msgid "Invite"
+msgstr "Запросити"
+
+msgid "Invite someone"
+msgstr "Запросити когось"
+
+msgid "Invited"
+msgstr "Запрошено"
+
+msgid "Japanese"
+msgstr "Японська"
+
+msgid "Join"
+msgstr "Приєднатися"
+
+msgid "Join with a code"
+msgstr "Приєднатися за кодом"
+
+msgid "Just now"
+msgstr "Щойно"
+
+msgid "Karaoke"
+msgstr "Караоке"
+
+msgid "Keep it"
+msgstr "Залишити"
+
+msgid "Keep watching"
+msgstr "Продовжити перегляд"
+
+msgid "Key"
+msgstr "Тональність"
+
+msgid "Keyboard"
+msgstr "Клавіатура"
+
+msgid "Keyboard shortcuts"
+msgstr "Комбінації клавіш"
+
+msgid "Keys"
+msgstr "Клавіші"
+
+msgid "Kids"
+msgstr "Діти"
+
+msgid "Kids profiles"
+msgstr "Дитячі профілі"
+
+msgid "Kind of profile"
+msgstr "Тип профілю"
+
+msgid "LOADING"
+msgstr "ЗАВАНТАЖЕННЯ"
+
+msgid "Language"
+msgstr "Мова"
+
+msgid "Large"
+msgstr "Великий"
+
+msgid "Larger"
+msgstr "Більше"
+
+msgid "Larger preview"
+msgstr "Більший попередній перегляд"
+
+msgid "Last channel"
+msgstr "Попередній канал"
+
+msgid "Later"
+msgstr "Пізніше"
+
+msgid "Layout"
+msgstr "Макет"
+
+msgid "Leave"
+msgstr "Вийти"
+
+msgid "Leave TV mode"
+msgstr "Вийти з режиму ТБ"
+
+msgid "Leave full screen"
+msgstr "Вийти з повноекранного режиму"
+
+msgid "Left"
+msgstr "Ліворуч"
+
+msgid "Left or right of center"
+msgstr "Лівіше чи правіше від центру"
+
+msgid "Legal notice"
+msgstr "Правове повідомлення"
+
+msgid "Less"
+msgstr "Менше"
+
+msgid "Let other devices play here"
+msgstr "Дозволити іншим пристроям відтворювати тут"
+
+msgid "Letters"
+msgstr "Літери"
+
+msgid "Libraries"
+msgstr "Бібліотеки"
+
+msgid "Library"
+msgstr "Бібліотека"
+
+msgid "Library health"
+msgstr "Стан бібліотеки"
+
+msgid "Light"
+msgstr "Світла"
+
+msgid "Like"
+msgstr "Подобається"
+
+msgid "Liked"
+msgstr "Вподобане"
+
+msgid "Limits"
+msgstr "Обмеження"
+
+msgid "Link"
+msgstr "Посилання"
+
+msgid "List"
+msgstr "Список"
+
+msgid "Listening"
+msgstr "Прослуховування"
+
+msgid "Live TV"
+msgstr "Прямий ефір"
+
+msgid "Load state"
+msgstr "Завантажити стан"
+
+msgid "Loading"
+msgstr "Завантаження"
+
+msgid "Loading…"
+msgstr "Завантаження…"
+
+msgid "Look"
+msgstr "Вигляд"
+
+msgid "Looking for the words…"
+msgstr "Шукаємо текст…"
+
+msgid "Looking…"
+msgstr "Пошук…"
+
+msgid "Low cut"
+msgstr "Зріз низьких"
+
+msgid "Low vocal, high"
+msgstr "Низький голос, високо"
+
+msgid "Low vocal, low"
+msgstr "Низький голос, низько"
+
+msgid "Low vocal, medium"
+msgstr "Низький голос, середньо"
+
+msgid "Lyrics"
+msgstr "Текст"
+
+msgid "Lyrics and karaoke"
+msgstr "Тексти пісень і караоке"
+
+msgid "Made for you"
+msgstr "Для вас"
+
+msgid "Main"
+msgstr "Основне"
+
+msgid "Make a link"
+msgstr "Створити посилання"
+
+msgid "Make host"
+msgstr "Зробити ведучим"
+
+msgid "Mark as not watched"
+msgstr "Позначити як непереглянуте"
+
+msgid "Mark as watched"
+msgstr "Позначити як переглянуте"
+
+msgid "May"
+msgstr "трав."
+
+msgid "Media"
+msgstr "Медіафайли"
+
+msgid "Medium"
+msgstr "Середній"
+
+msgid "Menu"
+msgstr "Меню"
+
+msgid "Menus and panels"
+msgstr "Меню та панелі"
+
+msgid "Messages"
+msgstr "Повідомлення"
+
+msgid "Mid-range vocal, high"
+msgstr "Середній голос, високо"
+
+msgid "Mid-range vocal, low"
+msgstr "Середній голос, низько"
+
+msgid "Mid-range vocal, medium"
+msgstr "Середній голос, середньо"
+
+msgid "Mini"
+msgstr "Міні"
+
+msgid "Mini guide"
+msgstr "Міні-гід"
+
+msgid "Mini player"
+msgstr "Мініплеєр"
+
+msgid "Mix"
+msgstr "Мікс"
+
+msgid "Module protection"
+msgstr "Захист модулів"
+
+msgid "Modules"
+msgstr "Модулі"
+
+msgid "Mono"
+msgstr "Моно"
+
+msgid "Moon"
+msgstr "Місяць"
+
+msgid "More"
+msgstr "Більше"
+
+msgid "More info"
+msgstr "Докладніше"
+
+msgid "Most played"
+msgstr "Найчастіше відтворюване"
+
+msgid "Move here"
+msgstr "Перемістити сюди"
+
+msgid "Move it"
+msgstr "Перемістити"
+
+msgid "Movie"
+msgstr "Фільм"
+
+msgid "Movies"
+msgstr "Фільми"
+
+msgid "Music"
+msgstr "Музика"
+
+msgid "Mute"
+msgstr "Вимкнути звук"
+
+msgid "Mute or unmute"
+msgstr "Вимкнути або ввімкнути звук"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Name (optional)"
+msgstr "Назва (необов’язково)"
+
+msgid "Name and logo"
+msgstr "Назва й логотип"
+
+msgid "Name and username"
+msgstr "Ім’я та ім’я користувача"
+
+msgid "Name to sign in with"
+msgstr "Ім’я для входу"
+
+msgid "Needs a look"
+msgstr "Потребує уваги"
+
+msgid "Network"
+msgstr "Мережа"
+
+msgid "Never"
+msgstr "Ніколи"
+
+msgid "New"
+msgstr "Нове"
+
+msgid "New album"
+msgstr "Новий альбом"
+
+msgid "New here"
+msgstr "Нове тут"
+
+msgid "New password"
+msgstr "Новий пароль"
+
+msgid "New playlist"
+msgstr "Новий плейлист"
+
+msgid "New sign-ins"
+msgstr "Нові входи"
+
+msgid "New titles"
+msgstr "Нові тайтли"
+
+msgid "Next"
+msgstr "Далі"
+
+msgid "Next channel"
+msgstr "Наступний канал"
+
+msgid "Next chapter"
+msgstr "Наступний розділ"
+
+msgid "Next episode"
+msgstr "Наступна серія"
+
+msgid "Next line"
+msgstr "Наступний рядок"
+
+msgid "Nightly"
+msgstr "Нічний"
+
+msgid "No"
+msgstr "Ні"
+
+msgid "No age limit"
+msgstr "Без вікових обмежень"
+
+msgid "No language found"
+msgstr "Мову не знайдено"
+
+msgid "No limit"
+msgstr "Без обмежень"
+
+msgid "None"
+msgstr "Немає"
+
+msgid "Normal"
+msgstr "Звичайний"
+
+msgid "Not before"
+msgstr "Не раніше"
+
+msgid "Not connected"
+msgstr "Не під’єднано"
+
+msgid "Not known"
+msgstr "Невідомо"
+
+msgid "Not now"
+msgstr "Не зараз"
+
+msgid "Not set"
+msgstr "Не задано"
+
+msgid "Note"
+msgstr "Примітка"
+
+msgid "Notes"
+msgstr "Нотатки"
+
+msgid "Nothing"
+msgstr "Нічого"
+
+msgid "Nothing is playing there."
+msgstr "Там нічого не відтворюється."
+
+msgid "Nothing playing"
+msgstr "Нічого не відтворюється"
+
+msgid "Notifications"
+msgstr "Сповіщення"
+
+msgid "Now"
+msgstr "Зараз"
+
+msgid "Now playing"
+msgstr "Зараз грає"
+
+msgid "Nudity"
+msgstr "Оголеність"
+
+msgid "Numbers"
+msgstr "Числа"
+
+msgid "Off"
+msgstr "Вимкнено"
+
+msgid "On"
+msgstr "Увімк."
+
+msgid "On a computer"
+msgstr "На комп’ютері"
+
+msgid "On this device"
+msgstr "На цьому пристрої"
+
+msgid "Only the host controls this watch party."
+msgstr "Лише ведучий керує цим спільним переглядом."
+
+msgid "Open"
+msgstr "Відкрити"
+
+msgid "Open settings"
+msgstr "Відкрити налаштування"
+
+msgid "Options"
+msgstr "Параметри"
+
+msgid "Orange"
+msgstr "Помаранчевий"
+
+msgid "Order"
+msgstr "Порядок"
+
+msgid "Original"
+msgstr "Оригінал"
+
+msgid "Other languages"
+msgstr "Інші мови"
+
+msgid "Other versions"
+msgstr "Інші версії"
+
+msgid "Other ways to sign in"
+msgstr "Інші способи входу"
+
+msgid "Outline"
+msgstr "Контур"
+
+msgid "Over-under"
+msgstr "Один над одним"
+
+msgid "Overall level"
+msgstr "Загальний рівень"
+
+msgid "Page"
+msgstr "Сторінка"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up і Page Down"
+
+msgid "Pages"
+msgstr "Сторінки"
+
+msgid "Pan"
+msgstr "Панорама"
+
+msgid "Paper"
+msgstr "Папір"
+
+msgid "Parents' PIN"
+msgstr "Батьківський PIN"
+
+msgid "Part skipped"
+msgstr "Частину пропущено"
+
+msgid "Party"
+msgstr "Вечірка"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Paused"
+msgstr "Призупинено"
+
+msgid "Paw"
+msgstr "Лапка"
+
+msgid "People"
+msgstr "Люди"
+
+msgid "People and parental limits"
+msgstr "Люди й батьківський контроль"
+
+msgid "Person"
+msgstr "Особа"
+
+msgid "Phone"
+msgstr "Телефон"
+
+msgid "Photo"
+msgstr "Фото"
+
+msgid "Photos"
+msgstr "Фото"
+
+msgid "Picture"
+msgstr "Зображення"
+
+msgid "Picture in picture"
+msgstr "Картинка в картинці"
+
+msgid "Picture quality"
+msgstr "Якість зображення"
+
+msgid "Pictures"
+msgstr "Зображення"
+
+msgid "Pin"
+msgstr "Закріпити"
+
+msgid "Pink"
+msgstr "Рожевий"
+
+msgid "Place"
+msgstr "Місце"
+
+msgid "Plain"
+msgstr "Простий"
+
+msgid "Planet"
+msgstr "Планета"
+
+msgid "Play"
+msgstr "Відтворити"
+
+msgid "Play from the start"
+msgstr "Відтворити з початку"
+
+msgid "Play here"
+msgstr "Відтворити тут"
+
+msgid "Play movie"
+msgstr "Відтворити фільм"
+
+msgid "Play now"
+msgstr "Відтворити зараз"
+
+msgid "Play on another device"
+msgstr "Відтворити на іншому пристрої"
+
+msgid "Play on…"
+msgstr "Відтворити на…"
+
+msgid "Play or pause"
+msgstr "Відтворити або призупинити"
+
+msgid "Play the song"
+msgstr "Відтворити пісню"
+
+msgid "Play this album"
+msgstr "Відтворити цей альбом"
+
+msgid "Playback speed"
+msgstr "Швидкість відтворення"
+
+msgid "Player"
+msgstr "Програвач"
+
+msgid "Playing"
+msgstr "Відтворюється"
+
+msgid "Playing now"
+msgstr "Зараз грає"
+
+msgid "Playing on other devices"
+msgstr "Відтворення на інших пристроях"
+
+msgid "Playing on this device"
+msgstr "Відтворюється на цьому пристрої"
+
+msgid "Playing something"
+msgstr "Щось відтворюється"
+
+msgid "Podcasts"
+msgstr "Подкасти"
+
+msgid "Position"
+msgstr "Позиція"
+
+msgid "Presence"
+msgstr "Присутність"
+
+msgid "Presets"
+msgstr "Шаблони"
+
+msgid "Prev"
+msgstr "Назад"
+
+msgid "Preview"
+msgstr "Попередній перегляд"
+
+msgid "Previous"
+msgstr "Попереднє"
+
+msgid "Previous chapter"
+msgstr "Попередній розділ"
+
+msgid "Previous line"
+msgstr "Попередній рядок"
+
+msgid "Purple"
+msgstr "Фіолетовий"
+
+msgid "Put back"
+msgstr "Повернути"
+
+msgid "Put it back"
+msgstr "Повернути це"
+
+msgid "Quality"
+msgstr "Якість"
+
+msgid "Quality: picture size and data"
+msgstr "Якість: розмір зображення та обсяг даних"
+
+msgid "Queue"
+msgstr "Черга"
+
+msgid "Quick version"
+msgstr "Швидка версія"
+
+msgid "Radio"
+msgstr "Радіо"
+
+msgid "Range"
+msgstr "Діапазон"
+
+msgid "Reaching your server away from home"
+msgstr "Доступ до сервера поза домом"
+
+msgid "Read"
+msgstr "Читати"
+
+msgid "Reader"
+msgstr "Читалка"
+
+msgid "Reading the file…"
+msgstr "Читання файлу…"
+
+msgid "Ready"
+msgstr "Готово"
+
+msgid "Recap"
+msgstr "Короткий зміст"
+
+msgid "Recent"
+msgstr "Нещодавні"
+
+msgid "Recently played"
+msgstr "Нещодавно слухали"
+
+msgid "Recommended"
+msgstr "Рекомендовано"
+
+msgid "Reconnecting…"
+msgstr "Повторне під’єднання…"
+
+msgid "Record"
+msgstr "Записати"
+
+msgid "Record every airing"
+msgstr "Записувати кожен показ"
+
+msgid "Record in its sleeve"
+msgstr "Платівка в конверті"
+
+msgid "Record player"
+msgstr "Програвач платівок"
+
+msgid "Recording"
+msgstr "Запис"
+
+msgid "Recordings"
+msgstr "Записи"
+
+msgid "Red"
+msgstr "Червоний"
+
+msgid "Redo"
+msgstr "Повторити"
+
+msgid "Refresh"
+msgstr "Оновити"
+
+msgid "Refuse"
+msgstr "Відхилити"
+
+msgid "Remote"
+msgstr "Пульт"
+
+msgid "Remote style"
+msgstr "Стиль пульта"
+
+msgid "Remove"
+msgstr "Вилучити"
+
+msgid "Remove it"
+msgstr "Вилучити"
+
+msgid "Remove the logo"
+msgstr "Вилучити логотип"
+
+msgid "Removed"
+msgstr "Видалено"
+
+msgid "Rename"
+msgstr "Перейменувати"
+
+msgid "Repeat"
+msgstr "Повтор"
+
+msgid "Replace"
+msgstr "Замінити"
+
+msgid "Report"
+msgstr "Звіт"
+
+msgid "Reset"
+msgstr "Скинути"
+
+msgid "Restart"
+msgstr "Перезапустити"
+
+msgid "Restart now"
+msgstr "Перезапустити зараз"
+
+msgid "Results"
+msgstr "Результати"
+
+msgid "Resume"
+msgstr "Продовжити"
+
+msgid "Retry"
+msgstr "Повторити"
+
+msgid "Return"
+msgstr "Назад"
+
+msgid "Reverb"
+msgstr "Реверберація"
+
+msgid "Rewind"
+msgstr "Перемотати назад"
+
+msgid "Rewrapped"
+msgstr "Перепаковано"
+
+msgid "Right"
+msgstr "Праворуч"
+
+msgid "Rocket"
+msgstr "Ракета"
+
+msgid "Room for the voice"
+msgstr "Місце для голосу"
+
+msgid "Room size"
+msgstr "Розмір приміщення"
+
+msgid "Round"
+msgstr "Круглі"
+
+msgid "Running"
+msgstr "Виконується"
+
+msgid "Save"
+msgstr "Зберегти"
+
+msgid "Save state"
+msgstr "Зберегти стан"
+
+msgid "Save the queue as a playlist"
+msgstr "Зберегти чергу як плейлист"
+
+msgid "Save this view"
+msgstr "Зберегти цей вигляд"
+
+msgid "Saved"
+msgstr "Збережено"
+
+msgid "Saving…"
+msgstr "Збереження…"
+
+msgid "Scan"
+msgstr "Сканувати"
+
+msgid "Scan a QR code"
+msgstr "Сканувати QR-код"
+
+msgid "Scan again"
+msgstr "Сканувати ще раз"
+
+msgid "Scenes"
+msgstr "Сцени"
+
+msgid "Screen"
+msgstr "Екран"
+
+msgid "Screen time"
+msgstr "Екранний час"
+
+msgid "Screen time is over"
+msgstr "Екранний час скінчився"
+
+msgid "Search"
+msgstr "Пошук"
+
+msgid "Search for lyrics"
+msgstr "Шукати текст"
+
+msgid "Search languages"
+msgstr "Пошук мов"
+
+msgid "Search settings"
+msgstr "Шукати в налаштуваннях"
+
+msgid "Season"
+msgstr "Сезон"
+
+msgid "See-through"
+msgstr "Прозорість"
+
+msgid "Seek bar"
+msgstr "Смуга перемотування"
+
+msgid "Select"
+msgstr "Вибрати"
+
+msgid "Separated"
+msgstr "Розділено"
+
+msgid "Server"
+msgstr "Сервер"
+
+msgid "Server address"
+msgstr "Адреса сервера"
+
+msgid "Server update"
+msgstr "Оновлення сервера"
+
+msgid "Set"
+msgstr "Задати"
+
+msgid "Set it up"
+msgstr "Налаштувати"
+
+msgid "Set now"
+msgstr "Зараз задано"
+
+msgid "Set up"
+msgstr "Налаштувати"
+
+msgid "Setting"
+msgstr "Налаштування"
+
+msgid "Settings"
+msgstr "Налаштування"
+
+msgid "Sex"
+msgstr "Секс"
+
+msgid "Share"
+msgstr "Поділитися"
+
+msgid "Share links"
+msgstr "Посилання для поширення"
+
+msgid "Shared"
+msgstr "Спільний"
+
+msgid "Sharing"
+msgstr "Спільний доступ"
+
+msgid "Show"
+msgstr "Показати"
+
+msgid "Show everything"
+msgstr "Показати все"
+
+msgid "Show more"
+msgstr "Показати більше"
+
+msgid "Show or hide the remote"
+msgstr "Показати або сховати пульт"
+
+msgid "Shown"
+msgstr "Показано"
+
+msgid "Shows"
+msgstr "Серіали"
+
+msgid "Shuffle"
+msgstr "Перемішати"
+
+msgid "Side by side"
+msgstr "Поруч"
+
+msgid "Side menu"
+msgstr "Бічне меню"
+
+msgid "Sidebar"
+msgstr "Бічна панель"
+
+msgid "Sign in"
+msgstr "Увійти"
+
+msgid "Sign in with your phone"
+msgstr "Увійти з телефона"
+
+msgid "Sign it in"
+msgstr "Виконати вхід"
+
+msgid "Sign it in as"
+msgstr "Увійти як"
+
+msgid "Sign out"
+msgstr "Вийти"
+
+msgid "Sign-in"
+msgstr "Вхід"
+
+msgid "Sign-in and security"
+msgstr "Вхід і безпека"
+
+msgid "Signed in"
+msgstr "Вхід виконано"
+
+msgid "Signing in"
+msgstr "Вхід"
+
+msgid "Simple"
+msgstr "Простий"
+
+msgid "Size"
+msgstr "Розмір"
+
+msgid "Skip"
+msgstr "Пропустити"
+
+msgid "Skip by itself"
+msgstr "Пропускати автоматично"
+
+msgid "Skip credits"
+msgstr "Пропускати титри"
+
+msgid "Skipped"
+msgstr "Пропущено"
+
+msgid "Skipping"
+msgstr "Пропуск"
+
+msgid "Sleep timer"
+msgstr "Таймер сну"
+
+msgid "Slower or faster"
+msgstr "Повільніше або швидше"
+
+msgid "Small"
+msgstr "Малий"
+
+msgid "Smaller"
+msgstr "Менше"
+
+msgid "Smaller preview"
+msgstr "Менший попередній перегляд"
+
+msgid "Something went wrong."
+msgstr "Щось пішло не так."
+
+msgid "Something you can't see"
+msgstr "Щось, чого ви не бачите"
+
+msgid "Song"
+msgstr "Пісня"
+
+msgid "Sound"
+msgstr "Звук"
+
+msgid "Sound off"
+msgstr "Звук вимкнено"
+
+msgid "Sound on"
+msgstr "Звук увімкнено"
+
+msgid "Space"
+msgstr "Пробіл"
+
+msgid "Space or K"
+msgstr "Пробіл або K"
+
+msgid "Spacious"
+msgstr "Просторий"
+
+msgid "Speed"
+msgstr "Швидкість"
+
+msgid "Square"
+msgstr "Квадрат"
+
+msgid "Stack"
+msgstr "Стопка"
+
+msgid "Standard"
+msgstr "Стандартний"
+
+msgid "Star"
+msgstr "Зірка"
+
+msgid "Start"
+msgstr "Почати"
+
+msgid "Start a listening party"
+msgstr "Почати спільне прослуховування"
+
+msgid "Start a station from this song"
+msgstr "Створити станцію з цієї пісні"
+
+msgid "Start a watch party"
+msgstr "Почати спільний перегляд"
+
+msgid "Start again"
+msgstr "Почати знову"
+
+msgid "Start early"
+msgstr "Почати раніше"
+
+msgid "Start over"
+msgstr "Почати спочатку"
+
+msgid "Stereo"
+msgstr "Стерео"
+
+msgid "Stop"
+msgstr "Зупинити"
+
+msgid "Streaming"
+msgstr "Потокове передавання"
+
+msgid "Strong language"
+msgstr "Лайка"
+
+msgid "Style"
+msgstr "Стиль"
+
+msgid "Subtitle size"
+msgstr "Розмір субтитрів"
+
+msgid "Subtitles"
+msgstr "Субтитри"
+
+msgid "Sun"
+msgstr "Сонце"
+
+msgid "Switch profile"
+msgstr "Змінити профіль"
+
+msgid "System"
+msgstr "Система"
+
+msgid "TV guide"
+msgstr "Телепрограма"
+
+msgid "TV mode"
+msgstr "Режим ТБ"
+
+msgid "TV shows"
+msgstr "Серіали"
+
+msgid "Tablet"
+msgstr "Планшет"
+
+msgid "Tabs"
+msgstr "Вкладки"
+
+msgid "Tags"
+msgstr "Теги"
+
+msgid "Take all back"
+msgstr "Відкликати все"
+
+msgid "Taken"
+msgstr "Знято"
+
+msgid "Taken back"
+msgstr "Відкочено"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Прибирає гул і подих нижче цієї частоти"
+
+msgid "Teal"
+msgstr "Бірюзовий"
+
+msgid "Technical details"
+msgstr "Технічні подробиці"
+
+msgid "Testing"
+msgstr "Тестовий"
+
+msgid "Text"
+msgstr "Текст"
+
+msgid "That didn't work"
+msgstr "Не вдалося"
+
+msgid "That didn’t work."
+msgstr "Не вдалося."
+
+msgid "That password isn't right."
+msgstr "Неправильний пароль."
+
+msgid "The look's own"
+msgstr "Власна тема стилю"
+
+msgid "The low end of the music"
+msgstr "Низькі частоти музики"
+
+msgid "The low end of the voice"
+msgstr "Низькі частоти голосу"
+
+msgid "The parents' PIN"
+msgstr "Батьківський PIN"
+
+msgid "The sound of a room"
+msgstr "Звучання приміщення"
+
+msgid "The top of the music"
+msgstr "Верхні частоти музики"
+
+msgid "Their password"
+msgstr "Їхній пароль"
+
+msgid "Theme"
+msgstr "Тема"
+
+msgid "Themes"
+msgstr "Теми"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Цей застосунок підключається до сервера, яким керує його власник. Те, що є на цьому сервері, належить власникові, а не проєкту WittyMediaServer: проєкт, його учасники й афілійовані особи цього не надають, не розміщують, не схвалюють і не перевіряють."
+
+msgid "This device"
+msgstr "Цей пристрій"
+
+msgid "This device can't do that."
+msgstr "Цей пристрій так не вміє."
+
+msgid "This disc"
+msgstr "Цей диск"
+
+msgid "This disc has no menus"
+msgstr "Цей диск не має меню"
+
+msgid "This list"
+msgstr "Цей список"
+
+msgid "This page"
+msgstr "Ця сторінка"
+
+msgid "This server"
+msgstr "Цей сервер"
+
+msgid "This song has no words"
+msgstr "Ця пісня без слів"
+
+msgid "Title"
+msgstr "Назва"
+
+msgid "Title menu"
+msgstr "Меню назви"
+
+msgid "Titles"
+msgstr "Назви"
+
+msgid "Today"
+msgstr "Сьогодні"
+
+msgid "Top"
+msgstr "Угорі"
+
+msgid "Top menu"
+msgstr "Головне меню"
+
+msgid "Top rated"
+msgstr "Найвищі оцінки"
+
+msgid "Track"
+msgstr "Доріжка"
+
+msgid "Transcoding"
+msgstr "Перекодування"
+
+msgid "Treble"
+msgstr "Високі"
+
+msgid "Tree"
+msgstr "Дерево"
+
+msgid "Try again"
+msgstr "Спробувати ще раз"
+
+msgid "Tuning…"
+msgstr "Налаштування…"
+
+msgid "Turn it off"
+msgstr "Вимкнути це"
+
+msgid "Turn off"
+msgstr "Вимкнути"
+
+msgid "Turn on"
+msgstr "Увімкнути"
+
+msgid "Two-step sign-in"
+msgstr "Двоетапний вхід"
+
+msgid "Two-tone"
+msgstr "Двоколірний"
+
+msgid "Type the code from your authenticator app."
+msgstr "Введіть код із застосунку автентифікації."
+
+msgid "Type your password."
+msgstr "Введіть пароль."
+
+msgid "Typewriter"
+msgstr "Друкарська машинка"
+
+msgid "Under More"
+msgstr "У розділі «Більше»"
+
+msgid "Undo"
+msgstr "Скасувати"
+
+msgid "Undo changes"
+msgstr "Скасувати зміни"
+
+msgid "Undo the last one"
+msgstr "Скасувати останнє"
+
+msgid "Undone"
+msgstr "Скасовано"
+
+msgid "Up"
+msgstr "Вгору"
+
+msgid "Up next"
+msgstr "Далі"
+
+msgid "Up one folder"
+msgstr "На папку вище"
+
+msgid "Update now"
+msgstr "Оновити зараз"
+
+msgid "Updates"
+msgstr "Оновлення"
+
+msgid "Use a password instead"
+msgstr "Використати пароль"
+
+msgid "Use another account"
+msgstr "Увійти з іншим обліковим записом"
+
+msgid "Use it"
+msgstr "Використати"
+
+msgid "Use this"
+msgstr "Використати це"
+
+msgid "Use this folder"
+msgstr "Використати цю папку"
+
+msgid "Use this gradient"
+msgstr "Використати цей градієнт"
+
+msgid "Version"
+msgstr "Версія"
+
+msgid "Video"
+msgstr "Відео"
+
+msgid "Video version"
+msgstr "Версія відео"
+
+msgid "Videos"
+msgstr "Відео"
+
+msgid "View"
+msgstr "Вигляд"
+
+msgid "Viewing settings"
+msgstr "Налаштування перегляду"
+
+msgid "Violence"
+msgstr "Насильство"
+
+msgid "Visualizer"
+msgstr "Візуалізація"
+
+msgid "Voice"
+msgstr "Голос"
+
+msgid "Voice dynamics and place"
+msgstr "Динаміка й положення голосу"
+
+msgid "Voice echo and reverb"
+msgstr "Відлуння й реверберація голосу"
+
+msgid "Voice tone"
+msgstr "Тембр голосу"
+
+msgid "Volume"
+msgstr "Гучність"
+
+msgid "Volume leveling"
+msgstr "Вирівнювання гучності"
+
+msgid "Volume up or down"
+msgstr "Гучніше або тихіше"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Чекати на всіх, коли в когось зависає відео"
+
+msgid "Waiting"
+msgstr "Очікування"
+
+msgid "Waiting for the server"
+msgstr "Очікування сервера"
+
+msgid "Warmth"
+msgstr "Теплота"
+
+msgid "Watch"
+msgstr "Дивитися"
+
+msgid "Watch from the start"
+msgstr "Дивитися з початку"
+
+msgid "Watch parties"
+msgstr "Спільні перегляди"
+
+msgid "Watch party"
+msgstr "Спільний перегляд"
+
+msgid "Watch the video"
+msgstr "Дивитися відео"
+
+msgid "Web address"
+msgstr "Вебадреса"
+
+msgid "Welcome"
+msgstr "Ласкаво просимо"
+
+msgid "What they can do"
+msgstr "Що вони можуть робити"
+
+msgid "What they see"
+msgstr "Що вони бачать"
+
+msgid "What you change there applies on this TV too."
+msgstr "Те, що ви там зміните, застосується і на цьому телевізорі."
+
+msgid "Where it is"
+msgstr "Де це"
+
+msgid "Which channels"
+msgstr "Які канали"
+
+msgid "White"
+msgstr "Білий"
+
+msgid "Who sees it"
+msgstr "Хто бачить"
+
+msgid "Who's watching?"
+msgstr "Хто дивиться?"
+
+msgid "Words"
+msgstr "Слова"
+
+msgid "Words on the accent"
+msgstr "Написи на акценті"
+
+msgid "Working…"
+msgstr "Виконується…"
+
+msgid "Year"
+msgstr "Рік"
+
+msgid "Yellow"
+msgstr "Жовтий"
+
+msgid "Yes"
+msgstr "Так"
+
+msgid "You"
+msgstr "Ви"
+
+msgid "Your device"
+msgstr "Ваш пристрій"
+
+msgid "Your devices"
+msgstr "Ваші пристрої"
+
+msgid "Your links"
+msgstr "Ваші посилання"
+
+msgid "Your own"
+msgstr "Власний"
+
+msgid "Your own badge is one or two characters."
+msgstr "Власний значок — це один або два символи."
+
+msgid "Your own settings"
+msgstr "Власні налаштування"
+
+msgid "Your password"
+msgstr "Ваш пароль"
+
+msgid "Zoom"
+msgstr "Масштаб"

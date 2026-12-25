@@ -545,7 +545,7 @@ fn sleeve(draw: &mut Draw<'_>, key: &str, frame: Rect, (picture, title): (Option
 }
 
 /// Turns a screen round for a language that is read from the right.
-fn mirror(scene: &mut Scene) {
+pub(super) fn mirror(scene: &mut Scene) {
     let window = scene.size.0;
     let widths: Vec<f32> = scene.scrollers.iter().map(|scroller| scroller.viewport.w).collect();
     let turned = |rect: Rect, width: f32| Rect { x: width - rect.right(), ..rect };

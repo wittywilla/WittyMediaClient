@@ -1,0 +1,2226 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "端口是 1 到 65535 之间的数字。"
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "第二个稍有延迟的人声，让声音更饱满"
+
+msgid "About"
+msgstr "关于"
+
+msgid "Above the timeline"
+msgstr "在时间轴上方"
+
+msgid "Accent"
+msgstr "强调色"
+
+msgid "Accent, pointed at"
+msgstr "强调色（指向时）"
+
+msgid "Accept"
+msgstr "接受"
+
+msgid "Activity"
+msgstr "活动"
+
+msgid "Activity settings"
+msgstr "活动设置"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add a line"
+msgstr "添加一行"
+
+msgid "Add a profile"
+msgstr "添加个人资料"
+
+msgid "Add one"
+msgstr "添加"
+
+msgid "Add to Watch later"
+msgstr "添加到稍后观看"
+
+msgid "Add to a playlist"
+msgstr "添加到播放列表"
+
+msgid "Add to favorites"
+msgstr "添加到收藏"
+
+msgid "Added"
+msgstr "已添加"
+
+msgid "Adjusts to your connection and settings"
+msgstr "根据你的网络和设置自动调整"
+
+msgid "Administrator"
+msgstr "管理员"
+
+msgid "Adult"
+msgstr "成人"
+
+msgid "Advanced"
+msgstr "高级"
+
+msgid "Advanced…"
+msgstr "高级…"
+
+msgid "After this song"
+msgstr "这首歌之后"
+
+msgid "Air"
+msgstr "空气感"
+
+msgid "Album"
+msgstr "专辑"
+
+msgid "Album art"
+msgstr "专辑封面"
+
+msgid "Albums"
+msgstr "专辑"
+
+msgid "All"
+msgstr "全部"
+
+msgid "All channels"
+msgstr "所有频道"
+
+msgid "All of them"
+msgstr "全部"
+
+msgid "Always allow"
+msgstr "始终允许"
+
+msgid "Always on"
+msgstr "始终开启"
+
+msgid "Amber"
+msgstr "琥珀色"
+
+msgid "Angle"
+msgstr "角度"
+
+msgid "Arrange the menu"
+msgstr "排列菜单"
+
+msgid "Artist"
+msgstr "艺人"
+
+msgid "As recorded"
+msgstr "原声"
+
+msgid "Ask a parent"
+msgstr "请问问家长"
+
+msgid "At home"
+msgstr "在家"
+
+msgid "At the end"
+msgstr "末尾"
+
+msgid "Audio"
+msgstr "音频"
+
+msgid "Audio & language"
+msgstr "音频和语言"
+
+msgid "Audio and language"
+msgstr "音频和语言"
+
+msgid "Audio description"
+msgstr "口述影像"
+
+msgid "Audiobooks"
+msgstr "有声书"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Away"
+msgstr "离开"
+
+msgid "Away from home"
+msgstr "在外面"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Back 10 seconds"
+msgstr "后退 10 秒"
+
+msgid "Back 15 seconds"
+msgstr "后退 15 秒"
+
+msgid "Back to home"
+msgstr "返回首页"
+
+msgid "Back to library"
+msgstr "返回媒体库"
+
+msgid "Back to live"
+msgstr "回到直播"
+
+msgid "Back to the guide"
+msgstr "返回节目指南"
+
+msgid "Background"
+msgstr "背景"
+
+msgid "Balanced"
+msgstr "平衡"
+
+msgid "Bars"
+msgstr "柱状"
+
+msgid "Bass"
+msgstr "低音"
+
+msgid "Behind the player"
+msgstr "在播放器后面"
+
+msgid "Below the timeline"
+msgstr "在时间轴下方"
+
+msgid "Black"
+msgstr "黑色"
+
+msgid "Blue"
+msgstr "蓝色"
+
+msgid "Bolt"
+msgstr "闪电"
+
+msgid "Book"
+msgstr "书"
+
+msgid "Bookmarks"
+msgstr "书签"
+
+msgid "Books"
+msgstr "图书"
+
+msgid "Brightness and breath on top"
+msgstr "顶端的明亮感和气息声"
+
+msgid "Brings the words forward"
+msgstr "让歌词更突出"
+
+msgid "Button"
+msgstr "按钮"
+
+msgid "Buttons"
+msgstr "按钮"
+
+msgid "Camera"
+msgstr "相机"
+
+msgid "Can't reach the server"
+msgstr "无法连接到服务器"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Canceled"
+msgstr "已取消"
+
+msgid "Canvas video"
+msgstr "画布视频"
+
+msgid "Can’t reach the server"
+msgstr "无法连接服务器"
+
+msgid "Card"
+msgstr "卡片"
+
+msgid "Cards and fields"
+msgstr "卡片和字段"
+
+msgid "Cassette"
+msgstr "磁带"
+
+msgid "Center"
+msgstr "居中"
+
+msgid "Change"
+msgstr "更改"
+
+msgid "Change password"
+msgstr "更改密码"
+
+msgid "Change server"
+msgstr "更换服务器"
+
+msgid "Change the port"
+msgstr "更改端口"
+
+msgid "Channel"
+msgstr "频道"
+
+msgid "Channel down"
+msgstr "上一频道"
+
+msgid "Channel up"
+msgstr "下一频道"
+
+msgid "Channels"
+msgstr "频道"
+
+msgid "Chapter marks"
+msgstr "章节标记"
+
+msgid "Chapters"
+msgstr "章节"
+
+msgid "Check"
+msgstr "检查"
+
+msgid "Check again"
+msgstr "再次检查"
+
+msgid "Check now"
+msgstr "立即检查"
+
+msgid "Checking"
+msgstr "正在检查"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Choices"
+msgstr "选项"
+
+msgid "Choose"
+msgstr "选择"
+
+msgid "Choose a file"
+msgstr "选择文件"
+
+msgid "Choose a layout"
+msgstr "选择布局"
+
+msgid "Choose subtitles"
+msgstr "选择字幕"
+
+msgid "Choose your language"
+msgstr "选择语言"
+
+msgid "Circle"
+msgstr "圆形"
+
+msgid "Classic"
+msgstr "经典"
+
+msgid "Clear"
+msgstr "清除"
+
+msgid "Clear the search"
+msgstr "清除搜索"
+
+msgid "Clear what's to come"
+msgstr "清除接下来的内容"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Close a window, or shrink the player"
+msgstr "关闭窗口或缩小播放器"
+
+msgid "Close quality"
+msgstr "关闭画质"
+
+msgid "Code"
+msgstr "代码"
+
+msgid "Collections"
+msgstr "合集"
+
+msgid "Color"
+msgstr "颜色"
+
+msgid "Colors"
+msgstr "颜色"
+
+msgid "Comfortable"
+msgstr "舒适"
+
+msgid "Comments"
+msgstr "评论"
+
+msgid "Compact"
+msgstr "紧凑"
+
+msgid "Compression"
+msgstr "压缩"
+
+msgid "Confirm"
+msgstr "确认"
+
+msgid "Connect"
+msgstr "连接"
+
+msgid "Connect a device"
+msgstr "连接设备"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Connected through a relay"
+msgstr "已通过中继连接"
+
+msgid "Connecting…"
+msgstr "正在连接…"
+
+msgid "Console"
+msgstr "主机"
+
+msgid "Content filters"
+msgstr "内容过滤"
+
+msgid "Continue"
+msgstr "继续"
+
+msgid "Control"
+msgstr "控制"
+
+msgid "Controller"
+msgstr "手柄"
+
+msgid "Controllers"
+msgstr "手柄"
+
+msgid "Controls"
+msgstr "控件"
+
+msgid "Copied"
+msgstr "已复制"
+
+msgid "Copies for your devices"
+msgstr "为您的设备制作副本"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Copy details"
+msgstr "复制详情"
+
+msgid "Copy the code"
+msgstr "复制代码"
+
+msgid "Corners"
+msgstr "圆角"
+
+msgid "Cover"
+msgstr "封面"
+
+msgid "Covers"
+msgstr "封面"
+
+msgid "Crash report"
+msgstr "崩溃报告"
+
+msgid "Crash reports"
+msgstr "崩溃报告"
+
+msgid "Crossfade"
+msgstr "交叉淡入淡出"
+
+msgid "Crown"
+msgstr "皇冠"
+
+msgid "Current password"
+msgstr "当前密码"
+
+msgid "Customize"
+msgstr "自定义"
+
+msgid "Customize this page"
+msgstr "自定义此页面"
+
+msgid "Dark"
+msgstr "深色"
+
+msgid "Decline"
+msgstr "拒绝"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Delete it"
+msgstr "删除它"
+
+msgid "Details"
+msgstr "详情"
+
+msgid "Details of what’s playing"
+msgstr "正在播放内容的详情"
+
+msgid "Device"
+msgstr "设备"
+
+msgid "Diamond"
+msgstr "钻石"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "在人声所在的频段压低音乐，让人声透出来"
+
+msgid "Direct play"
+msgstr "直接播放"
+
+msgid "Disc"
+msgstr "光盘"
+
+msgid "Disc menu"
+msgstr "光盘菜单"
+
+msgid "Disc remote"
+msgstr "光盘遥控器"
+
+msgid "Discrimination"
+msgstr "歧视"
+
+msgid "Discs"
+msgstr "光盘"
+
+msgid "Dismiss"
+msgstr "关闭"
+
+msgid "Dock"
+msgstr "停靠栏"
+
+msgid "Documents"
+msgstr "文档"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Doubling"
+msgstr "叠声"
+
+msgid "Down"
+msgstr "下"
+
+msgid "Download"
+msgstr "下载"
+
+msgid "Downloads"
+msgstr "下载"
+
+msgid "Drama"
+msgstr "剧情"
+
+msgid "Drift"
+msgstr "漂流"
+
+msgid "Drugs"
+msgstr "毒品"
+
+msgid "Each song the same"
+msgstr "每首歌一样响"
+
+msgid "Earlier"
+msgstr "更早"
+
+msgid "Echo"
+msgstr "回声"
+
+msgid "Echo repeats"
+msgstr "回声重复"
+
+msgid "Echo time"
+msgstr "回声时间"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Eject"
+msgstr "弹出"
+
+msgid "Empty"
+msgstr "空"
+
+msgid "End party"
+msgstr "结束派对"
+
+msgid "End party for everyone"
+msgstr "为所有人结束派对"
+
+msgid "Episode"
+msgstr "集"
+
+msgid "Errors"
+msgstr "错误"
+
+msgid "Evens out loud and quiet lines"
+msgstr "平衡响亮和轻柔的句子"
+
+msgid "Every library"
+msgstr "所有媒体库"
+
+msgid "Everyone"
+msgstr "所有人"
+
+msgid "Everyone can play, pause and seek"
+msgstr "每个人都可以播放、暂停和跳转"
+
+msgid "Everything"
+msgstr "全部"
+
+msgid "Everything else"
+msgstr "其他所有内容"
+
+msgid "Failed"
+msgstr "失败"
+
+msgid "Favorite"
+msgstr "收藏"
+
+msgid "Favorites"
+msgstr "收藏"
+
+msgid "Female vocal, high"
+msgstr "女声，高"
+
+msgid "Female vocal, low"
+msgstr "女声，低"
+
+msgid "Female vocal, medium"
+msgstr "女声，中"
+
+msgid "File"
+msgstr "文件"
+
+msgid "Files"
+msgstr "文件"
+
+msgid "Fill the screen"
+msgstr "填满屏幕"
+
+msgid "Find"
+msgstr "查找"
+
+msgid "Fit"
+msgstr "适应"
+
+msgid "Flashing lights"
+msgstr "闪光"
+
+msgid "Floating"
+msgstr "浮动"
+
+msgid "Flower"
+msgstr "花朵"
+
+msgid "Folder"
+msgstr "文件夹"
+
+msgid "Folders"
+msgstr "文件夹"
+
+msgid "Follow along"
+msgstr "跟随"
+
+msgid "Follow the server"
+msgstr "跟随服务器"
+
+msgid "Follows the theme"
+msgstr "跟随主题"
+
+msgid "For everyone"
+msgstr "对所有人"
+
+msgid "Forced"
+msgstr "强制"
+
+msgid "Forgotten password?"
+msgstr "忘记密码？"
+
+msgid "Forward 30 seconds"
+msgstr "前进 30 秒"
+
+msgid "Frame"
+msgstr "帧"
+
+msgid "Free to choose"
+msgstr "可自由选择"
+
+msgid "Frightening scenes"
+msgstr "惊吓场景"
+
+msgid "From"
+msgstr "从"
+
+msgid "From a small room to a hall"
+msgstr "从小房间到大厅"
+
+msgid "From the start"
+msgstr "从头开始"
+
+msgid "Full guide"
+msgstr "完整指南"
+
+msgid "Full quality"
+msgstr "完整画质"
+
+msgid "Full screen"
+msgstr "全屏"
+
+msgid "Fullscreen"
+msgstr "全屏"
+
+msgid "Game"
+msgstr "游戏"
+
+msgid "Gamepad"
+msgstr "游戏手柄"
+
+msgid "Games"
+msgstr "游戏"
+
+msgid "Genres"
+msgstr "类型"
+
+msgid "Genres and tags"
+msgstr "类型和标签"
+
+msgid "Get a new code"
+msgstr "获取新代码"
+
+msgid "Go back in"
+msgstr "重新进入"
+
+msgid "Go to album"
+msgstr "前往专辑"
+
+msgid "Go to artist"
+msgstr "前往艺人"
+
+msgid "Green"
+msgstr "绿色"
+
+msgid "Grid"
+msgstr "网格"
+
+msgid "Guest"
+msgstr "访客"
+
+msgid "Guide"
+msgstr "节目指南"
+
+msgid "Heart"
+msgstr "爱心"
+
+msgid "Help"
+msgstr "帮助"
+
+msgid "Hidden"
+msgstr "已隐藏"
+
+msgid "Hide"
+msgstr "隐藏"
+
+msgid "Hide controls after"
+msgstr "多久后隐藏控件"
+
+msgid "Hide the controls after"
+msgstr "在此时间后隐藏控件"
+
+msgid "Hints"
+msgstr "提示"
+
+msgid "History"
+msgstr "历史记录"
+
+msgid "Hold OK"
+msgstr "长按确定"
+
+msgid "Home"
+msgstr "首页"
+
+msgid "Home and End"
+msgstr "Home 和 End"
+
+msgid "How"
+msgstr "方式"
+
+msgid "How it looks"
+msgstr "外观"
+
+msgid "How long before it comes back"
+msgstr "隔多久再次出现"
+
+msgid "How loud the echo is"
+msgstr "回声有多响"
+
+msgid "How much each echo echoes again"
+msgstr "每次回声再次回响的程度"
+
+msgid "How this is playing"
+msgstr "播放方式"
+
+msgid "How to update"
+msgstr "如何更新"
+
+msgid "Huge"
+msgstr "超大"
+
+msgid "I've saved them"
+msgstr "我已保存"
+
+msgid "Import"
+msgstr "导入"
+
+msgid "In the menu"
+msgstr "在菜单中"
+
+msgid "In the middle"
+msgstr "居中"
+
+msgid "Info"
+msgstr "信息"
+
+msgid "Initials"
+msgstr "首字母"
+
+msgid "Intro"
+msgstr "片头"
+
+msgid "Invite"
+msgstr "邀请"
+
+msgid "Invite someone"
+msgstr "邀请他人"
+
+msgid "Invited"
+msgstr "已邀请"
+
+msgid "Japanese"
+msgstr "日语"
+
+msgid "Join"
+msgstr "加入"
+
+msgid "Join with a code"
+msgstr "输入代码加入"
+
+msgid "Just now"
+msgstr "刚刚"
+
+msgid "Karaoke"
+msgstr "卡拉 OK"
+
+msgid "Keep it"
+msgstr "保留"
+
+msgid "Keep watching"
+msgstr "继续观看"
+
+msgid "Key"
+msgstr "音调"
+
+msgid "Keyboard"
+msgstr "键盘"
+
+msgid "Keyboard shortcuts"
+msgstr "键盘快捷键"
+
+msgid "Keys"
+msgstr "按键"
+
+msgid "Kids"
+msgstr "儿童"
+
+msgid "Kids profiles"
+msgstr "儿童个人资料"
+
+msgid "Kind of profile"
+msgstr "个人资料类型"
+
+msgid "LOADING"
+msgstr "载入中"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "Large"
+msgstr "大"
+
+msgid "Larger"
+msgstr "更大"
+
+msgid "Larger preview"
+msgstr "更大的预览"
+
+msgid "Last channel"
+msgstr "上一个频道"
+
+msgid "Later"
+msgstr "稍后"
+
+msgid "Layout"
+msgstr "布局"
+
+msgid "Leave"
+msgstr "离开"
+
+msgid "Leave TV mode"
+msgstr "退出电视模式"
+
+msgid "Leave full screen"
+msgstr "退出全屏"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Left or right of center"
+msgstr "偏左或偏右"
+
+msgid "Legal notice"
+msgstr "法律声明"
+
+msgid "Less"
+msgstr "收起"
+
+msgid "Let other devices play here"
+msgstr "允许其他设备在此播放"
+
+msgid "Letters"
+msgstr "字母"
+
+msgid "Libraries"
+msgstr "媒体库"
+
+msgid "Library"
+msgstr "媒体库"
+
+msgid "Library health"
+msgstr "媒体库健康状况"
+
+msgid "Light"
+msgstr "浅色"
+
+msgid "Like"
+msgstr "喜欢"
+
+msgid "Liked"
+msgstr "已喜欢"
+
+msgid "Limits"
+msgstr "限制"
+
+msgid "Link"
+msgstr "链接"
+
+msgid "List"
+msgstr "列表"
+
+msgid "Listening"
+msgstr "收听"
+
+msgid "Live TV"
+msgstr "直播电视"
+
+msgid "Load state"
+msgstr "读取状态"
+
+msgid "Loading"
+msgstr "正在加载"
+
+msgid "Loading…"
+msgstr "正在加载…"
+
+msgid "Look"
+msgstr "外观"
+
+msgid "Looking for the words…"
+msgstr "正在查找歌词…"
+
+msgid "Looking…"
+msgstr "正在查找…"
+
+msgid "Low cut"
+msgstr "低切"
+
+msgid "Low vocal, high"
+msgstr "低音人声，高"
+
+msgid "Low vocal, low"
+msgstr "低音人声，低"
+
+msgid "Low vocal, medium"
+msgstr "低音人声，中"
+
+msgid "Lyrics"
+msgstr "歌词"
+
+msgid "Lyrics and karaoke"
+msgstr "歌词和卡拉 OK"
+
+msgid "Made for you"
+msgstr "为你打造"
+
+msgid "Main"
+msgstr "主菜单"
+
+msgid "Make a link"
+msgstr "生成链接"
+
+msgid "Make host"
+msgstr "设为主持人"
+
+msgid "Mark as not watched"
+msgstr "标记为未观看"
+
+msgid "Mark as watched"
+msgstr "标记为已观看"
+
+msgid "May"
+msgstr "5月"
+
+msgid "Media"
+msgstr "媒体"
+
+msgid "Medium"
+msgstr "中"
+
+msgid "Menu"
+msgstr "菜单"
+
+msgid "Menus and panels"
+msgstr "菜单和面板"
+
+msgid "Messages"
+msgstr "消息"
+
+msgid "Mid-range vocal, high"
+msgstr "中音域人声，高"
+
+msgid "Mid-range vocal, low"
+msgstr "中音域人声，低"
+
+msgid "Mid-range vocal, medium"
+msgstr "中音域人声，中"
+
+msgid "Mini"
+msgstr "迷你"
+
+msgid "Mini guide"
+msgstr "迷你指南"
+
+msgid "Mini player"
+msgstr "迷你播放器"
+
+msgid "Mix"
+msgstr "混音"
+
+msgid "Module protection"
+msgstr "模块保护"
+
+msgid "Modules"
+msgstr "模块"
+
+msgid "Mono"
+msgstr "单声道"
+
+msgid "Moon"
+msgstr "月亮"
+
+msgid "More"
+msgstr "更多"
+
+msgid "More info"
+msgstr "更多信息"
+
+msgid "Most played"
+msgstr "播放最多"
+
+msgid "Move here"
+msgstr "移到这里"
+
+msgid "Move it"
+msgstr "移动"
+
+msgid "Movie"
+msgstr "电影"
+
+msgid "Movies"
+msgstr "电影"
+
+msgid "Music"
+msgstr "音乐"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Mute or unmute"
+msgstr "静音或取消静音"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Name (optional)"
+msgstr "名称（可选）"
+
+msgid "Name and logo"
+msgstr "名称和标志"
+
+msgid "Name and username"
+msgstr "名称和用户名"
+
+msgid "Name to sign in with"
+msgstr "登录名"
+
+msgid "Needs a look"
+msgstr "需要查看"
+
+msgid "Network"
+msgstr "网络"
+
+msgid "Never"
+msgstr "从不"
+
+msgid "New"
+msgstr "新"
+
+msgid "New album"
+msgstr "新建相册"
+
+msgid "New here"
+msgstr "新加入"
+
+msgid "New password"
+msgstr "新密码"
+
+msgid "New playlist"
+msgstr "新建播放列表"
+
+msgid "New sign-ins"
+msgstr "新登录"
+
+msgid "New titles"
+msgstr "新标题"
+
+msgid "Next"
+msgstr "下一个"
+
+msgid "Next channel"
+msgstr "下一个频道"
+
+msgid "Next chapter"
+msgstr "下一章节"
+
+msgid "Next episode"
+msgstr "下一集"
+
+msgid "Next line"
+msgstr "下一行"
+
+msgid "Nightly"
+msgstr "每夜版"
+
+msgid "No"
+msgstr "否"
+
+msgid "No age limit"
+msgstr "无年龄限制"
+
+msgid "No language found"
+msgstr "未找到语言"
+
+msgid "No limit"
+msgstr "无限制"
+
+msgid "None"
+msgstr "无"
+
+msgid "Normal"
+msgstr "普通"
+
+msgid "Not before"
+msgstr "不早于"
+
+msgid "Not connected"
+msgstr "未连接"
+
+msgid "Not known"
+msgstr "未知"
+
+msgid "Not now"
+msgstr "暂不"
+
+msgid "Not set"
+msgstr "未设置"
+
+msgid "Note"
+msgstr "注意"
+
+msgid "Notes"
+msgstr "备注"
+
+msgid "Nothing"
+msgstr "无"
+
+msgid "Nothing is playing there."
+msgstr "那里没有正在播放的内容。"
+
+msgid "Nothing playing"
+msgstr "没有正在播放的内容"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Now"
+msgstr "现在"
+
+msgid "Now playing"
+msgstr "正在播放"
+
+msgid "Nudity"
+msgstr "裸露"
+
+msgid "Numbers"
+msgstr "数字"
+
+msgid "OK"
+msgstr "确定"
+
+msgid "Off"
+msgstr "关"
+
+msgid "On"
+msgstr "开"
+
+msgid "On a computer"
+msgstr "请在电脑上操作"
+
+msgid "On this device"
+msgstr "在此设备上"
+
+msgid "Only the host controls this watch party."
+msgstr "只有主持人可以控制此观影派对。"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Open settings"
+msgstr "打开设置"
+
+msgid "Options"
+msgstr "选项"
+
+msgid "Orange"
+msgstr "橙色"
+
+msgid "Order"
+msgstr "顺序"
+
+msgid "Original"
+msgstr "原文"
+
+msgid "Other languages"
+msgstr "其他语言"
+
+msgid "Other versions"
+msgstr "其他版本"
+
+msgid "Other ways to sign in"
+msgstr "其他登录方式"
+
+msgid "Outline"
+msgstr "轮廓"
+
+msgid "Over-under"
+msgstr "上下"
+
+msgid "Overall level"
+msgstr "总体电平"
+
+msgid "Page"
+msgstr "页面"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up 和 Page Down"
+
+msgid "Pages"
+msgstr "页面"
+
+msgid "Pan"
+msgstr "声像"
+
+msgid "Paper"
+msgstr "纸张"
+
+msgid "Parents' PIN"
+msgstr "家长 PIN"
+
+msgid "Part skipped"
+msgstr "已跳过该部分"
+
+msgid "Party"
+msgstr "派对"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Pause"
+msgstr "暂停"
+
+msgid "Paused"
+msgstr "已暂停"
+
+msgid "Paw"
+msgstr "爪印"
+
+msgid "People"
+msgstr "成员"
+
+msgid "People and parental limits"
+msgstr "用户和家长控制"
+
+msgid "Person"
+msgstr "人物"
+
+msgid "Phone"
+msgstr "手机"
+
+msgid "Photo"
+msgstr "照片"
+
+msgid "Photos"
+msgstr "照片"
+
+msgid "Picture"
+msgstr "画面"
+
+msgid "Picture in picture"
+msgstr "画中画"
+
+msgid "Picture quality"
+msgstr "画质"
+
+msgid "Pictures"
+msgstr "图片"
+
+msgid "Pin"
+msgstr "固定"
+
+msgid "Pink"
+msgstr "粉色"
+
+msgid "Place"
+msgstr "地点"
+
+msgid "Plain"
+msgstr "纯文字"
+
+msgid "Planet"
+msgstr "行星"
+
+msgid "Play"
+msgstr "播放"
+
+msgid "Play from the start"
+msgstr "从头播放"
+
+msgid "Play here"
+msgstr "在此播放"
+
+msgid "Play movie"
+msgstr "播放电影"
+
+msgid "Play now"
+msgstr "立即播放"
+
+msgid "Play on another device"
+msgstr "在其他设备上播放"
+
+msgid "Play on…"
+msgstr "在…上播放"
+
+msgid "Play or pause"
+msgstr "播放或暂停"
+
+msgid "Play the song"
+msgstr "播放歌曲"
+
+msgid "Play this album"
+msgstr "播放这张专辑"
+
+msgid "Playback speed"
+msgstr "播放速度"
+
+msgid "Player"
+msgstr "播放器"
+
+msgid "Playing"
+msgstr "正在播放"
+
+msgid "Playing now"
+msgstr "正在播放"
+
+msgid "Playing on other devices"
+msgstr "在其他设备上播放"
+
+msgid "Playing on this device"
+msgstr "正在此设备上播放"
+
+msgid "Playing something"
+msgstr "正在播放内容"
+
+msgid "Podcasts"
+msgstr "播客"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Presence"
+msgstr "临场感"
+
+msgid "Presets"
+msgstr "预设"
+
+msgid "Prev"
+msgstr "上一个"
+
+msgid "Preview"
+msgstr "预览"
+
+msgid "Previous"
+msgstr "上一个"
+
+msgid "Previous chapter"
+msgstr "上一章节"
+
+msgid "Previous line"
+msgstr "上一行"
+
+msgid "Purple"
+msgstr "紫色"
+
+msgid "Put back"
+msgstr "恢复"
+
+msgid "Put it back"
+msgstr "恢复它"
+
+msgid "Quality"
+msgstr "画质"
+
+msgid "Quality: picture size and data"
+msgstr "画质：画面大小和数据量"
+
+msgid "Queue"
+msgstr "队列"
+
+msgid "Quick version"
+msgstr "快速版"
+
+msgid "Radio"
+msgstr "电台"
+
+msgid "Range"
+msgstr "范围"
+
+msgid "Reaching your server away from home"
+msgstr "在外访问你的服务器"
+
+msgid "Read"
+msgstr "阅读"
+
+msgid "Reader"
+msgstr "阅读器"
+
+msgid "Reading the file…"
+msgstr "正在读取文件…"
+
+msgid "Ready"
+msgstr "就绪"
+
+msgid "Recap"
+msgstr "前情回顾"
+
+msgid "Recent"
+msgstr "最近"
+
+msgid "Recently played"
+msgstr "最近播放"
+
+msgid "Recommended"
+msgstr "推荐"
+
+msgid "Reconnecting…"
+msgstr "正在重新连接…"
+
+msgid "Record"
+msgstr "录制"
+
+msgid "Record every airing"
+msgstr "录制每次播出"
+
+msgid "Record in its sleeve"
+msgstr "唱片半出封套"
+
+msgid "Record player"
+msgstr "黑胶唱机"
+
+msgid "Recording"
+msgstr "录制"
+
+msgid "Recordings"
+msgstr "录制内容"
+
+msgid "Red"
+msgstr "红色"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Refuse"
+msgstr "拒绝"
+
+msgid "Remote"
+msgstr "遥控器"
+
+msgid "Remote style"
+msgstr "遥控器样式"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Remove it"
+msgstr "移除"
+
+msgid "Remove the logo"
+msgstr "移除标志"
+
+msgid "Removed"
+msgstr "已移除"
+
+msgid "Rename"
+msgstr "重命名"
+
+msgid "Repeat"
+msgstr "重复"
+
+msgid "Replace"
+msgstr "替换"
+
+msgid "Report"
+msgstr "报告"
+
+msgid "Reset"
+msgstr "重置"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Restart now"
+msgstr "立即重启"
+
+msgid "Results"
+msgstr "结果"
+
+msgid "Resume"
+msgstr "继续"
+
+msgid "Retry"
+msgstr "重试"
+
+msgid "Return"
+msgstr "返回"
+
+msgid "Reverb"
+msgstr "混响"
+
+msgid "Rewind"
+msgstr "倒带"
+
+msgid "Rewrapped"
+msgstr "重新封装"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Rocket"
+msgstr "火箭"
+
+msgid "Room for the voice"
+msgstr "为人声留出空间"
+
+msgid "Room size"
+msgstr "房间大小"
+
+msgid "Round"
+msgstr "圆形"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Save state"
+msgstr "保存状态"
+
+msgid "Save the queue as a playlist"
+msgstr "将队列保存为播放列表"
+
+msgid "Save this view"
+msgstr "保存此视图"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Saving…"
+msgstr "正在保存…"
+
+msgid "Scan"
+msgstr "扫描"
+
+msgid "Scan a QR code"
+msgstr "扫描二维码"
+
+msgid "Scan again"
+msgstr "重新扫描"
+
+msgid "Scenes"
+msgstr "场景"
+
+msgid "Screen"
+msgstr "屏幕"
+
+msgid "Screen time"
+msgstr "屏幕使用时间"
+
+msgid "Screen time is over"
+msgstr "屏幕使用时间已到"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Search for lyrics"
+msgstr "搜索歌词"
+
+msgid "Search languages"
+msgstr "搜索语言"
+
+msgid "Search settings"
+msgstr "搜索设置"
+
+msgid "Season"
+msgstr "季"
+
+msgid "See-through"
+msgstr "透明度"
+
+msgid "Seek bar"
+msgstr "进度条"
+
+msgid "Select"
+msgstr "选择"
+
+msgid "Separated"
+msgstr "分离版"
+
+msgid "Server"
+msgstr "服务器"
+
+msgid "Server address"
+msgstr "服务器地址"
+
+msgid "Server update"
+msgstr "服务器更新"
+
+msgid "Set"
+msgstr "设置"
+
+msgid "Set it up"
+msgstr "进行设置"
+
+msgid "Set now"
+msgstr "当前设置"
+
+msgid "Set up"
+msgstr "设置"
+
+msgid "Setting"
+msgstr "设置项"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Sex"
+msgstr "性内容"
+
+msgid "Share"
+msgstr "分享"
+
+msgid "Share links"
+msgstr "分享链接"
+
+msgid "Shared"
+msgstr "已共享"
+
+msgid "Sharing"
+msgstr "分享"
+
+msgid "Show"
+msgstr "显示"
+
+msgid "Show everything"
+msgstr "显示全部"
+
+msgid "Show more"
+msgstr "显示更多"
+
+msgid "Show or hide the remote"
+msgstr "显示或隐藏遥控器"
+
+msgid "Shown"
+msgstr "已显示"
+
+msgid "Shows"
+msgstr "剧集"
+
+msgid "Shuffle"
+msgstr "随机播放"
+
+msgid "Side by side"
+msgstr "左右并排"
+
+msgid "Side menu"
+msgstr "侧边菜单"
+
+msgid "Sidebar"
+msgstr "侧边栏"
+
+msgid "Sign in"
+msgstr "登录"
+
+msgid "Sign in with your phone"
+msgstr "用手机登录"
+
+msgid "Sign it in"
+msgstr "让它登录"
+
+msgid "Sign it in as"
+msgstr "以此身份登录"
+
+msgid "Sign out"
+msgstr "退出登录"
+
+msgid "Sign-in"
+msgstr "登录"
+
+msgid "Sign-in and security"
+msgstr "登录和安全"
+
+msgid "Signed in"
+msgstr "已登录"
+
+msgid "Signing in"
+msgstr "登录"
+
+msgid "Simple"
+msgstr "简单"
+
+msgid "Size"
+msgstr "大小"
+
+msgid "Skip"
+msgstr "跳过"
+
+msgid "Skip by itself"
+msgstr "自动跳过"
+
+msgid "Skip credits"
+msgstr "跳过片尾"
+
+msgid "Skipped"
+msgstr "已跳过"
+
+msgid "Skipping"
+msgstr "跳过"
+
+msgid "Sleep timer"
+msgstr "睡眠定时器"
+
+msgid "Slower or faster"
+msgstr "更慢或更快"
+
+msgid "Small"
+msgstr "小"
+
+msgid "Smaller"
+msgstr "更小"
+
+msgid "Smaller preview"
+msgstr "更小的预览"
+
+msgid "Something went wrong."
+msgstr "出了点问题。"
+
+msgid "Something you can't see"
+msgstr "你无法查看的内容"
+
+msgid "Song"
+msgstr "歌曲"
+
+msgid "Sound"
+msgstr "声音"
+
+msgid "Sound off"
+msgstr "关闭声音"
+
+msgid "Sound on"
+msgstr "打开声音"
+
+msgid "Space"
+msgstr "空格"
+
+msgid "Space or K"
+msgstr "空格或 K"
+
+msgid "Spacious"
+msgstr "宽松"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Square"
+msgstr "方形"
+
+msgid "Stack"
+msgstr "堆叠"
+
+msgid "Standard"
+msgstr "标准"
+
+msgid "Star"
+msgstr "星星"
+
+msgid "Start"
+msgstr "开始"
+
+msgid "Start a listening party"
+msgstr "发起听歌派对"
+
+msgid "Start a station from this song"
+msgstr "从这首歌开始一个电台"
+
+msgid "Start a watch party"
+msgstr "发起观影派对"
+
+msgid "Start again"
+msgstr "重新开始"
+
+msgid "Start early"
+msgstr "提前开始"
+
+msgid "Start over"
+msgstr "从头开始"
+
+msgid "Stereo"
+msgstr "立体声"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Streaming"
+msgstr "流式传输"
+
+msgid "Strong language"
+msgstr "粗口"
+
+msgid "Style"
+msgstr "样式"
+
+msgid "Subtitle size"
+msgstr "字幕大小"
+
+msgid "Subtitles"
+msgstr "字幕"
+
+msgid "Sun"
+msgstr "太阳"
+
+msgid "Switch profile"
+msgstr "切换个人资料"
+
+msgid "System"
+msgstr "系统"
+
+msgid "TV guide"
+msgstr "电视节目指南"
+
+msgid "TV mode"
+msgstr "电视模式"
+
+msgid "TV shows"
+msgstr "电视剧"
+
+msgid "Tablet"
+msgstr "平板"
+
+msgid "Tabs"
+msgstr "标签页"
+
+msgid "Tags"
+msgstr "标签"
+
+msgid "Take all back"
+msgstr "全部收回"
+
+msgid "Taken"
+msgstr "拍摄时间"
+
+msgid "Taken back"
+msgstr "已撤回"
+
+msgid "Takes out rumble and breath below this"
+msgstr "去除此频率以下的隆隆声和气息声"
+
+msgid "Teal"
+msgstr "青色"
+
+msgid "Technical details"
+msgstr "技术详情"
+
+msgid "Testing"
+msgstr "测试版"
+
+msgid "Text"
+msgstr "文字"
+
+msgid "That didn't work"
+msgstr "操作未成功"
+
+msgid "That didn’t work."
+msgstr "操作没有成功。"
+
+msgid "That password isn't right."
+msgstr "密码不正确。"
+
+msgid "The look's own"
+msgstr "风格自带"
+
+msgid "The low end of the music"
+msgstr "音乐的低频"
+
+msgid "The low end of the voice"
+msgstr "人声的低频"
+
+msgid "The parents' PIN"
+msgstr "家长 PIN"
+
+msgid "The sound of a room"
+msgstr "房间的声音"
+
+msgid "The top of the music"
+msgstr "音乐的高频"
+
+msgid "Their password"
+msgstr "其密码"
+
+msgid "Theme"
+msgstr "主题"
+
+msgid "Themes"
+msgstr "主题"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "此应用连接到由其所有者运行的服务器。该服务器上的内容归所有者，而非 WittyMediaServer 项目所有：该项目、其贡献者和关联方不提供、不托管、不认可也不检查这些内容。"
+
+msgid "This device"
+msgstr "此设备"
+
+msgid "This device can't do that."
+msgstr "此设备无法执行该操作。"
+
+msgid "This disc"
+msgstr "此光盘"
+
+msgid "This disc has no menus"
+msgstr "此光盘没有菜单"
+
+msgid "This list"
+msgstr "此列表"
+
+msgid "This page"
+msgstr "此页面"
+
+msgid "This server"
+msgstr "此服务器"
+
+msgid "This song has no words"
+msgstr "这首歌没有歌词"
+
+msgid "Title"
+msgstr "标题"
+
+msgid "Title menu"
+msgstr "作品菜单"
+
+msgid "Titles"
+msgstr "作品"
+
+msgid "Today"
+msgstr "今天"
+
+msgid "Top"
+msgstr "顶部"
+
+msgid "Top menu"
+msgstr "顶层菜单"
+
+msgid "Top rated"
+msgstr "高分榜"
+
+msgid "Track"
+msgstr "曲目"
+
+msgid "Transcoding"
+msgstr "转码"
+
+msgid "Treble"
+msgstr "高音"
+
+msgid "Tree"
+msgstr "树"
+
+msgid "Try again"
+msgstr "重试"
+
+msgid "Tuning…"
+msgstr "正在调台…"
+
+msgid "Turn it off"
+msgstr "关闭它"
+
+msgid "Turn off"
+msgstr "关闭"
+
+msgid "Turn on"
+msgstr "开启"
+
+msgid "Two-step sign-in"
+msgstr "两步登录"
+
+msgid "Two-tone"
+msgstr "双色"
+
+msgid "Type the code from your authenticator app."
+msgstr "输入身份验证器应用中的代码。"
+
+msgid "Type your password."
+msgstr "请输入你的密码。"
+
+msgid "Typewriter"
+msgstr "打字机"
+
+msgid "Under More"
+msgstr "在“更多”下"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Undo changes"
+msgstr "撤销更改"
+
+msgid "Undo the last one"
+msgstr "撤销上一个"
+
+msgid "Undone"
+msgstr "已撤销"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up next"
+msgstr "接下来"
+
+msgid "Up one folder"
+msgstr "上一级文件夹"
+
+msgid "Update now"
+msgstr "立即更新"
+
+msgid "Updates"
+msgstr "更新"
+
+msgid "Use a password instead"
+msgstr "改用密码"
+
+msgid "Use another account"
+msgstr "使用其他账户登录"
+
+msgid "Use it"
+msgstr "使用"
+
+msgid "Use this"
+msgstr "使用此项"
+
+msgid "Use this folder"
+msgstr "使用此文件夹"
+
+msgid "Use this gradient"
+msgstr "使用此渐变"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "Video"
+msgstr "视频"
+
+msgid "Video version"
+msgstr "视频版本"
+
+msgid "Videos"
+msgstr "视频"
+
+msgid "View"
+msgstr "视图"
+
+msgid "Viewing settings"
+msgstr "观看设置"
+
+msgid "Violence"
+msgstr "暴力"
+
+msgid "Visualizer"
+msgstr "可视化效果"
+
+msgid "Voice"
+msgstr "人声"
+
+msgid "Voice dynamics and place"
+msgstr "人声动态与位置"
+
+msgid "Voice echo and reverb"
+msgstr "人声回声与混响"
+
+msgid "Voice tone"
+msgstr "人声音色"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "Volume leveling"
+msgstr "音量均衡"
+
+msgid "Volume up or down"
+msgstr "调高或调低音量"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "有人的视频卡住时等待所有人"
+
+msgid "Waiting"
+msgstr "等待中"
+
+msgid "Waiting for the server"
+msgstr "正在等待服务器"
+
+msgid "Warmth"
+msgstr "温暖度"
+
+msgid "Watch"
+msgstr "观看"
+
+msgid "Watch from the start"
+msgstr "从头观看"
+
+msgid "Watch parties"
+msgstr "观影派对"
+
+msgid "Watch party"
+msgstr "观影派对"
+
+msgid "Watch the video"
+msgstr "观看视频"
+
+msgid "Web address"
+msgstr "网址"
+
+msgid "Welcome"
+msgstr "欢迎"
+
+msgid "What they can do"
+msgstr "他们可以做什么"
+
+msgid "What they see"
+msgstr "他们看到什么"
+
+msgid "What you change there applies on this TV too."
+msgstr "你在那里所做的更改也会应用到这台电视上。"
+
+msgid "Where it is"
+msgstr "位置"
+
+msgid "Which channels"
+msgstr "显示哪些频道"
+
+msgid "White"
+msgstr "白色"
+
+msgid "Who sees it"
+msgstr "谁能看到"
+
+msgid "Who's watching?"
+msgstr "谁在观看？"
+
+msgid "Words"
+msgstr "歌词"
+
+msgid "Words on the accent"
+msgstr "强调色上的文字"
+
+msgid "Working…"
+msgstr "正在处理…"
+
+msgid "Year"
+msgstr "年份"
+
+msgid "Yellow"
+msgstr "黄色"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "You"
+msgstr "你"
+
+msgid "Your device"
+msgstr "你的设备"
+
+msgid "Your devices"
+msgstr "你的设备"
+
+msgid "Your links"
+msgstr "你的链接"
+
+msgid "Your own"
+msgstr "你自己的"
+
+msgid "Your own badge is one or two characters."
+msgstr "你的徽章为一到两个字符。"
+
+msgid "Your own settings"
+msgstr "自定义设置"
+
+msgid "Your password"
+msgstr "你的密码"
+
+msgid "Zoom"
+msgstr "缩放"
