@@ -1013,9 +1013,8 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 5.0).abs() < 0.01);
     sam.press("Back 10 seconds");
     assert!(sam.player.status().position < 0.2);
-    sam.press("Forward 10 seconds");
-    assert_eq!(sam.player.status().position, 10.0);
-    sam.press("Forward 10 seconds");
+    // Forward goes further than back, and stops at the end.
+    sam.press("Forward 30 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");
     assert_eq!(sam.player.status().position, 10.0);
@@ -2810,7 +2809,7 @@ fn change_server_opens_the_list_and_an_address_can_be_typed_there() {
     assert!(words(&sam.scene).contains(&"Used before"));
     // Nothing is before it: Back leaves the app.
     assert!(!sam.app.event(Event::Back, &mut Ask::default()));
-    sam.press("Enter an address");
+    sam.at_the_form();
     assert_eq!(field_value(&sam, "Server address"), "");
 
     // From the profiles, too.
@@ -2936,7 +2935,7 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     );
     assert!(asked.load(Ordering::Relaxed) >= 1);
     // Leaving the list stops the asking.
-    sam.press("Enter an address");
+    sam.at_the_form();
     std::thread::sleep(Duration::from_millis(200));
     let then = asked.load(Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(600));
@@ -3122,7 +3121,7 @@ fn plays_songs(sam: &mut Person, start: usize) {
     let note = "Not now";
     sam.until("the note", |scene| words(scene).contains(&note));
     sam.press(note);
-    sam.until("the controls", |scene| words(scene).contains(&"Up next") && !words(scene).contains(&note));
+    sam.until("the controls", |scene| words(scene).contains(&"Queue") && !words(scene).contains(&note));
 }
 
 /// Waits until the queue is on the server and the bar or the player shows it.
@@ -3171,7 +3170,7 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     sam.signs_in();
     plays_songs(&mut sam, 1);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
-    sam.press("Up next");
+    sam.press("Queue");
     // It is the first tab; the current row has no buttons, the others have them, and the ends have the right ones disabled.
     assert!(!words(&sam.scene).contains(&"Nothing plays after this."));
     let said = |scene: &Scene, label: &str| {
@@ -3270,7 +3269,7 @@ fn a_stale_queue_is_redrawn_and_the_edit_goes_again_when_it_still_applies() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.press("Up next");
+    sam.press("Queue");
     // Another screen of this sign-in changed the queue; its event hasn't been heard yet when this one edits.
     sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
     sam.server().add_from_elsewhere(NAME, "song-4-1", false);
@@ -3289,7 +3288,7 @@ fn an_edit_of_an_entry_that_is_gone_says_so() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.press("Up next");
+    sam.press("Queue");
     // The other screen removes the entry this one is about to move.
     let queue = sam.server().queue(NAME);
     let gone = queue["items"][2]["entryId"].as_str().unwrap().to_owned();
@@ -3348,7 +3347,7 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     let action = Action::App("bar/continue");
     assert!(sam.scene.nodes.iter().any(|node| node.action.as_ref() == Some(&action)), "{there:?}");
     sam.app.act(action, &mut Ask::default());
-    sam.until("the player", |scene| words(scene).contains(&"Up next"));
+    sam.until("the player", |scene| words(scene).contains(&"Queue"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 5-2"));
     assert_eq!(opened(&sam), 1);
