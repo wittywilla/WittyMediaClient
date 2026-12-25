@@ -286,6 +286,8 @@ impl Default for Tv {
             probing: None,
             probed: None,
             probe: None,
+            surrounded: false,
+            stand_in: None,
             grips: [None; 2],
             turned: Vec::new(),
             flap: false,
