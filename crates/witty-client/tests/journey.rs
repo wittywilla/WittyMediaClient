@@ -420,7 +420,7 @@ impl Person {
         let field = self.scene.nodes.iter().find(|node| {
             node.access.as_ref().is_some_and(|access| access.role == Role::TextField && access.label == label)
         });
-        let field: NodeId = field.unwrap().id;
+        let field: NodeId = field.unwrap_or_else(|| panic!("no field {label} in {} {:?}", self.scene.title, words(&self.scene))).id;
         assert!(self.app.event(Event::Type(field, words.into()), &mut Ask::default()));
     }
 
