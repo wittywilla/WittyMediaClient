@@ -4,6 +4,7 @@
 //! app reads them, and shows the last as the preview.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use witty_shell::Waker;
@@ -29,8 +30,11 @@ pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
 /// nor does a headset.
 /// (The tests draw it wherever they run.)
 pub fn worth_offering(tv: bool) -> bool {
-    !tv && !crate::host::in_headset() && (cfg!(test) || of_system().is_some())
+    !tv && !crate::host::in_headset() && (cfg!(test) || HANDED_OVER.load(Ordering::Relaxed) || of_system().is_some())
 }
+
+/// Set once something hands the app a camera of its own, as the journeys do: then there is one to scan with.
+pub(crate) static HANDED_OVER: AtomicBool = AtomicBool::new(false);
 
 /// What a camera tells the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
