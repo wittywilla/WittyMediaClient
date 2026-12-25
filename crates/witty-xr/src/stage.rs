@@ -542,8 +542,9 @@ impl Stage {
             for (at, hand) in self.hands.iter_mut().enumerate() {
                 hand.hold = None;
                 self.telly.set.let_go(at);
-                self.console_lost(at);
             }
+            self.console_lost(0);
+            self.console_lost(1);
         }
     }
 
@@ -895,6 +896,7 @@ impl Stage {
         }
         for at in 0..2 {
             let Some(hand) = &input.hands[at] else {
+                self.console_lost(at);
                 if self.looked.is_some() {
                     self.point(at, out);
                 }

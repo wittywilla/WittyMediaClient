@@ -4,7 +4,7 @@
 
 use std::thread::JoinHandle;
 
-use glam::{Quat, Vec3};
+use glam::Quat;
 use image::RgbaImage;
 use witty_client::{Shelf, ShelfGame};
 
@@ -177,6 +177,15 @@ impl Stand {
     /// Stands these games there instead of a server's: only for pictures drawn without one.
     pub(crate) fn demo(&mut self, games: Vec<ShelfGame>) {
         *self = Self { all: games, demo: true, ..Self::default() };
+    }
+
+    pub(crate) fn is_demo(&self) -> bool {
+        self.demo
+    }
+
+    /// Everything asked for is there.
+    pub(crate) fn is_ready(&self) -> bool {
+        self.building.is_none() && self.play.is_some()
     }
 
     fn list(&mut self, first: Option<&str>) {

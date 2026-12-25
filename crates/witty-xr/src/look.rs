@@ -386,6 +386,114 @@ fn television(look: &mut Looking) -> Result<(), String> {
     look.wait(0.5)
 }
 
+/// Made-up games, some of each thing a game comes on.
+fn demo_games() -> Vec<witty_client::ShelfGame> {
+    let titles =
+        ["Star Tide", "Moth Racer", "Harbour Run", "Paper Knight", "Night Gardener", "Comet Post", "Tin Robot"];
+    let forms = ["cartridge", "cartridge-wide", "floppy", "disc", "card", "marquee"];
+    let mut games = Vec::new();
+    for form in forms {
+        for (at, title) in titles.iter().enumerate() {
+            let id = format!("{form}{at}");
+            games.push(witty_client::ShelfGame { id, title: (*title).into(), form: form.into() });
+        }
+    }
+    games
+}
+
+/// Our own drawing of a game of ledges and coins, for the set's glass.
+fn demo_game() -> (u32, u32, Vec<u8>) {
+    const WIDE: u32 = 320;
+    const HIGH: u32 = 240;
+    let mut rgba = Vec::with_capacity((WIDE * HIGH * 4) as usize);
+    for row in 0..HIGH {
+        for column in 0..WIDE {
+            let (x, y) = (column as i32, row as i32);
+            let within = |left: i32, top: i32, wide: i32, high: i32| {
+                (left..left + wide).contains(&x) && (top..top + high).contains(&y)
+            };
+            let mut colour = [24, 30, 66];
+            if (x * 7 + y * 13) % 211 == 0 && y < 150 {
+                colour = [200, 210, 255];
+            }
+            if [(20, 180, 90), (140, 140, 70), (230, 100, 80)].iter().any(|&(l, t, w)| within(l, t, w, 12)) || y >= 214
+            {
+                colour = if (x / 8 + y / 6) % 2 == 0 { [86, 168, 96] } else { [62, 132, 78] };
+            }
+            for (cx, cy) in [(50, 160), (75, 160), (165, 120), (260, 80), (285, 80)] {
+                if (x - cx).pow(2) + (y - cy).pow(2) <= 36 {
+                    colour = [250, 204, 70];
+                }
+            }
+            if within(104, 190, 18, 24) {
+                colour = if y < 198 { [244, 214, 176] } else { [222, 84, 72] };
+            }
+            rgba.extend([colour[0], colour[1], colour[2], 255]);
+        }
+    }
+    (WIDE, HIGH, rgba)
+}
+
+/// Each console beside the set: the room from the seat, then the table close by with a game put in.
+fn console_pictures(look: &mut Looking) -> Result<(), String> {
+    use crate::consoles::Model;
+    let hands = look.input.hands.clone();
+    look.input.hands = Default::default();
+    look.stage.console_demo(demo_games());
+    let rooms = [("living", Kind::Living), ("night", Kind::Night)];
+    for (at, model) in Model::ALL.into_iter().enumerate() {
+        for (room_name, room) in rooms {
+            // Both rooms for two of them, the living room for the rest.
+            if room == Kind::Night && at != 0 && model != Model::Today {
+                continue;
+            }
+            look.head = Pose::new(EYE, Quat::IDENTITY);
+            look.prefs(|prefs| {
+                (prefs.room, prefs.calm) = (room, true);
+                (prefs.tv.stands, prefs.tv.era) = (true, crate::sets::Era::Seventies);
+                prefs.console = Some(model.file().to_owned());
+            });
+            look.settle()?;
+            for _ in 0..600 {
+                if look.stage.console_place().is_some() {
+                    break;
+                }
+                look.wait(0.1)?;
+            }
+            let name = format!("{room_name}-{}", model.file());
+            look.head = Pose::new(EYE, Quat::IDENTITY);
+            look.wait(1.0)?;
+            look.take(&format!("12-{name}-seat"), false)?;
+            look.stage.console_put(0);
+            look.wait(3.5)?;
+            let (wide, high, frame) = demo_game();
+            look.stage.tv_stand_in(wide, high, frame.clone(), "");
+            look.wait(1.5)?;
+            look.take(&format!("12-{name}-playing"), false)?;
+            let Some(table) = look.stage.console_place() else { continue };
+            look.stage.hide_panel(true);
+            // From a step before the table, looking down at it.
+            let eye = table + Vec3::new((EYE.x - table.x) * 0.45, 1.15 - table.y, (EYE.z - table.z) * 0.45);
+            let to = table + Vec3::Y * 0.55 - eye;
+            let turn = Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x((to.y / to.length()).asin());
+            look.head = Pose::new(eye, turn);
+            look.wait(0.6)?;
+            look.take(&format!("12-{name}-close"), false)?;
+            look.stage.hide_panel(false);
+        }
+    }
+    look.head = Pose::new(EYE, Quat::IDENTITY);
+    look.prefs(|prefs| prefs.room = Kind::Living);
+    look.wait(1.0)?;
+    look.stage.open_menu(Tab::Games);
+    look.settle()?;
+    look.take("12-games-menu", false)?;
+    look.stage.back();
+    look.prefs(|prefs| (prefs.tv.stands, prefs.console) = (false, None));
+    look.input.hands = hands;
+    look.wait(0.5)
+}
+
 pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
@@ -451,6 +559,10 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     // The television, in each of its times. `WITTY_TV` asks for it.
     if std::env::var_os("WITTY_TV").is_some() {
         television(&mut look)?;
+    }
+    // The consoles beside it. `WITTY_CONSOLES` asks for them.
+    if std::env::var_os("WITTY_CONSOLES").is_some() {
+        console_pictures(&mut look)?;
     }
     let links = std::env::var("WITTY_SHOW").unwrap_or_default();
     for (at, link) in links.split_whitespace().enumerate() {

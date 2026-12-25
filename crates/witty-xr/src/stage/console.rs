@@ -116,7 +116,7 @@ impl Stage {
         }
         let came = self.console.stand.step(dt);
         self.console_came(came, out);
-        if self.console.running.is_some() {
+        if self.console.running.is_some() && !self.console.stand.is_demo() {
             if self.hosted.app().game_stage().is_none() {
                 // Left in the window, or something else was put on.
                 self.console.running = None;
@@ -175,8 +175,18 @@ impl Stage {
         }
     }
 
-    pub(super) fn console_put(&mut self, game: usize) {
+    pub(crate) fn console_put(&mut self, game: usize) {
         self.console.stand.put(game);
+    }
+
+    /// Made-up games on the console's table, only for pictures drawn without a headset or a server.
+    pub(crate) fn console_demo(&mut self, games: Vec<witty_client::ShelfGame>) {
+        self.console.stand.demo(games);
+    }
+
+    /// The console is built, and where its table's middle is, as the person sits.
+    pub(crate) fn console_place(&self) -> Option<Vec3> {
+        self.console.stand.is_ready().then(|| self.room_pose().then(&self.console_spot()).at)
     }
 
     pub(super) fn console_take_out(&mut self) {
