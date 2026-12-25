@@ -290,6 +290,7 @@ fn main() {
             }
             let view = View { eye: Vec3::new(0.0, 0.83, 1.12), to: Vec3::new(0.0, 0.805, 0.0), open: 37.0 };
             take(&card, &mut sets, &view, &shown, folder, name);
+            println!("{name}: a medium takes {} bytes on the card", sets.bytes(0));
         }
     }
 }

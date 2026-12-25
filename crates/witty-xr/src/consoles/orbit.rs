@@ -79,7 +79,9 @@ fn build(form: &mut Form) {
         &[(R - 0.012, 0.070), (R - 0.022, 0.080), (R - 0.045, 0.088), (0.085, 0.093), (0.078, 0.094)],
         96,
     );
-    // The crown: a long raised slot.
+    // The top of the dome, a walnut inlay, and in it the crown: a long raised slot.
+    form.skin(WOOD, Lay::Grain(1));
+    column(form, middle, &[(0.080, 0.0935), (0.076, 0.0952), (0.0, 0.0958)], 72);
     let slot = Vec3::new(X, CROWN - 0.016, 0.0);
     form.skin(EXTRA, Lay::Around);
     block(form, slot, Vec3::new(0.150, 0.030, 0.066), 0.030, 0.008);

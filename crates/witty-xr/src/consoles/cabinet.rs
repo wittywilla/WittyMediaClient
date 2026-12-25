@@ -90,10 +90,9 @@ fn build(form: &mut Form) {
         let face = X + x + 0.0064 * x.signum();
         for (rise, thick) in [(0.0, 0.0065), (0.022, 0.0030)] {
             let line = [
-                Vec3::new(face, TOP + 0.030 + rise, -0.085),
-                Vec3::new(face, TOP + 0.030 + rise, 0.000),
-                Vec3::new(face, TOP + 0.190 + rise, -0.050),
-                Vec3::new(face, TOP + 0.385 + rise * 0.6, -0.050),
+                Vec3::new(face, TOP + 0.030, -0.082 + rise),
+                Vec3::new(face, TOP + 0.200, -0.058 + rise),
+                Vec3::new(face, TOP + 0.390, -0.058 + rise),
             ];
             form.bar(&line, thick * 0.5, 8);
         }
