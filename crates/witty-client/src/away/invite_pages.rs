@@ -756,6 +756,7 @@ mod tests {
                     scrolled: None,
                     fresh: true,
                     names: &names,
+                    over: "",
                     leaving: "Back",
                 };
                 let mut scene = crate::settings_screens::page(&viewport, &theme, &mut text, &show);

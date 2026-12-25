@@ -50,6 +50,7 @@ impl Client {
             scrolled: before.and_then(|scene| scene.scrollers.first()).map(|list| list.offset),
             fresh: before.is_none(),
             names: &self.page_theme,
+            over: "",
             leaving: "Back",
         };
         screens::own(&viewport.comfort, &self.theme, text, |theme, text| {

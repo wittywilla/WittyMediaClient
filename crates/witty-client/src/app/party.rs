@@ -534,6 +534,7 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
+            over: "",
             leaving: "Back",
         };
         // Beside the picture, where there is room for both.

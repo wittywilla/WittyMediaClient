@@ -609,6 +609,7 @@ impl Client {
             "Done" if around.is_some() => "",
             other => other,
         };
+        let over = view.over();
         let show = Show {
             title: view.page.title(),
             items: &items,
@@ -618,6 +619,7 @@ impl Client {
             fresh,
             names: &self.page_theme,
             leaving,
+            over: &over,
         };
         let mut scene = crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(&room, theme, text, &show)

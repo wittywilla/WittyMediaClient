@@ -72,7 +72,7 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         self.clear_for_game();
         let device = self.game_device();
-        let web = self.can_show_views() && self.prefs.own_games != Some(true);
+        let web = self.can_show_views() && !self.plays_itself();
         self.show_game(Game::open_pc(api, item, name, device, &self.waker, self.muted, web));
     }
 

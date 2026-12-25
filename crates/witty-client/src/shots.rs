@@ -217,6 +217,7 @@ fn all(
             scrolled: None,
             fresh: true,
             names,
+            over: "",
             leaving: "Back",
         };
         let name = if state == 0 { "parts" } else { "parts-on" };
@@ -231,6 +232,7 @@ fn all(
         scrolled: None,
         fresh: true,
         names,
+        over: "",
         leaving: "Back",
     };
     out.push(("keys", own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
@@ -314,6 +316,7 @@ fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme
         scrolled: None,
         fresh: true,
         names,
+        over: "",
         leaving: "Back",
     };
     screens::own(&viewport.comfort, theme, text, |theme, text| settings_screens::page(viewport, theme, text, &show))
@@ -448,6 +451,7 @@ fn invitations(
             scrolled: None,
             fresh: true,
             names,
+            over: "",
             leaving: if viewport.tv && (name.starts_with("invite-code") || name.starts_with("invite-tv")) {
                 ""
             } else if name == "first-look" {
@@ -479,6 +483,8 @@ fn first_look() -> Vec<crate::settings::Item> {
         words: name.into(),
         detail: "The menu at the top, rows of covers".into(),
         scene: None,
+        wire: None,
+        works: true,
         chosen: at == 0,
         press: Press::FirstLook(name.into()),
     });
@@ -605,6 +611,7 @@ fn entering(
         scrolled: None,
         fresh: true,
         names,
+        over: "",
         leaving: "Back",
     };
     let v = viewport;
@@ -1311,7 +1318,7 @@ fn tv_page(
 
 /// Now playing, once for each look of the cover.
 fn listening(viewport: &Viewport, theme: &Theme, text: &mut Text, rtl: bool) -> Vec<(String, Scene)> {
-    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None };
+    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None, count: None };
     let mut chips = vec![
         chip(music::FACE_LYRICS, "Lyrics"),
         chip(music::SING, "Sing"),
@@ -1577,6 +1584,7 @@ fn the_pages_put_beside_the_webs() {
         scrolled: None,
         fresh: true,
         names: &names,
+        over: "",
         leaving: "",
     };
     let mut around = page("home", "");
