@@ -900,15 +900,21 @@ impl Laying<'_> {
     }
 
     fn tile_height(&mut self, tile: &Tile) -> f32 {
-        let line = if self.wraps(&tile.label) { 1.35 } else { 0.0 };
+        let line = if self.wraps(tile) { 1.35 } else { 0.0 };
         self.size * (line + if tile.detail.is_empty() { self.row } else { 4.2 })
     }
 
     /// Whether a line's name takes two lines: it is wrapped, not cut.
-    fn wraps(&mut self, label: &str) -> bool {
+    fn wraps(&mut self, tile: &Tile) -> bool {
         let name = TextStyle::new(self.size, self.theme.text).bold();
-        // The square, the arrow and the room round them.
-        self.text.measure(&tr(label), &name, 10_000.0).width > self.width - self.size * 5.3
+        // The square, the arrow and the room round them, and "This device" where the line says it.
+        let badge = if tile.here { self.badge_width() + self.size * 0.8 } else { 0.0 };
+        self.text.measure(&tr(&tile.label), &name, 10_000.0).width > self.width - self.size * 5.3 - badge
+    }
+
+    fn badge_width(&mut self) -> f32 {
+        let style = TextStyle::new(self.size * 0.75, self.theme.on_accent).bold().lines(1);
+        self.text.measure(&tr("This device"), &style, 10_000.0).width + self.size * 0.9
     }
 
     /// The card under lines that belong together.
@@ -959,10 +965,12 @@ impl Laying<'_> {
 
         let left = square.right() + pad;
         let ink = if tile.danger { self.theme.danger } else { self.theme.text };
-        let lines = if self.wraps(&tile.label) { 2_u8 } else { 1 };
+        let lines = if self.wraps(tile) { 2_u8 } else { 1 };
         let style = TextStyle::new(size, ink).bold().lines(lines.into());
         let end = self.width - pad - if key.is_some() { size * 1.1 } else { 0.0 };
-        let room = (end - left).max(size * 4.0);
+        // The badge has its own room at the end: the name stops short of it.
+        let badge = if tile.here { self.badge_width() + size * 0.4 } else { 0.0 };
+        let room = (end - left - badge).max(size * 4.0);
         // Its own name comes first: what it holds gets what is left.
         let label_w = self.text.measure(&label, &style, 10_000.0).width.min(room);
         let line = size * 1.35 * f32::from(lines);
@@ -979,7 +987,7 @@ impl Laying<'_> {
         if tile.here {
             let words = tr("This device");
             let style = TextStyle::new(size * 0.75, self.theme.on_accent).bold().lines(1).centered();
-            let wide = self.text.measure(&words, &style, 10_000.0).width + size * 0.9;
+            let wide = self.badge_width();
             let badge = Rect::new(right - wide, self.top + (height - size * 1.3) / 2.0, wide, size * 1.3);
             let paint = Paint::Box { fill: Fill::Solid(self.theme.accent), radius: size * 0.65, border: None };
             self.scene.push(&format!("{name}/here"), badge, self.scroller, paint);

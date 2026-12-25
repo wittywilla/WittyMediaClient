@@ -3629,6 +3629,8 @@ pub struct Servers<'a> {
     pub back: bool,
     /// What is in the field a server is added by.
     pub typed: &'a str,
+    /// The last press was a finger's: nothing is said of dragging a file.
+    pub finger: bool,
 }
 
 /// How looking for servers on the network goes.

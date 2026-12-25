@@ -4169,6 +4169,7 @@ impl App for Client {
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                     back: self.api.is_some(),
                     typed: &typed,
+                    finger: self.playing.finger,
                 };
                 let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)

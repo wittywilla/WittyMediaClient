@@ -126,6 +126,7 @@ fn all(
         chosen: None,
         back: false,
         typed: "",
+        finger: false,
     };
     let playing = Playing {
         skip: None,
@@ -1057,6 +1058,7 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         chosen: None,
         back: false,
         typed: "",
+        finger: false,
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }
