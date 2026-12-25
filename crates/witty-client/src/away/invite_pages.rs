@@ -509,6 +509,7 @@ fn waiting(view: &View, list: &[P2pInvitation], out: &mut Vec<Item>) {
         for device in &one.waiting {
             let name = shown(&device.name);
             out.push(plain(format!("{name} wants in, as {}. It used “{}”.", shown(&one.user), called(one))));
+            out.push(quiet(format!("{}. Asked {}.", system(&device.platform), at_words(&device.at))));
             let who = (one.id.clone(), device.id.clone());
             if view.answering.as_ref() == Some(&who) {
                 out.push(quiet("Ask whoever has it for the number on its screen. Let nobody in who can't tell you."));
@@ -519,16 +520,37 @@ fn waiting(view: &View, list: &[P2pInvitation], out: &mut Vec<Item>) {
                     chip("Not now", Do::Answering(None)),
                 ]));
             } else {
+                // The no comes first.
+                let away = Do::TurnAway(who.0.clone(), who.1.clone());
                 out.push(Item::Chips(vec![
-                    chip("Let it in…", Do::Answering(Some(who.clone()))).spoken(format!("Let {name} in")).main(),
-                    chip("Turn it away", Do::TurnAway(who.0, who.1))
-                        .spoken(format!("Turn {name} away"))
-                        .works(!view.busy)
-                        .danger(),
+                    chip("Turn it away", away).spoken(format!("Turn {name} away")).works(!view.busy).danger(),
+                    chip("Let it in…", Do::Answering(Some(who))).spoken(format!("Let {name} in")),
                 ]));
             }
         }
     }
+}
+
+/// What kind of device asks, by what it says of itself.
+fn system(platform: &str) -> String {
+    match platform {
+        "ios" => "An iPhone or iPad".into(),
+        "android" => "An Android device".into(),
+        "macos" => "A Mac".into(),
+        "windows" => "A Windows computer".into(),
+        "linux" => "A Linux computer".into(),
+        "tvos" => "An Apple TV".into(),
+        "" => "A device that doesn't say what it is".into(),
+        other => format!("Its system: {}", shown(other)),
+    }
+}
+
+/// Where the focus starts while somebody waits: on turning the first of them away, never on letting in.
+pub fn starts_on_waiting(view: &View, list: &[P2pInvitation]) -> Option<Do> {
+    if view.answering.is_some() || view.made.is_some() {
+        return None;
+    }
+    list.iter().find_map(|one| one.waiting.first().map(|device| Do::TurnAway(one.id.clone(), device.id.clone())))
 }
 
 /// What an invitation goes by in the list.
@@ -742,6 +764,7 @@ mod tests {
         let cx = Cx { signed_in: true, info: Some(&info), people: &people, ..Cx::empty() };
         let mut view = View::new(For::Invite);
         assert!(!presses(&invite(&view, &cx, Some(&list))).contains(&Do::LetIn));
+        assert_eq!(starts_on_waiting(&view, &list), Some(Do::TurnAway("i".into(), "d".into())));
         view.answering = Some(("i".into(), "d".into()));
         let works = |view: &View| {
             let items = invite(view, &cx, Some(&list));
