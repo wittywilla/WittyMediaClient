@@ -393,7 +393,8 @@ impl Stage {
             let main = self.leads;
             let aim = self.telly.aim[main].or(self.telly.aim[1 - main]);
             let aim = aim.as_ref().map(|aim| (aim, Vec3::ZERO));
-            self.telly.set.draw_tag(kit, &mut self.text, aim, &self.prefs.tv, &room)?;
+            let large = self.comfort.text_scale;
+            self.telly.set.draw_tag(kit, &mut self.text, aim, &self.prefs.tv, &room, large)?;
         }
         Ok(())
     }
