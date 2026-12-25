@@ -1819,6 +1819,13 @@ impl Client {
             if self.server_route(to) {
                 return;
             }
+            // A module's notice may name a page only the web has: the module's own page here, or the list.
+            if to.starts_with("/modules/") {
+                return match self.routes.stand_in(to) {
+                    Some(page) => self.go(&page),
+                    None => self.open_notifications(),
+                };
+            }
             log::warn!("Nothing opens {} yet", to.split('#').next().unwrap_or_default());
             return;
         }
