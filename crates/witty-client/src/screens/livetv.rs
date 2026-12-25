@@ -454,7 +454,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let bare = !next && shown.title.is_empty();
     let title = match after {
         Some(after) => after.title.as_str(),
-        None if bare => "No programme information",
+        None if bare => "No program information",
         None => shown.title.as_str(),
     };
     let line = match after {
@@ -471,7 +471,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let mut card = foot(viewport, size);
     let narrow = card.w < size * 36.0;
     let url = shown.logo.as_deref().filter(|_| !narrow);
-    let button = press(INFO, "More info", "About this programme");
+    let button = press(INFO, "More info", "About this program");
     let button_wide = if over.pointer && !next && !bare { button.wide(size) } else { 0.0 };
     // What stands under each other, each with its own height, so that nothing missing leaves a hole.
     let line_h = if line.is_empty() { 0.0 } else { size * 1.7 };
@@ -548,7 +548,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
         let done = f64::from(part.clamp(0.0, 1.0)) * 100.0;
         if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
             node.access =
-                Some(Access::new(Role::Progress, "How far the programme is").range(Range::percent(done.round())));
+                Some(Access::new(Role::Progress, "How far the program is").range(Range::percent(done.round())));
         }
     }
     if button_wide > 0.0 {
@@ -600,7 +600,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
 
     let mut top = vec![
         Control::chip(CHANNELS, Some(CHANNELS_ICON), named("Channels"), "Channels, and what is on them", u),
-        Control::chip(INFO, Some(INFO_ICON), named("Info"), "About this programme", u),
+        Control::chip(INFO, Some(INFO_ICON), named("Info"), "About this program", u),
         Control::chip(SETTINGS, Some(bar::MORE), named("Settings"), "Sound, subtitles and quality", u),
     ];
     // With no pointer there's nothing to reach a corner or a window with.
@@ -629,7 +629,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
 
     let mut more = Vec::new();
     if goes_over(over) {
-        more.push(Control::chip(OVER, None, Some("Start over"), "Watch this programme from its start", u));
+        more.push(Control::chip(OVER, None, Some("Start over"), "Watch this program from its start", u));
     }
     if late.is_some() || watch.when.past() {
         more.push(Control::chip(LIVE, None, Some("Back to live"), "Go back to what is on now", u));
@@ -704,7 +704,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     // What is on, above the line of time.
     let style = TextStyle::new(size, WHITE.with_opacity(0.85)).bold();
     say(scene, "live/heading", Rect::new(left, head_y, room, size * 1.4), None, over.heading, style, Role::Heading);
-    let title = now.map_or("No programme information", |now| now.title.as_str());
+    let title = now.map_or("No program information", |now| now.title.as_str());
     let style = TextStyle::new(size * 1.6, WHITE).bold();
     say(scene, "live/title", Rect::new(left, head_y + size * 1.5, room, size * 2.2), None, title, style, Role::Text);
     let style = TextStyle::new(size * 0.9, WHITE.with_opacity(0.85)).lines(2);
@@ -942,7 +942,7 @@ pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &
         let timed = |programme: Option<&Programme>| {
             programme.map(|one| format!("{}  {}", wall(one.start).unwrap_or_default(), one.title)).unwrap_or_default()
         };
-        let playing = now.map_or("No programme information", |now| now.title.as_str());
+        let playing = now.map_or("No program information", |now| now.title.as_str());
         let said = joined([named(&channel.number, &channel.name), playing.to_owned(), left.clone(), timed(next)]);
         let ground = if on { raised(theme) } else { theme.background };
         let node = scene.push(&key, rect, scroller, boxed(ground, size * 0.5, None));
@@ -1078,7 +1078,7 @@ pub fn channels(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Ch
         more.push(press(EVERY, "Search every channel", "Search every channel"));
     }
     if list.search {
-        more.push(press(PROGRAMMES, "Search programmes", "Search programmes to come"));
+        more.push(press(PROGRAMMES, "Search programs", "Search programs to come"));
     }
     let used = placed(viewport);
     let room = used.size.0 - used.insets.left - used.insets.right - size * 4.0;
@@ -1225,7 +1225,7 @@ fn channel_row(
     put("name", 0.0, soft(), format!("{name}{star}{lock}"));
     match now {
         Some(now) => put("now", size * 1.25, TextStyle::new(size, theme.text).bold(), now.title.clone()),
-        None => put("now", size * 1.35, soft(), "No programme information".to_owned()),
+        None => put("now", size * 1.35, soft(), "No program information".to_owned()),
     }
     if let Some(next) = next {
         put("next", size * 3.3, soft(), format!("{}  {}", wall(next.start).unwrap_or_default(), next.title));
@@ -1245,13 +1245,13 @@ pub fn about(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<
     let (now, next) = (watch.programme(over.channel), watch.next(over.channel));
     let mut presses = Vec::new();
     if goes_over(over) {
-        presses.push(press(OVER, "Watch from the start", "Watch this programme from its start"));
+        presses.push(press(OVER, "Watch from the start", "Watch this program from its start"));
     }
     if watch.when.past() || watch.behind().is_some() {
         presses.push(press(LIVE, "Back to live", "Go back to what is on now"));
     }
     if over.can_record {
-        presses.push(press(RECORD, if over.recording { "● Recording" } else { "Record" }, "Record this programme"));
+        presses.push(press(RECORD, if over.recording { "● Recording" } else { "Record" }, "Record this program"));
     }
     if next.is_some() {
         let (words, spoken) = if over.reminded {

@@ -68,6 +68,9 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     if let Some(steps) = steps {
         row.push(Disc { works: steps.next, ..Disc::pictured(NEXT, player_bar::SKIP_ON, "Next") });
     }
+    if !playing.music {
+        row.push(Disc::pictured(playing::OPEN_SUBTITLES, player_bar::SUBS, "Subtitles"));
+    }
     let more = if playing.music { SETTINGS } else { player_sheet::OPTIONS };
     row.push(Disc::pictured(more, player_bar::MORE, "More: sound, subtitles, quality and the rest"));
 

@@ -4062,8 +4062,12 @@ impl App for Client {
             }
             self.letters += 1;
         }
-        let shown = self.page_theme.clone();
+        let mut shown = self.page_theme.clone();
         let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
+        // A page's buttons are pills in a headset, as on the other screens that are seen from across a room.
+        if crate::host::in_headset() {
+            shown.shape.insert("button".to_owned(), 999.0);
+        }
         if self.theme != before_theme {
             if light(self.theme.background) != light(before_theme.background) {
                 self.artwork.forget_logos();
