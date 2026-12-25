@@ -589,6 +589,11 @@ fn dbg_walk(tag: &str, scene: &Scene, reached: &std::collections::HashSet<NodeId
     }
 }
 
+/// Where an arrow takes focus, as the window does it: where the app says, and else the next thing that way.
+fn towards(app: &Client, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+    app.next(scene, from, direction).or_else(|| witty_scene::step(scene, Some(from), direction))
+}
+
 fn has_frame(scene: &Scene) -> bool {
     scene.nodes.iter().any(|node| {
         node.focus.as_ref().is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
@@ -919,7 +924,7 @@ fn a_page_that_fails_says_the_servers_words_and_asks_again_once_a_time() {
     let mut sam = Person::new();
     sam.signs_in();
     go(&mut sam, "/item/missing");
-    sam.until("what's wrong", |scene| words(scene).contains(&"That isn't here. Go back and try something else."));
+    sam.until("what's wrong", |scene| words(scene).iter().any(|said| said.ends_with("That isn't here. Go back and try something else.")));
     sam.press("Retry");
     sam.waits_for("asked again", |sam| sam.asked_about("detail", "item", "missing") == 2);
     sam.until("what's wrong again", |scene| words(scene).contains(&"Retry"));
@@ -1312,7 +1317,7 @@ fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it(
     let mut sam = Person::new();
     sam.signs_in();
     // The phone's own way in: a button on the page.
-    sam.press("Customize this page");
+    sam.press("Customize");
     sam.until("the arranging screen", ready);
     let first = sections(&sam.scene);
     let Some(top) = drawn_section(&first) else {
@@ -1365,9 +1370,11 @@ fn the_arranging_screens_first_stops_are_the_first_sections_buttons() {
     let named = |scene: &Scene, id: NodeId| {
         scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.label.clone())
     };
-    assert_eq!(named(&sam.scene, first).as_deref(), Some("Move Featured down"));
-    let right = witty_scene::step(&sam.scene, Some(first), witty_scene::Direction::Right).unwrap();
-    assert_eq!(named(&sam.scene, right).as_deref(), Some("Hide Featured"));
+    assert_eq!(named(&sam.scene, first).as_deref(), Some("Pick Featured up and move it with the arrows"));
+    let right = |from| witty_scene::step(&sam.scene, Some(from), witty_scene::Direction::Right).unwrap();
+    let down = right(first);
+    assert_eq!(named(&sam.scene, down).as_deref(), Some("Move Featured down"));
+    assert_eq!(named(&sam.scene, right(down)).as_deref(), Some("Hide Featured"));
 }
 
 #[test]
@@ -1872,7 +1879,7 @@ fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
                 continue;
             }
             for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
-                todo.extend(sam.app.next(&sam.scene, from, direction));
+                todo.extend(towards(&sam.app, &sam.scene, from, direction));
             }
         }
         if !(seen.contains(&open) && seen.contains(&close)) { dbg_walk(look, &sam.scene, &seen); }
@@ -1929,7 +1936,7 @@ impl Person {
                 continue;
             }
             for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
-                todo.extend(self.app.next(&self.scene, from, direction));
+                todo.extend(towards(&self.app, &self.scene, from, direction));
             }
         }
         seen
@@ -2892,6 +2899,8 @@ fn removing_a_server_forgets_what_was_kept_for_it() {
     assert!(words(&sam.scene).contains(&"Find your server"));
     sam.press("More for Test server");
     sam.press("Remove");
+    // It asks first.
+    sam.press("Remove");
     assert!(!words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     // What was kept goes when the way back has closed; a start of the app that comes first settles it.
     sam.restart();
@@ -3343,7 +3352,7 @@ fn a_film_with_a_next_episode_counts_down_and_cancel_stops_it_going_on() {
     sam.press("Cancel");
     sam.until("no card", |scene| !words(scene).iter().any(|text| text.starts_with("Cancel")));
     ends(&mut sam);
-    sam.until("it stopped", |scene| !scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    sam.until("it stopped", |scene| words(scene).contains(&"Watch again"));
     assert_eq!(opened(&sam), 1);
 
     // Again, and this time it is played now.

@@ -1011,8 +1011,10 @@ fn a_remote_on_another_device_steers_the_disc_and_hears_what_it_forbids() {
     assert_eq!(told(&mut sam, "e", json!({"type": "audio", "audio": "1"})), Ok(()));
     sam.until("the other sound", |sam| sam.mock.remote_state()["audio"] == "1");
     let refused = Err("The disc doesn't allow that here.".to_owned());
+    // Where the other sound left it: a refused seek moves nothing.
+    let stayed = sam.player.position();
     assert_eq!(told(&mut sam, "f", json!({"type": "seek", "positionSec": 5.0})), refused);
-    assert_eq!(sam.player.position(), 42.0);
+    assert_eq!(sam.player.position(), stayed);
     assert_eq!(told(&mut sam, "g", json!({"type": "stop"})), Ok(()));
     sam.until("the disc is out", |sam| sam.mock.disc_closed() == 1);
 }
