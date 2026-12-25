@@ -120,11 +120,11 @@ pub fn start_on(scene: &mut Scene, items: &[Item], press: Option<Press>) {
 
 /// The page is one question or one thing to compare, whose words stand in the middle with it.
 fn asks(items: &[Item]) -> bool {
-    let shows = items.iter().any(|item| matches!(item, Item::Compare { .. } | Item::Digits(_)));
+    let shows = items.iter().any(|item| matches!(item, Item::Compare { .. } | Item::Digits(_) | Item::Big { .. }));
     let answers = matches!(items.last(), Some(Item::Chips(chips)) if chips.len() <= 3);
     (shows || answers)
         && items.iter().all(|item| match item {
-            Item::Text(..) | Item::Chips(_) | Item::Compare { .. } | Item::Digits(_) => true,
+            Item::Text(..) | Item::Chips(_) | Item::Compare { .. } | Item::Digits(_) | Item::Big { .. } => true,
             Item::Heading(_) | Item::Code(..) => shows,
             _ => false,
         })
@@ -848,6 +848,7 @@ impl Laying<'_> {
                 self.top += side + size * 0.6;
             }
             Item::Compare { picture, digits } => self.compare(at, picture, digits),
+            Item::Big { outline, words } => self.big(at, outline, words),
             Item::Digits(digits) => {
                 self.digits(at, digits, None);
             }
@@ -904,6 +905,21 @@ impl Laying<'_> {
         self.scene.push(&format!("pref/item/{at}/word"), rect, self.scroller, paint);
         self.top += height + size * 0.1;
         self.digits(at, digits, Some(&word));
+    }
+
+    fn big(&mut self, at: usize, outline: &str, words: &str) {
+        let size = self.size;
+        let side = if self.tv { self.scene.size.1 * 0.26 } else { size * 8.0 };
+        let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
+        let paint = Paint::Icon { name: format!("outline:{outline}"), color: self.theme.accent };
+        self.scene.push(&format!("pref/item/{at}/picture"), rect, self.scroller, paint);
+        self.top += side + size * 0.5;
+        let style = TextStyle::new(size * if self.tv { 2.4 } else { 2.0 }, self.theme.text).bold().centered().lines(2);
+        let height = self.text.measure(words, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let node = self.scene.push(&format!("pref/item/{at}"), rect, self.scroller, Paint::Text { text: words.to_owned(), style });
+        node.access = Some(Access::new(Role::Text, words));
+        self.top += height + size * 0.6;
     }
 
     /// Digits as large as they fit, heard one by one, after the word of a picture where there is one.

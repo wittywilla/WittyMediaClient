@@ -4584,7 +4584,7 @@ impl App for Client {
             Screen::Disc => {
                 let mut scene = self.disc_scene(viewport, before);
                 if let Some((words, bad, _)) = &self.toast {
-                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                    screens::toast_over_picture(&mut scene, viewport, &self.theme, words, *bad);
                 }
                 scene
             }

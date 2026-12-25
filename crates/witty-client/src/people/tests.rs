@@ -202,3 +202,12 @@ fn module_switches_that_were_shown_are_saved_after_the_limits() {
     let Turn::Ask(Ask::SetSwitches(id, sent)) = room.told(ask, limits(json!({}))) else { panic!("then the switches") };
     assert_eq!((id.as_str(), sent), ("mia", vec![("a:one".to_owned(), false)]));
 }
+
+#[test]
+fn a_child_whose_time_is_up_is_told_with_a_picture_and_two_words() {
+    let mut room = Room::new(false);
+    room.time_over(serde_json::from_value(json!({"allowed": false, "reason": "bedtime", "usedSeconds": 600, "extraSeconds": 0})).unwrap());
+    let items = room.items(Page::Over, true);
+    assert!(matches!(items[0], crate::settings::Item::Big { words: "Good night", .. }));
+    assert_eq!(items.len(), 2, "the picture and the buttons, and nothing else to read");
+}
