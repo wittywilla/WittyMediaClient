@@ -11,6 +11,7 @@ const KNOWN: &[(&str, &[&str], &str)] = &[
     ("es", &["spa"], "Spanish"),
     ("fi", &["fin"], "Finnish"),
     ("fr", &["fra", "fre"], "French"),
+    ("fa", &["fas", "per"], "Persian"),
     ("he", &["heb"], "Hebrew"),
     ("hi", &["hin"], "Hindi"),
     ("hu", &["hun"], "Hungarian"),
