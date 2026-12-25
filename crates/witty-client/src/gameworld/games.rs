@@ -211,11 +211,12 @@ pub(super) fn grid(
         return (said(draw, left, room, y, words, false), None);
     }
 
-    let gap = size * 1.6;
-    let tile = four_across(room, gap);
+    // Six across, no taller than the covers of Home, so that their names are seen under them.
+    let tile = room * 0.132;
+    let gap = (room - tile * 6.0) / 5.0;
     let high = tile * 1.4;
     let pitch = high + size * 0.4 + small * 2.8 + size * 1.6;
-    let columns = 4;
+    let columns = 6;
     let rows = items.len().div_ceil(columns);
     let end = y + rows as f32 * pitch;
     // Only the rows near what is seen are drawn: a library can hold thousands.
