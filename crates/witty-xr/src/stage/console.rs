@@ -17,11 +17,13 @@ use crate::sets::draw::Standing;
 use crate::space::Pose;
 use crate::tv;
 
-/// From the set's side to the middle of the console's table, and how far the table comes forward.
-const BESIDE: f32 = 0.50;
-const FORWARD: f32 = 0.12;
+/// Where the console's table stands: to the set's right by this share of the set's half width and a little more, and
+/// forward of it, where it is near the person, under the line to the picture and clear of what stands beside the set.
+const ACROSS: f32 = 0.55;
+const BESIDE: f32 = 0.20;
+const FORWARD: f32 = 0.72;
 /// It is turned a little to the person.
-const TURNED: f32 = -0.30;
+const TURNED: f32 = -0.22;
 /// The number the headset's two controllers have as one gamepad.
 const PAD: usize = 0x5757;
 
@@ -50,7 +52,7 @@ impl Stage {
     fn console_spot(&self) -> Pose {
         let spot = self.prefs.tv.spot(self.behind);
         let floor = self.telly_floor(&spot);
-        let beside = self.telly.set.half_wide() * self.prefs.tv.scale() + BESIDE;
+        let beside = self.telly.set.half_wide() * self.prefs.tv.scale() * ACROSS + BESIDE;
         let place = Pose::new(Vec3::new(beside, 0.0, FORWARD), Quat::from_rotation_y(TURNED));
         spot.pose(floor).then(&place)
     }

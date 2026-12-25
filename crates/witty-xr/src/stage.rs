@@ -54,6 +54,8 @@ const SHARP: f32 = 2.0 * MM;
 const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
 const PANEL_RISE: f32 = -0.07;
+/// How much larger to the eye the headset's menu is than its cards.
+const MENU_LARGER: f32 = 1.25;
 /// How wide the panel is while the app's player is on it, and how far under its foot the row of buttons stands, in
 /// degrees.
 const PLAYER_WIDE: f32 = 60.0;
@@ -646,7 +648,9 @@ impl Stage {
         if self.cards.is_shown() {
             let (w, h) = self.cards.size();
             let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (self.spot.turn, self.spot.rise) };
-            let wide = w * plate::DEGREES * big;
+            // The menu is read from the seat, past a lit television: it is as large as the app's own window reads.
+            let large = if self.menu_open { (big * MENU_LARGER).min(1.35) } else { big };
+            let wide = w * plate::DEGREES * large;
             all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
         }
         if self.keys.is_shown() {

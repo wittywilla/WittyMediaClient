@@ -7,11 +7,11 @@
 use witty_paint::Text;
 use witty_scene::{Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
 
+use crate::consoles::Model;
 use crate::plate::{APART, BODY, Button, Look, SECONDARY, TARGET, Ui};
 use crate::prefs::{Place, Prefs};
 use crate::rooms::Kind;
 use crate::sets::Era;
-use crate::consoles::Model;
 use crate::tv::{Reception, years};
 
 /// The picture's size in points.
@@ -269,7 +269,7 @@ pub enum Did {
 }
 
 /// How many games the list shows at once.
-const ROWS: usize = 5;
+const ROWS: usize = 4;
 
 /// What the menu knows of the console's games.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -724,7 +724,13 @@ impl Menu {
                 on: Some(on),
                 ..Button::new(&words, press_of(format!("put:{at}")))
             };
-            ui.button(text, &format!("games/put/{at}"), Rect::new(RIGHT, y, COLUMN, TARGET), Some("games/list"), button);
+            ui.button(
+                text,
+                &format!("games/put/{at}"),
+                Rect::new(RIGHT, y, COLUMN, TARGET),
+                Some("games/list"),
+                button,
+            );
             y += TARGET + 8.0;
         }
         y = TOP + 44.0 + ROWS as f32 * (TARGET + 8.0);
@@ -734,7 +740,8 @@ impl Menu {
             for (x, words, item, works) in
                 [(RIGHT, "Earlier", "back", page > 0), (RIGHT + wide + APART, "More", "next", page < last)]
             {
-                let button = Button { radius: 32.0, works, ..Button::new(words, press_of(format!("games-page:{item}"))) };
+                let button =
+                    Button { radius: 32.0, works, ..Button::new(words, press_of(format!("games-page:{item}"))) };
                 ui.button(text, &format!("games/page/{item}"), Rect::new(x, y, wide, TARGET), None, button);
             }
             y += TARGET + 8.0;
@@ -742,9 +749,6 @@ impl Menu {
         let works = games.inside.is_some();
         let button = Button { radius: 32.0, works, ..Button::new("Take it out", press_of("take")) };
         ui.button(text, "games/take", Rect::new(RIGHT, y, COLUMN, TARGET), None, button);
-        y += TARGET + 12.0;
-        let about = "A game goes in by hand too. It is saved when it comes out.";
-        ui.flow(text, "games/about", (RIGHT, y, COLUMN), about, quiet);
     }
 
     fn screen(&self, ui: &mut Ui<'_>, text: &mut Text) {

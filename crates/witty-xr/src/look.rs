@@ -304,9 +304,9 @@ fn demo_frame() -> (u32, u32, Vec<u8>) {
 }
 
 /// A title page of our own, with a button that plays.
-const DEMO_PAGE: &str = r#"{"version": 9, "page": {"id": "detail", "kind": "detail", "title": "Harbour at Dusk"},
+const DEMO_PAGE: &str = r#"{"version": 9, "page": {"id": "detail", "kind": "detail", "title": "Harbor at Dusk"},
 "root": {"type": "Page", "id": "page", "children": [{"type": "DetailHeader", "id": "header", "props": {
-"title": "Harbour at Dusk", "kind": "movie", "tagline": "A boat, a sunset and the tide.",
+"title": "Harbor at Dusk", "kind": "movie", "tagline": "A boat, a sunset and the tide.",
 "overview": "A small sailing boat crosses the bay as the sun goes down behind the hills.",
 "facts": [{"id": "year", "value": "2026"}, {"id": "runtime", "value": "1 hr 20 min"}],
 "actions": [{"id": "play", "label": "Play", "icon": "play", "primary": true,
@@ -322,7 +322,7 @@ fn television(look: &mut Looking) -> Result<(), String> {
     look.take("11-tv-menu", false)?;
     look.stage.back();
     // The window beside an empty set, and with something cast: the set says how, the window has the button.
-    for (name, cast) in [("empty", None), ("cast", Some("Harbour at Dusk"))] {
+    for (name, cast) in [("empty", None), ("cast", Some("Harbor at Dusk"))] {
         // Turned a little to the window, with no hands in the way of either.
         look.head = Pose::new(EYE, Quat::from_rotation_y(0.28));
         look.input.hands = Default::default();
@@ -388,8 +388,7 @@ fn television(look: &mut Looking) -> Result<(), String> {
 
 /// Made-up games, some of each thing a game comes on.
 fn demo_games() -> Vec<witty_client::ShelfGame> {
-    let titles =
-        ["Star Tide", "Moth Racer", "Harbour Run", "Paper Knight", "Night Gardener", "Comet Post", "Tin Robot"];
+    let titles = ["Star Tide", "Moth Racer", "Harbor Run", "Paper Knight", "Night Gardener", "Comet Post", "Tin Robot"];
     let forms = ["cartridge", "cartridge-wide", "floppy", "disc", "card", "marquee"];
     let mut games = Vec::new();
     for form in forms {
@@ -461,7 +460,8 @@ fn console_pictures(look: &mut Looking) -> Result<(), String> {
                 look.wait(0.1)?;
             }
             let name = format!("{room_name}-{}", model.file());
-            look.head = Pose::new(EYE, Quat::IDENTITY);
+            // Between the window and the set, a little down to the table.
+            look.head = Pose::new(EYE, Quat::from_rotation_y(-0.22) * Quat::from_rotation_x(-0.20));
             look.wait(1.0)?;
             look.take(&format!("12-{name}-seat"), false)?;
             look.stage.console_put(0);
