@@ -56,7 +56,7 @@ impl Cards {
             // The same one again takes the place of what was there.
             self.withdraw(note.id);
             // Who asks to come in is said by itself, never counted in with others.
-            let alone = |page: Option<&str>| page == Some(super::INVITED);
+            let alone = |page: Option<&str>| super::is_invited(page);
             // Nor what matters: it keeps its own words, over a film too, and isn't counted as "finished".
             let matters = note.matters();
             let like = |card: &&mut Card| {
@@ -71,7 +71,7 @@ impl Cards {
                 card.title = several(&card.kind, card.ids.len());
                 (card.page, card.until) = (Some("/notifications".into()), None);
                 card.actions.retain(|one| one.action == Action::Later);
-                card.actions.insert(0, Button { action: Action::Open, label: "Open".into(), item: None });
+                card.actions.insert(0, Button { action: Action::Open, label: "Open".into(), item: None, answer: None });
                 continue;
             }
             if self.waiting.len() < MOST {

@@ -29,6 +29,11 @@ const SERVER: &str = "tellServer";
 const DOWNLOADS: &str = "tellDownloads";
 /// The page of invitations: somebody waits to be let in, came in, or tried a used one.
 pub const INVITED: &str = "/settings/p2p";
+
+/// Whether a link is the invitations page, with or without a query such as `?waiting`.
+pub fn is_invited(link: Option<&str>) -> bool {
+    link.is_some_and(|link| link.split('?').next() == Some(INVITED))
+}
 /// Where the server's word about a nearly full drive leads.
 const DRIVE_FULL: &str = "/page/room%2Fmake";
 /// How many are shown at once: the newest. The rest are on the page.
@@ -445,6 +450,14 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+#[test]
+fn the_invitations_page_is_known_with_or_without_its_waiting_query() {
+    assert!(is_invited(Some("/settings/p2p")));
+    assert!(is_invited(Some("/settings/p2p?waiting")));
+    assert!(!is_invited(Some("/settings/p2pish")));
+    assert!(!is_invited(None));
+}
 
     #[test]
     fn only_the_servers_own_pages_are_opened() {

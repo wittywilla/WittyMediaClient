@@ -882,7 +882,8 @@ impl Client {
     // ---- The screen -------------------------------------------------------------------------------------------------
 
     pub(super) fn away_route(&mut self, to: &str) -> bool {
-        match to {
+        // `?waiting` says why it is opened, and the page is the same.
+        match to.split('?').next().unwrap_or(to) {
             "/away" | "native:away" => self.away_do(Asked::Show),
             // Where the notice leads that somebody waits to be let in.
             "/settings/p2p" => self.away_do(Asked::InvitePage),
