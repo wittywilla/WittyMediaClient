@@ -835,6 +835,15 @@ impl Api {
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }
 
+    /// Where one of the server's pictures is at a width, as an address for [`Api::fetch`].
+    pub fn sized_picture(&self, id: &str, width: i32) -> Option<String> {
+        if id.starts_with("/api/v2/") {
+            return Some(id.to_owned());
+        }
+        let query = GetPictureQuery { w: Some(width), h: None, strict: None };
+        self.call(async |client| client.get_picture_path(id, &query)).ok()
+    }
+
     /// What a title is called, when nothing else says.
     pub fn title(&self, item: &str) -> Option<String> {
         self.call(async |client| client.get_item(item).await).ok().map(|item| item.title)

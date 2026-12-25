@@ -508,9 +508,14 @@ impl Menu {
         ui.boxed("tabs", strip, theme.card.with_opacity(0.6), strip.h / 2.0, Some((1.0, theme.border)));
         // No TV's tab where no TV can stand, and no games' without one standing.
         let shown: Vec<Tab> = Tab::ALL.into_iter().filter(|tab| self.shows(*tab)).collect();
-        let each = (strip.w - 12.0) / shown.len() as f32;
-        for (at, tab) in shown.into_iter().enumerate() {
-            let rect = Rect::new(strip.x + 6.0 + at as f32 * each, strip.y + 6.0, each, TARGET);
+        // Each as wide as its word and 24 either side, what's left over shared alike: the words stand evenly apart.
+        let style = TextStyle::new(SECONDARY, theme.text_secondary).bold();
+        let wide: Vec<f32> = shown.iter().map(|tab| text.measure(tab.words(), &style, 10_000.0).width + 48.0).collect();
+        let spare = (strip.w - 12.0 - wide.iter().sum::<f32>()) / shown.len() as f32;
+        let mut x = strip.x + 6.0;
+        for (tab, wide) in shown.into_iter().zip(wide) {
+            let rect = Rect::new(x, strip.y + 6.0, wide + spare, TARGET);
+            x += rect.w;
             let key = format!("tab/{}", tab.words());
             let chosen = tab == self.tab;
             let action = press_of(format!("tab:{}", tab.words()));
