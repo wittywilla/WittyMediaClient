@@ -464,7 +464,8 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     };
     let hours = after.map_or_else(|| shown.times.clone(), times);
     let part = shown.part.filter(|_| !next);
-    let small = size * 0.95;
+    // Across a room the lines that are read are no smaller than 28 on a screen 1080 high.
+    let small = if viewport.tv { size * 1.16 } else { size * 0.95 };
     let badges = if next { String::new() } else { shown.badges.join("  ·  ") };
     let coming = if next { "" } else { shown.next.as_str() };
 
@@ -497,9 +498,11 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
 
     let label = if next { format!("Up next on {channel}") } else { channel };
     let said = joined([label.clone(), title.to_owned(), hours.clone(), coming.to_owned()]);
+    // Dark enough behind the top line for white words over a white picture, and darker towards the foot.
     let from = (card.y - size * 5.0).max(0.0);
-    let ground = Paint::Box { fill: Fill::Vertical(black(0), black(235)), radius: 0.0, border: None };
-    let node = scene.push("live/banner", Rect::new(0.0, from, width, height - from), None, ground);
+    let ground = |top, foot| Paint::Box { fill: Fill::Vertical(black(top), black(foot)), radius: 0.0, border: None };
+    scene.push("shade/soft", Rect::new(0.0, from, width, card.y - from), None, ground(0, 190));
+    let node = scene.push("live/banner", Rect::new(0.0, card.y, width, height - card.y), None, ground(190, 235));
     node.access = Some(Access::new(Role::Status, said));
     node.action = Some(Action::App(super::SHEET));
     let mut x = card.x;
@@ -677,25 +680,26 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     let more_h = more.len() as f32 * (chip_h + apart) - apart;
     let more_y = height - inset.bottom - edge - more_h;
     let row = more_y - u * 0.8 - u * 1.5;
-    let track = Rect::new(left, row - u * 1.5 - u * 1.2 - size * 1.7, room, 6.0);
     let now = watch.programme(over.channel);
     let security = watch.tuned.as_ref().and_then(|tuned| tuned.security.as_ref());
     let badges = over.banner.badges.join("  ·  ");
-    // Where it's narrow, what the stream has goes after the episode, and what is next keeps the whole line.
+    // Where it's narrow, what the stream has goes under what is next, still at the end.
     let narrow = room < size * 36.0;
     let words = joined([
         now.map(Programme::line).unwrap_or_default(),
         over.banner.rating.clone(),
         really(watch).unwrap_or_default(),
         security.map(|security| security.label.clone()).unwrap_or_default(),
-        if narrow { badges.clone() } else { String::new() },
     ]);
+    let below = if narrow && !badges.is_empty() { size * 3.0 } else { size * 1.7 };
+    let track = Rect::new(left, row - u * 1.5 - u * 1.2 - below, room, 6.0);
     let folds = if about_wide(&words, size * 0.9) > room { 2.0 } else { 1.0 };
     let head_y = track.y - size * (4.8 + folds * 1.25);
 
     let shade = |from, to| Paint::Box { fill: Fill::Vertical(from, to), radius: 0.0, border: None };
     let from = head_y - size * 5.0;
-    scene.push("shade", Rect::new(0.0, from, width, height - from), None, shade(black(0), black(235)));
+    scene.push("shade", Rect::new(0.0, from, width, head_y - from), None, shade(black(0), black(190)));
+    scene.push("shade/low", Rect::new(0.0, head_y, width, height - head_y), None, shade(black(190), black(235)));
     let top_h = inset.top + size * 7.0;
     scene.push("shade/top", Rect::new(0.0, 0.0, width, top_h), None, shade(black(190), black(0)));
 
@@ -724,12 +728,17 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
 
     timeline(scene, theme, size, (track, head_y), over, late.as_deref());
     let under_y = track.y + size * 1.1;
-    let badges = if narrow { String::new() } else { badges };
     let style = TextStyle::new(size * 0.9, WHITE.with_opacity(0.85)).lines(1);
-    let badge_wide = if badges.is_empty() { 0.0 } else { (about_wide(&badges, size * 0.9) + size).min(room * 0.5) };
-    let at = Rect::new(left, under_y, room - badge_wide - size, size * 1.25);
+    let badge_wide = match () {
+        () if badges.is_empty() => 0.0,
+        () if narrow => room,
+        () => (about_wide(&badges, size * 0.9) + size).min(room * 0.5),
+    };
+    let next_wide = if narrow || badge_wide == 0.0 { room } else { room - badge_wide - size };
+    let at = Rect::new(left, under_y, next_wide, size * 1.25);
     say(scene, "live/next", at, None, &over.banner.next, style, Role::Text);
-    let at = Rect::new(right - badge_wide, under_y, badge_wide, size * 1.25);
+    let badge_y = if narrow { under_y + size * 1.3 } else { under_y };
+    let at = Rect::new(right - badge_wide, badge_y, badge_wide, size * 1.25);
     say(scene, "live/badges", at, None, &badges, TextStyle { align: Align::Right, ..style }, Role::Text);
     let under = more.into_iter().enumerate();
     let under = under.map(|(at, line)| (line, more_y + at as f32 * (chip_h + apart) + chip_h / 2.0));

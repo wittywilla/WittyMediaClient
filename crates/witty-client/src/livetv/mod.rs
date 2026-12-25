@@ -472,7 +472,7 @@ pub fn wall(at: i64) -> Option<String> {
     // The clock here is ahead of the world's by this much, to the nearest quarter of an hour, as every zone is.
     let ahead = ((here - now.rem_euclid(86_400)) as f64 / 900.0).round() as i64 * 900;
     let day = (at + ahead).rem_euclid(86_400);
-    Some(format!("{:02}:{:02}", day / 3600, day / 60 % 60))
+    Some(crate::frame::time_of_day(day / 3600, day / 60 % 60))
 }
 
 /// `20:00–20:30`.

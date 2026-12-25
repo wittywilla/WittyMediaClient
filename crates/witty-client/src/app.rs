@@ -625,6 +625,21 @@ impl Film {
     }
 }
 
+/// Read across a room, no words are smaller than 24 on a screen 1080 high.
+fn readable(scene: &mut Scene, height: f32) {
+    let least = 29.0 * height / 1296.0;
+    for node in &mut scene.nodes {
+        if let Paint::Text { style, .. } = &mut node.paint
+            && style.size < least
+        {
+            let more = least - style.size;
+            style.size = least;
+            node.rect.y -= more * 0.6;
+            node.rect.h += more * 1.3;
+        }
+    }
+}
+
 /// What stands where the corner's view goes until a host draws the view there: its ground.
 fn corner_placeholder(scene: &mut Scene, view: Rect, theme: &Theme) {
     let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 6.0, border: None };
@@ -3900,6 +3915,9 @@ impl App for Client {
         self.draw_frame(&mut scene, &viewport);
         self.draw_bell(&mut scene, &viewport);
         self.draw_notice(&mut scene, &viewport, text);
+        if viewport.tv {
+            readable(&mut scene, viewport.size.1);
+        }
         scene
     }
 
@@ -5344,6 +5362,12 @@ impl Client {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
                 self.corner_ended();
                 if let Some(action) = picked {
+                    // From the settings, the top menu leads on as from the page under them.
+                    if matches!(self.screen, Screen::Preferences(_))
+                        && matches!(&action, Action::Navigate(to) if to != "/settings")
+                    {
+                        self.settle();
+                    }
                     self.television.enter = self.tv && matches!(action, Action::Navigate(_));
                     return self.act(action, ask);
                 }
