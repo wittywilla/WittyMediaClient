@@ -9021,7 +9021,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -10836,7 +10836,7 @@ dependencies = [
 [[package]]
 name = "winit-android"
 version = "0.31.0-beta.5"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "android-activity",
  "bitflags 2.13.2",
@@ -11055,7 +11055,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty-app-credits"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "miniz_oxide 0.9.1",
  "serde",
@@ -11201,7 +11201,7 @@ dependencies = [
 [[package]]
 name = "witty-mock-server"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -11216,7 +11216,7 @@ dependencies = [
 [[package]]
 name = "witty-page"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "log",
  "regex",
@@ -11229,7 +11229,7 @@ dependencies = [
 [[package]]
 name = "witty-paint"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "log",
  "parley",
@@ -11258,12 +11258,12 @@ dependencies = [
 [[package]]
 name = "witty-scene"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "flate2",
  "jiff",
@@ -11280,12 +11280,12 @@ dependencies = [
 [[package]]
 name = "witty-screens-assets"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 
 [[package]]
 name = "witty-shell"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -11342,7 +11342,7 @@ dependencies = [
 [[package]]
 name = "witty-text"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "flate2",
  "fontique",
@@ -11366,7 +11366,7 @@ dependencies = [
 [[package]]
 name = "witty-visualizer"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "log",
  "naga",
@@ -11381,7 +11381,7 @@ dependencies = [
 [[package]]
 name = "witty-visualizer-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "serde",
  "serde_json",
@@ -11398,7 +11398,7 @@ dependencies = [
 [[package]]
 name = "witty-webview"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "base64 0.23.1",
  "jni 0.22.5",
@@ -11412,7 +11412,7 @@ dependencies = [
 [[package]]
 name = "witty-webview-gtk"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "log",
  "witty-webview",
@@ -11422,7 +11422,7 @@ dependencies = [
 [[package]]
 name = "witty-webview-system"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=ee3211ad39a57001071bfafb3884414acfe8ff1e#ee3211ad39a57001071bfafb3884414acfe8ff1e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=4239b2dc942418cddf480ff9c9c5cce89bff417b#4239b2dc942418cddf480ff9c9c5cce89bff417b"
 dependencies = [
  "gilrs",
  "gtk",
@@ -12282,7 +12282,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.30.1",
+ "nix 0.31.4",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",

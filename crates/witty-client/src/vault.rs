@@ -75,6 +75,12 @@ impl Vault {
         sealed::open(&self.folder, server, &std::fs::read(self.file(server)).ok()?)
     }
 
+    /// Whether the system's store is shut for now: on an iPhone or an iPad before the first unlock after a restart.
+    /// Nothing read from it then isn't the same as nothing kept.
+    pub fn shut(&self, server: &str) -> bool {
+        self.system && system::shut(server)
+    }
+
     /// Keeps a secret. In the system's store when it takes it; otherwise sealed in the folder.
     pub fn set(&self, server: &str, secret: &str) -> Put {
         let refused = match self.system.then(|| system::set(server, secret)) {
@@ -153,11 +159,25 @@ mod system {
         Entry::new(SERVICE, server)
     }
 
-    /// The app's own part of the Keychain, on this device only.
+    /// The app's own part of the Keychain, on this device only, readable once the device was unlocked after its start:
+    /// the app is woken for downloads and notices while the screen is locked.
     #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
     fn open(server: &str) -> Result<Entry> {
+        use keyring_core::api::CredentialStoreApi;
         let store = apple_native_keyring_store::protected::Store::new()?;
-        Entry::new_in_store(&(store as _), SERVICE, server)
+        let after = std::collections::HashMap::from([("access-policy", "after-first-unlock-this-device-only")]);
+        store.build(SERVICE, server, Some(&after))
+    }
+
+    #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
+    pub fn shut(server: &str) -> bool {
+        entry(server).is_ok_and(|entry| entry.get_password().is_err_and(|error| why(&error) == Why::Locked))
+    }
+
+    /// Elsewhere the app only runs while somebody is signed in to the computer, so there is nothing to wait for.
+    #[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
+    pub fn shut(_: &str) -> bool {
+        false
     }
 
     fn entry(server: &str) -> Result<Entry> {
@@ -194,6 +214,9 @@ mod system {
         Err(super::Why::Other)
     }
     pub fn remove(_: &str) {}
+    pub fn shut(_: &str) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
