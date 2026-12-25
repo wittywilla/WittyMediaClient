@@ -630,6 +630,8 @@ pub(crate) fn readable(scene: &mut Scene, height: f32) {
     for node in &mut scene.nodes {
         if let Paint::Text { style, .. } = &mut node.paint
             && style.size < least
+            // The names of keys stand in caps drawn to their size.
+            && style.family != witty_scene::Family::Mono
         {
             let more = least - style.size;
             style.size = least;
