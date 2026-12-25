@@ -92,7 +92,11 @@ impl Stage {
         let channel = self.now.as_ref().and_then(|(_, now)| now.channel.as_ref());
         let film = self.now.as_ref().and_then(|(_, now)| now.film.as_ref());
         let started = casting && self.cast_started();
-        if stands && self.telly.set.is_on() {
+        if stands && self.telly.set.is_on() && self.console_runs() {
+            if let Some(words) = self.console_words() {
+                self.telly.set.say(words);
+            }
+        } else if stands && self.telly.set.is_on() {
             match channel.filter(|_| casting && film.is_none()) {
                 Some(channel) => {
                     if !channel.number.is_empty() && self.telly.channel.as_ref() != Some(&channel.key) {
@@ -110,14 +114,25 @@ impl Stage {
                         self.telly.set.say(why.into());
                     }
                 }
-                None if !casting && !self.telly.set.has_stand_in() => self.telly.set.hint(HOW),
+                None if !casting && !self.telly.set.has_stand_in() => {
+                    let words = self.console_words();
+                    self.telly.set.hint(words.as_deref().unwrap_or(HOW));
+                }
                 None => {}
             }
         }
-        let picture = started || self.telly.set.says() || self.telly.set.has_stand_in();
+        let picture = started || self.console_plays() || self.telly.set.says() || self.telly.set.has_stand_in();
         // In the theatre it is put away, and is still the person's choice for the rooms that take one.
-        let choice = tv::Choice { stands, ..self.prefs.tv.clone() };
+        let mut choice = tv::Choice { stands, ..self.prefs.tv.clone() };
+        if self.console_runs() {
+            // The console's cable, not the aerial.
+            choice.reception = tv::Reception::Clean;
+        }
         self.telly.set.step(&choice, picture, self.prefs.calm, dt);
+    }
+
+    pub(super) fn telly_floor(&self, spot: &tv::Spot) -> f32 {
+        self.tv_room().floor_at(spot)
     }
 
     /// The set is wanted, and stands where one can: not in the theatre, nor while it still shows behind the person.
@@ -183,7 +198,9 @@ impl Stage {
         let hand = &self.hands[at];
         let ray = hand.ray?;
         let room = self.tv_room();
-        self.telly.set.aim(&ray, &self.prefs.tv, &room, hand.on.map(|(_, met)| met.far))
+        let aim = self.telly.set.aim(&ray, &self.prefs.tv, &room, hand.on.map(|(_, met)| met.far));
+        // While a game plays the hands are its controller: only the power switch is still the set's.
+        aim.filter(|aim| !self.console_plays() || aim.target.deed == Deed::Power)
     }
 
     pub(super) fn tv_press(&mut self, at: usize, squeezed: bool, out: &mut super::Out) {
@@ -300,7 +317,15 @@ impl Stage {
                 None => now.channel.as_ref().map(|channel| channel.captions.clone()),
             });
             let captions = captions.unwrap_or_default();
-            let video = self.hosted.app_mut().sources().1.filter(|_| started);
+            let video = if self.console_plays() {
+                // All of the game, in its own shape.
+                self.hosted.app().game_picture().map(|mut video| {
+                    video.placement.fit = witty_paint::Fit::Contain;
+                    video
+                })
+            } else {
+                self.hosted.app_mut().sources().1.filter(|_| started)
+            };
             fresh = self.telly.set.draw(kit, &mut self.text, video, &captions)?;
         }
         let lit = self.telly.set.is_lit();
@@ -344,6 +369,7 @@ impl Stage {
         self.telly.set.hand_over(painter, (device, queue), (&choice, &room), head);
         let lamp = self.telly.set.screen(&self.prefs.tv, &room).filter(|_| self.telly.set.is_lit() && self.prefs.glow);
         painter.throw(lamp);
+        self.hand_over_console(painter, (device, queue));
     }
 
     /// How far along a hand's ray the set is, where it points at it.

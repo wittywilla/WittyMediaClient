@@ -30,6 +30,7 @@ use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
 use crate::tv::Deed;
 
+mod console;
 mod telly;
 
 /// How wide and high the app's panel is at first, in millimetres seen at a metre (across
@@ -282,6 +283,7 @@ pub struct Stage {
     spread: Option<(f32, f32)>,
     now: Option<(u64, Now)>,
     telly: telly::Telly,
+    console: console::Corner,
     behind: Behind,
     seen: f32,
     lamps: f32,
@@ -467,6 +469,7 @@ impl Stage {
             spread: None,
             now: None,
             telly: telly::Telly::default(),
+            console: console::Corner::default(),
             behind: Behind::Dark,
             seen: 0.0,
             dim: 1.0,
@@ -539,6 +542,7 @@ impl Stage {
             for (at, hand) in self.hands.iter_mut().enumerate() {
                 hand.hold = None;
                 self.telly.set.let_go(at);
+                self.console_lost(at);
             }
         }
     }
@@ -670,6 +674,7 @@ impl Stage {
         self.look_around();
         self.hear(input, dt, &mut out);
         self.tv_step(dt);
+        self.console_step(dt, &mut out);
         self.keep_keyboard();
         for wish in self.hosted.take_wishes() {
             match wish {
@@ -896,6 +901,9 @@ impl Stage {
                 continue;
             };
             let [second, menu, stick_in, first] = taps[at];
+            if self.console_hand(at, edges[at], menu, out) {
+                continue;
+            }
             if self.hands[at].hold.is_none() {
                 let aim = self.tv_aim(at);
                 if let Some(aim) = aim {
@@ -965,6 +973,7 @@ impl Stage {
             }
         }
         self.tv_pull();
+        self.console_pads(input);
         self.carry(dt, input);
     }
 
@@ -1445,6 +1454,8 @@ impl Stage {
             }
             menu::Did::Leave => out.quit = true,
             menu::Did::ResetAerial => self.telly.set.reset_aerial(),
+            menu::Did::PutIn(game) => self.console_put(game),
+            menu::Did::TakeOut => self.console_take_out(),
             menu::Did::Look => {}
         }
     }

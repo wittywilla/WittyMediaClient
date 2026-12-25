@@ -11,6 +11,7 @@ use crate::plate::{APART, BODY, Button, Look, SECONDARY, TARGET, Ui};
 use crate::prefs::{Place, Prefs};
 use crate::rooms::Kind;
 use crate::sets::Era;
+use crate::consoles::Model;
 use crate::tv::{Reception, years};
 
 /// The picture's size in points.
@@ -85,11 +86,13 @@ pub enum Tab {
     Together,
     Comfort,
     Tv,
+    /// The console beside the television, and its games.
+    Games,
 }
 
 impl Tab {
-    pub const ALL: [Self; 7] =
-        [Self::Place, Self::Screen, Self::Picture, Self::Music, Self::Tv, Self::Together, Self::Comfort];
+    pub const ALL: [Self; 8] =
+        [Self::Place, Self::Screen, Self::Picture, Self::Music, Self::Tv, Self::Games, Self::Together, Self::Comfort];
 
     pub const fn words(self) -> &'static str {
         match self {
@@ -100,6 +103,7 @@ impl Tab {
             Self::Together => "Together",
             Self::Comfort => "Comfort",
             Self::Tv => "TV",
+            Self::Games => "Games",
         }
     }
 }
@@ -254,11 +258,28 @@ pub enum Did {
     ResetPlace,
     /// Puts the television's aerial straight again.
     ResetAerial,
+    /// Puts this one of the listed games in the console.
+    PutIn(usize),
+    TakeOut,
     Close,
     HidePanel,
     Leave,
     /// Only the menu itself looks different.
     Look,
+}
+
+/// How many games the list shows at once.
+const ROWS: usize = 5;
+
+/// What the menu knows of the console's games.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shelved {
+    pub titles: Vec<String>,
+    /// The one that is in the console.
+    pub inside: Option<usize>,
+    /// Why there is no list yet.
+    pub note: String,
+    pub page: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -276,6 +297,8 @@ pub struct Menu {
     /// The rates the display can run at.
     pub rates: Vec<u32>,
     pub people: Vec<Person>,
+    /// The games the console takes.
+    pub games: Shelved,
     /// The row that asks before calm mode is turned off.
     asking: bool,
 }
@@ -302,6 +325,7 @@ impl Menu {
             eyes: false,
             rates: Vec::new(),
             people: Vec::new(),
+            games: Shelved::default(),
             asking: false,
         }
     }
@@ -429,6 +453,21 @@ impl Menu {
                 self.changed(|p| p.tv.reception = reception)
             }
             "aerial" => Some(Did::ResetAerial),
+            "console" => {
+                let console = Model::ALL.into_iter().find(|model| model.file() == which);
+                self.games.page = 0;
+                self.changed(|p| p.console = console.map(|model| model.file().to_owned()))
+            }
+            "put" => which.parse().ok().map(Did::PutIn),
+            "take" => Some(Did::TakeOut),
+            "games-page" => {
+                let last = self.games.titles.len().saturating_sub(1) / ROWS;
+                self.games.page = match which {
+                    "next" => (self.games.page + 1).min(last),
+                    _ => self.games.page.min(last).saturating_sub(1),
+                };
+                Some(Did::Look)
+            }
             "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], crate::tv::USUAL_SIZE)),
             "close" => Some(Did::Close),
             "hide" => Some(Did::HidePanel),
@@ -442,7 +481,7 @@ impl Menu {
         let mut ui = Ui::new("Headset menu", SIZE, theme);
         self.tabs(&mut ui, text);
         // Its tab is gone where no TV can stand.
-        let tab = if self.tab == Tab::Tv && !self.prefs.takes_tv() { Tab::Place } else { self.tab };
+        let tab = if self.shows(self.tab) { self.tab } else { Tab::Place };
         match tab {
             Tab::Place => self.place(&mut ui, text),
             Tab::Screen => self.screen(&mut ui, text),
@@ -451,6 +490,7 @@ impl Menu {
             Tab::Together => self.together(&mut ui, text),
             Tab::Comfort => self.comfort(&mut ui, text),
             Tab::Tv => self.television(&mut ui, text),
+            Tab::Games => self.consoles(&mut ui, text),
         }
         self.leaving(&mut ui, text);
         let tab = format!("tab/{}", self.tab.words());
@@ -466,8 +506,8 @@ impl Menu {
         let theme = ui.theme;
         let strip = Rect::new(EDGE, 16.0, SIZE.0 - EDGE * 2.0, TARGET + 12.0);
         ui.boxed("tabs", strip, theme.card.with_opacity(0.6), strip.h / 2.0, Some((1.0, theme.border)));
-        // No TV's tab where no TV can stand.
-        let shown: Vec<Tab> = Tab::ALL.into_iter().filter(|tab| *tab != Tab::Tv || self.prefs.takes_tv()).collect();
+        // No TV's tab where no TV can stand, and no games' without one standing.
+        let shown: Vec<Tab> = Tab::ALL.into_iter().filter(|tab| self.shows(*tab)).collect();
         let each = (strip.w - 12.0) / shown.len() as f32;
         for (at, tab) in shown.into_iter().enumerate() {
             let rect = Rect::new(strip.x + 6.0 + at as f32 * each, strip.y + 6.0, each, TARGET);
@@ -631,6 +671,80 @@ impl Menu {
         y += ui.flow(text, "tv/picture/about", (RIGHT, y, COLUMN), about, style) + 12.0;
         let button = Button { radius: 32.0, ..Button::new("Reset the aerial", press_of("aerial")) };
         ui.button(text, "tv/aerial", Rect::new(RIGHT, y, COLUMN, TARGET), None, button);
+    }
+
+    fn shows(&self, tab: Tab) -> bool {
+        match tab {
+            Tab::Tv => self.prefs.takes_tv(),
+            Tab::Games => self.prefs.takes_tv() && self.prefs.tv.stands,
+            _ => true,
+        }
+    }
+
+    fn consoles(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        let quiet = TextStyle::new(SECONDARY, theme.text_secondary).lines(3);
+        let chosen = self.prefs.console.as_deref();
+        heading(ui, "games/console", LEFT, TOP, "Console by the TV");
+        let models = std::iter::once(None).chain(Model::ALL.into_iter().map(Some));
+        for (at, model) in models.enumerate() {
+            let file = model.map(Model::file);
+            let on = chosen == file;
+            let words = model.map_or("None", |model| model.about().name);
+            let button = Button {
+                look: if on { Look::Main } else { Look::Plain },
+                radius: 30.0,
+                role: Role::Radio,
+                on: Some(on),
+                ..Button::new(words, press_of(format!("console:{}", file.unwrap_or("off"))))
+            };
+            let rect = Rect::new(LEFT, TOP + 44.0 + at as f32 * (TARGET + 8.0), COLUMN, TARGET);
+            ui.button(text, &format!("games/console/{at}"), rect, Some("games/consoles"), button);
+        }
+
+        heading(ui, "games/yours", RIGHT, TOP, "Your games");
+        let games = &self.games;
+        let mut y = TOP + 44.0;
+        if chosen.is_none() || games.titles.is_empty() {
+            let words = match (chosen, games.note.as_str()) {
+                (None, _) => "Choose a console and it stands beside the TV, with your games in a rack.",
+                (Some(_), "") => "You have no games for this console.",
+                (Some(_), note) => note,
+            };
+            ui.flow(text, "games/note", (RIGHT, y, COLUMN), words, quiet);
+            return;
+        }
+        let page = games.page.min((games.titles.len() - 1) / ROWS);
+        for (at, title) in games.titles.iter().enumerate().skip(page * ROWS).take(ROWS) {
+            let on = games.inside == Some(at);
+            let words = if on { format!("In: {title}") } else { title.clone() };
+            let button = Button {
+                look: if on { Look::Main } else { Look::Plain },
+                radius: 30.0,
+                on: Some(on),
+                ..Button::new(&words, press_of(format!("put:{at}")))
+            };
+            ui.button(text, &format!("games/put/{at}"), Rect::new(RIGHT, y, COLUMN, TARGET), Some("games/list"), button);
+            y += TARGET + 8.0;
+        }
+        y = TOP + 44.0 + ROWS as f32 * (TARGET + 8.0);
+        if games.titles.len() > ROWS {
+            let wide = (COLUMN - APART) / 2.0;
+            let last = (games.titles.len() - 1) / ROWS;
+            for (x, words, item, works) in
+                [(RIGHT, "Earlier", "back", page > 0), (RIGHT + wide + APART, "More", "next", page < last)]
+            {
+                let button = Button { radius: 32.0, works, ..Button::new(words, press_of(format!("games-page:{item}"))) };
+                ui.button(text, &format!("games/page/{item}"), Rect::new(x, y, wide, TARGET), None, button);
+            }
+            y += TARGET + 8.0;
+        }
+        let works = games.inside.is_some();
+        let button = Button { radius: 32.0, works, ..Button::new("Take it out", press_of("take")) };
+        ui.button(text, "games/take", Rect::new(RIGHT, y, COLUMN, TARGET), None, button);
+        y += TARGET + 12.0;
+        let about = "A game goes in by hand too. It is saved when it comes out.";
+        ui.flow(text, "games/about", (RIGHT, y, COLUMN), about, quiet);
     }
 
     fn screen(&self, ui: &mut Ui<'_>, text: &mut Text) {
