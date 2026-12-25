@@ -323,7 +323,7 @@ fn capital(words: &str) -> String {
 
 fn find(view: &View, cx: &Cx<'_>, own: bool) -> Vec<Item> {
     let mut out = vec![plain(
-        "On the TV, open the app and choose Set up this TV. Then type that code here, or scan it. Use only a code that you \
+        "On the TV, open the app and choose Show a code. Then type that code here, or scan it. Use only a code that you \
          can see on your own TV.",
     )];
     if !own {
