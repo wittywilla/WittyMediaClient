@@ -59,6 +59,7 @@ mod remote;
 mod roll;
 mod router;
 mod screens;
+pub use screens::{comfortable, heavy};
 mod search;
 mod servers;
 #[cfg(not(vega))]

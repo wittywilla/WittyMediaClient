@@ -24,6 +24,8 @@ use crate::prefs::Prefs;
 use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
+mod headset;
+mod cast;
 mod credits;
 mod pref;
 
@@ -2489,13 +2491,16 @@ impl Client {
                     options: false,
                 });
                 let corner = self.resumed();
-                if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
+                // Sound alone has no picture for a set.
+                self.host.casting &= !audio_only;
+                let cast = self.host.casting;
+                if !corner && !cast && (show || !audio_only || matches!(self.screen, Screen::Player)) {
                     self.photo_below();
                     self.screen = Screen::Player;
                 }
             }
             Err(problem) => {
-                self.film = None;
+                (self.film, self.host.casting) = (None, false);
                 self.screen = Screen::Message(problem);
             }
         }
@@ -3644,7 +3649,7 @@ impl App for Client {
             || page && small
             || self.party_beside()
             || self.live_seen()
-            || self.host.television && self.live.watch.is_some();
+            || self.host.casting;
         let hidden = self.picture_hidden();
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
@@ -3948,7 +3953,10 @@ impl App for Client {
             roomy.insets.bottom = roomy.insets.bottom.max(room);
         }
         let viewport = &roomy;
-        let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner() { self.bar() } else { None };
+        // Casting's strip has the place of the bar over the page.
+        let cast_here = self.cast_offered();
+        let bar = matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner();
+        let bar = if bar && !cast_here { self.bar() } else { None };
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
@@ -3972,6 +3980,9 @@ impl App for Client {
                 && let Some(step) = layout.spacing.get_mut("s")
             {
                 *step = (*step).max(12);
+            }
+            if crate::host::in_headset() {
+                headset::fit(&mut document);
             }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             if let Some(tools) = livetv::guide_tools(&mut document) {
@@ -4273,6 +4284,9 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                if crate::host::in_headset() {
+                    here.insets.top += headset::under_menu(page.document());
+                }
                 // In a headset the tab bar has its own place: the page ends where the bar begins, so nothing of it shows
                 // under or beside it.
                 let mut cut = 0.0;
@@ -4293,6 +4307,9 @@ impl App for Client {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
                     here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
+                if cast_here {
+                    here.insets.bottom += screens::cast::HIGH + 12.0;
+                }
                 page.set_foot(Self::foot_of(page.document()));
                 // A page with no app bar over it would scroll under the status bar.
                 let bare = !viewport.tv && strip <= viewport.insets.top + 1.0;
@@ -4308,6 +4325,7 @@ impl App for Client {
                     slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
                 }
                 paging::stations(page, &mut scene);
+                let found = cast::of_page(&page.document().page.kind, &scene);
                 // On a phone the page fades out under the tab bar, so no cover shows through it.
                 let narrow = !viewport.tv && viewport.size.0 < 600.0;
                 if narrow && self.chrome.is_some() && lift > 0.0 && cut == 0.0 {
@@ -4406,8 +4424,15 @@ impl App for Client {
                     self.disc_mini(&mut scene, viewport, lift);
                 }
                 self.live_on_page(&mut scene, viewport, lift);
+                let strip = cast_here.then(|| {
+                    self.host.found = found;
+                    self.cast_strip()
+                });
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
                 self.doing_button(&mut scene, viewport, foot + dock);
+                if let Some(strip) = &strip {
+                    self.bar_nodes = screens::cast::strip(&mut scene, viewport, &self.theme, strip, lift);
+                }
                 let added = self.bar_nodes.iter().copied().chain(["foot/legal", "foot/credits"].map(NodeId::of));
                 for id in added.collect::<Vec<_>>() {
                     ringed(&mut scene, id, &self.theme);
@@ -4447,6 +4472,7 @@ impl App for Client {
                 // Asked before the film is borrowed to be drawn.
                 let stream_steps = self.stream_steps();
                 let together = self.in_party();
+                let tv = self.cast_offered();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                         screens::message(viewport, theme, text, "Loading…", false, false)
@@ -4597,6 +4623,7 @@ impl App for Client {
                     before.and_then(|before| before.scrollers.iter().find(|one| one.id == list)).map(|one| one.offset)
                 });
                 let playing = Playing {
+                    tv,
                     options,
                     heard,
                     read,
@@ -5132,7 +5159,11 @@ impl Client {
             return;
         }
         match action {
-            Action::Play { item, resume, queue, .. } if queue.is_empty() => return self.play(item, resume, None),
+            Action::Play { item, resume, queue, .. } if queue.is_empty() => {
+                // "Play" plays in the window: casting is what the other button is for.
+                self.host.casting = false;
+                return self.play(item, resume, None);
+            }
             // A place in a list or an album: the list is the queue, and this one plays, from where the page says.
             Action::Play { item, queue, start, .. } => {
                 let start = start.or_else(|| queue.iter().position(|each| *each == item)).unwrap_or(0);
@@ -5226,7 +5257,11 @@ impl Client {
                 }
                 self.show_if_music();
             }
-            Action::App(BAR_STOP) => self.stop_film(),
+            Action::App(BAR_STOP) => {
+                self.host.casting = false;
+                self.stop_film();
+            }
+            Action::App(name) if name.starts_with("cast/") => self.cast_action(name, ask),
             Action::App(BAR_CONTINUE) => {
                 if let Some(other) = self.others.first() {
                     let from = other.session_id.clone();
