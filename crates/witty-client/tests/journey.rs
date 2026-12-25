@@ -603,8 +603,8 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
     assert_ne!(sam.scene.background, dawn);
     go(&mut sam, "native:settings");
-    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
-    sam.press("Look and theme");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.press("Layout");
     sam.until("the themes", |scene| words(scene).contains(&"Dawn, light"));
     // The look the server drew with is the one chosen, and the theme its own.
     let chosen = |scene: &Scene| -> Vec<String> {
@@ -659,8 +659,8 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     // And the server's own choice comes back when asked for.
     sam.until("Home", home);
     go(&mut sam, "native:settings");
-    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
-    sam.press("Look and theme");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.press("Layout");
     sam.until("the button", |scene| words(scene).contains(&"Use the server's choice"));
     sam.press("Use the server's choice");
     sam.until("the house theme", |scene| {
@@ -733,8 +733,8 @@ fn a_theme_with_typefaces_of_its_own_sets_the_text_in_them() {
     let [house, serif] = [Family::Body, Family::Serif].map(|family| wide(&mut sam.text, family));
     assert_ne!(house, serif);
     go(&mut sam, "native:settings");
-    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
-    sam.press("Look and theme");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.press("Layout");
     sam.until("the themes", |scene| words(scene).contains(&"Forest, dark"));
     sam.press("Forest, dark");
     sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));

@@ -7,7 +7,7 @@ use witty_screens::{MenuRow, settings_menu};
 
 use crate::diagnostics;
 use crate::people::{self, avatar::Avatar};
-use crate::settings::{Chip, Context, Item, Page, Press, Tile, Tone};
+use crate::settings::{Chip, Context, Field, Item, Page, Press, Tile, Tone};
 use crate::settings_icons;
 
 /// What the page knows besides [`Context`].
@@ -18,6 +18,8 @@ pub struct Home<'a> {
     pub features: &'a crate::features::Features,
     /// What this account may do.
     pub mine: &'a people::mine::Mine,
+    /// What is typed in the search over the rows.
+    pub find: &'a str,
 }
 
 /// Whether every condition of a row holds. One this app doesn't know keeps the row out, as the menu has it.
@@ -41,6 +43,10 @@ fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
     })
 }
 
+fn people_do(what: people::Do) -> Press {
+    Press::People(what)
+}
+
 /// The app's own screen for a row, under the name it has there, and what it holds now.
 fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str, String, Press)> {
     let people = |page| Press::Open(Page::People(page));
@@ -55,21 +61,26 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "password" => ("Password", String::new(), Press::Open(Page::Password)),
         "twoStep" => ("Two-step sign-in", two.into(), Press::Open(Page::TwoFactor)),
         "devices" => ("Your devices", String::new(), people(people::Page::Devices)),
-        "signInTv" => ("Sign in another device", String::new(), Press::ApproveDevice),
-        "profiles" if home.looks_after => ("Profiles", "And parental limits".into(), people(people::Page::List)),
+        "signInTv" => ("Connect a device", String::new(), Press::ApproveDevice),
+        "profiles" if home.looks_after => ("People and parental limits", String::new(), people(people::Page::List)),
         "remoteControl" => {
-            ("Playing on other devices", String::new(), Press::Remote(crate::remote::pages::Do::Show))
+            ("Remote control", String::new(), Press::Remote(crate::remote::pages::Do::Show))
         }
         "watchParty" => ("Watch party", String::new(), Press::Party(crate::party::pages::Do::Show)),
         "away" => ("Away from home", String::new(), Press::Away(crate::away::pages::Do::Show)),
-        // The layout and its colours are on one page.
-        "look" => ("Look and theme", String::new(), Press::Open(Page::Look)),
+        "names" => {
+            let id = home.account?.id.clone();
+            ("Name and username", String::new(), people_do(people::Do::Person(id)))
+        }
+        // The layout and the theme are on one page.
+        "look" => ("Layout", String::new(), Press::Open(Page::Look)),
+        "theme" => ("Theme", String::new(), Press::Open(Page::Look)),
         "playingHere" => {
-            ("While watching", crate::settings::playing_summary(cx.habits), Press::Open(Page::Playing))
+            ("Playing on this device", crate::settings::playing_summary(cx.habits), Press::Open(Page::Playing))
         }
         "servers" => ("Servers on this device", server_mark(cx), Press::Servers),
         "network" => ("Network", String::new(), Press::Open(Page::Network)),
-        "nameAndLogo" => ("Server name and badge", cx.server_name.into(), Press::Open(Page::Name)),
+        "nameAndLogo" => ("Name and logo", cx.server_name.into(), Press::Open(Page::Name)),
         "activity" => ("Activity", String::new(), Press::Open(Page::Activity)),
         "licences" => ("About and licenses", cx.version.into(), Press::Open(Page::About)),
         "appLog" => {
@@ -88,7 +99,34 @@ fn server_mark(cx: &Context<'_>) -> String {
     }
 }
 
-/// The rows this app has beside the menu's, at the start of a group.
+/// Who one of the web's pages is for.
+#[derive(Clone, Copy)]
+enum For {
+    All,
+    NotGuests,
+    Admin,
+}
+
+/// The pages the web app lists beside the menu's rows: group, address, name, shape and who has it.
+const PAGES: [(&str, &str, &str, &str, For); 15] = [
+    ("account", "security", "Sign-in and security", "Lock", For::All),
+    ("household", "p2p", "Private connections", "Network", For::All),
+    ("household", "relay", "Relay", "Server", For::Admin),
+    ("yours", "language", "Language", "Globe", For::All),
+    ("yours", "coming", "Coming up", "Calendar", For::All),
+    ("yours", "wishes", "Wishes", "Star", For::NotGuests),
+    ("yours", "autoskip", "Auto skip and content filters", "Skip", For::All),
+    ("modules", "module-protection", "Module protection", "Shield", For::Admin),
+    ("server", "lyrics", "Lyrics and karaoke", "Audio", For::Admin),
+    ("server", "remote-control", "Remote control and watch parties", "Devices", For::Admin),
+    ("server", "library-health", "Library health", "Activity", For::Admin),
+    ("server", "missing", "Missing episodes", "Calendar", For::Admin),
+    ("server", "room", "Make room", "Folder", For::Admin),
+    ("server", "all-wishes", "Everyone's wishes", "Star", For::Admin),
+    ("maintenance", "updates", "Updates", "Download", For::Admin),
+];
+
+/// The rows of a group that the menu has none for: the web's pages, then this app's own.
 fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
     let row = |(icon, tint): (&str, &str), label: &str, value: String, press: Press| {
         Item::Tile(Tile {
@@ -100,26 +138,44 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             ..Tile::default()
         })
     };
+    let guest = home.account.is_some_and(|account| matches!(account.role, Role::Guest));
+    let mut rows: Vec<Item> = PAGES
+        .iter()
+        .filter(|(there, .., who)| {
+            *there == group
+                && match who {
+                    For::All => true,
+                    For::NotGuests => !guest,
+                    For::Admin => home.admin,
+                }
+        })
+        .map(|(_, slug, label, icon, _)| {
+            // An administrator's page of signing in is the app's own.
+            let press = match *slug {
+                "security" if home.admin => Press::Open(Page::Household),
+                _ => Press::Route(format!("/settings/{slug}")),
+            };
+            row((icon, ""), label, String::new(), press)
+        })
+        .collect();
     match group {
-        // The card across the top says who it is; without an account there is only this.
-        "account" if home.account.is_none() => vec![Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)],
-        "yours" => vec![
-            row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Open(Page::Notes)),
-        ],
+        "yours" => {
+            let unread = if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() };
+            rows.push(row(("Sparkles", "#c9302f"), "New for you", unread, Press::Open(Page::Notes)));
+        }
         "device" => {
-            let mut rows = vec![row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device))];
+            rows.push(row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device)));
             if crate::keys_page::offered() {
                 rows.push(row(("Keyboard", "#5d6474"), "Keyboard shortcuts", String::new(), Press::Open(Page::Keys)));
             }
-            rows
         }
         // In builds that aren't finished.
         "help" if crate::built::VERSION.contains('-') => {
-            vec![row(("Palette", "#5d6474"), "App screens", String::new(), Press::Open(Page::Gallery))]
+            rows.push(row(("Palette", "#5d6474"), "App screens", String::new(), Press::Open(Page::Gallery)));
         }
-        "server" if home.admin => vec![row(("Users", "#b8500d"), "Signing in and kids", String::new(), Press::Open(Page::Household))],
-        _ => Vec::new(),
+        _ => {}
     }
+    rows
 }
 
 /// A row of the menu, with its shape and colour.
@@ -136,24 +192,42 @@ fn tile(row: &MenuRow, label: &str, value: String, press: Press) -> Item {
     })
 }
 
+/// The card's second line: the name signed in with, where another is shown, and what the account is.
+fn about(account: &Account) -> String {
+    let role = match account.role {
+        Role::Admin => "Administrator",
+        Role::Adult => "Adult",
+        Role::Kids => "Kids",
+        Role::Guest => "Guest",
+        _ => "",
+    };
+    let role = crate::words::tr(role);
+    match people::avatar::called(account) == account.name {
+        true => role,
+        false => format!("@{} · {role}", account.name),
+    }
+}
+
 pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
     let mut items = Vec::new();
-    // The person first, over every group.
-    if let Some(account) = home.account {
-        items.push(Item::Person {
+    // The person first, over every group, as the web has it.
+    match home.account {
+        Some(account) => items.push(Item::Header {
             avatar: Avatar::of(account),
             label: people::avatar::called(account).to_owned(),
-            value: "Your profile".into(),
-            press: Press::People(people::Do::Person(account.id.clone())),
-        });
+            value: about(account),
+        }),
+        None => items.push(Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)),
     }
+    items.push(Item::Chips(vec![
+        Chip::new("Switch profile", Press::People(people::Do::SwitchProfile)),
+        Chip::new("Sign out", Press::SignOut),
+    ]));
+    items.push(Item::Field { field: Field::Find, label: "Search settings".into(), value: home.find.into() });
+    let wanted = home.find.trim().to_lowercase();
     for group in &settings_menu().groups {
-        let mut rows = beside(&group.id, home, cx);
+        let mut rows = Vec::new();
         for row in group.rows.iter().filter(|row| holds(row, home, cx)) {
-            // The account's names are on its profile, and the theme is on the page of the look.
-            if matches!(row.id.as_str(), "names" | "theme") {
-                continue;
-            }
             if let Some((label, value, press)) = own(row, home, cx) {
                 rows.push(tile(row, label, value, press));
             } else if !row.path.is_empty() {
@@ -161,18 +235,25 @@ pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
                 rows.push(tile(row, &row.title, String::new(), press));
             }
         }
+        // The pages the menu has no row for come after its rows.
+        rows.append(&mut beside(&group.id, home, cx));
+        if !wanted.is_empty() && !group.title.to_lowercase().contains(&wanted) {
+            rows.retain(|item| matches!(item, Item::Tile(tile) if tile.label.to_lowercase().contains(&wanted)));
+        }
         if !rows.is_empty() {
             items.push(Item::Heading(group.title.clone()));
             items.append(&mut rows);
         }
     }
-    items.push(Item::Heading("Signing out".into()));
-    items.push(Item::Chips(vec![
-        Chip::new("Sign out", Press::SignOut).danger(),
-        Chip::new("Sign out everywhere", Press::Open(Page::Everywhere)).danger(),
-        Chip::new("Switch profile", Press::People(people::Do::SwitchProfile)),
-        Chip::new("Choose another server", Press::ChooseServer),
-    ]));
+    if wanted.is_empty() {
+        items.push(Item::Heading("Signing out".into()));
+        items.push(Item::Chips(vec![
+            Chip::new("Sign out everywhere", Press::Open(Page::Everywhere)).danger(),
+            Chip::new("Choose another server", Press::ChooseServer),
+        ]));
+    } else if !items.iter().any(|item| matches!(item, Item::Tile(_))) {
+        items.push(Item::Text("Nothing in Settings matches.".into(), Tone::Quiet));
+    }
     items
 }
 
@@ -206,7 +287,7 @@ mod tests {
             reach: crate::servers::Reach::Unknown,
             unread: 0,
         };
-        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default() };
+        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default(), find: "" };
         items(&home, &cx)
             .into_iter()
             .filter_map(|item| match item {
@@ -219,10 +300,10 @@ mod tests {
     #[test]
     fn a_child_sees_nothing_that_is_an_adults_or_an_administrators() {
         let rows = labels(false, "kids");
-        for hidden in ["Password", "Two-step sign-in", "Profiles", "Network", "Module store", "Reset", "Backup"] {
+        for hidden in ["Password", "Your devices", "Two-step sign-in", "People and parental limits", "Network", "Module store", "Reset", "Backup"] {
             assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
-        for shown in ["Your devices", "Look and theme", "This device", "About and licenses"] {
+        for shown in ["Layout", "This device", "About and licenses"] {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
         }
     }
@@ -230,7 +311,7 @@ mod tests {
     #[test]
     fn what_a_profile_may_not_do_or_is_not_known_to_has_no_row() {
         let rows = labels(false, "adult");
-        for hidden in ["Playing on other devices", "Watch party", "Away from home"] {
+        for hidden in ["Remote control", "Watch party", "Away from home"] {
             assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
     }
@@ -238,7 +319,7 @@ mod tests {
     #[test]
     fn an_administrator_has_every_group_and_no_row_twice() {
         let mut rows = labels(true, "admin");
-        for shown in ["Password", "Profiles", "Network", "Module store", "Libraries", "Backup", "Help"] {
+        for shown in ["Password", "People and parental limits", "Network", "Module store", "Libraries", "Backup", "Help"] {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
         }
         let count = rows.len();

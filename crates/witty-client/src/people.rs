@@ -63,7 +63,7 @@ pub enum Page {
 impl Page {
     pub fn title(self) -> &'static str {
         match self {
-            Self::List => "Profiles",
+            Self::List => "People and parental limits",
             Self::New => "New profile",
             Self::One => "Profile",
             Self::Names => "Name",
