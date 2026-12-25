@@ -22,12 +22,17 @@ use witty_webview::{Backend, Bounds, Host, Open};
 fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
     let scene = app.scene(view, before, text);
     let spoken = app.dress(scene.clone(), view, before, text);
-    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+    named(&spoken);
+    scene
+}
+
+/// Everything that can be used has words for a screen reader.
+fn named(spoken: &Scene) {
+    let nameless: Vec<_> = witty_shell::unnamed(spoken)
         .into_iter()
         .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
         .collect();
     assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
-    scene
 }
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
@@ -365,8 +370,10 @@ impl Person {
     }
 
     fn look(&mut self) {
-        let scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
+        // Made and dressed once, as a window does: dressing gives away what is only given once, such as a claim on focus.
+        let scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
         self.scene = self.app.dress(scene, &self.view, Some(&self.scene), &mut self.text);
+        named(&self.scene);
     }
 
     /// Waits for something to be on the screen, as a person would.
@@ -707,6 +714,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
     sam.press("Layout");
     sam.until("the button", |scene| words(scene).contains(&"Use the server's choice"));
+    sam.until("the themes", |scene| !words(scene).contains(&"Working…"));
     sam.press("Use the server's choice");
     sam.until("the house theme", |scene| {
         scene.background != dawn && !words(scene).contains(&"Use the server's choice")
@@ -735,16 +743,15 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
     sam.press("rail. ");
     assert!(chosen(&sam.scene)[0].starts_with("rail."));
-    sam.press("Next");
-    sam.until("the themes", |scene| words(scene).contains(&"Choose colors"));
-    assert_eq!(chosen(&sam.scene), ["House. Dark"]);
+    sam.press("Choose colors");
+    sam.until("the themes", |scene| chosen(scene) == ["House. Dark"]);
     sam.until("the look in the light theme", |scene| {
         scene.nodes.iter().any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
     });
     // Back is the looks again, with the same one picked.
     sam.back();
     assert!(chosen(&sam.scene)[0].starts_with("rail."));
-    sam.press("Next");
+    sam.press("Choose colors");
     sam.press("Dawn. Light");
     sam.press("Use this");
     sam.until("Home in both", |scene| home(scene) && scene.background == dawn);
@@ -1078,7 +1085,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert_eq!(sam.player.status().position, 10.0);
 
     // The sheet opens on the sound, with the film's own choice marked, named in words.
-    sam.press("More: speed");
+    sam.press("Options: audio");
     sam.press("All playback settings");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable_by_scrolling(&sam.scene);
@@ -1816,7 +1823,12 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         assert!((at.w / at.h - 16.0 / 9.0).abs() < 0.05, "{look}: {at:?}");
         assert!(drawn(&sam.scene, LABEL), "{look}: its name is under it");
         // After everything of the frame, so over it.
-        assert_eq!(sam.scene.nodes.last().map(|node| node.id), Some(NodeId::of("frame/corner/view")), "{look}");
+        // Only the corner's own controls and their rings come after it.
+        let view_at = sam.scene.nodes.iter().position(|node| node.id == NodeId::of("frame/corner/view")).unwrap();
+        for access in sam.scene.nodes[view_at + 1..].iter().filter_map(|node| node.access.as_ref()) {
+            let its_own = access.label.contains(LABEL) || access.label.contains("small player");
+            assert!(its_own, "{look}: {:?} is drawn after the corner and isn't part of it", access.label);
+        }
         assert!(host.stopped().is_empty(), "{look}");
         assert_eq!(sam.app.corner(), Some(&playing("/")));
     }
@@ -2794,9 +2806,13 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
     assert!(tiles.len() >= 3, "{tiles:?}");
     // The shell's own order moves between the app's own screens' stops.
     let mut reached = std::collections::HashSet::new();
-    let mut at = sam.scene.default_focus;
-    while let Some(id) = at.filter(|id| reached.insert(*id)) {
-        at = witty_scene::step(&sam.scene, Some(id), Direction::Down);
+    let mut todo: Vec<NodeId> = sam.scene.default_focus.into_iter().collect();
+    while let Some(id) = todo.pop() {
+        if reached.insert(id) {
+            for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+                todo.extend(witty_scene::step(&sam.scene, Some(id), direction));
+            }
+        }
     }
     for (id, focusable, label) in tiles {
         assert!(

@@ -521,16 +521,13 @@ fn removing_all_servers_can_be_taken_back_and_otherwise_stands() {
     let mut sam = Person::new();
     sam.signs_in();
     sam.app.sign_out();
-    sam.restart();
-    // Removing them all is offered once there is more than one.
-    let second = Mock::start("127.0.0.1:0", None).unwrap();
-    sam.at_the_form();
-    sam.type_in("Server address", &second.url());
-    sam.type_in("Name", NAME);
-    sam.type_in("Password", PASSWORD);
-    sam.press("Sign in");
-    sam.until("Home", home);
-    sam.app.sign_out();
+    // Removing them all is offered once there is more than one. Every made-up server proves the same identity, which
+    // makes it one entry, so the other one is written into the list.
+    let file = sam.folder.join("servers.json");
+    let mut list: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let other = serde_json::json!({"url": "http://media.example", "name": "Den", "id": "another"});
+    list.as_array_mut().unwrap().push(other);
+    std::fs::write(&file, serde_json::to_vec(&list).unwrap()).unwrap();
     sam.restart();
     assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     let remove_all = |sam: &mut Person| {
