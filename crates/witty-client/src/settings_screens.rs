@@ -170,7 +170,6 @@ enum Shape {
 }
 
 fn shape(show: &Show<'_>) -> Shape {
-    let has = |wanted: fn(&Item) -> bool| show.items.iter().any(wanted);
     if matches!(show.items.first(), Some(Item::Header { .. })) {
         return Shape::Home;
     }
@@ -689,7 +688,7 @@ impl Laying<'_> {
             let button = Button {
                 key,
                 words: &words,
-                spoken: tr(&chip_of.spoken).into_owned().into(),
+                spoken: tr(&chip_of.spoken).into(),
                 rect: Rect::new(x, y, wanted, high),
                 works: chip_of.works,
                 chosen: None,
@@ -1536,7 +1535,7 @@ impl Laying<'_> {
         if value.is_empty() {
             let inside = Rect::new(rect.x + size * 0.8, rect.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
             let style = TextStyle::new(size, self.theme.text_secondary).lines(1);
-            let paint = Paint::Text { text: tr(label).into_owned(), style };
+            let paint = Paint::Text { text: tr(label), style };
             self.scene.push(&format!("pref/item/{at}/hint"), inside, self.scroller, paint);
         }
         self.top += rect.h + size * 0.4;

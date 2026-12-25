@@ -202,7 +202,7 @@ fn about(account: &Account) -> String {
     };
     let role = crate::words::tr(role);
     match people::avatar::called(account) == account.name {
-        true => role.into_owned(),
+        true => role,
         false => format!("@{} · {role}", account.name),
     }
 }
