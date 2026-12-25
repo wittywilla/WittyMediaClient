@@ -13,15 +13,17 @@ const DECK: f32 = TOP + 0.066;
 const TRAY: f32 = TOP + 0.0312;
 /// How far the tray comes out.
 const OUT: f32 = 0.138;
+/// It stands a little back, so that the tray stays over the table.
+const BACK: f32 = -0.045;
 /// The reader's middle.
-const PAD: Vec3 = Vec3::new(X + 0.050, DECK, -0.030);
-const CARD: Vec3 = Vec3::new(X + 0.120, TOP + 0.030, 0.112);
+const PAD: Vec3 = Vec3::new(X + 0.050, DECK, -0.030 + BACK);
+const CARD: Vec3 = Vec3::new(X + 0.120, TOP + 0.030, 0.112 + BACK);
 
 const DOCKS: &[Dock] = &[
     // As it lies when the tray is in: it comes out with the tray.
     Dock {
         medium: Medium::Disc,
-        at: Vec3::new(X - 0.055, TRAY + 0.004, 0.030),
+        at: Vec3::new(X - 0.055, TRAY + 0.004, 0.030 + BACK),
         turn: LYING,
         approach: Vec3::new(0.0, 0.07, 0.0),
         door: true,
@@ -46,13 +48,13 @@ const DOCKS: &[Dock] = &[
 const BUTTONS: &[Button] = &[
     Button {
         control: Control::Power,
-        at: Vec3::new(X - 0.160, DECK + 0.004, 0.075),
+        at: Vec3::new(X - 0.160, DECK + 0.004, 0.075 + BACK),
         radius: 0.024,
         travel: Vec3::new(0.0, -0.0022, 0.0),
     },
     Button {
         control: Control::Open,
-        at: Vec3::new(X + 0.160, DECK + 0.004, 0.075),
+        at: Vec3::new(X + 0.160, DECK + 0.004, 0.075 + BACK),
         radius: 0.024,
         travel: Vec3::new(0.0, -0.0022, 0.0),
     },
@@ -86,7 +88,11 @@ pub(super) fn made() -> (Vec<Skin>, Vec<Canvas>, fn(&mut Form)) {
 
 fn build(form: &mut Form) {
     table(form, WOOD, ACCENT);
-    cord(form, 0.028, -0.11);
+    cord(form, 0.028, -0.155);
+    form.at(at(0.0, 0.0, BACK), body);
+}
+
+fn body(form: &mut Form) {
     form.skin(RUBBER, Lay::Around);
     for x in [-0.15, 0.15] {
         for z in [-0.07, 0.07] {
@@ -112,16 +118,25 @@ fn build(form: &mut Form) {
     block(form, Vec3::new(X, TOP + 0.058, 0.0), Vec3::new(0.385, 0.016, 0.220), 0.050, 0.005);
     // The tray, with its front.
     form.part(DOOR, |form| {
-        form.skin(SECOND, Lay::Grain(0));
-        block(form, Vec3::new(X - 0.055, TRAY - 0.004, 0.032), Vec3::new(0.146, 0.006, 0.146), 0.020, 0.002);
-        form.skin(DARK, Lay::Around);
-        column(form, Vec3::new(X - 0.055, TRAY - 0.001, 0.030), &[(0.063, 0.0), (0.061, 0.0012), (0.0, 0.0012)], 72);
-        form.skin(CHROME, Lay::Around);
-        column(form, Vec3::new(X - 0.055, TRAY, 0.030), &[(0.0072, 0.0), (0.0060, 0.005), (0.0, 0.0055)], 24);
-        form.skin(EXTRA, Lay::Grain(0));
-        block(form, Vec3::new(X - 0.043, TOP + 0.036, 0.108), Vec3::new(0.197, 0.026, 0.008), 0.003, 0.002);
-        form.skin(DARK, Lay::Grain(0));
-        form.at(at(X - 0.055, TOP + 0.030, 0.1124), |form| form.slab(Vec3::new(0.050, 0.004, 0.001), 0.002, 0.0003));
+        form.at(at(0.0, 0.0, OUT), |form| {
+            form.skin(SECOND, Lay::Grain(0));
+            block(form, Vec3::new(X - 0.055, TRAY - 0.004, 0.032), Vec3::new(0.146, 0.006, 0.146), 0.020, 0.002);
+            form.skin(DARK, Lay::Around);
+            column(
+                form,
+                Vec3::new(X - 0.055, TRAY - 0.001, 0.030),
+                &[(0.063, 0.0), (0.061, 0.0012), (0.0, 0.0012)],
+                72,
+            );
+            form.skin(CHROME, Lay::Around);
+            column(form, Vec3::new(X - 0.055, TRAY, 0.030), &[(0.0072, 0.0), (0.0060, 0.005), (0.0, 0.0055)], 24);
+            form.skin(EXTRA, Lay::Grain(0));
+            block(form, Vec3::new(X - 0.043, TOP + 0.036, 0.108), Vec3::new(0.197, 0.026, 0.008), 0.003, 0.002);
+            form.skin(DARK, Lay::Grain(0));
+            form.at(at(X - 0.055, TOP + 0.030, 0.1124), |form| {
+                form.slab(Vec3::new(0.050, 0.004, 0.001), 0.002, 0.0003)
+            });
+        });
     });
     // The card slot, and the name.
     form.skin(DARK, Lay::Grain(0));
@@ -129,9 +144,14 @@ fn build(form: &mut Form) {
     plate(form, 0, at(X + 0.132, TOP + 0.043, 0.1096), 0.075);
     // The reader: a ring let into the oak, with three waves in it.
     form.skin(CHROME, Lay::Around);
-    column(form, PAD - Vec3::Y * 0.0012, &[(0.052, 0.0), (0.050, 0.0022), (0.046, 0.0022), (0.045, 0.0006)], 72);
+    column(
+        form,
+        PAD - Vec3::Z * BACK - Vec3::Y * 0.0012,
+        &[(0.052, 0.0), (0.050, 0.0022), (0.046, 0.0022), (0.045, 0.0006)],
+        72,
+    );
     form.skin(ACCENT, Lay::Around);
-    column(form, PAD - Vec3::Y * 0.0008, &[(0.045, 0.0), (0.0, 0.0012)], 72);
+    column(form, PAD - Vec3::Z * BACK - Vec3::Y * 0.0008, &[(0.045, 0.0), (0.0, 0.0012)], 72);
     // Its two keys, touch discs with a mark.
     for (part, x) in [(POWER, -0.160), (OPEN, 0.160)] {
         form.part(part, |form| {

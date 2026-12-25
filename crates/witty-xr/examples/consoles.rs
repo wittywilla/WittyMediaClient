@@ -1,5 +1,7 @@
 //! Draws the game consoles and what games come on to pictures, with no headset, no window and no sound:
 //! `cargo run --release -p witty-xr --example consoles -- <folder> [<only those whose name has this>]`.
+//!
+//! With `--bake` it writes the shapes' files instead, which is due after every change to one.
 
 #[path = "stage/mod.rs"]
 #[allow(dead_code)]
@@ -10,7 +12,7 @@ use std::path::Path;
 
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use witty_xr::consoles::play::{Play, Where};
-use witty_xr::consoles::{Art, Label, Medium, Model, TOP, media};
+use witty_xr::consoles::{Art, Label, Medium, Model, TOP, bake, media};
 use witty_xr::sets;
 use witty_xr::sets::draw::{Light, Sets, Standing};
 use witty_xr::sets::form::{Form, Lay, at};
@@ -144,10 +146,6 @@ fn standing(set: usize, place: Mat4) -> Standing {
     }
 }
 
-fn carried(set: usize, pos: Vec3, turn: Quat) -> Standing {
-    Standing { remote: true, ..standing(set, Mat4::from_rotation_translation(turn, pos)) }
-}
-
 /// A picture of a person's own, made up here: it stands for the art the server gives.
 fn own_art() -> image::RgbaImage {
     image::RgbaImage::from_fn(300, 400, |x, y| {
@@ -164,6 +162,14 @@ fn own_art() -> image::RgbaImage {
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if words.first().is_some_and(|word| word == "--bake") {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/consoles/baked");
+        for (name, file) in bake::all() {
+            println!("baked {name}: {} bytes", file.len());
+            std::fs::write(folder.join(name), file).expect("a file on the disk");
+        }
+        return;
+    }
     let folder = Path::new(words.first().map_or("console-look", String::as_str));
     let only = words.get(1).map_or("", String::as_str);
     std::fs::create_dir_all(folder).expect("the folder");
@@ -189,33 +195,28 @@ fn main() {
         let mut sets = new_sets();
         let floor = sets.put(&card.device, &card.queue, &floor, false);
         let start = std::time::Instant::now();
-        let console = model.build(160);
-        println!(
-            "{name}: built in {:?}, triangles {}",
-            start.elapsed(),
-            (console.levels[0].clear.1 - console.levels[0].solid.0) / 3
-        );
+        let console = model.load().expect("the program's own file");
+        println!("{name}: loaded in {:?}", start.elapsed());
         let console = sets.put(&card.device, &card.queue, &console, false);
         let about = model.about();
         let kinds: Vec<Medium> = about.docks.iter().map(|d| d.medium).collect();
         let games = (0..5).map(|k| (k.to_string(), kinds[k % kinds.len()]));
         let play = Play::new(model, games);
         let dvd = model == Model::Today;
-        let media_sets: Vec<usize> = play
-            .games
-            .iter()
-            .enumerate()
-            .map(|(k, game)| {
-                let set = media::build(game.medium, dvd, &label(k, about.name), 96);
-                sets.put(&card.device, &card.queue, &set, false)
-            })
-            .collect();
+        let labels: Vec<(Medium, Label<'_>)> =
+            play.games.iter().enumerate().map(|(k, game)| (game.medium, label(k, about.name))).collect();
+        let start = std::time::Instant::now();
+        let rack = media::rack(&labels, dvd).expect("the games' set");
+        println!("{name}: {} games put together in {:?}", labels.len(), start.elapsed());
+        let rack = sets.put(&card.device, &card.queue, &rack, false);
+        println!("{name}: the games take {} bytes, the console {}", sets.bytes(rack), sets.bytes(console));
         let shown = |play: &Play| {
             let mut out = vec![
                 standing(floor, Mat4::IDENTITY),
                 Standing { moved: play.moved(), shade: 1.0, ..standing(console, Mat4::IDENTITY) },
             ];
-            out.extend(play.games.iter().zip(&media_sets).map(|(g, set)| carried(*set, g.pos, g.turn)));
+            let poses: Vec<(Vec3, Quat)> = play.games.iter().map(|g| (g.pos, g.turn)).collect();
+            out.push(Standing { remote: true, moved: media::moved(&poses), ..standing(rack, Mat4::IDENTITY) });
             out
         };
         let wide = View { eye: Vec3::new(0.28, 1.12, 1.18), to: Vec3::new(0.0, 0.46, 0.0), open: 36.0 };
@@ -277,20 +278,32 @@ fn main() {
             }
             let mut sets = new_sets();
             let mut shown = Vec::new();
-            for (n, medium) in Medium::ALL.into_iter().enumerate() {
-                let mut text = label(n, "Witty Orbit 77");
-                if own {
-                    text.art.front = Some(&art);
-                }
-                let set = media::build(medium, false, &text, 96);
+            let games: Vec<(Medium, Label<'_>)> = Medium::ALL
+                .into_iter()
+                .enumerate()
+                .map(|(n, medium)| {
+                    let mut text = label(n, "Witty Orbit 77");
+                    if own {
+                        text.art.front = Some(&art);
+                    }
+                    (medium, text)
+                })
+                .collect();
+            let turn = Quat::from_rotation_y(turned + 0.12) * Quat::from_rotation_x(-0.06);
+            for (half, five) in games.chunks(5).enumerate() {
+                let set = media::rack(five, false).expect("the games' set");
                 let set = sets.put(&card.device, &card.queue, &set, false);
-                let (column, row) = (n % 5, n / 5);
-                let pos = Vec3::new(column as f32 * 0.21 - 0.42 + row as f32 * 0.10, 0.92 - row as f32 * 0.23, 0.0);
-                shown.push(carried(set, pos, Quat::from_rotation_y(turned + 0.12) * Quat::from_rotation_x(-0.06)));
+                println!("{name}: {} games take {} bytes on the card", five.len(), sets.bytes(set));
+                let poses: Vec<(Vec3, Quat)> = (0..five.len())
+                    .map(|k| {
+                        let x = k as f32 * 0.21 - 0.42 + half as f32 * 0.10;
+                        (Vec3::new(x, 0.92 - half as f32 * 0.23, 0.0), turn)
+                    })
+                    .collect();
+                shown.push(Standing { remote: true, moved: media::moved(&poses), ..standing(set, Mat4::IDENTITY) });
             }
             let view = View { eye: Vec3::new(0.0, 0.83, 1.12), to: Vec3::new(0.0, 0.805, 0.0), open: 37.0 };
             take(&card, &mut sets, &view, &shown, folder, name);
-            println!("{name}: a medium takes {} bytes on the card", sets.bytes(0));
         }
     }
 }

@@ -32,6 +32,11 @@ impl Choice {
     pub const fn works(&self) -> bool {
         self.id.is_some() || self.beside.is_some() || self.asks
     }
+
+    /// Whether these are subtitles made of pictures, which can't be drawn larger or smaller as words can.
+    pub fn pictures(&self) -> bool {
+        self.label.split(" · ").any(|part| part == "Pictures")
+    }
 }
 
 /// What kind of subtitles a codec is, as far as someone choosing among them cares. Nothing for sound.
