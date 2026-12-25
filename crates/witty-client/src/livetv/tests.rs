@@ -205,3 +205,15 @@ fn the_look_is_the_persons_then_the_themes_then_the_apps_then_modern() {
     assert_eq!(tv_look("", "custom", "", "satellite"), "satellite");
     assert_eq!(tv_look("", "", "", ""), "modern");
 }
+
+#[test]
+fn no_words_about_what_is_next_over_credits_the_stream_has_squeezed() {
+    let up: UpNext = serde_json::from_value(serde_json::json!({
+        "at": [100], "sec": 10, "squeeze": true, "credits": {"start": 3000, "end": 3100}
+    }))
+    .expect("read");
+    assert!(!up.squeezed(2999.0));
+    assert!(up.squeezed(3000.0) && up.squeezed(3098.0));
+    assert!(!up.squeezed(3099.0));
+    assert!(!UpNext { squeeze: false, ..up }.squeezed(3050.0));
+}

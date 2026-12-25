@@ -58,6 +58,19 @@ pub const SERVER_PAGE: &str = "https://github.com/wittywilla/WittyMediaServer";
 /// The list of keys, from the foot of the page: a field has the keyboard there, so `?` is typed into it.
 pub const KEYS: &str = "start/keys";
 
+/// Folds the legal words under these pages into one small button, and spells them out again.
+pub const LEGAL_HIDE: &str = "start/legal-hide";
+pub const LEGAL_SHOW: &str = "start/legal-show";
+
+thread_local! {
+    /// Whether this device was told to fold them. Pages are drawn on the thread that keeps the choice.
+    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn fold_legal(on: bool) {
+    FOLDED.set(on);
+}
+
 /// Where things go across the window.
 struct Across {
     /// The size of the page's text. It goes on growing with a screen that is larger than the app's sizes allow for.
@@ -455,10 +468,18 @@ impl Page<'_> {
         if self.far {
             return y;
         }
+        let short = width.min(size * 12.0);
+        let under = x + (width - short) / 2.0;
+        if FOLDED.get() {
+            let show = Press { kind: Kind::Quiet, ..Press::new(LEGAL_SHOW, "Legal notice", None) };
+            return self.pairs(scene, text, &[show], (under, y, short));
+        }
         let style = TextStyle::new(small_print(size, 0.875), self.theme.text_secondary).centered().lines(8);
         // A paragraph's width, in a headset too: a line across the whole panel is more than a head should turn for.
         let wide = width.min(size * READ);
-        self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
+        let y = self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide));
+        let hide = Press { kind: Kind::Quiet, ..Press::new(LEGAL_HIDE, "Hide", None) };
+        self.pairs(scene, text, &[hide], (under, y + size * 0.5, short))
     }
 }
 
@@ -1128,6 +1149,37 @@ mod tests {
         let left = scrolled.iter().map(|node| node.rect.x).fold(f32::MAX, f32::min);
         let right = scrolled.iter().map(|node| node.rect.right()).fold(0.0, f32::max);
         assert!((left - (inside - right)).abs() < 2.0, "{left} and {right} of {inside}");
+    }
+
+    #[test]
+    fn folded_legal_words_are_a_button_that_spells_them_out() {
+        let list = Servers {
+            saved: &[],
+            found: &[],
+            saved_first: true,
+            scrolled: None,
+            undo: None,
+            search: Search::Looked,
+            chosen: None,
+            back: false,
+            typed: "",
+            finger: false,
+        };
+        let viewport = Viewport {
+            size: (1440.0, 900.0),
+            scale: 1.0,
+            insets: Default::default(),
+            tv: false,
+            comfort: Default::default(),
+        };
+        let drawn = |folded| {
+            fold_legal(folded);
+            let scene = servers(&viewport, &Theme::default(), &mut Even, &list);
+            fold_legal(false);
+            [LEGAL_HIDE, LEGAL_SHOW, "legal"].map(|key| scene.node(NodeId::of(key)).is_some())
+        };
+        assert_eq!(drawn(false), [true, false, true]);
+        assert_eq!(drawn(true), [false, true, false]);
     }
 
     #[test]

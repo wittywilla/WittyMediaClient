@@ -18,6 +18,12 @@ pub(super) fn at_home(page: &Page) -> bool {
     shell.and_then(|shell| shell.world.as_ref()).is_some_and(|world| world.at_home)
 }
 
+/// Whether a page is in the games world, whose top row says how full a handheld is beside the time.
+pub(super) fn games_world(page: &Page) -> bool {
+    let shell = page.document().layout.as_ref().and_then(|layout| layout.shell.as_ref());
+    shell.and_then(|shell| shell.world.as_ref()).is_some_and(|world| world.id == "games")
+}
+
 impl Client {
     /// To where the person came into the world from, or to Home when there is no such place.
     pub(super) fn leave_world(&mut self) {

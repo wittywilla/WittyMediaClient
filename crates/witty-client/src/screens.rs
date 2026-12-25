@@ -506,6 +506,7 @@ fn entry_top<'a>(
 }
 
 pub use start::{ADD, ADD_GO, GET_SERVER, KEYS, SERVER_PAGE, servers, sign_in as connect};
+pub use start::{LEGAL_HIDE, LEGAL_SHOW, fold_legal};
 pub(crate) use start::back as back_at_top;
 
 /// Whether the way back of a page stands at its top left, as on every page but a television's, where the remote goes

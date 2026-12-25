@@ -28,6 +28,10 @@ pub const GRADIENTS: [(&str, [&str; 2]); 4] = [
     ("Sunset", ["#f12711", "#f5af19"]),
 ];
 
+/// How few and how many colours a gradient of one's own has.
+pub const LEAST_STOPS: usize = 2;
+pub const MOST_STOPS: usize = 4;
+
 /// The directions a gradient may run, in degrees: 90 is from left to right.
 pub const DIRECTIONS: [(&str, i32); 4] =
     [("Left to right", 90), ("Right to left", 270), ("Down and right", 135), ("Up and right", 45)];

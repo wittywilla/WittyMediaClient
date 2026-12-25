@@ -335,6 +335,11 @@ impl Link {
         self.at(&format!("/game-background/image?v={version}"))
     }
 
+    /// One of this person's own pictures to set round a game.
+    pub fn bezel(&self, number: i64) -> String {
+        self.at(&format!("/game-bezels/{number}"))
+    }
+
     pub fn name_save(&self, item: &str, slot: i64, name: &str) -> Result<(), Refused> {
         let body = json!({"name": name});
         self.ask::<Value>("PATCH", &format!("/games/{}/saves/{slot}", encode(item)), Some(&body), USUAL).map(drop)

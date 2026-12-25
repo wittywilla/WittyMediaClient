@@ -321,7 +321,51 @@ pub fn legend_room(viewport: &Viewport, hand: Hand) -> f32 {
 
 /// The keys and what they do, in a strip at the foot of the screen.
 pub fn legend(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, hand: Hand) {
-    let mut keys = legend_of(hand).to_vec();
+    strip(scene, viewport, theme, text, hand, legend_of(hand).to_vec());
+}
+
+/// What a screen where the layout is arranged is doing, which says what its keys are for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arranging {
+    /// The sections of a page or the menu, with none picked up.
+    Sections,
+    /// One is picked up, and the arrows move it.
+    Carrying,
+    /// Where the parts around the pages are.
+    Regions,
+}
+
+/// The keys of such a screen: select and back first, as the hand in use calls them.
+fn arranging_keys(hand: Hand, what: Arranging) -> Vec<(&'static str, &'static str)> {
+    let [(select, _), (back, _), ..] = legend_of(hand) else { return Vec::new() };
+    let (does, undoes, arrows, moves) = match what {
+        Arranging::Sections => ("Pick up or press", "Back", "Arrows", "Move around"),
+        Arranging::Carrying => ("Drop", "Put back", "Up and down", "Move it"),
+        Arranging::Regions => ("Change", "Back", "Arrows", "Move around"),
+    };
+    vec![(select, does), (back, undoes), (arrows, moves)]
+}
+
+/// The strip for a screen where the layout is arranged. It stays as long as the screen does.
+pub fn arranging_legend(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    hand: Hand,
+    what: Arranging,
+) {
+    strip(scene, viewport, theme, text, hand, arranging_keys(hand, what));
+}
+
+fn strip(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    hand: Hand,
+    mut keys: Vec<(&'static str, &'static str)>,
+) {
     // The person turned the two round.
     if witty_shell::confirm_swapped() && matches!(hand, Hand::Pad(_)) && keys.len() > 1 {
         let first = keys[0].0;
@@ -470,4 +514,17 @@ fn set_now(form: &mut super::Form<'_>, theme: &Theme, lines: &[String]) {
         form.line(&format!("set-now/{at}"), line, style, Role::Text);
     }
     form.y += size * 0.8;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arranging_says_what_the_keys_in_hand_do() {
+        let keys = arranging_keys(Hand::Remote, Arranging::Carrying);
+        assert_eq!(keys, [("OK", "Drop"), ("Back", "Put back"), ("Up and down", "Move it")]);
+        assert_eq!(arranging_keys(Hand::Pad(Pad::Shapes), Arranging::Regions)[0], ("Cross", "Change"));
+        assert!(arranging_keys(Hand::Pointer, Arranging::Sections).is_empty());
+    }
 }

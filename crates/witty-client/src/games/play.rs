@@ -1770,6 +1770,13 @@ impl Game {
         self.link.as_ref().filter(|_| version > 0).map(|link| link.background(version))
     }
 
+    /// The person's own picture round the game's, when their settings ask for one.
+    pub fn bezel_picture(&self) -> Option<String> {
+        let number = self.values.number("display.bezelImage", 0.0) as i64;
+        let asked = self.values.words("display.bezel") == "image" && number > 0;
+        self.link.as_ref().filter(|_| asked).map(|link| link.bezel(number))
+    }
+
     /// A slot was chosen to save in. One with a save in it is asked about first.
     pub fn save_in(&mut self, slot: i64) {
         if self.save(slot).is_some() {
