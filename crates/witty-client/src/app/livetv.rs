@@ -1891,12 +1891,12 @@ impl Client {
             .filter(|preview| !preview.corner && places.head.w >= 200.0 && places.head.w < 260.0)
             .map(|preview| Rect::new(preview.rect.x + 8.0, preview.rect.y + 8.0, 52.0, 36.0));
         if places.head.w < 200.0 {
-            draw::tools_button(scene, viewport, &theme);
+            draw::tools_button(scene, viewport, &tv);
         } else if on_preview.is_none() {
             let each = (places.head.h * 1.6).max(places.head.w / 4.0);
             let at = Rect::new(places.head.x + places.head.w - each, places.head.y, each, places.head.h);
             let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
-            timegrid::buttons(scene, &theme, "live/guide/times", &[tools]);
+            timegrid::buttons(scene, &tv, "live/guide/times", &[tools]);
         }
         // Its box is empty while something else plays in the corner, which has the engine.
         if let Some(preview) = preview.filter(|_| self.film.is_none() && self.disc.is_none() && !self.live_in_corner()) {
@@ -1925,7 +1925,7 @@ impl Client {
                     words: &words,
                     name,
                 };
-                nodes.splice(0..0, draw::preview(scene, viewport, &theme, &shown));
+                nodes.splice(0..0, draw::preview(scene, viewport, &tv, &shown));
             }
         }
         self.live.nodes = nodes;
@@ -1934,7 +1934,7 @@ impl Client {
         }
         if let Some(at) = on_preview {
             let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
-            timegrid::buttons(scene, &theme, "live/guide/corner", &[tools]);
+            timegrid::buttons(scene, &tv, "live/guide/corner", &[tools]);
         }
     }
 
