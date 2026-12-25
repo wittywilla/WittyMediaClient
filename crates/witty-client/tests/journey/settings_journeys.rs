@@ -223,7 +223,6 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
         sam.look();
     }
     // The frame cuts a long name short, so only the letters it drew are compared.
-    for n in &sam.scene.nodes { if let Paint::Text { text, style, .. } = &n.paint { eprintln!("DBG {:?} {text:?} {:?} {:?}", n.id, style.color, n.rect); } }
     assert_eq!(found(&sam.scene).unwrap(), preview[..3], "the frame draws what the preview showed");
 }
 

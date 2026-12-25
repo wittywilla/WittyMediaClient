@@ -1689,7 +1689,7 @@ impl Client {
             let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
                 from_here = kept;
                 witty_page::parse(&page).map_err(|error| {
-                    eprintln!("DBG page: {error}"); log::warn!("A page that can't be read: {error}");
+                    log::warn!("A page that can't be read: {error}");
                     "The server's page can't be read. The server or this app may need an update.".to_owned()
                 })
             });
@@ -2747,9 +2747,16 @@ impl Client {
         }
         let at_end = |node: &witty_scene::Node| node.focus.as_ref().is_some_and(|focus| matches!(focus.group.as_deref(), Some("foot" | "page/foot")));
         let lower = scene.nodes.iter().filter(|node| at_end(node) && below(node.id)).map(|node| node.id);
+        // Last of all the view in the corner, which nothing else on the page may lead to.
+        let in_corner = |node: &witty_scene::Node| {
+            node.focus.as_ref().is_some_and(|focus| focus.group.as_deref() == Some("frame.corner"))
+        };
+        let corner = scene.nodes.iter().filter(|node| in_corner(node));
+        let corner = corner.min_by_key(|node| node.focus.as_ref().map(|focus| focus.order));
         lower
             .min_by(|a, b| (rect(*a).y, rect(*a).x).partial_cmp(&(rect(*b).y, rect(*b).x)).unwrap_or(std::cmp::Ordering::Equal))
             .or_else(|| self.bar_nodes.first().copied())
+            .or_else(|| corner.map(|node| node.id).filter(|_| !scene.node(from).is_some_and(in_corner)))
             .or(found.map(|_| from))
     }
 

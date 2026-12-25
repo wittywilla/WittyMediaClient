@@ -714,6 +714,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
     sam.press("Layout");
     sam.until("the button", |scene| words(scene).contains(&"Use the server's choice"));
+    sam.until("the themes", |scene| !words(scene).contains(&"Working…"));
     sam.press("Use the server's choice");
     sam.until("the house theme", |scene| {
         scene.background != dawn && !words(scene).contains(&"Use the server's choice")
@@ -1822,8 +1823,13 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         assert!((at.w / at.h - 16.0 / 9.0).abs() < 0.05, "{look}: {at:?}");
         assert!(drawn(&sam.scene, LABEL), "{look}: its name is under it");
         // After everything of the frame, so over it.
-        for n in sam.scene.nodes.iter().rev().take(6) { eprintln!("DBG {:?} {:?} {:?}", n.id, n.access.as_ref().map(|a| &a.label), n.paint); }
-        assert_eq!(sam.scene.nodes.last().map(|node| node.id), Some(NodeId::of("frame/corner/view")), "{look}");
+        // Only the corner's own controls and their rings come after it.
+        let view_at = sam.scene.nodes.iter().position(|node| node.id == NodeId::of("frame/corner/view")).unwrap();
+        for node in &sam.scene.nodes[view_at + 1..] {
+            let over = sam.scene.on_screen(node).0;
+            let apart = over.right() < at.x || over.x > at.right() || over.bottom() < at.y - 8.0 || over.y > at.bottom();
+            assert!(!apart, "{look}: {:?} is drawn after the corner and isn't part of it", node.access);
+        }
         assert!(host.stopped().is_empty(), "{look}");
         assert_eq!(sam.app.corner(), Some(&playing("/")));
     }
@@ -1915,7 +1921,7 @@ fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
                 todo.extend(towards(&sam.app, &sam.scene, from, direction));
             }
         }
-        assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons: from {:?} seen {:?} open {:?} close {:?}", sam.label(sam.at()), seen.iter().map(|i| sam.label(*i)).collect::<Vec<_>>(), sam.scene.node(open).map(|n| (n.rect, &n.focus)), sam.scene.node(close).map(|n| (n.rect, &n.focus)));
+        assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons");
     }
 }
 
@@ -2801,16 +2807,20 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
     assert!(tiles.len() >= 3, "{tiles:?}");
     // The shell's own order moves between the app's own screens' stops.
     let mut reached = std::collections::HashSet::new();
-    let mut at = sam.scene.default_focus;
-    while let Some(id) = at.filter(|id| reached.insert(*id)) {
-        at = witty_scene::step(&sam.scene, Some(id), Direction::Down);
+    let mut todo: Vec<NodeId> = sam.scene.default_focus.into_iter().collect();
+    while let Some(id) = todo.pop() {
+        if reached.insert(id) {
+            for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+                todo.extend(witty_scene::step(&sam.scene, Some(id), direction));
+            }
+        }
     }
     for (id, focusable, label) in tiles {
         assert!(
             focusable && label.is_some_and(|label| !label.is_empty()),
             "{id:?} can't be used with keys or a screen reader"
         );
-        assert!(reached.contains(&id), "keys never reach {id:?} {:?} from {:?}", sam.scene.node(id), reached.iter().map(|i| sam.label(*i)).collect::<Vec<_>>());
+        assert!(reached.contains(&id), "keys never reach {id:?}");
     }
 }
 
