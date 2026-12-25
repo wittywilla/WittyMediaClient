@@ -11,6 +11,7 @@ use crate::around::Walls;
 use crate::board::Kit;
 use crate::cinema;
 use crate::render::{Behind, Glow, Painter};
+use crate::rooms::Kind;
 use crate::sets;
 use crate::space::{Pose, WHOLE};
 use crate::tv::{self, Aim, Came, Deed, Tv};
@@ -69,7 +70,7 @@ impl Stage {
     }
 
     pub(super) fn tv_step(&mut self, dt: f32) {
-        let stands = self.prefs.tv.stands;
+        let stands = self.tv_out();
         if stands != self.telly.stood {
             self.telly.stood = stands;
             self.hosted.app_mut().set_television(stands);
@@ -114,7 +115,14 @@ impl Stage {
             }
         }
         let picture = started || self.telly.set.says() || self.telly.set.has_stand_in();
-        self.telly.set.step(&self.prefs.tv, picture, self.prefs.calm, dt);
+        // In the theatre it is put away, and is still the person's choice for the rooms that take one.
+        let choice = tv::Choice { stands, ..self.prefs.tv.clone() };
+        self.telly.set.step(&choice, picture, self.prefs.calm, dt);
+    }
+
+    /// The set is wanted, and stands where one can: not in the theatre, nor while it still shows behind the person.
+    fn tv_out(&self) -> bool {
+        self.prefs.tv.stands && self.prefs.takes_tv() && self.behind != Behind::Room(Kind::Theatre)
     }
 
     /// The app has put something on the set.
@@ -162,7 +170,7 @@ impl Stage {
     /// This hand is the one the set's remote is in.
     pub(super) fn holds_remote(&self, at: usize) -> bool {
         let tv = &self.prefs.tv;
-        tv.stands && tv.remote && at == usize::from(self.prefs.left_handed) && self.telly.set.is_here()
+        self.telly.stood && tv.remote && at == usize::from(self.prefs.left_handed) && self.telly.set.is_here()
     }
 
     /// What a hand means on the set or its remote, if nothing of the app is nearer.
@@ -275,7 +283,7 @@ impl Stage {
 
     /// Draws the picture for the glass, the light it throws, and the name of what a hand points at.
     pub(super) fn draw_tv(&mut self, kit: &mut Kit<'_>, dt: f32) -> Result<(), String> {
-        if !self.prefs.tv.stands && self.telly.walls.is_none() {
+        if !self.telly.stood && self.telly.walls.is_none() {
             return Ok(());
         }
         let mut fresh = None;
@@ -295,7 +303,7 @@ impl Stage {
         let walls = self.telly.walls.get_or_insert_with(|| Walls::new(kit.device));
         let picture = fresh.as_ref().map(|view| (view, WHOLE));
         walls.step(kit.device, kit.queue, kit.encoder, lit.then_some(picture), dt);
-        if self.prefs.tv.stands {
+        if self.telly.stood {
             let room = self.tv_room();
             let main = self.leads;
             let aim = self.telly.aim[main].or(self.telly.aim[1 - main]);
@@ -328,7 +336,8 @@ impl Stage {
             .as_ref()
             .map_or(Vec3::ZERO, |walls| walls.glow(1.0).parts.iter().flatten().copied().sum::<Vec3>() / 6.0);
         let head = (self.head.at, self.lamps, average);
-        self.telly.set.hand_over(painter, (device, queue), (&self.prefs.tv, &room), head);
+        let choice = tv::Choice { stands: self.telly.stood, ..self.prefs.tv.clone() };
+        self.telly.set.hand_over(painter, (device, queue), (&choice, &room), head);
         let lamp = self.telly.set.screen(&self.prefs.tv, &room).filter(|_| self.telly.set.is_lit() && self.prefs.glow);
         painter.throw(lamp);
     }

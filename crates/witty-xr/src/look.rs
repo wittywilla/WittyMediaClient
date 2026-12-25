@@ -313,7 +313,7 @@ const DEMO_PAGE: &str = r#"{"version": 9, "page": {"id": "detail", "kind": "deta
 "action": {"type": "play", "item": "1", "params": {"resume": false}}}]}}]}}"#;
 
 /// Each set where it first comes to stand, seen from the seat and then looked at with its remote in the hand; one with
-/// static, one in calm mode after the same choice, and one in the theatre.
+/// static, one in calm mode after the same choice, and one in the night room.
 fn television(look: &mut Looking) -> Result<(), String> {
     use crate::tv::Reception;
     let hands = look.input.hands.clone();
@@ -347,7 +347,7 @@ fn television(look: &mut Looking) -> Result<(), String> {
     let early = crate::sets::Era::Seventies;
     views.push(("static".into(), early, Kind::Living, false, Reception::Static));
     views.push(("calm".into(), early, Kind::Living, true, Reception::Static));
-    views.push(("theatre".into(), early, Kind::Theatre, true, Reception::Clean));
+    views.push(("night".into(), early, Kind::Night, true, Reception::Clean));
     for (name, era, room, calm, reception) in views {
         look.head = Pose::new(EYE, Quat::IDENTITY);
         look.input.hands = hands.clone();

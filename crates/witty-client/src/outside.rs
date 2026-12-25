@@ -453,8 +453,9 @@ impl Client {
 
     /// Whether the host shows live channels on a screen of its own. They then go on while the app shows another page.
     pub fn set_television(&mut self, on: bool) {
-        if !on && self.host.casting {
-            self.stop_casting();
+        // Put away while something is cast: it goes on, on the window's own screen.
+        if !on && std::mem::take(&mut self.host.casting) {
+            self.cast_back();
         }
         self.host.television = on;
         self.waker.wake();

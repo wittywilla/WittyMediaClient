@@ -66,6 +66,15 @@ impl Client {
         self.waker.wake();
     }
 
+    /// What was cast takes the window again.
+    pub(super) fn cast_back(&mut self) {
+        if self.film.as_ref().is_some_and(|film| !film.audio_only) {
+            self.screen = Screen::Player;
+        } else {
+            self.show_live();
+        }
+    }
+
     /// A channel that is cast doesn't keep the window.
     pub(super) fn cast_settle(&mut self) {
         if !self.host.casting || !matches!(self.screen, Screen::Live) {

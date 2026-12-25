@@ -1,6 +1,6 @@
 //! Where a set stands: its first place in each room, the floor under it, and the lamp whose shadow it throws.
 
-use glam::{Mat4, Quat, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::render::Behind;
@@ -62,24 +62,10 @@ pub fn index(behind: Behind) -> Option<usize> {
 /// to read its words and to see what it is made of, and out of the middle, where the app's own pages are.
 const AHEAD: f32 = 1.8;
 const ASIDE: f32 = 0.42;
-/// The theatre has a plinth for it before the first row, where the whole of it is seen over the seats from any of
-/// them: its middle, its size across and deep, and how high its top is. `rooms/theatre.rs` builds it.
-pub const PLINTH: (Vec3, Vec2) = (Vec3::new(0.9, 0.15, -3.75), Vec2::new(2.4, 1.4));
-/// How much larger a set is in the theatre, where it stands as far again from the seats.
-const THEATRE_SIZE: f32 = 1.5;
-
-/// How large a set of the size the person chose is in this place.
-pub fn size(behind: Behind, chosen: f32) -> f32 {
-    if behind == Behind::Room(Kind::Theatre) { chosen * THEATRE_SIZE } else { chosen }
-}
 
 /// Where a set stands until somebody moves it: before somebody at `at` who looks `heading`, a little aside, turned to
-/// them. In the theatre it is on its plinth, turned to them.
-pub fn first(behind: Behind, at: Vec3, heading: f32) -> Spot {
-    if behind == Behind::Room(Kind::Theatre) {
-        let (x, z) = (PLINTH.0.x, PLINTH.0.z + 0.15);
-        return Spot { x, z, turn: (at.x - x).atan2(at.z - z) };
-    }
+/// them.
+pub fn first(at: Vec3, heading: f32) -> Spot {
     let to = Spot::before(at, heading - ASIDE, AHEAD);
     Spot { turn: heading - ASIDE, ..to }
 }
@@ -89,10 +75,6 @@ pub fn first(behind: Behind, at: Vec3, heading: f32) -> Spot {
 pub fn floor(behind: Behind, spot: &Spot) -> f32 {
     match behind {
         Behind::Room(Kind::Theatre) => {
-            let (middle, size) = PLINTH;
-            if (spot.x - middle.x).abs() <= size.x / 2.0 && (spot.z - middle.z).abs() <= size.y / 2.0 {
-                return middle.y;
-            }
             let rows = &plan(Kind::Theatre).rows;
             let (first, second) = (rows[0].at, rows[1].at);
             let pitch = second.z - first.z;
@@ -164,7 +146,7 @@ mod tests {
     fn every_place_has_a_floor_and_room_for_it() {
         for kind in Kind::ALL {
             let behind = Behind::Room(kind);
-            let spot = first(behind, Vec3::ZERO, 0.0);
+            let spot = first(Vec3::ZERO, 0.0);
             assert!(spot.x > 0.3 && spot.z < -1.3, "{spot:?}");
             assert!(
                 Vec3::new(spot.x, 0.0, spot.z).distance(Vec3::new(
@@ -173,9 +155,8 @@ mod tests {
                     spot.about(Vec3::ZERO).z
                 )) < 1e-5
             );
-            // On the floor, or on the theatre's plinth.
-            let stands = if kind == Kind::Theatre { PLINTH.0.y } else { 0.0 };
-            assert!((floor(behind, &spot) - stands).abs() < 1e-5, "{kind:?}");
+            // On the floor, in every room that takes a set.
+            assert!(kind == Kind::Theatre || floor(behind, &spot).abs() < 1e-5, "{kind:?}");
         }
         let row = plan(Kind::Theatre).rows[3].at;
         let on = Spot { x: 0.0, z: row.z, turn: 0.0 };

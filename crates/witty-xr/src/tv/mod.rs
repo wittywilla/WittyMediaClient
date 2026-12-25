@@ -28,7 +28,7 @@ mod touch;
 
 pub use aerial::Aerial;
 pub use glass::{Glass, Shown, Want, number};
-pub use place::{PLINTH, Spot};
+pub use place::Spot;
 pub use touch::{Deed, Target, Touch, Works};
 
 /// How large it can be made, of the size it was built in.
@@ -159,13 +159,8 @@ impl Choice {
         self.remote_style.unwrap_or(self.era)
     }
 
-    /// How large it is where it stands.
-    pub fn size_in(&self, behind: Behind) -> f32 {
-        place::size(behind, self.size)
-    }
-
     pub fn spot(&self, behind: Behind) -> Spot {
-        place::index(behind).and_then(|at| self.spots[at]).unwrap_or_else(|| place::first(behind, Vec3::ZERO, 0.0))
+        place::index(behind).and_then(|at| self.spots[at]).unwrap_or_else(|| place::first(Vec3::ZERO, 0.0))
     }
 
     /// Puts a set that was never put anywhere in this place before the person, who is at `at` in it and looks
@@ -173,7 +168,7 @@ impl Choice {
     pub fn welcome(&mut self, behind: Behind, at: Vec3, heading: f32) -> bool {
         let new = place::index(behind).is_some_and(|k| self.spots[k].is_none());
         if new {
-            self.put(behind, place::first(behind, at, heading));
+            self.put(behind, place::first(at, heading));
         }
         new
     }
@@ -416,7 +411,7 @@ impl Tv {
     /// A ray as the set sees it, whatever its size.
     fn inside(&self, ray: &Pose, choice: &Choice, room: &Room) -> Pose {
         let ray = self.pose(choice, room).inverse().then(ray);
-        Pose::new(ray.at / choice.size_in(room.behind), ray.turn)
+        Pose::new(ray.at / choice.size, ray.turn)
     }
 
     /// What a hand points at, if that is nearer than `before`.
@@ -431,7 +426,7 @@ impl Tv {
                 [0, 1].map(|which| rods[which].0 + self.aerial.rod(which) * (rods[which].1 - rods[which].0))
             });
             let (target, far) = touch.on_set(&self.inside(ray, choice, room), tips)?;
-            Some(Aim { target, remote: false, far: far * choice.size_in(room.behind) })
+            Some(Aim { target, remote: false, far: far * choice.size })
         })?;
         before.is_none_or(|before| aim.far < before).then_some(aim)
     }
@@ -459,13 +454,13 @@ impl Tv {
             match (target.deed, target.works) {
                 (Deed::Rod(which), _) => {
                     let Some(rods) = self.here.as_ref().and_then(|(_, touch)| touch.rods) else { return came };
-                    let far = aim.far / choice.size_in(room.behind);
+                    let far = aim.far / choice.size;
                     let from = within.at + within.ahead() * far - rods[which].0;
                     Grip::Rod { which, was: self.aerial.rod(which), from, far }
                 }
                 (_, Works::Turn) => Grip::Turn { target, roll: roll(ray), clicks: 0, ever: false },
                 (_, Works::Slide) => {
-                    Grip::Slide { target, from: (within.at + within.ahead() * (aim.far / choice.size_in(room.behind))).x, clicks: 0 }
+                    Grip::Slide { target, from: (within.at + within.ahead() * (aim.far / choice.size)).x, clicks: 0 }
                 }
                 (deed, Works::Press) => {
                     came.deed = Some(deed);
@@ -674,7 +669,7 @@ impl Tv {
             return;
         }
         self.probed = Some((behind, at));
-        let eye = at + Quat::from_rotation_y(spot.turn) * Vec3::new(0.0, 0.8 * choice.size_in(behind), 0.6);
+        let eye = at + Quat::from_rotation_y(spot.turn) * Vec3::new(0.0, 0.8 * choice.size, 0.6);
         self.probing = Some(std::thread::spawn(move || match behind {
             Behind::Room(kind) => Probe::in_room(&rooms::load(kind, true), eye, lamps),
             _ => {
@@ -688,7 +683,7 @@ impl Tv {
     pub fn screen(&self, choice: &Choice, room: &Room) -> Option<(Pose, Shape)> {
         let (_, touch) = self.here.as_ref()?;
         let (middle, half) = touch.screen;
-        let size = choice.size_in(room.behind);
+        let size = choice.size;
         let pose = self.pose(choice, room).then(&Pose::new(middle * size, Quat::IDENTITY));
         Some((pose, Shape::Panel { size: half * 2.0 * size, radius: f32::INFINITY }))
     }
@@ -794,7 +789,7 @@ impl Tv {
             let Some(hand) = room.hand else { return Ok(()) };
             in_hand(&hand).point(aim.target.at + Vec3::new(0.0, 0.030, 0.035))
         } else {
-            self.pose(choice, room).point((aim.target.at + Vec3::Y * (aim.target.reach + 0.05)) * choice.size_in(room.behind))
+            self.pose(choice, room).point((aim.target.at + Vec3::Y * (aim.target.reach + 0.05)) * choice.size)
         };
         let words = aim.target.words;
         if self.tagged.is_none_or(|(before, _)| before != words) {
@@ -872,7 +867,7 @@ impl Tv {
         // ordinary room's light, so that it is there as soon as it is put there.
         if !self.surrounded && self.here.is_some() {
             let spot = choice.spot(room.behind);
-            let eye = Vec3::new(spot.x, room.floor_at(&spot) + 0.8 * choice.size_in(room.behind), spot.z);
+            let eye = Vec3::new(spot.x, room.floor_at(&spot) + 0.8 * choice.size, spot.z);
             let (least, most) = (eye + Vec3::new(-2.5, -0.8, -2.5), eye + Vec3::new(2.5, 1.8, 2.5));
             let plain = Probe::new(64, eye, (least, most), place::unseen);
             painter.sets(device, queue).surround(device, queue, &plain);
@@ -891,7 +886,7 @@ impl Tv {
         let shown = self.glass.shown();
         // A thump: a small shake that dies away at once.
         let shake = (self.shaken / SHAKES).powi(2) * 0.012 * ((SHAKES - self.shaken) * 55.0).sin();
-        let place = spot.matrix(floor, choice.size_in(room.behind)) * Mat4::from_rotation_z(shake);
+        let place = spot.matrix(floor, choice.size) * Mat4::from_rotation_z(shake);
         let moved = self.moves(*era, touch);
         let grey = if era.tube_is_grey() { 1.0 } else { 1.0 - choice.colour };
         let film = average.lerp(Vec3::splat(average.element_sum() / 3.0), grey) * shown.on * shown.film;
@@ -932,7 +927,7 @@ impl Tv {
                 ..standing[0].clone()
             });
         }
-        let light = Light { time: self.time, ..place::light(room.behind, at, choice.size_in(room.behind), lamps) };
+        let light = Light { time: self.time, ..place::light(room.behind, at, choice.size, lamps) };
         painter.stand(Some((light, standing)));
         let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size));
         painter.tag(tag);
