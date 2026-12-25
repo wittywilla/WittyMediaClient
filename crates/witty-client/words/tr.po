@@ -1,0 +1,2199 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Bağlantı noktası 1 ile 65535 arasında bir sayıdır."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Daha dolgun bir ses için ikinci, biraz gecikmeli bir ses"
+
+msgid "About"
+msgstr "Hakkında"
+
+msgid "Above the timeline"
+msgstr "Zaman çizelgesinin üstünde"
+
+msgid "Accent"
+msgstr "Vurgu"
+
+msgid "Accent, pointed at"
+msgstr "Vurgu, üzerine gelindiğinde"
+
+msgid "Accept"
+msgstr "Kabul et"
+
+msgid "Activity"
+msgstr "Etkinlik"
+
+msgid "Activity settings"
+msgstr "Etkinlik ayarları"
+
+msgid "Add"
+msgstr "Ekle"
+
+msgid "Add a line"
+msgstr "Satır ekle"
+
+msgid "Add a profile"
+msgstr "Profil ekle"
+
+msgid "Add one"
+msgstr "Bir tane ekle"
+
+msgid "Add to Watch later"
+msgstr "Sonra izle'ye ekle"
+
+msgid "Add to a playlist"
+msgstr "Bir oynatma listesine ekle"
+
+msgid "Add to favorites"
+msgstr "Favorilere ekle"
+
+msgid "Added"
+msgstr "Eklendi"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Bağlantınıza ve ayarlarınıza göre ayarlanır"
+
+msgid "Administrator"
+msgstr "Yönetici"
+
+msgid "Adult"
+msgstr "Yetişkin"
+
+msgid "Advanced"
+msgstr "Gelişmiş"
+
+msgid "Advanced…"
+msgstr "Gelişmiş…"
+
+msgid "After this song"
+msgstr "Bu şarkıdan sonra"
+
+msgid "Air"
+msgstr "Hava"
+
+msgid "Album"
+msgstr "Albüm"
+
+msgid "Album art"
+msgstr "Albüm kapağı"
+
+msgid "Albums"
+msgstr "Albümler"
+
+msgid "All"
+msgstr "Tümü"
+
+msgid "All channels"
+msgstr "Tüm kanallar"
+
+msgid "All of them"
+msgstr "Hepsi"
+
+msgid "Always allow"
+msgstr "Her zaman izin ver"
+
+msgid "Always on"
+msgstr "Her zaman açık"
+
+msgid "Amber"
+msgstr "Kehribar"
+
+msgid "Angle"
+msgstr "Açı"
+
+msgid "Arrange the menu"
+msgstr "Menüyü düzenle"
+
+msgid "Artist"
+msgstr "Sanatçı"
+
+msgid "As recorded"
+msgstr "Kaydedildiği gibi"
+
+msgid "Ask a parent"
+msgstr "Bir ebeveyne sorun"
+
+msgid "At home"
+msgstr "Evde"
+
+msgid "At the end"
+msgstr "Sona"
+
+msgid "Audio"
+msgstr "Ses"
+
+msgid "Audio & language"
+msgstr "Ses ve dil"
+
+msgid "Audio and language"
+msgstr "Ses ve dil"
+
+msgid "Audio description"
+msgstr "Sesli betimleme"
+
+msgid "Audiobooks"
+msgstr "Sesli kitaplar"
+
+msgid "Auto"
+msgstr "Otomatik"
+
+msgid "Automatic"
+msgstr "Otomatik"
+
+msgid "Away"
+msgstr "Uzakta"
+
+msgid "Away from home"
+msgstr "Evden uzakta"
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Back 10 seconds"
+msgstr "10 saniye geri"
+
+msgid "Back 15 seconds"
+msgstr "15 saniye geri"
+
+msgid "Back to home"
+msgstr "Ana sayfaya dön"
+
+msgid "Back to library"
+msgstr "Kitaplığa dön"
+
+msgid "Back to live"
+msgstr "Canlıya dön"
+
+msgid "Back to the guide"
+msgstr "Rehbere dön"
+
+msgid "Background"
+msgstr "Arka plan"
+
+msgid "Balanced"
+msgstr "Dengeli"
+
+msgid "Bars"
+msgstr "Çubuklar"
+
+msgid "Bass"
+msgstr "Bas"
+
+msgid "Behind the player"
+msgstr "Oynatıcının arkasında"
+
+msgid "Below the timeline"
+msgstr "Zaman çizelgesinin altında"
+
+msgid "Black"
+msgstr "Siyah"
+
+msgid "Blue"
+msgstr "Mavi"
+
+msgid "Bolt"
+msgstr "Şimşek"
+
+msgid "Book"
+msgstr "Kitap"
+
+msgid "Bookmarks"
+msgstr "Yer imleri"
+
+msgid "Books"
+msgstr "Kitaplar"
+
+msgid "Brightness and breath on top"
+msgstr "Üstte parlaklık ve nefes"
+
+msgid "Brings the words forward"
+msgstr "Sözleri öne çıkarır"
+
+msgid "Button"
+msgstr "Düğme"
+
+msgid "Buttons"
+msgstr "Düğmeler"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Can't reach the server"
+msgstr "Sunucuya ulaşılamıyor"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Canceled"
+msgstr "İptal edildi"
+
+msgid "Canvas video"
+msgstr "Tuval videosu"
+
+msgid "Can’t reach the server"
+msgstr "Sunucuya ulaşılamıyor"
+
+msgid "Card"
+msgstr "Kart"
+
+msgid "Cards and fields"
+msgstr "Kartlar ve alanlar"
+
+msgid "Cassette"
+msgstr "Kaset"
+
+msgid "Center"
+msgstr "Orta"
+
+msgid "Change"
+msgstr "Değiştir"
+
+msgid "Change password"
+msgstr "Parolayı değiştir"
+
+msgid "Change server"
+msgstr "Sunucuyu değiştir"
+
+msgid "Change the port"
+msgstr "Portu değiştir"
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "Channel down"
+msgstr "Kanal aşağı"
+
+msgid "Channel up"
+msgstr "Kanal yukarı"
+
+msgid "Channels"
+msgstr "Kanallar"
+
+msgid "Chapter marks"
+msgstr "Bölüm işaretleri"
+
+msgid "Chapters"
+msgstr "Bölümler"
+
+msgid "Check"
+msgstr "Denetle"
+
+msgid "Check again"
+msgstr "Yeniden denetle"
+
+msgid "Check now"
+msgstr "Şimdi denetle"
+
+msgid "Checking"
+msgstr "Denetleniyor"
+
+msgid "Checking…"
+msgstr "Denetleniyor…"
+
+msgid "Choices"
+msgstr "Seçenekler"
+
+msgid "Choose"
+msgstr "Seç"
+
+msgid "Choose a file"
+msgstr "Dosya seç"
+
+msgid "Choose a layout"
+msgstr "Düzen seçin"
+
+msgid "Choose subtitles"
+msgstr "Altyazı seç"
+
+msgid "Choose your language"
+msgstr "Dilinizi seçin"
+
+msgid "Circle"
+msgstr "Daire"
+
+msgid "Classic"
+msgstr "Klasik"
+
+msgid "Clear"
+msgstr "Temizle"
+
+msgid "Clear the search"
+msgstr "Aramayı temizle"
+
+msgid "Clear what's to come"
+msgstr "Sıradakileri temizle"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "Close a window, or shrink the player"
+msgstr "Bir pencereyi kapat veya oynatıcıyı küçült"
+
+msgid "Close quality"
+msgstr "Kaliteyi kapat"
+
+msgid "Code"
+msgstr "Kod"
+
+msgid "Collections"
+msgstr "Koleksiyonlar"
+
+msgid "Color"
+msgstr "Renk"
+
+msgid "Colors"
+msgstr "Renkler"
+
+msgid "Comfortable"
+msgstr "Rahat"
+
+msgid "Comments"
+msgstr "Yorumlar"
+
+msgid "Compact"
+msgstr "Sıkışık"
+
+msgid "Compression"
+msgstr "Sıkıştırma"
+
+msgid "Confirm"
+msgstr "Onayla"
+
+msgid "Connect"
+msgstr "Bağlan"
+
+msgid "Connect a device"
+msgstr "Bir cihaz bağlayın"
+
+msgid "Connected"
+msgstr "Bağlandı"
+
+msgid "Connected through a relay"
+msgstr "Aktarıcı üzerinden bağlı"
+
+msgid "Connecting…"
+msgstr "Bağlanıyor…"
+
+msgid "Console"
+msgstr "Konsol"
+
+msgid "Content filters"
+msgstr "İçerik filtreleri"
+
+msgid "Continue"
+msgstr "Devam"
+
+msgid "Control"
+msgstr "Denetim"
+
+msgid "Controller"
+msgstr "Kumanda"
+
+msgid "Controllers"
+msgstr "Kumandalar"
+
+msgid "Controls"
+msgstr "Denetimler"
+
+msgid "Copied"
+msgstr "Kopyalandı"
+
+msgid "Copies for your devices"
+msgstr "Cihazlarınız için kopyalar"
+
+msgid "Copy"
+msgstr "Kopyala"
+
+msgid "Copy details"
+msgstr "Ayrıntıları kopyala"
+
+msgid "Copy the code"
+msgstr "Kodu kopyala"
+
+msgid "Corners"
+msgstr "Köşeler"
+
+msgid "Cover"
+msgstr "Kapak"
+
+msgid "Covers"
+msgstr "Kapaklar"
+
+msgid "Crash report"
+msgstr "Çökme raporu"
+
+msgid "Crash reports"
+msgstr "Çökme raporları"
+
+msgid "Crossfade"
+msgstr "Geçişli karıştırma"
+
+msgid "Crown"
+msgstr "Taç"
+
+msgid "Current password"
+msgstr "Mevcut parola"
+
+msgid "Customize"
+msgstr "Özelleştir"
+
+msgid "Customize this page"
+msgstr "Bu sayfayı özelleştir"
+
+msgid "Dark"
+msgstr "Koyu"
+
+msgid "Decline"
+msgstr "Reddet"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Delete it"
+msgstr "Sil"
+
+msgid "Details"
+msgstr "Ayrıntılar"
+
+msgid "Details of what’s playing"
+msgstr "Çalan içeriğin ayrıntıları"
+
+msgid "Device"
+msgstr "Cihaz"
+
+msgid "Diamond"
+msgstr "Elmas"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Sesin duyulması için müziği seslerin bulunduğu yerde kısar"
+
+msgid "Direct play"
+msgstr "Doğrudan oynatma"
+
+msgid "Disc"
+msgstr "Disk"
+
+msgid "Disc menu"
+msgstr "Disk menüsü"
+
+msgid "Disc remote"
+msgstr "Disk kumandası"
+
+msgid "Discrimination"
+msgstr "Ayrımcılık"
+
+msgid "Discs"
+msgstr "Diskler"
+
+msgid "Dismiss"
+msgstr "Kapat"
+
+msgid "Dock"
+msgstr "Yuva"
+
+msgid "Documents"
+msgstr "Belgeler"
+
+msgid "Done"
+msgstr "Bitti"
+
+msgid "Doubling"
+msgstr "Çiftleme"
+
+msgid "Down"
+msgstr "Aşağı"
+
+msgid "Download"
+msgstr "İndir"
+
+msgid "Downloads"
+msgstr "İndirilenler"
+
+msgid "Drama"
+msgstr "Dram"
+
+msgid "Drift"
+msgstr "Süzülme"
+
+msgid "Drugs"
+msgstr "Uyuşturucu"
+
+msgid "Each song the same"
+msgstr "Her şarkı aynı"
+
+msgid "Earlier"
+msgstr "Daha önce"
+
+msgid "Echo"
+msgstr "Yankı"
+
+msgid "Echo repeats"
+msgstr "Yankı tekrarları"
+
+msgid "Echo time"
+msgstr "Yankı süresi"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Eject"
+msgstr "Çıkar"
+
+msgid "Empty"
+msgstr "Boş"
+
+msgid "End party"
+msgstr "Partiyi bitir"
+
+msgid "End party for everyone"
+msgstr "Partiyi herkes için bitir"
+
+msgid "English"
+msgstr "İngilizce"
+
+msgid "Episode"
+msgstr "Bölüm"
+
+msgid "Errors"
+msgstr "Hatalar"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Yüksek ve alçak dizeleri dengeler"
+
+msgid "Every library"
+msgstr "Tüm kitaplıklar"
+
+msgid "Everyone"
+msgstr "Herkes"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Herkes oynatabilir, duraklatabilir ve sarabilir"
+
+msgid "Everything"
+msgstr "Her şey"
+
+msgid "Everything else"
+msgstr "Diğer her şey"
+
+msgid "Failed"
+msgstr "Başarısız"
+
+msgid "Favorite"
+msgstr "Favori"
+
+msgid "Favorites"
+msgstr "Favoriler"
+
+msgid "Female vocal, high"
+msgstr "Kadın sesi, yüksek"
+
+msgid "Female vocal, low"
+msgstr "Kadın sesi, alçak"
+
+msgid "Female vocal, medium"
+msgstr "Kadın sesi, orta"
+
+msgid "File"
+msgstr "Dosya"
+
+msgid "Files"
+msgstr "Dosyalar"
+
+msgid "Fill the screen"
+msgstr "Ekranı doldur"
+
+msgid "Find"
+msgstr "Bul"
+
+msgid "Fit"
+msgstr "Sığdır"
+
+msgid "Flashing lights"
+msgstr "Yanıp sönen ışıklar"
+
+msgid "Floating"
+msgstr "Yüzen"
+
+msgid "Flower"
+msgstr "Çiçek"
+
+msgid "Folder"
+msgstr "Klasör"
+
+msgid "Folders"
+msgstr "Klasörler"
+
+msgid "Follow along"
+msgstr "Takip et"
+
+msgid "Follow the server"
+msgstr "Sunucuyu izle"
+
+msgid "Follows the theme"
+msgstr "Temaya uyar"
+
+msgid "For everyone"
+msgstr "Herkes için"
+
+msgid "Forced"
+msgstr "Zorunlu"
+
+msgid "Forgotten password?"
+msgstr "Parolanızı mi unuttunuz?"
+
+msgid "Forward 30 seconds"
+msgstr "30 saniye ileri"
+
+msgid "Frame"
+msgstr "Kare"
+
+msgid "Free to choose"
+msgstr "Seçim serbest"
+
+msgid "Frightening scenes"
+msgstr "Korkutucu sahneler"
+
+msgid "From"
+msgstr "Başlangıç"
+
+msgid "From a small room to a hall"
+msgstr "Küçük bir odadan bir salona"
+
+msgid "From the start"
+msgstr "Baştan"
+
+msgid "Full guide"
+msgstr "Tam rehber"
+
+msgid "Full quality"
+msgstr "Tam kalite"
+
+msgid "Full screen"
+msgstr "Tam ekran"
+
+msgid "Fullscreen"
+msgstr "Tam ekran"
+
+msgid "Game"
+msgstr "Oyun"
+
+msgid "Gamepad"
+msgstr "Oyun kumandası"
+
+msgid "Games"
+msgstr "Oyunlar"
+
+msgid "Genres"
+msgstr "Türler"
+
+msgid "Genres and tags"
+msgstr "Türler ve etiketler"
+
+msgid "Get a new code"
+msgstr "Yeni kod al"
+
+msgid "Go back in"
+msgstr "Geri gir"
+
+msgid "Go to album"
+msgstr "Albüme git"
+
+msgid "Go to artist"
+msgstr "Sanatçıya git"
+
+msgid "Green"
+msgstr "Yeşil"
+
+msgid "Grid"
+msgstr "Izgara"
+
+msgid "Guest"
+msgstr "Misafir"
+
+msgid "Guide"
+msgstr "Rehber"
+
+msgid "Heart"
+msgstr "Kalp"
+
+msgid "Help"
+msgstr "Yardım"
+
+msgid "Hidden"
+msgstr "Gizli"
+
+msgid "Hide"
+msgstr "Gizle"
+
+msgid "Hide controls after"
+msgstr "Denetimleri şu süreden sonra gizle"
+
+msgid "Hide the controls after"
+msgstr "Denetimleri şu süreden sonra gizle"
+
+msgid "Hints"
+msgstr "İpuçları"
+
+msgid "History"
+msgstr "Geçmiş"
+
+msgid "Hold OK"
+msgstr "OK'a basılı tut"
+
+msgid "Home"
+msgstr "Ana sayfa"
+
+msgid "Home and End"
+msgstr "Home ve End"
+
+msgid "How"
+msgstr "Nasıl"
+
+msgid "How it looks"
+msgstr "Nasıl görünür"
+
+msgid "How long before it comes back"
+msgstr "Geri dönmesi ne kadar sürer"
+
+msgid "How loud the echo is"
+msgstr "Yankının yüksekliği"
+
+msgid "How much each echo echoes again"
+msgstr "Her yankının ne kadar yeniden yankılandığı"
+
+msgid "How this is playing"
+msgstr "Bu nasıl oynatılıyor"
+
+msgid "How to update"
+msgstr "Nasıl güncellenir"
+
+msgid "Huge"
+msgstr "Devasa"
+
+msgid "I've saved them"
+msgstr "Kaydettim"
+
+msgid "Import"
+msgstr "İçe aktar"
+
+msgid "In the menu"
+msgstr "Menüde"
+
+msgid "In the middle"
+msgstr "Ortada"
+
+msgid "Info"
+msgstr "Bilgi"
+
+msgid "Initials"
+msgstr "Baş harfler"
+
+msgid "Intro"
+msgstr "Giriş"
+
+msgid "Invite"
+msgstr "Davet et"
+
+msgid "Invite someone"
+msgstr "Birini davet et"
+
+msgid "Invited"
+msgstr "Davet edildi"
+
+msgid "Japanese"
+msgstr "Japonca"
+
+msgid "Join"
+msgstr "Katıl"
+
+msgid "Join with a code"
+msgstr "Kodla katıl"
+
+msgid "Just now"
+msgstr "Az önce"
+
+msgid "Keep it"
+msgstr "Kalsın"
+
+msgid "Keep watching"
+msgstr "İzlemeye devam et"
+
+msgid "Key"
+msgstr "Ton"
+
+msgid "Keyboard"
+msgstr "Klavye"
+
+msgid "Keyboard shortcuts"
+msgstr "Klavye kısayolları"
+
+msgid "Keys"
+msgstr "Tuşlar"
+
+msgid "Kids"
+msgstr "Çocuklar"
+
+msgid "Kids profiles"
+msgstr "Çocuk profilleri"
+
+msgid "Kind of profile"
+msgstr "Profil türü"
+
+msgid "LOADING"
+msgstr "YÜKLENİYOR"
+
+msgid "Language"
+msgstr "Dil"
+
+msgid "Large"
+msgstr "Büyük"
+
+msgid "Larger"
+msgstr "Daha büyük"
+
+msgid "Larger preview"
+msgstr "Daha büyük önizleme"
+
+msgid "Last channel"
+msgstr "Son kanal"
+
+msgid "Later"
+msgstr "Sonra"
+
+msgid "Layout"
+msgstr "Düzen"
+
+msgid "Leave"
+msgstr "Ayrıl"
+
+msgid "Leave TV mode"
+msgstr "TV modundan çık"
+
+msgid "Leave full screen"
+msgstr "Tam ekrandan çık"
+
+msgid "Left"
+msgstr "Sol"
+
+msgid "Left or right of center"
+msgstr "Ortanın solu ya da sağı"
+
+msgid "Legal notice"
+msgstr "Yasal uyarı"
+
+msgid "Less"
+msgstr "Daha az"
+
+msgid "Let other devices play here"
+msgstr "Diğer cihazların burada oynatmasına izin ver"
+
+msgid "Letters"
+msgstr "Harfler"
+
+msgid "Libraries"
+msgstr "Kitaplıklar"
+
+msgid "Library"
+msgstr "Kitaplık"
+
+msgid "Library health"
+msgstr "Kitaplık sağlığı"
+
+msgid "Light"
+msgstr "Açık"
+
+msgid "Like"
+msgstr "Beğen"
+
+msgid "Liked"
+msgstr "Beğenilenler"
+
+msgid "Limits"
+msgstr "Sınırlar"
+
+msgid "Link"
+msgstr "Bağlantı"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Listening"
+msgstr "Dinleme"
+
+msgid "Live TV"
+msgstr "Canlı TV"
+
+msgid "Load state"
+msgstr "Durumu yükle"
+
+msgid "Loading"
+msgstr "Yükleniyor"
+
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+msgid "Look"
+msgstr "Görünüm"
+
+msgid "Looking for the words…"
+msgstr "Sözler aranıyor…"
+
+msgid "Looking…"
+msgstr "Aranıyor…"
+
+msgid "Low cut"
+msgstr "Alt kesme"
+
+msgid "Low vocal, high"
+msgstr "Kalın ses, yüksek"
+
+msgid "Low vocal, low"
+msgstr "Kalın ses, alçak"
+
+msgid "Low vocal, medium"
+msgstr "Kalın ses, orta"
+
+msgid "Lyrics"
+msgstr "Şarkı sözleri"
+
+msgid "Lyrics and karaoke"
+msgstr "Şarkı sözleri ve karaoke"
+
+msgid "Made for you"
+msgstr "Sizin için"
+
+msgid "Main"
+msgstr "Ana"
+
+msgid "Make a link"
+msgstr "Bağlantı oluştur"
+
+msgid "Make host"
+msgstr "Ev sahibi yap"
+
+msgid "Mark as not watched"
+msgstr "İzlenmedi olarak işaretle"
+
+msgid "Mark as watched"
+msgstr "İzlendi olarak işaretle"
+
+msgid "Media"
+msgstr "Medya"
+
+msgid "Medium"
+msgstr "Orta"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Menus and panels"
+msgstr "Menüler ve paneller"
+
+msgid "Messages"
+msgstr "İletiler"
+
+msgid "Mid-range vocal, high"
+msgstr "Orta ses, yüksek"
+
+msgid "Mid-range vocal, low"
+msgstr "Orta ses, alçak"
+
+msgid "Mid-range vocal, medium"
+msgstr "Orta ses, orta"
+
+msgid "Mini guide"
+msgstr "Mini rehber"
+
+msgid "Mini player"
+msgstr "Mini oynatıcı"
+
+msgid "Mix"
+msgstr "Karışım"
+
+msgid "Module protection"
+msgstr "Modül koruması"
+
+msgid "Modules"
+msgstr "Modüller"
+
+msgid "Moon"
+msgstr "Ay"
+
+msgid "More"
+msgstr "Daha fazla"
+
+msgid "More info"
+msgstr "Daha fazla bilgi"
+
+msgid "Most played"
+msgstr "En çok çalınanlar"
+
+msgid "Move here"
+msgstr "Buraya taşı"
+
+msgid "Move it"
+msgstr "Taşı"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Filmler"
+
+msgid "Music"
+msgstr "Müzik"
+
+msgid "Mute"
+msgstr "Sesi kapat"
+
+msgid "Mute or unmute"
+msgstr "Sesi kapat veya aç"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "Name (optional)"
+msgstr "Ad (isteğe bağlı)"
+
+msgid "Name and logo"
+msgstr "Ad ve logo"
+
+msgid "Name and username"
+msgstr "Ad ve kullanıcı adı"
+
+msgid "Name to sign in with"
+msgstr "Oturum açma adı"
+
+msgid "Needs a look"
+msgstr "Bakılması gerekiyor"
+
+msgid "Network"
+msgstr "Ağ"
+
+msgid "Never"
+msgstr "Asla"
+
+msgid "New"
+msgstr "Yeni"
+
+msgid "New album"
+msgstr "Yeni albüm"
+
+msgid "New here"
+msgstr "Burada yeni"
+
+msgid "New password"
+msgstr "Yeni parola"
+
+msgid "New playlist"
+msgstr "Yeni oynatma listesi"
+
+msgid "New sign-ins"
+msgstr "Yeni oturum açmalar"
+
+msgid "New titles"
+msgstr "Yeni başlıklar"
+
+msgid "Next"
+msgstr "Sonraki"
+
+msgid "Next channel"
+msgstr "Sonraki kanal"
+
+msgid "Next chapter"
+msgstr "Sonraki bölüm"
+
+msgid "Next episode"
+msgstr "Sonraki bölüm"
+
+msgid "Next line"
+msgstr "Sonraki satır"
+
+msgid "Nightly"
+msgstr "Gecelik (Nightly)"
+
+msgid "No"
+msgstr "Hayır"
+
+msgid "No age limit"
+msgstr "Yaş sınırı yok"
+
+msgid "No language found"
+msgstr "Dil bulunamadı"
+
+msgid "No limit"
+msgstr "Sınır yok"
+
+msgid "None"
+msgstr "Hiçbiri"
+
+msgid "Not before"
+msgstr "Şundan önce değil:"
+
+msgid "Not connected"
+msgstr "Bağlı değil"
+
+msgid "Not known"
+msgstr "Bilinmiyor"
+
+msgid "Not now"
+msgstr "Şimdi değil"
+
+msgid "Not set"
+msgstr "Ayarlanmadı"
+
+msgid "Note"
+msgstr "Not"
+
+msgid "Notes"
+msgstr "Notlar"
+
+msgid "Nothing"
+msgstr "Hiçbir şey"
+
+msgid "Nothing is playing there."
+msgstr "Orada hiçbir şey çalmıyor."
+
+msgid "Nothing playing"
+msgstr "Hiçbir şey çalmıyor"
+
+msgid "Notifications"
+msgstr "Bildirimler"
+
+msgid "Now"
+msgstr "Şimdi"
+
+msgid "Now playing"
+msgstr "Şimdi çalıyor"
+
+msgid "Nudity"
+msgstr "Çıplaklık"
+
+msgid "Numbers"
+msgstr "Sayılar"
+
+msgid "OK"
+msgstr "Tamam"
+
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "On"
+msgstr "Açık"
+
+msgid "On a computer"
+msgstr "Bilgisayarda"
+
+msgid "On this device"
+msgstr "Bu cihazda"
+
+msgid "Only the host controls this watch party."
+msgstr "Bu birlikte izlemeyi yalnızca ev sahibi yönetir."
+
+msgid "Open"
+msgstr "Aç"
+
+msgid "Open settings"
+msgstr "Ayarları aç"
+
+msgid "Options"
+msgstr "Seçenekler"
+
+msgid "Orange"
+msgstr "Turuncu"
+
+msgid "Order"
+msgstr "Sıra"
+
+msgid "Original"
+msgstr "Orijinal"
+
+msgid "Other languages"
+msgstr "Diğer diller"
+
+msgid "Other versions"
+msgstr "Diğer sürümler"
+
+msgid "Other ways to sign in"
+msgstr "Diğer giriş yöntemleri"
+
+msgid "Outline"
+msgstr "Çerçeve"
+
+msgid "Over-under"
+msgstr "Üst-alt"
+
+msgid "Overall level"
+msgstr "Genel seviye"
+
+msgid "Page"
+msgstr "Sayfa"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up ve Page Down"
+
+msgid "Pages"
+msgstr "Sayfalar"
+
+msgid "Paper"
+msgstr "Kâğıt"
+
+msgid "Parents' PIN"
+msgstr "Ebeveyn PIN'i"
+
+msgid "Part skipped"
+msgstr "Bölüm atlandı"
+
+msgid "Party"
+msgstr "Parti"
+
+msgid "Password"
+msgstr "Parola"
+
+msgid "Pause"
+msgstr "Duraklat"
+
+msgid "Paused"
+msgstr "Duraklatıldı"
+
+msgid "Paw"
+msgstr "Pati"
+
+msgid "People"
+msgstr "Kişiler"
+
+msgid "People and parental limits"
+msgstr "Kişiler ve ebeveyn denetimleri"
+
+msgid "Person"
+msgstr "Kişi"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Photo"
+msgstr "Fotoğraf"
+
+msgid "Photos"
+msgstr "Fotoğraflar"
+
+msgid "Picture"
+msgstr "Görüntü"
+
+msgid "Picture in picture"
+msgstr "Resim içinde resim"
+
+msgid "Picture quality"
+msgstr "Görüntü kalitesi"
+
+msgid "Pictures"
+msgstr "Resimler"
+
+msgid "Pin"
+msgstr "Sabitle"
+
+msgid "Pink"
+msgstr "Pembe"
+
+msgid "Place"
+msgstr "Yer"
+
+msgid "Plain"
+msgstr "Sade"
+
+msgid "Planet"
+msgstr "Gezegen"
+
+msgid "Play"
+msgstr "Oynat"
+
+msgid "Play from the start"
+msgstr "Baştan oynat"
+
+msgid "Play here"
+msgstr "Burada oynat"
+
+msgid "Play movie"
+msgstr "Filmi oynat"
+
+msgid "Play now"
+msgstr "Şimdi oynat"
+
+msgid "Play on another device"
+msgstr "Başka bir cihazda oynat"
+
+msgid "Play on…"
+msgstr "Şurada oynat…"
+
+msgid "Play or pause"
+msgstr "Oynat veya duraklat"
+
+msgid "Play the song"
+msgstr "Şarkıyı çal"
+
+msgid "Play this album"
+msgstr "Bu albümü çal"
+
+msgid "Playback speed"
+msgstr "Oynatma hızı"
+
+msgid "Player"
+msgstr "Oynatıcı"
+
+msgid "Playing"
+msgstr "Çalıyor"
+
+msgid "Playing now"
+msgstr "Şimdi oynatılıyor"
+
+msgid "Playing on other devices"
+msgstr "Diğer cihazlarda oynatma"
+
+msgid "Playing on this device"
+msgstr "Bu cihazda oynatılıyor"
+
+msgid "Playing something"
+msgstr "Bir şey çalıyor"
+
+msgid "Podcasts"
+msgstr "Podcast'ler"
+
+msgid "Position"
+msgstr "Konum"
+
+msgid "Presence"
+msgstr "Belirginlik"
+
+msgid "Presets"
+msgstr "Hazır ayarlar"
+
+msgid "Prev"
+msgstr "Önceki"
+
+msgid "Preview"
+msgstr "Önizleme"
+
+msgid "Previous"
+msgstr "Önceki"
+
+msgid "Previous chapter"
+msgstr "Önceki bölüm"
+
+msgid "Previous line"
+msgstr "Önceki satır"
+
+msgid "Purple"
+msgstr "Mor"
+
+msgid "Put back"
+msgstr "Geri koy"
+
+msgid "Put it back"
+msgstr "Geri koy"
+
+msgid "Quality"
+msgstr "Kalite"
+
+msgid "Quality: picture size and data"
+msgstr "Kalite: görüntü boyutu ve veri"
+
+msgid "Queue"
+msgstr "Kuyruk"
+
+msgid "Quick version"
+msgstr "Hızlı sürüm"
+
+msgid "Radio"
+msgstr "Radyo"
+
+msgid "Range"
+msgstr "Aralık"
+
+msgid "Reaching your server away from home"
+msgstr "Evden uzaktayken sunucunuza ulaşmak"
+
+msgid "Read"
+msgstr "Oku"
+
+msgid "Reader"
+msgstr "Okuyucu"
+
+msgid "Reading the file…"
+msgstr "Dosya okunuyor…"
+
+msgid "Ready"
+msgstr "Hazır"
+
+msgid "Recap"
+msgstr "Özet"
+
+msgid "Recent"
+msgstr "Son zamanlarda"
+
+msgid "Recently played"
+msgstr "Son çalınanlar"
+
+msgid "Recommended"
+msgstr "Önerilen"
+
+msgid "Reconnecting…"
+msgstr "Yeniden bağlanılıyor…"
+
+msgid "Record"
+msgstr "Kaydet"
+
+msgid "Record every airing"
+msgstr "Her yayını kaydet"
+
+msgid "Record in its sleeve"
+msgstr "Kılıfındaki plak"
+
+msgid "Record player"
+msgstr "Pikap"
+
+msgid "Recording"
+msgstr "Kayıt"
+
+msgid "Recordings"
+msgstr "Kayıtlar"
+
+msgid "Red"
+msgstr "Kırmızı"
+
+msgid "Redo"
+msgstr "Yinele"
+
+msgid "Refresh"
+msgstr "Yenile"
+
+msgid "Refuse"
+msgstr "Reddet"
+
+msgid "Remote"
+msgstr "Kumanda"
+
+msgid "Remote style"
+msgstr "Kumanda stili"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Remove it"
+msgstr "Kaldır"
+
+msgid "Remove the logo"
+msgstr "Logoyu kaldır"
+
+msgid "Removed"
+msgstr "Kaldırıldı"
+
+msgid "Rename"
+msgstr "Yeniden adlandır"
+
+msgid "Repeat"
+msgstr "Tekrarla"
+
+msgid "Replace"
+msgstr "Değiştir"
+
+msgid "Report"
+msgstr "Rapor"
+
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgid "Restart"
+msgstr "Yeniden başlat"
+
+msgid "Restart now"
+msgstr "Şimdi yeniden başlat"
+
+msgid "Results"
+msgstr "Sonuçlar"
+
+msgid "Resume"
+msgstr "Sürdür"
+
+msgid "Retry"
+msgstr "Yeniden dene"
+
+msgid "Return"
+msgstr "Dönüş"
+
+msgid "Rewind"
+msgstr "Geri sar"
+
+msgid "Rewrapped"
+msgstr "Yeniden paketlendi"
+
+msgid "Right"
+msgstr "Sağ"
+
+msgid "Rocket"
+msgstr "Roket"
+
+msgid "Room for the voice"
+msgstr "Sese yer aç"
+
+msgid "Room size"
+msgstr "Oda boyutu"
+
+msgid "Round"
+msgstr "Yuvarlak"
+
+msgid "Running"
+msgstr "Çalışıyor"
+
+msgid "Save"
+msgstr "Kaydet"
+
+msgid "Save state"
+msgstr "Durumu kaydet"
+
+msgid "Save the queue as a playlist"
+msgstr "Kuyruğu oynatma listesi olarak kaydet"
+
+msgid "Save this view"
+msgstr "Bu görünümü kaydet"
+
+msgid "Saved"
+msgstr "Kaydedildi"
+
+msgid "Saving…"
+msgstr "Kaydediliyor…"
+
+msgid "Scan"
+msgstr "Tara"
+
+msgid "Scan a QR code"
+msgstr "QR kodu tara"
+
+msgid "Scan again"
+msgstr "Yeniden tara"
+
+msgid "Scenes"
+msgstr "Sahneler"
+
+msgid "Screen"
+msgstr "Ekran"
+
+msgid "Screen time"
+msgstr "Ekran süresi"
+
+msgid "Screen time is over"
+msgstr "Ekran süresi doldu"
+
+msgid "Search"
+msgstr "Ara"
+
+msgid "Search for lyrics"
+msgstr "Şarkı sözü ara"
+
+msgid "Search languages"
+msgstr "Dil ara"
+
+msgid "Search settings"
+msgstr "Ayarlarda ara"
+
+msgid "Season"
+msgstr "Sezon"
+
+msgid "See-through"
+msgstr "Saydamlık"
+
+msgid "Seek bar"
+msgstr "Sarma çubuğu"
+
+msgid "Select"
+msgstr "Seç"
+
+msgid "Separated"
+msgstr "Ayrıştırılmış"
+
+msgid "Server"
+msgstr "Sunucu"
+
+msgid "Server address"
+msgstr "Sunucu adresi"
+
+msgid "Server update"
+msgstr "Sunucu güncellemesi"
+
+msgid "Set"
+msgstr "Ayarla"
+
+msgid "Set it up"
+msgstr "Kur"
+
+msgid "Set now"
+msgstr "Şu anki ayar"
+
+msgid "Set up"
+msgstr "Kur"
+
+msgid "Setting"
+msgstr "Ayar"
+
+msgid "Settings"
+msgstr "Ayarlar"
+
+msgid "Sex"
+msgstr "Cinsellik"
+
+msgid "Share"
+msgstr "Paylaş"
+
+msgid "Share links"
+msgstr "Paylaşım bağlantıları"
+
+msgid "Shared"
+msgstr "Paylaşılan"
+
+msgid "Sharing"
+msgstr "Paylaşım"
+
+msgid "Show"
+msgstr "Göster"
+
+msgid "Show everything"
+msgstr "Her şeyi göster"
+
+msgid "Show more"
+msgstr "Daha fazla göster"
+
+msgid "Show or hide the remote"
+msgstr "Kumandayı göster veya gizle"
+
+msgid "Shown"
+msgstr "Gösteriliyor"
+
+msgid "Shows"
+msgstr "Diziler"
+
+msgid "Shuffle"
+msgstr "Karıştır"
+
+msgid "Side by side"
+msgstr "Yan yana"
+
+msgid "Side menu"
+msgstr "Yan menü"
+
+msgid "Sidebar"
+msgstr "Kenar çubuğu"
+
+msgid "Sign in"
+msgstr "Oturum aç"
+
+msgid "Sign in with your phone"
+msgstr "Telefonunuzla oturum açın"
+
+msgid "Sign it in"
+msgstr "Oturumunu aç"
+
+msgid "Sign it in as"
+msgstr "Şu kişi olarak oturum aç"
+
+msgid "Sign out"
+msgstr "Oturumu kapat"
+
+msgid "Sign-in"
+msgstr "Oturum açma"
+
+msgid "Sign-in and security"
+msgstr "Oturum açma ve güvenlik"
+
+msgid "Signed in"
+msgstr "Oturum açık"
+
+msgid "Signing in"
+msgstr "Oturum açma"
+
+msgid "Simple"
+msgstr "Basit"
+
+msgid "Size"
+msgstr "Boyut"
+
+msgid "Skip"
+msgstr "Atla"
+
+msgid "Skip by itself"
+msgstr "Kendiliğinden atla"
+
+msgid "Skip credits"
+msgstr "Jeneriği atla"
+
+msgid "Skipped"
+msgstr "Atlandı"
+
+msgid "Skipping"
+msgstr "Atlama"
+
+msgid "Sleep timer"
+msgstr "Uyku zamanlayıcısı"
+
+msgid "Slower or faster"
+msgstr "Daha yavaş veya daha hızlı"
+
+msgid "Small"
+msgstr "Küçük"
+
+msgid "Smaller"
+msgstr "Daha küçük"
+
+msgid "Smaller preview"
+msgstr "Daha küçük önizleme"
+
+msgid "Something went wrong."
+msgstr "Bir şeyler ters gitti."
+
+msgid "Something you can't see"
+msgstr "Göremediğiniz bir şey"
+
+msgid "Song"
+msgstr "Şarkı"
+
+msgid "Sound"
+msgstr "Ses"
+
+msgid "Sound off"
+msgstr "Ses kapalı"
+
+msgid "Sound on"
+msgstr "Ses açık"
+
+msgid "Space"
+msgstr "Boşluk"
+
+msgid "Space or K"
+msgstr "Boşluk veya K"
+
+msgid "Spacious"
+msgstr "Ferah"
+
+msgid "Speed"
+msgstr "Hız"
+
+msgid "Square"
+msgstr "Kare"
+
+msgid "Stack"
+msgstr "Yığın"
+
+msgid "Standard"
+msgstr "Standart"
+
+msgid "Star"
+msgstr "Yıldız"
+
+msgid "Start"
+msgstr "Başlat"
+
+msgid "Start a listening party"
+msgstr "Birlikte dinleme başlat"
+
+msgid "Start a station from this song"
+msgstr "Bu şarkıdan bir istasyon başlat"
+
+msgid "Start a watch party"
+msgstr "Birlikte izleme başlat"
+
+msgid "Start again"
+msgstr "Baştan başla"
+
+msgid "Start early"
+msgstr "Erken başla"
+
+msgid "Start over"
+msgstr "Baştan başla"
+
+msgid "Stop"
+msgstr "Durdur"
+
+msgid "Streaming"
+msgstr "Akış"
+
+msgid "Strong language"
+msgstr "Kaba dil"
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "Subtitle size"
+msgstr "Altyazı boyutu"
+
+msgid "Subtitles"
+msgstr "Altyazılar"
+
+msgid "Sun"
+msgstr "Güneş"
+
+msgid "Switch profile"
+msgstr "Profil değiştir"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "TV guide"
+msgstr "TV rehberi"
+
+msgid "TV mode"
+msgstr "TV modu"
+
+msgid "TV shows"
+msgstr "Diziler"
+
+msgid "Tabs"
+msgstr "Sekmeler"
+
+msgid "Tags"
+msgstr "Etiketler"
+
+msgid "Take all back"
+msgstr "Tüm izinleri geri al"
+
+msgid "Taken"
+msgstr "Çekildi"
+
+msgid "Taken back"
+msgstr "Geri alındı"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Bunun altındaki uğultuyu ve nefesi keser"
+
+msgid "Teal"
+msgstr "Camgöbeği"
+
+msgid "Technical details"
+msgstr "Teknik ayrıntılar"
+
+msgid "Testing"
+msgstr "Test (Testing)"
+
+msgid "Text"
+msgstr "Metin"
+
+msgid "That didn't work"
+msgstr "Olmadı"
+
+msgid "That didn’t work."
+msgstr "Bu işe yaramadı."
+
+msgid "That password isn't right."
+msgstr "Bu parola doğru değil."
+
+msgid "The look's own"
+msgstr "Stilin kendi teması"
+
+msgid "The low end of the music"
+msgstr "Müziğin alt frekansları"
+
+msgid "The low end of the voice"
+msgstr "Sesin alt frekansları"
+
+msgid "The parents' PIN"
+msgstr "Ebeveyn PIN'i"
+
+msgid "The sound of a room"
+msgstr "Bir odanın sesi"
+
+msgid "The top of the music"
+msgstr "Müziğin üst frekansları"
+
+msgid "Their password"
+msgstr "Parolası"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Themes"
+msgstr "Temalar"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Bu uygulama, sahibinin çalıştırdığı bir sunucuya bağlanır. O sunucudaki her şey WittyMediaServer projesine değil, sahibine aittir: proje, katkıda bulunanları ve bağlı kuruluşları bunları sağlamaz, barındırmaz, onaylamaz veya denetlemez."
+
+msgid "This device"
+msgstr "Bu cihaz"
+
+msgid "This device can't do that."
+msgstr "Bu cihaz bunu yapamıyor."
+
+msgid "This disc"
+msgstr "Bu disk"
+
+msgid "This disc has no menus"
+msgstr "Bu diskte menü yok"
+
+msgid "This list"
+msgstr "Bu liste"
+
+msgid "This page"
+msgstr "Bu sayfa"
+
+msgid "This server"
+msgstr "Bu sunucu"
+
+msgid "This song has no words"
+msgstr "Bu şarkının sözleri yok"
+
+msgid "Title"
+msgstr "Başlık"
+
+msgid "Title menu"
+msgstr "Yapım menüsü"
+
+msgid "Titles"
+msgstr "Başlıklar"
+
+msgid "Today"
+msgstr "Bugün"
+
+msgid "Top"
+msgstr "Üstte"
+
+msgid "Top menu"
+msgstr "Ana menü"
+
+msgid "Top rated"
+msgstr "En yüksek puanlılar"
+
+msgid "Track"
+msgstr "Parça"
+
+msgid "Transcoding"
+msgstr "Dönüştürülüyor"
+
+msgid "Treble"
+msgstr "Tiz"
+
+msgid "Tree"
+msgstr "Ağaç"
+
+msgid "Try again"
+msgstr "Yeniden dene"
+
+msgid "Tuning…"
+msgstr "Ayarlanıyor…"
+
+msgid "Turn it off"
+msgstr "Kapat"
+
+msgid "Turn off"
+msgstr "Kapat"
+
+msgid "Turn on"
+msgstr "Aç"
+
+msgid "Two-step sign-in"
+msgstr "İki adımlı oturum açma"
+
+msgid "Two-tone"
+msgstr "İki tonlu"
+
+msgid "Type the code from your authenticator app."
+msgstr "Kimlik doğrulayıcı uygulamanızdaki kodu yazın."
+
+msgid "Type your password."
+msgstr "Parolanızı yazın."
+
+msgid "Typewriter"
+msgstr "Daktilo"
+
+msgid "Under More"
+msgstr "Daha fazla altında"
+
+msgid "Undo"
+msgstr "Geri al"
+
+msgid "Undo changes"
+msgstr "Değişiklikleri geri al"
+
+msgid "Undo the last one"
+msgstr "Sonuncuyu geri al"
+
+msgid "Undone"
+msgstr "Geri alındı"
+
+msgid "Up"
+msgstr "Yukarı"
+
+msgid "Up next"
+msgstr "Sıradaki"
+
+msgid "Up one folder"
+msgstr "Bir klasör yukarı"
+
+msgid "Update now"
+msgstr "Şimdi güncelle"
+
+msgid "Updates"
+msgstr "Güncellemeler"
+
+msgid "Use a password instead"
+msgstr "Bunun yerine parola kullan"
+
+msgid "Use another account"
+msgstr "Başka bir hesapla oturum aç"
+
+msgid "Use it"
+msgstr "Kullan"
+
+msgid "Use this"
+msgstr "Bunu kullan"
+
+msgid "Use this folder"
+msgstr "Bu klasörü kullan"
+
+msgid "Use this gradient"
+msgstr "Bu gradyanı kullan"
+
+msgid "Version"
+msgstr "Sürüm"
+
+msgid "Video version"
+msgstr "Video sürümü"
+
+msgid "Videos"
+msgstr "Videolar"
+
+msgid "View"
+msgstr "Görünüm"
+
+msgid "Viewing settings"
+msgstr "Görüntüleme ayarları"
+
+msgid "Violence"
+msgstr "Şiddet"
+
+msgid "Visualizer"
+msgstr "Görselleştirici"
+
+msgid "Voice"
+msgstr "Ses"
+
+msgid "Voice dynamics and place"
+msgstr "Ses dinamikleri ve konumu"
+
+msgid "Voice echo and reverb"
+msgstr "Ses yankısı ve reverb"
+
+msgid "Voice tone"
+msgstr "Ses tınısı"
+
+msgid "Volume"
+msgstr "Ses düzeyi"
+
+msgid "Volume leveling"
+msgstr "Ses seviyesi dengeleme"
+
+msgid "Volume up or down"
+msgstr "Sesi aç veya kıs"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Birinin videosu takıldığında herkesi bekle"
+
+msgid "Waiting"
+msgstr "Bekliyor"
+
+msgid "Waiting for the server"
+msgstr "Sunucu bekleniyor"
+
+msgid "Warmth"
+msgstr "Sıcaklık"
+
+msgid "Watch"
+msgstr "İzle"
+
+msgid "Watch from the start"
+msgstr "Baştan izle"
+
+msgid "Watch parties"
+msgstr "İzleme partileri"
+
+msgid "Watch party"
+msgstr "Birlikte izleme"
+
+msgid "Watch the video"
+msgstr "Videoyu izle"
+
+msgid "Web address"
+msgstr "Web adresi"
+
+msgid "Welcome"
+msgstr "Hoş geldiniz"
+
+msgid "What they can do"
+msgstr "Neler yapabilirler"
+
+msgid "What they see"
+msgstr "Neler görürler"
+
+msgid "What you change there applies on this TV too."
+msgstr "Orada değiştirdikleriniz bu TV’de de geçerli olur."
+
+msgid "Where it is"
+msgstr "Nerede olduğu"
+
+msgid "Which channels"
+msgstr "Hangi kanallar"
+
+msgid "White"
+msgstr "Beyaz"
+
+msgid "Who sees it"
+msgstr "Kim görür"
+
+msgid "Who's watching?"
+msgstr "Kim izliyor?"
+
+msgid "Words"
+msgstr "Yazı"
+
+msgid "Words on the accent"
+msgstr "Vurgu üzerindeki sözcükler"
+
+msgid "Working…"
+msgstr "Çalışıyor…"
+
+msgid "Year"
+msgstr "Yıl"
+
+msgid "Yellow"
+msgstr "Sarı"
+
+msgid "Yes"
+msgstr "Evet"
+
+msgid "You"
+msgstr "Siz"
+
+msgid "Your device"
+msgstr "Cihazınız"
+
+msgid "Your devices"
+msgstr "Cihazlarınız"
+
+msgid "Your links"
+msgstr "Bağlantılarınız"
+
+msgid "Your own"
+msgstr "Sizinki"
+
+msgid "Your own badge is one or two characters."
+msgstr "Kendi rozetiniz bir veya iki karakterdir."
+
+msgid "Your own settings"
+msgstr "Kendi ayarlarınız"
+
+msgid "Your password"
+msgstr "Parolanız"
+
+msgid "Zoom"
+msgstr "Yakınlaştır"

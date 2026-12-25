@@ -79,6 +79,7 @@ pub use games::GameNow;
 mod keeping;
 mod arranging;
 mod listening;
+mod language;
 mod livetv;
 mod modules;
 mod homing;
@@ -352,6 +353,8 @@ enum Up {
 }
 
 enum Screen {
+    /// The choice of language.
+    Language(Box<language::Choosing>),
     Connect {
         problem: Option<String>,
         busy: bool,
@@ -906,6 +909,8 @@ pub struct Client {
     /// Whether it was found out, since the sign-in, if there is a look and theme to ask for.
     newcomer_checked: bool,
     /// What there is to choose from, for somebody new, until Home is on the screen.
+    /// The page under the globe is being drawn.
+    globing: bool,
     welcome: Option<Box<crate::looks::Appearance>>,
     /// The list of keys is over the screen.
     keys_sheet: bool,
@@ -1160,6 +1165,7 @@ impl Client {
             letters_new: false,
             frame_stale: false,
             newcomer_checked: false,
+            globing: false,
             welcome: None,
             keys_sheet: false,
             frame_form: None,
@@ -1260,8 +1266,12 @@ impl Client {
                 None => self.choose_server(),
             }
         } else if self.address.is_empty() && self.name.is_empty() {
-            // A new install starts where servers are found and chosen.
-            self.choose_server();
+            // A new install asks for the language, then starts where servers are found and chosen.
+            if self.asks_language() {
+                self.screen = Screen::Language(Box::default());
+            } else {
+                self.choose_server();
+            }
         }
     }
 
@@ -2320,6 +2330,9 @@ impl Client {
         }
         if self.sure_back() {
             return true;
+        }
+        if matches!(self.screen, Screen::Language(_)) {
+            return self.language_back();
         }
         // Escape, or Back, puts the offer to carry on away, as its Not now does.
         if matches!(self.screen, Screen::Page) && self.bar_nodes.contains(&NodeId::of(BAR_DISMISS)) {
@@ -4282,6 +4295,9 @@ impl App for Client {
     }
 
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        if let Some(scene) = self.globed(viewport, before, text) {
+            return scene;
+        }
         // What this device says about comfort wins over what the system does.
         let adjusted = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
         let viewport = &adjusted;
@@ -4474,6 +4490,7 @@ impl App for Client {
                     screens::secret(viewport, theme, text, &ask)
                 })
             }
+            Screen::Language(_) => self.language_scene(viewport, before, text),
             Screen::Pair(_) => self.pair_scene(viewport, before, text),
             Screen::Code { .. } => self.code_scene(viewport, before, text),
             Screen::Servers(choosing) => {
@@ -5291,6 +5308,8 @@ impl App for Client {
             Event::Erase(field) if self.typed_in_credits(field, None) => {}
             Event::Type(field, words) if self.typed_in_find(field, Some(&words)) => {}
             Event::Erase(field) if self.typed_in_find(field, None) => {}
+            Event::Type(field, words) if self.language_typing(field, Some(&words)) => {}
+            Event::Erase(field) if self.language_typing(field, None) => {}
             Event::Type(field, words) if self.connect_typing(field, Some(&words)) => {}
             Event::Erase(field) if self.connect_typing(field, None) => {}
             Event::Type(field, words) if self.party_typed(field, Some(&words)) => {}
@@ -5374,6 +5393,7 @@ impl App for Client {
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Sure(_) | Screen::Connect { .. } => true,
             Screen::Servers(_) => self.api.is_some() || self.connect.is_over(),
+            Screen::Language(ref choosing) => choosing.goes_back(),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
             | Screen::Settings(_)
@@ -5790,6 +5810,7 @@ impl Client {
                 }
             }
             Action::App(CLOSE) => drop(self.back()),
+            Action::App(name) if name.starts_with("language/") => self.language_pressed(name, ask),
             Action::App(SHEET) => {}
             Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
             Action::App(name) if name.starts_with(CHOOSE) => {

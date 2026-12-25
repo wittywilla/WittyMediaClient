@@ -8,6 +8,8 @@ use witty_scene::{
 };
 use witty_shell::Viewport;
 
+use crate::words::said;
+
 use super::{
     AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, Field, Form, LEGAL, MOST_SERVERS, OPEN_FILE, PAIR, Reach,
     SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching,
@@ -161,7 +163,7 @@ struct Press<'a> {
 
 impl<'a> Press<'a> {
     fn new(key: &'static str, title: &'a str, note: Option<&'a str>) -> Self {
-        Self { key, title, note, kind: Kind::Other, works: true }
+        Self { key, title: said(title), note: note.map(said), kind: Kind::Other, works: true }
     }
 }
 
@@ -431,6 +433,7 @@ impl Page<'_> {
 
     /// The heading of a column, with a rule to either side of it where there is room.
     fn section(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, (x, y, width): (f32, f32, f32)) -> f32 {
+        let words = said(words);
         let (theme, size) = (self.theme, self.size);
         let style = TextStyle::new(size * 0.9, theme.text_secondary).bold().centered().lines(2);
         let wide = text.measure(words, &style, 10_000.0).width;
@@ -449,7 +452,8 @@ impl Page<'_> {
     /// A line of help, or of what is going on, in a column.
     fn note(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, role: Role, at: (f32, f32, f32)) -> f32 {
         let style = TextStyle::new(small_print(self.size, 0.875), self.theme.text_secondary).centered().lines(8);
-        self.words(scene, text, (&format!("note/{words}"), words, role), style, at) + self.size * 0.5
+        let key = format!("note/{words}");
+        self.words(scene, text, (&key, said(words), role), style, at) + self.size * 0.5
     }
 
     /// The app's mark and then its name, with "Media" in the accent, in the middle. Returns where they end.
@@ -528,6 +532,7 @@ impl Page<'_> {
         (x, y, width): (f32, f32, f32),
     ) -> f32 {
         let (theme, size) = (self.theme, self.size);
+        let (title, lead) = (said(title), said(lead));
         let style = TextStyle::new(size * 1.6, theme.text).bold().centered().lines(3);
         let y = self.words(scene, text, ("title", title, Role::Heading), style, (x, y, width)) + size * 0.25;
         let style = TextStyle::new(size, theme.text_secondary).centered().lines(10);
@@ -1194,7 +1199,7 @@ pub(crate) fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let node = scene.push(key, rect, None, paint);
     node.focus = Some(Focus { order: 0, group: None });
     node.action = works.then_some(Action::App(key));
-    node.access = Some(Access::new(Role::Button, "Back"));
+    node.access = Some(Access::new(Role::Button, said("Back")));
     let side = size * 1.2;
     // The chevron of the server rows, turned round.
     let arrow = Rect::new(rect.x + size * 0.7, rect.y + (rect.h - side) / 2.0, side, side);
@@ -1202,7 +1207,7 @@ pub(crate) fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     scene.push(&format!("{key}/arrow"), arrow, None, paint);
     let inside = Rect::new(arrow.right() + size * 0.2, rect.y + (rect.h - size * 1.3) / 2.0, size * 3.2, size * 1.3);
     let style = TextStyle::new(size, theme.text).bold();
-    scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: "Back".into(), style });
+    scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: said("Back").into(), style });
 }
 
 #[cfg(test)]

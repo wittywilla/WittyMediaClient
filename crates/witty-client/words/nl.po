@@ -1,0 +1,2067 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Een poort is een getal van 1 tot 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Een tweede, iets latere stem, voor een vollere klank"
+
+msgid "About"
+msgstr "Over"
+
+msgid "Above the timeline"
+msgstr "Boven de tijdlijn"
+
+msgid "Accent, pointed at"
+msgstr "Accent, aangewezen"
+
+msgid "Accept"
+msgstr "Accepteren"
+
+msgid "Activity"
+msgstr "Activiteit"
+
+msgid "Activity settings"
+msgstr "Activiteitsinstellingen"
+
+msgid "Add"
+msgstr "Toevoegen"
+
+msgid "Add a line"
+msgstr "Een regel toevoegen"
+
+msgid "Add a profile"
+msgstr "Een profiel toevoegen"
+
+msgid "Add one"
+msgstr "Een toevoegen"
+
+msgid "Add to Watch later"
+msgstr "Toevoegen aan Later kijken"
+
+msgid "Add to a playlist"
+msgstr "Aan een afspeellijst toevoegen"
+
+msgid "Add to favorites"
+msgstr "Aan favorieten toevoegen"
+
+msgid "Added"
+msgstr "Toegevoegd"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Past zich aan je verbinding en instellingen aan"
+
+msgid "Administrator"
+msgstr "Beheerder"
+
+msgid "Adult"
+msgstr "Volwassene"
+
+msgid "Advanced"
+msgstr "Geavanceerd"
+
+msgid "Advanced…"
+msgstr "Geavanceerd…"
+
+msgid "After this song"
+msgstr "Na dit nummer"
+
+msgid "Air"
+msgstr "Lucht"
+
+msgid "Album art"
+msgstr "Albumhoes"
+
+msgid "All"
+msgstr "Alles"
+
+msgid "All channels"
+msgstr "Alle zenders"
+
+msgid "All of them"
+msgstr "Allemaal"
+
+msgid "Always allow"
+msgstr "Altijd toestaan"
+
+msgid "Always on"
+msgstr "Altijd aan"
+
+msgid "Angle"
+msgstr "Camerahoek"
+
+msgid "Arrange the menu"
+msgstr "Menu indelen"
+
+msgid "Artist"
+msgstr "Artiest"
+
+msgid "As recorded"
+msgstr "Zoals opgenomen"
+
+msgid "Ask a parent"
+msgstr "Vraag het een ouder"
+
+msgid "At home"
+msgstr "Thuis"
+
+msgid "At the end"
+msgstr "Aan het eind"
+
+msgid "Audio & language"
+msgstr "Audio & taal"
+
+msgid "Audio and language"
+msgstr "Audio en taal"
+
+msgid "Audio description"
+msgstr "Audiodescriptie"
+
+msgid "Audiobooks"
+msgstr "Luisterboeken"
+
+msgid "Auto"
+msgstr "Automatisch"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Away"
+msgstr "Afwezig"
+
+msgid "Away from home"
+msgstr "Buitenshuis"
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Back 10 seconds"
+msgstr "10 seconden terug"
+
+msgid "Back 15 seconds"
+msgstr "15 seconden terug"
+
+msgid "Back to home"
+msgstr "Terug naar start"
+
+msgid "Back to library"
+msgstr "Terug naar bibliotheek"
+
+msgid "Back to live"
+msgstr "Terug naar live"
+
+msgid "Back to the guide"
+msgstr "Terug naar de gids"
+
+msgid "Background"
+msgstr "Achtergrond"
+
+msgid "Balanced"
+msgstr "Gebalanceerd"
+
+msgid "Bars"
+msgstr "Balken"
+
+msgid "Bass"
+msgstr "Bas"
+
+msgid "Behind the player"
+msgstr "Achter de speler"
+
+msgid "Below the timeline"
+msgstr "Onder de tijdlijn"
+
+msgid "Black"
+msgstr "Zwart"
+
+msgid "Blue"
+msgstr "Blauw"
+
+msgid "Bolt"
+msgstr "Bliksem"
+
+msgid "Book"
+msgstr "Boek"
+
+msgid "Bookmarks"
+msgstr "Bladwijzers"
+
+msgid "Books"
+msgstr "Boeken"
+
+msgid "Brightness and breath on top"
+msgstr "Helderheid en adem bovenin"
+
+msgid "Brings the words forward"
+msgstr "Haalt de woorden naar voren"
+
+msgid "Button"
+msgstr "Knop"
+
+msgid "Buttons"
+msgstr "Knoppen"
+
+msgid "Can't reach the server"
+msgstr "Kan de server niet bereiken"
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Canceled"
+msgstr "Geannuleerd"
+
+msgid "Canvas video"
+msgstr "Canvasvideo"
+
+msgid "Can’t reach the server"
+msgstr "Kan de server niet bereiken"
+
+msgid "Card"
+msgstr "Kaart"
+
+msgid "Cards and fields"
+msgstr "Kaarten en velden"
+
+msgid "Cassette"
+msgstr "Cassettebandje"
+
+msgid "Center"
+msgstr "Midden"
+
+msgid "Change"
+msgstr "Wijzigen"
+
+msgid "Change password"
+msgstr "Wachtwoord wijzigen"
+
+msgid "Change server"
+msgstr "Server wisselen"
+
+msgid "Change the port"
+msgstr "De poort wijzigen"
+
+msgid "Channel"
+msgstr "Zender"
+
+msgid "Channel down"
+msgstr "Zender omlaag"
+
+msgid "Channel up"
+msgstr "Zender omhoog"
+
+msgid "Channels"
+msgstr "Zenders"
+
+msgid "Chapter marks"
+msgstr "Hoofdstukmarkeringen"
+
+msgid "Chapters"
+msgstr "Hoofdstukken"
+
+msgid "Check"
+msgstr "Controleren"
+
+msgid "Check again"
+msgstr "Opnieuw controleren"
+
+msgid "Check now"
+msgstr "Nu controleren"
+
+msgid "Checking"
+msgstr "Controleren"
+
+msgid "Checking…"
+msgstr "Controleren…"
+
+msgid "Choices"
+msgstr "Keuzes"
+
+msgid "Choose"
+msgstr "Kiezen"
+
+msgid "Choose a file"
+msgstr "Een bestand kiezen"
+
+msgid "Choose a layout"
+msgstr "Kies een indeling"
+
+msgid "Choose subtitles"
+msgstr "Ondertitels kiezen"
+
+msgid "Choose your language"
+msgstr "Kies je taal"
+
+msgid "Circle"
+msgstr "Cirkel"
+
+msgid "Classic"
+msgstr "Klassiek"
+
+msgid "Clear"
+msgstr "Wissen"
+
+msgid "Clear the search"
+msgstr "De zoekopdracht wissen"
+
+msgid "Clear what's to come"
+msgstr "Wat nog komt wissen"
+
+msgid "Close"
+msgstr "Sluiten"
+
+msgid "Close a window, or shrink the player"
+msgstr "Een venster sluiten of de speler verkleinen"
+
+msgid "Close quality"
+msgstr "Kwaliteit sluiten"
+
+msgid "Collections"
+msgstr "Collecties"
+
+msgid "Color"
+msgstr "Kleur"
+
+msgid "Colors"
+msgstr "Kleuren"
+
+msgid "Comfortable"
+msgstr "Ruim"
+
+msgid "Comments"
+msgstr "Reacties"
+
+msgid "Compression"
+msgstr "Compressie"
+
+msgid "Confirm"
+msgstr "Bevestigen"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "Connect a device"
+msgstr "Een apparaat verbinden"
+
+msgid "Connected"
+msgstr "Verbonden"
+
+msgid "Connected through a relay"
+msgstr "Verbonden via een relay"
+
+msgid "Connecting…"
+msgstr "Verbinden…"
+
+msgid "Content filters"
+msgstr "Inhoudsfilters"
+
+msgid "Continue"
+msgstr "Doorgaan"
+
+msgid "Control"
+msgstr "Bediening"
+
+msgid "Controls"
+msgstr "Bediening"
+
+msgid "Copied"
+msgstr "Gekopieerd"
+
+msgid "Copies for your devices"
+msgstr "Kopieën voor je apparaten"
+
+msgid "Copy"
+msgstr "Kopiëren"
+
+msgid "Copy details"
+msgstr "Details kopiëren"
+
+msgid "Copy the code"
+msgstr "Code kopiëren"
+
+msgid "Corners"
+msgstr "Hoeken"
+
+msgid "Cover"
+msgstr "Hoes"
+
+msgid "Covers"
+msgstr "Hoezen"
+
+msgid "Crash report"
+msgstr "Crashrapport"
+
+msgid "Crash reports"
+msgstr "Crashrapporten"
+
+msgid "Crossfade"
+msgstr "Overvloeien"
+
+msgid "Crown"
+msgstr "Kroon"
+
+msgid "Current password"
+msgstr "Huidig wachtwoord"
+
+msgid "Customize"
+msgstr "Aanpassen"
+
+msgid "Customize this page"
+msgstr "Deze pagina aanpassen"
+
+msgid "Dark"
+msgstr "Donker"
+
+msgid "Decline"
+msgstr "Weigeren"
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "Delete it"
+msgstr "Verwijderen"
+
+msgid "Details of what’s playing"
+msgstr "Details van wat er speelt"
+
+msgid "Device"
+msgstr "Apparaat"
+
+msgid "Diamond"
+msgstr "Diamant"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Dempt de muziek waar stemmen zitten, zodat de stem erdoor komt"
+
+msgid "Direct play"
+msgstr "Direct afspelen"
+
+msgid "Disc menu"
+msgstr "Discmenu"
+
+msgid "Disc remote"
+msgstr "Disc-afstandsbediening"
+
+msgid "Discrimination"
+msgstr "Discriminatie"
+
+msgid "Dismiss"
+msgstr "Sluiten"
+
+msgid "Documents"
+msgstr "Documenten"
+
+msgid "Done"
+msgstr "Klaar"
+
+msgid "Doubling"
+msgstr "Verdubbeling"
+
+msgid "Down"
+msgstr "Omlaag"
+
+msgid "Download"
+msgstr "Downloaden"
+
+msgid "Drift"
+msgstr "Drijven"
+
+msgid "Each song the same"
+msgstr "Elk nummer gelijk"
+
+msgid "Earlier"
+msgstr "Eerder"
+
+msgid "Echo repeats"
+msgstr "Echoherhalingen"
+
+msgid "Echo time"
+msgstr "Echotijd"
+
+msgid "Edit"
+msgstr "Bewerken"
+
+msgid "Eject"
+msgstr "Uitwerpen"
+
+msgid "Empty"
+msgstr "Leeg"
+
+msgid "End party"
+msgstr "Party beëindigen"
+
+msgid "End party for everyone"
+msgstr "Party voor iedereen beëindigen"
+
+msgid "English"
+msgstr "Engels"
+
+msgid "Episode"
+msgstr "Aflevering"
+
+msgid "Errors"
+msgstr "Fouten"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Maakt harde en zachte regels gelijkmatiger"
+
+msgid "Every library"
+msgstr "Elke bibliotheek"
+
+msgid "Everyone"
+msgstr "Iedereen"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Iedereen kan afspelen, pauzeren en spoelen"
+
+msgid "Everything"
+msgstr "Alles"
+
+msgid "Everything else"
+msgstr "Al het andere"
+
+msgid "Failed"
+msgstr "Mislukt"
+
+msgid "Favorite"
+msgstr "Favoriet"
+
+msgid "Favorites"
+msgstr "Favorieten"
+
+msgid "Female vocal, high"
+msgstr "Vrouwenstem, hoog"
+
+msgid "Female vocal, low"
+msgstr "Vrouwenstem, laag"
+
+msgid "Female vocal, medium"
+msgstr "Vrouwenstem, middel"
+
+msgid "File"
+msgstr "Bestand"
+
+msgid "Files"
+msgstr "Bestanden"
+
+msgid "Fill the screen"
+msgstr "Scherm vullen"
+
+msgid "Find"
+msgstr "Zoeken"
+
+msgid "Fit"
+msgstr "Passend"
+
+msgid "Flashing lights"
+msgstr "Flitsende lichten"
+
+msgid "Floating"
+msgstr "Zwevend"
+
+msgid "Flower"
+msgstr "Bloem"
+
+msgid "Folder"
+msgstr "Map"
+
+msgid "Folders"
+msgstr "Mappen"
+
+msgid "Follow along"
+msgstr "Meelezen"
+
+msgid "Follow the server"
+msgstr "De server volgen"
+
+msgid "Follows the theme"
+msgstr "Volgt het thema"
+
+msgid "For everyone"
+msgstr "Voor iedereen"
+
+msgid "Forced"
+msgstr "Geforceerd"
+
+msgid "Forgotten password?"
+msgstr "Wachtwoord vergeten?"
+
+msgid "Forward 30 seconds"
+msgstr "30 seconden vooruit"
+
+msgid "Frame"
+msgstr "Beeld"
+
+msgid "Free to choose"
+msgstr "Vrij te kiezen"
+
+msgid "Frightening scenes"
+msgstr "Enge scènes"
+
+msgid "From"
+msgstr "Van"
+
+msgid "From a small room to a hall"
+msgstr "Van een kleine kamer tot een zaal"
+
+msgid "From the start"
+msgstr "Vanaf het begin"
+
+msgid "Full guide"
+msgstr "Volledige gids"
+
+msgid "Full quality"
+msgstr "Volledige kwaliteit"
+
+msgid "Full screen"
+msgstr "Volledig scherm"
+
+msgid "Fullscreen"
+msgstr "Volledig scherm"
+
+msgid "Genres and tags"
+msgstr "Genres en tags"
+
+msgid "Get a new code"
+msgstr "Nieuwe code ophalen"
+
+msgid "Go back in"
+msgstr "Weer naar binnen"
+
+msgid "Go to album"
+msgstr "Naar album"
+
+msgid "Go to artist"
+msgstr "Naar artiest"
+
+msgid "Green"
+msgstr "Groen"
+
+msgid "Grid"
+msgstr "Raster"
+
+msgid "Guest"
+msgstr "Gast"
+
+msgid "Guide"
+msgstr "Gids"
+
+msgid "Heart"
+msgstr "Hart"
+
+msgid "Hidden"
+msgstr "Verborgen"
+
+msgid "Hide"
+msgstr "Verbergen"
+
+msgid "Hide controls after"
+msgstr "Bediening verbergen na"
+
+msgid "Hide the controls after"
+msgstr "De bediening verbergen na"
+
+msgid "Hints"
+msgstr "Tips"
+
+msgid "History"
+msgstr "Geschiedenis"
+
+msgid "Hold OK"
+msgstr "OK ingedrukt houden"
+
+msgid "Home"
+msgstr "Start"
+
+msgid "Home and End"
+msgstr "Home en End"
+
+msgid "How"
+msgstr "Hoe"
+
+msgid "How it looks"
+msgstr "Hoe het eruitziet"
+
+msgid "How long before it comes back"
+msgstr "Hoe lang voordat het terugkomt"
+
+msgid "How loud the echo is"
+msgstr "Hoe hard de echo is"
+
+msgid "How much each echo echoes again"
+msgstr "Hoeveel elke echo opnieuw echoot"
+
+msgid "How this is playing"
+msgstr "Zo wordt dit afgespeeld"
+
+msgid "How to update"
+msgstr "Zo werk je bij"
+
+msgid "Huge"
+msgstr "Enorm"
+
+msgid "I've saved them"
+msgstr "Ik heb ze bewaard"
+
+msgid "Import"
+msgstr "Importeren"
+
+msgid "In the menu"
+msgstr "In het menu"
+
+msgid "In the middle"
+msgstr "In het midden"
+
+msgid "Initials"
+msgstr "Initialen"
+
+msgid "Invite"
+msgstr "Uitnodigen"
+
+msgid "Invite someone"
+msgstr "Iemand uitnodigen"
+
+msgid "Invited"
+msgstr "Uitgenodigd"
+
+msgid "Japanese"
+msgstr "Japans"
+
+msgid "Join"
+msgstr "Meedoen"
+
+msgid "Join with a code"
+msgstr "Deelnemen met een code"
+
+msgid "Just now"
+msgstr "Zojuist"
+
+msgid "Keep it"
+msgstr "Bewaren"
+
+msgid "Keep watching"
+msgstr "Blijf kijken"
+
+msgid "Key"
+msgstr "Sleutel"
+
+msgid "Keyboard"
+msgstr "Toetsenbord"
+
+msgid "Keyboard shortcuts"
+msgstr "Sneltoetsen"
+
+msgid "Keys"
+msgstr "Toetsen"
+
+msgid "Kids"
+msgstr "Kinderen"
+
+msgid "Kids profiles"
+msgstr "Kinderprofielen"
+
+msgid "Kind of profile"
+msgstr "Soort profiel"
+
+msgid "LOADING"
+msgstr "LADEN"
+
+msgid "Language"
+msgstr "Taal"
+
+msgid "Large"
+msgstr "Groot"
+
+msgid "Larger"
+msgstr "Groter"
+
+msgid "Larger preview"
+msgstr "Groter voorbeeld"
+
+msgid "Last channel"
+msgstr "Vorige zender"
+
+msgid "Layout"
+msgstr "Indeling"
+
+msgid "Leave"
+msgstr "Verlaten"
+
+msgid "Leave TV mode"
+msgstr "Tv-modus verlaten"
+
+msgid "Leave full screen"
+msgstr "Volledig scherm verlaten"
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Left or right of center"
+msgstr "Links of rechts van het midden"
+
+msgid "Legal notice"
+msgstr "Juridische kennisgeving"
+
+msgid "Less"
+msgstr "Minder"
+
+msgid "Let other devices play here"
+msgstr "Andere apparaten hier laten afspelen"
+
+msgid "Libraries"
+msgstr "Bibliotheken"
+
+msgid "Library"
+msgstr "Bibliotheek"
+
+msgid "Library health"
+msgstr "Gezondheid van de bibliotheek"
+
+msgid "Light"
+msgstr "Licht"
+
+msgid "Like"
+msgstr "Leuk"
+
+msgid "Liked"
+msgstr "Leuk gevonden"
+
+msgid "Limits"
+msgstr "Limieten"
+
+msgid "List"
+msgstr "Lijst"
+
+msgid "Listening"
+msgstr "Luisteren"
+
+msgid "Live TV"
+msgstr "Live-tv"
+
+msgid "Load state"
+msgstr "Stand laden"
+
+msgid "Loading"
+msgstr "Laden"
+
+msgid "Loading…"
+msgstr "Laden…"
+
+msgid "Look"
+msgstr "Stijl"
+
+msgid "Looking for the words…"
+msgstr "Tekst zoeken…"
+
+msgid "Looking…"
+msgstr "Zoeken…"
+
+msgid "Low cut"
+msgstr "Laag afsnijden"
+
+msgid "Low vocal, high"
+msgstr "Lage stem, hoog"
+
+msgid "Low vocal, low"
+msgstr "Lage stem, laag"
+
+msgid "Low vocal, medium"
+msgstr "Lage stem, middel"
+
+msgid "Lyrics"
+msgstr "Songtekst"
+
+msgid "Lyrics and karaoke"
+msgstr "Songteksten en karaoke"
+
+msgid "Made for you"
+msgstr "Voor jou gemaakt"
+
+msgid "Main"
+msgstr "Hoofdmenu"
+
+msgid "Make a link"
+msgstr "Link maken"
+
+msgid "Make host"
+msgstr "Host maken"
+
+msgid "Mark as not watched"
+msgstr "Markeren als niet bekeken"
+
+msgid "Mark as watched"
+msgstr "Markeren als bekeken"
+
+msgid "May"
+msgstr "mei"
+
+msgid "Medium"
+msgstr "Middel"
+
+msgid "Menus and panels"
+msgstr "Menu's en panelen"
+
+msgid "Messages"
+msgstr "Berichten"
+
+msgid "Mid-range vocal, high"
+msgstr "Middenstem, hoog"
+
+msgid "Mid-range vocal, low"
+msgstr "Middenstem, laag"
+
+msgid "Mid-range vocal, medium"
+msgstr "Middenstem, middel"
+
+msgid "Mini guide"
+msgstr "Minigids"
+
+msgid "Mini player"
+msgstr "Minispeler"
+
+msgid "Module protection"
+msgstr "Modulebescherming"
+
+msgid "Moon"
+msgstr "Maan"
+
+msgid "More"
+msgstr "Meer"
+
+msgid "More info"
+msgstr "Meer info"
+
+msgid "Most played"
+msgstr "Meest afgespeeld"
+
+msgid "Move here"
+msgstr "Hierheen halen"
+
+msgid "Move it"
+msgstr "Verplaatsen"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Films"
+
+msgid "Music"
+msgstr "Muziek"
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Mute or unmute"
+msgstr "Dempen of geluid aan"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "Name (optional)"
+msgstr "Naam (optioneel)"
+
+msgid "Name and logo"
+msgstr "Naam en logo"
+
+msgid "Name and username"
+msgstr "Naam en gebruikersnaam"
+
+msgid "Name to sign in with"
+msgstr "Naam om mee in te loggen"
+
+msgid "Needs a look"
+msgstr "Moet worden bekeken"
+
+msgid "Network"
+msgstr "Netwerk"
+
+msgid "Never"
+msgstr "Nooit"
+
+msgid "New"
+msgstr "Nieuw"
+
+msgid "New album"
+msgstr "Nieuw album"
+
+msgid "New here"
+msgstr "Nieuw hier"
+
+msgid "New password"
+msgstr "Nieuw wachtwoord"
+
+msgid "New playlist"
+msgstr "Nieuwe afspeellijst"
+
+msgid "New sign-ins"
+msgstr "Nieuwe aanmeldingen"
+
+msgid "New titles"
+msgstr "Nieuwe titels"
+
+msgid "Next"
+msgstr "Volgende"
+
+msgid "Next channel"
+msgstr "Volgende zender"
+
+msgid "Next chapter"
+msgstr "Volgend hoofdstuk"
+
+msgid "Next episode"
+msgstr "Volgende aflevering"
+
+msgid "Next line"
+msgstr "Volgende regel"
+
+msgid "No"
+msgstr "Nee"
+
+msgid "No age limit"
+msgstr "Geen leeftijdsgrens"
+
+msgid "No language found"
+msgstr "Geen taal gevonden"
+
+msgid "No limit"
+msgstr "Geen limiet"
+
+msgid "None"
+msgstr "Geen"
+
+msgid "Normal"
+msgstr "Normaal"
+
+msgid "Not before"
+msgstr "Niet vóór"
+
+msgid "Not connected"
+msgstr "Niet verbonden"
+
+msgid "Not known"
+msgstr "Onbekend"
+
+msgid "Not now"
+msgstr "Niet nu"
+
+msgid "Not set"
+msgstr "Niet ingesteld"
+
+msgid "Note"
+msgstr "Opmerking"
+
+msgid "Notes"
+msgstr "Notities"
+
+msgid "Nothing"
+msgstr "Niets"
+
+msgid "Nothing is playing there."
+msgstr "Daar speelt niets."
+
+msgid "Nothing playing"
+msgstr "Er speelt niets"
+
+msgid "Notifications"
+msgstr "Meldingen"
+
+msgid "Now"
+msgstr "Nu"
+
+msgid "Now playing"
+msgstr "Speelt nu"
+
+msgid "Nudity"
+msgstr "Naakt"
+
+msgid "Numbers"
+msgstr "Getallen"
+
+msgid "Off"
+msgstr "Uit"
+
+msgid "On"
+msgstr "Aan"
+
+msgid "On a computer"
+msgstr "Op een computer"
+
+msgid "On this device"
+msgstr "Op dit apparaat"
+
+msgid "Only the host controls this watch party."
+msgstr "Alleen de host bedient deze kijkparty."
+
+msgid "Open"
+msgstr "Openen"
+
+msgid "Open settings"
+msgstr "Instellingen openen"
+
+msgid "Options"
+msgstr "Opties"
+
+msgid "Orange"
+msgstr "Oranje"
+
+msgid "Order"
+msgstr "Volgorde"
+
+msgid "Original"
+msgstr "Origineel"
+
+msgid "Other languages"
+msgstr "Andere talen"
+
+msgid "Other versions"
+msgstr "Andere versies"
+
+msgid "Other ways to sign in"
+msgstr "Andere manieren om in te loggen"
+
+msgid "Outline"
+msgstr "Omtrek"
+
+msgid "Over-under"
+msgstr "Boven-onder"
+
+msgid "Overall level"
+msgstr "Totaal niveau"
+
+msgid "Page"
+msgstr "Pagina"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up en Page Down"
+
+msgid "Pages"
+msgstr "Pagina’s"
+
+msgid "Pan"
+msgstr "Panning"
+
+msgid "Paper"
+msgstr "Papier"
+
+msgid "Parents' PIN"
+msgstr "Ouderpincode"
+
+msgid "Part skipped"
+msgstr "Deel overgeslagen"
+
+msgid "Password"
+msgstr "Wachtwoord"
+
+msgid "Pause"
+msgstr "Pauzeren"
+
+msgid "Paused"
+msgstr "Gepauzeerd"
+
+msgid "Paw"
+msgstr "Poot"
+
+msgid "People"
+msgstr "Mensen"
+
+msgid "People and parental limits"
+msgstr "Personen en ouderlijk toezicht"
+
+msgid "Person"
+msgstr "Persoon"
+
+msgid "Phone"
+msgstr "Telefoon"
+
+msgid "Photo"
+msgstr "Foto"
+
+msgid "Photos"
+msgstr "Foto’s"
+
+msgid "Picture"
+msgstr "Beeld"
+
+msgid "Picture in picture"
+msgstr "Beeld-in-beeld"
+
+msgid "Picture quality"
+msgstr "Beeldkwaliteit"
+
+msgid "Pictures"
+msgstr "Afbeeldingen"
+
+msgid "Pin"
+msgstr "Vastzetten"
+
+msgid "Pink"
+msgstr "Roze"
+
+msgid "Place"
+msgstr "Plaats"
+
+msgid "Plain"
+msgstr "Eenvoudig"
+
+msgid "Planet"
+msgstr "Planeet"
+
+msgid "Play"
+msgstr "Afspelen"
+
+msgid "Play from the start"
+msgstr "Vanaf het begin afspelen"
+
+msgid "Play here"
+msgstr "Hier afspelen"
+
+msgid "Play movie"
+msgstr "Film afspelen"
+
+msgid "Play now"
+msgstr "Nu afspelen"
+
+msgid "Play on another device"
+msgstr "Afspelen op een ander apparaat"
+
+msgid "Play on…"
+msgstr "Afspelen op…"
+
+msgid "Play or pause"
+msgstr "Afspelen of pauzeren"
+
+msgid "Play the song"
+msgstr "Het nummer afspelen"
+
+msgid "Play this album"
+msgstr "Dit album afspelen"
+
+msgid "Playback speed"
+msgstr "Afspeelsnelheid"
+
+msgid "Player"
+msgstr "Speler"
+
+msgid "Playing"
+msgstr "Speelt"
+
+msgid "Playing now"
+msgstr "Nu aan het spelen"
+
+msgid "Playing on other devices"
+msgstr "Afspelen op andere apparaten"
+
+msgid "Playing on this device"
+msgstr "Wordt afgespeeld op dit apparaat"
+
+msgid "Playing something"
+msgstr "Speelt iets af"
+
+msgid "Position"
+msgstr "Positie"
+
+msgid "Presets"
+msgstr "Voorinstellingen"
+
+msgid "Prev"
+msgstr "Vorige"
+
+msgid "Preview"
+msgstr "Voorbeeld"
+
+msgid "Previous"
+msgstr "Vorige"
+
+msgid "Previous chapter"
+msgstr "Vorig hoofdstuk"
+
+msgid "Previous line"
+msgstr "Vorige regel"
+
+msgid "Purple"
+msgstr "Paars"
+
+msgid "Put back"
+msgstr "Terugzetten"
+
+msgid "Put it back"
+msgstr "Terugzetten"
+
+msgid "Quality"
+msgstr "Kwaliteit"
+
+msgid "Quality: picture size and data"
+msgstr "Kwaliteit: beeldformaat en datagebruik"
+
+msgid "Queue"
+msgstr "Wachtrij"
+
+msgid "Quick version"
+msgstr "Snelle versie"
+
+msgid "Range"
+msgstr "Bereik"
+
+msgid "Reaching your server away from home"
+msgstr "Je server bereiken buitenshuis"
+
+msgid "Read"
+msgstr "Lezen"
+
+msgid "Reader"
+msgstr "Lezer"
+
+msgid "Reading the file…"
+msgstr "Bestand lezen…"
+
+msgid "Ready"
+msgstr "Klaar"
+
+msgid "Recap"
+msgstr "Terugblik"
+
+msgid "Recently played"
+msgstr "Recent afgespeeld"
+
+msgid "Recommended"
+msgstr "Aanbevolen"
+
+msgid "Reconnecting…"
+msgstr "Opnieuw verbinden…"
+
+msgid "Record"
+msgstr "Opnemen"
+
+msgid "Record every airing"
+msgstr "Elke uitzending opnemen"
+
+msgid "Record in its sleeve"
+msgstr "Plaat in de hoes"
+
+msgid "Record player"
+msgstr "Platenspeler"
+
+msgid "Recording"
+msgstr "Opname"
+
+msgid "Recordings"
+msgstr "Opnames"
+
+msgid "Red"
+msgstr "Rood"
+
+msgid "Redo"
+msgstr "Opnieuw"
+
+msgid "Refresh"
+msgstr "Vernieuwen"
+
+msgid "Refuse"
+msgstr "Weigeren"
+
+msgid "Remote"
+msgstr "Afstandsbediening"
+
+msgid "Remote style"
+msgstr "Stijl van afstandsbediening"
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Remove it"
+msgstr "Verwijderen"
+
+msgid "Remove the logo"
+msgstr "Logo verwijderen"
+
+msgid "Removed"
+msgstr "Verwijderd"
+
+msgid "Rename"
+msgstr "Naam wijzigen"
+
+msgid "Repeat"
+msgstr "Herhalen"
+
+msgid "Replace"
+msgstr "Vervangen"
+
+msgid "Report"
+msgstr "Rapport"
+
+msgid "Reset"
+msgstr "Herstellen"
+
+msgid "Restart"
+msgstr "Herstarten"
+
+msgid "Restart now"
+msgstr "Nu opnieuw starten"
+
+msgid "Results"
+msgstr "Resultaten"
+
+msgid "Resume"
+msgstr "Hervatten"
+
+msgid "Retry"
+msgstr "Opnieuw proberen"
+
+msgid "Return"
+msgstr "Terug"
+
+msgid "Reverb"
+msgstr "Galm"
+
+msgid "Rewind"
+msgstr "Terugspoelen"
+
+msgid "Rewrapped"
+msgstr "Opnieuw verpakt"
+
+msgid "Right"
+msgstr "Rechts"
+
+msgid "Rocket"
+msgstr "Raket"
+
+msgid "Room for the voice"
+msgstr "Ruimte voor de stem"
+
+msgid "Room size"
+msgstr "Ruimtegrootte"
+
+msgid "Round"
+msgstr "Rond"
+
+msgid "Running"
+msgstr "Actief"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgid "Save state"
+msgstr "Stand opslaan"
+
+msgid "Save the queue as a playlist"
+msgstr "Wachtrij als afspeellijst opslaan"
+
+msgid "Save this view"
+msgstr "Deze weergave opslaan"
+
+msgid "Saved"
+msgstr "Opgeslagen"
+
+msgid "Saving…"
+msgstr "Opslaan…"
+
+msgid "Scan a QR code"
+msgstr "Een QR-code scannen"
+
+msgid "Scan again"
+msgstr "Opnieuw scannen"
+
+msgid "Scenes"
+msgstr "Scènes"
+
+msgid "Screen"
+msgstr "Scherm"
+
+msgid "Screen time"
+msgstr "Schermtijd"
+
+msgid "Screen time is over"
+msgstr "De schermtijd is voorbij"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "Search for lyrics"
+msgstr "Songtekst zoeken"
+
+msgid "Search languages"
+msgstr "Talen zoeken"
+
+msgid "Search settings"
+msgstr "Instellingen zoeken"
+
+msgid "Season"
+msgstr "Seizoen"
+
+msgid "See-through"
+msgstr "Doorzichtig"
+
+msgid "Seek bar"
+msgstr "Tijdlijn"
+
+msgid "Select"
+msgstr "Selecteren"
+
+msgid "Separated"
+msgstr "Gescheiden"
+
+msgid "Server address"
+msgstr "Serveradres"
+
+msgid "Server update"
+msgstr "Serverupdate"
+
+msgid "Set"
+msgstr "Instellen"
+
+msgid "Set it up"
+msgstr "Instellen"
+
+msgid "Set now"
+msgstr "Nu ingesteld"
+
+msgid "Set up"
+msgstr "Instellen"
+
+msgid "Setting"
+msgstr "Instelling"
+
+msgid "Settings"
+msgstr "Instellingen"
+
+msgid "Sex"
+msgstr "Seks"
+
+msgid "Share"
+msgstr "Delen"
+
+msgid "Share links"
+msgstr "Deellinks"
+
+msgid "Shared"
+msgstr "Gedeeld"
+
+msgid "Sharing"
+msgstr "Delen"
+
+msgid "Show"
+msgstr "Tonen"
+
+msgid "Show everything"
+msgstr "Alles tonen"
+
+msgid "Show more"
+msgstr "Meer tonen"
+
+msgid "Show or hide the remote"
+msgstr "Afstandsbediening tonen of verbergen"
+
+msgid "Shown"
+msgstr "Getoond"
+
+msgid "Shows"
+msgstr "Series"
+
+msgid "Shuffle"
+msgstr "Willekeurig"
+
+msgid "Side by side"
+msgstr "Naast elkaar"
+
+msgid "Side menu"
+msgstr "Zijmenu"
+
+msgid "Sidebar"
+msgstr "Zijbalk"
+
+msgid "Sign in"
+msgstr "Inloggen"
+
+msgid "Sign in with your phone"
+msgstr "Inloggen met je telefoon"
+
+msgid "Sign it in"
+msgstr "Inloggen"
+
+msgid "Sign it in as"
+msgstr "Inloggen als"
+
+msgid "Sign out"
+msgstr "Uitloggen"
+
+msgid "Sign-in"
+msgstr "Inloggen"
+
+msgid "Sign-in and security"
+msgstr "Inloggen en beveiliging"
+
+msgid "Signed in"
+msgstr "Ingelogd"
+
+msgid "Signing in"
+msgstr "Inloggen"
+
+msgid "Simple"
+msgstr "Eenvoudig"
+
+msgid "Size"
+msgstr "Grootte"
+
+msgid "Skip"
+msgstr "Overslaan"
+
+msgid "Skip by itself"
+msgstr "Vanzelf overslaan"
+
+msgid "Skip credits"
+msgstr "Aftiteling overslaan"
+
+msgid "Skipped"
+msgstr "Overgeslagen"
+
+msgid "Skipping"
+msgstr "Overslaan"
+
+msgid "Sleep timer"
+msgstr "Slaaptimer"
+
+msgid "Slower or faster"
+msgstr "Langzamer of sneller"
+
+msgid "Small"
+msgstr "Klein"
+
+msgid "Smaller"
+msgstr "Kleiner"
+
+msgid "Smaller preview"
+msgstr "Kleiner voorbeeld"
+
+msgid "Something went wrong."
+msgstr "Er ging iets mis."
+
+msgid "Something you can't see"
+msgstr "Iets wat je niet kunt zien"
+
+msgid "Song"
+msgstr "Nummer"
+
+msgid "Sound"
+msgstr "Geluid"
+
+msgid "Sound off"
+msgstr "Geluid uit"
+
+msgid "Sound on"
+msgstr "Geluid aan"
+
+msgid "Space"
+msgstr "Spatie"
+
+msgid "Space or K"
+msgstr "Spatie of K"
+
+msgid "Spacious"
+msgstr "Royaal"
+
+msgid "Speed"
+msgstr "Snelheid"
+
+msgid "Square"
+msgstr "Vierkant"
+
+msgid "Stack"
+msgstr "Stapel"
+
+msgid "Standard"
+msgstr "Standaard"
+
+msgid "Star"
+msgstr "Ster"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "Start a listening party"
+msgstr "Luisterparty starten"
+
+msgid "Start a station from this song"
+msgstr "Zender starten vanaf dit nummer"
+
+msgid "Start a watch party"
+msgstr "Kijkparty starten"
+
+msgid "Start again"
+msgstr "Opnieuw beginnen"
+
+msgid "Start early"
+msgstr "Eerder beginnen"
+
+msgid "Start over"
+msgstr "Opnieuw beginnen"
+
+msgid "Stop"
+msgstr "Stoppen"
+
+msgid "Streaming"
+msgstr "Streamen"
+
+msgid "Strong language"
+msgstr "Grof taalgebruik"
+
+msgid "Style"
+msgstr "Stijl"
+
+msgid "Subtitle size"
+msgstr "Grootte van ondertitels"
+
+msgid "Subtitles"
+msgstr "Ondertitels"
+
+msgid "Sun"
+msgstr "Zon"
+
+msgid "Switch profile"
+msgstr "Profiel wisselen"
+
+msgid "System"
+msgstr "Systeem"
+
+msgid "TV guide"
+msgstr "Tv-gids"
+
+msgid "TV mode"
+msgstr "Tv-modus"
+
+msgid "TV shows"
+msgstr "Tv-series"
+
+msgid "Tabs"
+msgstr "Tabbladen"
+
+msgid "Take all back"
+msgstr "Alles intrekken"
+
+msgid "Taken"
+msgstr "Genomen"
+
+msgid "Taken back"
+msgstr "Teruggedraaid"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Haalt gerommel en adem onder deze waarde weg"
+
+msgid "Teal"
+msgstr "Blauwgroen"
+
+msgid "Technical details"
+msgstr "Technische details"
+
+msgid "Text"
+msgstr "Tekst"
+
+msgid "That didn't work"
+msgstr "Dat is niet gelukt"
+
+msgid "That didn’t work."
+msgstr "Dat is niet gelukt."
+
+msgid "That password isn't right."
+msgstr "Dat wachtwoord klopt niet."
+
+msgid "The look's own"
+msgstr "Het eigen thema van de look"
+
+msgid "The low end of the music"
+msgstr "Het laag van de muziek"
+
+msgid "The low end of the voice"
+msgstr "Het laag van de stem"
+
+msgid "The parents' PIN"
+msgstr "De ouderpincode"
+
+msgid "The sound of a room"
+msgstr "De klank van een ruimte"
+
+msgid "The top of the music"
+msgstr "Het hoog van de muziek"
+
+msgid "Their password"
+msgstr "Hun wachtwoord"
+
+msgid "Theme"
+msgstr "Thema"
+
+msgid "Themes"
+msgstr "Thema’s"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Deze app maakt verbinding met een server die de eigenaar ervan beheert. Wat er op die server staat, is van de eigenaar en niet van het WittyMediaServer-project: het project, zijn bijdragers en gelieerde partijen leveren, hosten, onderschrijven of controleren het niet."
+
+msgid "This device"
+msgstr "Dit apparaat"
+
+msgid "This device can't do that."
+msgstr "Dit apparaat kan dat niet."
+
+msgid "This disc"
+msgstr "Deze disc"
+
+msgid "This disc has no menus"
+msgstr "Deze disc heeft geen menu’s"
+
+msgid "This list"
+msgstr "Deze lijst"
+
+msgid "This page"
+msgstr "Deze pagina"
+
+msgid "This server"
+msgstr "Deze server"
+
+msgid "This song has no words"
+msgstr "Dit nummer heeft geen tekst"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Title menu"
+msgstr "Titelmenu"
+
+msgid "Titles"
+msgstr "Titels"
+
+msgid "Today"
+msgstr "Vandaag"
+
+msgid "Top"
+msgstr "Boven"
+
+msgid "Top menu"
+msgstr "Hoofdmenu"
+
+msgid "Top rated"
+msgstr "Hoogst beoordeeld"
+
+msgid "Track"
+msgstr "Nummer"
+
+msgid "Transcoding"
+msgstr "Transcoderen"
+
+msgid "Treble"
+msgstr "Hoog"
+
+msgid "Tree"
+msgstr "Boom"
+
+msgid "Try again"
+msgstr "Opnieuw proberen"
+
+msgid "Tuning…"
+msgstr "Afstemmen…"
+
+msgid "Turn it off"
+msgstr "Uitzetten"
+
+msgid "Turn off"
+msgstr "Uitzetten"
+
+msgid "Turn on"
+msgstr "Aanzetten"
+
+msgid "Two-step sign-in"
+msgstr "Inloggen in twee stappen"
+
+msgid "Two-tone"
+msgstr "Twee tinten"
+
+msgid "Type the code from your authenticator app."
+msgstr "Typ de code uit je authenticator-app."
+
+msgid "Type your password."
+msgstr "Typ je wachtwoord."
+
+msgid "Typewriter"
+msgstr "Typemachine"
+
+msgid "Under More"
+msgstr "Onder Meer"
+
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+msgid "Undo changes"
+msgstr "Wijzigingen ongedaan maken"
+
+msgid "Undo the last one"
+msgstr "De laatste ongedaan maken"
+
+msgid "Undone"
+msgstr "Ongedaan gemaakt"
+
+msgid "Up"
+msgstr "Omhoog"
+
+msgid "Up next"
+msgstr "Hierna"
+
+msgid "Up one folder"
+msgstr "Een map omhoog"
+
+msgid "Update now"
+msgstr "Nu bijwerken"
+
+msgid "Use a password instead"
+msgstr "In plaats daarvan een wachtwoord gebruiken"
+
+msgid "Use another account"
+msgstr "Inloggen met een ander account"
+
+msgid "Use it"
+msgstr "Gebruiken"
+
+msgid "Use this"
+msgstr "Dit gebruiken"
+
+msgid "Use this folder"
+msgstr "Deze map gebruiken"
+
+msgid "Use this gradient"
+msgstr "Dit kleurverloop gebruiken"
+
+msgid "Version"
+msgstr "Versie"
+
+msgid "Video version"
+msgstr "Videoversie"
+
+msgid "Videos"
+msgstr "Video’s"
+
+msgid "View"
+msgstr "Weergave"
+
+msgid "Viewing settings"
+msgstr "Weergave-instellingen"
+
+msgid "Violence"
+msgstr "Geweld"
+
+msgid "Voice"
+msgstr "Stem"
+
+msgid "Voice dynamics and place"
+msgstr "Dynamiek en plaats van de stem"
+
+msgid "Voice echo and reverb"
+msgstr "Echo en galm op de stem"
+
+msgid "Voice tone"
+msgstr "Klank van de stem"
+
+msgid "Volume leveling"
+msgstr "Volumenormalisatie"
+
+msgid "Volume up or down"
+msgstr "Volume omhoog of omlaag"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Op iedereen wachten als iemands video hapert"
+
+msgid "Waiting"
+msgstr "Wachten"
+
+msgid "Waiting for the server"
+msgstr "Wachten op de server"
+
+msgid "Warmth"
+msgstr "Warmte"
+
+msgid "Watch"
+msgstr "Kijken"
+
+msgid "Watch from the start"
+msgstr "Vanaf het begin kijken"
+
+msgid "Watch parties"
+msgstr "Kijkfeesten"
+
+msgid "Watch party"
+msgstr "Kijkfeest"
+
+msgid "Watch the video"
+msgstr "Bekijk de video"
+
+msgid "Web address"
+msgstr "Webadres"
+
+msgid "Welcome"
+msgstr "Welkom"
+
+msgid "What they can do"
+msgstr "Wat ze kunnen doen"
+
+msgid "What they see"
+msgstr "Wat ze zien"
+
+msgid "What you change there applies on this TV too."
+msgstr "Wat je daar wijzigt, geldt ook op deze tv."
+
+msgid "Where it is"
+msgstr "Waar het is"
+
+msgid "Which channels"
+msgstr "Welke zenders"
+
+msgid "White"
+msgstr "Wit"
+
+msgid "Who sees it"
+msgstr "Wie het ziet"
+
+msgid "Who's watching?"
+msgstr "Wie kijkt er?"
+
+msgid "Words"
+msgstr "Tekst"
+
+msgid "Words on the accent"
+msgstr "Woorden op het accent"
+
+msgid "Working…"
+msgstr "Bezig…"
+
+msgid "Year"
+msgstr "Jaar"
+
+msgid "Yellow"
+msgstr "Geel"
+
+msgid "Yes"
+msgstr "Ja"
+
+msgid "You"
+msgstr "Jij"
+
+msgid "Your device"
+msgstr "Je apparaat"
+
+msgid "Your devices"
+msgstr "Je apparaten"
+
+msgid "Your links"
+msgstr "Je links"
+
+msgid "Your own"
+msgstr "Je eigen"
+
+msgid "Your own badge is one or two characters."
+msgstr "Je eigen badge is één of twee tekens."
+
+msgid "Your own settings"
+msgstr "Je eigen instellingen"
+
+msgid "Your password"
+msgstr "Je wachtwoord"

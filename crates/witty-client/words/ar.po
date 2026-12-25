@@ -1,0 +1,2361 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+
+msgid "A parent's name"
+msgstr "اسم الوالد"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "المنفذ رقم من 1 إلى 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "صوت ثانٍ متأخر قليلًا، لصوت أكثر امتلاءً"
+
+msgid "About"
+msgstr "حول"
+
+msgid "Above the timeline"
+msgstr "فوق الخط الزمني"
+
+msgid "Accent"
+msgstr "لون التمييز"
+
+msgid "Accent, pointed at"
+msgstr "لون التمييز عند التأشير"
+
+msgid "Accept"
+msgstr "قبول"
+
+msgid "Activity"
+msgstr "النشاط"
+
+msgid "Activity settings"
+msgstr "إعدادات النشاط"
+
+msgid "Add"
+msgstr "إضافة"
+
+msgid "Add a line"
+msgstr "إضافة سطر"
+
+msgid "Add a profile"
+msgstr "إضافة ملف شخصي"
+
+msgid "Add one"
+msgstr "إضافة واحد"
+
+msgid "Add to Watch later"
+msgstr "إضافة إلى المشاهدة لاحقًا"
+
+msgid "Add to a playlist"
+msgstr "إضافة إلى قائمة تشغيل"
+
+msgid "Add to favorites"
+msgstr "إضافة إلى المفضّلة"
+
+msgid "Added"
+msgstr "أُضيف"
+
+msgid "Adjusts to your connection and settings"
+msgstr "تتكيّف مع اتصالك وإعداداتك"
+
+msgid "Administrator"
+msgstr "المسؤول"
+
+msgid "Adult"
+msgstr "بالغ"
+
+msgid "Advanced"
+msgstr "متقدم"
+
+msgid "Advanced…"
+msgstr "متقدم…"
+
+msgid "After this song"
+msgstr "بعد هذه الأغنية"
+
+msgid "Air"
+msgstr "الهواء"
+
+msgid "Album"
+msgstr "الألبوم"
+
+msgid "Album art"
+msgstr "صورة الألبوم"
+
+msgid "Albums"
+msgstr "الألبومات"
+
+msgid "All"
+msgstr "الكل"
+
+msgid "All channels"
+msgstr "كل القنوات"
+
+msgid "All of them"
+msgstr "كلها"
+
+msgid "Always allow"
+msgstr "السماح دائماً"
+
+msgid "Always on"
+msgstr "مفعّل دائماً"
+
+msgid "Amber"
+msgstr "كهرماني"
+
+msgid "Angle"
+msgstr "الزاوية"
+
+msgid "Anything else marked"
+msgstr "كل ما عدا ذلك مُعلَّم"
+
+msgid "Arrange the menu"
+msgstr "ترتيب القائمة"
+
+msgid "Artist"
+msgstr "الفنان"
+
+msgid "As recorded"
+msgstr "كما سُجّل"
+
+msgid "Ask a parent"
+msgstr "اسأل أحد الوالدين"
+
+msgid "At home"
+msgstr "في المنزل"
+
+msgid "At the end"
+msgstr "في النهاية"
+
+msgid "Audio"
+msgstr "الصوت"
+
+msgid "Audio & language"
+msgstr "الصوت واللغة"
+
+msgid "Audio and language"
+msgstr "الصوت واللغة"
+
+msgid "Audio description"
+msgstr "الوصف الصوتي"
+
+msgid "Audiobooks"
+msgstr "الكتب الصوتية"
+
+msgid "Auto"
+msgstr "تلقائي"
+
+msgid "Automatic"
+msgstr "تلقائي"
+
+msgid "Away"
+msgstr "بعيد"
+
+msgid "Away from home"
+msgstr "خارج المنزل"
+
+msgid "Back"
+msgstr "رجوع"
+
+msgid "Back 10 seconds"
+msgstr "رجوع 10 ثوانٍ"
+
+msgid "Back 15 seconds"
+msgstr "رجوع 15 ثانية"
+
+msgid "Back to home"
+msgstr "العودة إلى الرئيسية"
+
+msgid "Back to library"
+msgstr "العودة إلى المكتبة"
+
+msgid "Back to live"
+msgstr "العودة إلى البث المباشر"
+
+msgid "Back to the guide"
+msgstr "العودة إلى الدليل"
+
+msgid "Background"
+msgstr "الخلفية"
+
+msgid "Balanced"
+msgstr "متوازن"
+
+msgid "Bars"
+msgstr "أعمدة"
+
+msgid "Bass"
+msgstr "الجهير"
+
+msgid "Behind the player"
+msgstr "خلف المشغل"
+
+msgid "Below the timeline"
+msgstr "أسفل الخط الزمني"
+
+msgid "Black"
+msgstr "أسود"
+
+msgid "Blue"
+msgstr "أزرق"
+
+msgid "Bolt"
+msgstr "برق"
+
+msgid "Book"
+msgstr "كتاب"
+
+msgid "Bookmarks"
+msgstr "الإشارات المرجعية"
+
+msgid "Books"
+msgstr "الكتب"
+
+msgid "Brightness and breath on top"
+msgstr "السطوع والأنفاس في الأعلى"
+
+msgid "Brings the words forward"
+msgstr "يُبرز الكلمات"
+
+msgid "Button"
+msgstr "زر"
+
+msgid "Buttons"
+msgstr "الأزرار"
+
+msgid "Camera"
+msgstr "الكاميرا"
+
+msgid "Can't reach the server"
+msgstr "تعذّر الوصول إلى الخادم"
+
+msgid "Cancel"
+msgstr "إلغاء"
+
+msgid "Canceled"
+msgstr "أُلغي"
+
+msgid "Canvas video"
+msgstr "فيديو اللوحة"
+
+msgid "Can’t reach the server"
+msgstr "تعذّر الوصول إلى الخادم"
+
+msgid "Card"
+msgstr "بطاقة"
+
+msgid "Cards and fields"
+msgstr "البطاقات والحقول"
+
+msgid "Cassette"
+msgstr "شريط كاسيت"
+
+msgid "Center"
+msgstr "الوسط"
+
+msgid "Change"
+msgstr "تغيير"
+
+msgid "Change password"
+msgstr "تغيير كلمة المرور"
+
+msgid "Change server"
+msgstr "تغيير الخادم"
+
+msgid "Change the port"
+msgstr "تغيير المنفذ"
+
+msgid "Channel"
+msgstr "القناة"
+
+msgid "Channel down"
+msgstr "القناة السابقة"
+
+msgid "Channel up"
+msgstr "القناة التالية"
+
+msgid "Channels"
+msgstr "القنوات"
+
+msgid "Chapter marks"
+msgstr "علامات الفصول"
+
+msgid "Chapters"
+msgstr "الفصول"
+
+msgid "Check"
+msgstr "فحص"
+
+msgid "Check again"
+msgstr "الفحص مجدداً"
+
+msgid "Check now"
+msgstr "الفحص الآن"
+
+msgid "Checking"
+msgstr "جارٍ الفحص"
+
+msgid "Checking…"
+msgstr "جارٍ الفحص…"
+
+msgid "Choices"
+msgstr "الخيارات"
+
+msgid "Choose"
+msgstr "اختيار"
+
+msgid "Choose a file"
+msgstr "اختر ملفًا"
+
+msgid "Choose a layout"
+msgstr "اختيار تخطيط"
+
+msgid "Choose a picture"
+msgstr "اختر صورة"
+
+msgid "Choose subtitles"
+msgstr "اختيار الترجمة"
+
+msgid "Choose your language"
+msgstr "اختر لغتك"
+
+msgid "Circle"
+msgstr "دائري"
+
+msgid "Classic"
+msgstr "كلاسيكي"
+
+msgid "Clear"
+msgstr "مسح"
+
+msgid "Clear the search"
+msgstr "مسح البحث"
+
+msgid "Clear what's to come"
+msgstr "مسح ما هو قادم"
+
+msgid "Close"
+msgstr "إغلاق"
+
+msgid "Close a window, or shrink the player"
+msgstr "إغلاق نافذة أو تصغير المشغل"
+
+msgid "Close quality"
+msgstr "إغلاق الجودة"
+
+msgid "Code"
+msgstr "الرمز"
+
+msgid "Collections"
+msgstr "المجموعات"
+
+msgid "Color"
+msgstr "اللون"
+
+msgid "Colors"
+msgstr "الألوان"
+
+msgid "Comfortable"
+msgstr "مريح"
+
+msgid "Comic"
+msgstr "كوميدي"
+
+msgid "Comments"
+msgstr "التعليقات"
+
+msgid "Compact"
+msgstr "مضغوط"
+
+msgid "Compression"
+msgstr "الضغط"
+
+msgid "Confirm"
+msgstr "تأكيد"
+
+msgid "Confirm it's you"
+msgstr "أكّد أنك أنت"
+
+msgid "Connect"
+msgstr "اتصال"
+
+msgid "Connect a device"
+msgstr "توصيل جهاز"
+
+msgid "Connected"
+msgstr "متصل"
+
+msgid "Connected through a relay"
+msgstr "متصل عبر مُرحِّل"
+
+msgid "Connecting…"
+msgstr "جارٍ الاتصال…"
+
+msgid "Connection"
+msgstr "الاتصال"
+
+msgid "Console"
+msgstr "جهاز الألعاب"
+
+msgid "Content filters"
+msgstr "عوامل تصفية المحتوى"
+
+msgid "Continue"
+msgstr "متابعة"
+
+msgid "Control"
+msgstr "التحكم"
+
+msgid "Controller"
+msgstr "وحدة التحكم"
+
+msgid "Controllers"
+msgstr "وحدات التحكم"
+
+msgid "Controls"
+msgstr "عناصر التحكم"
+
+msgid "Copied"
+msgstr "تم النسخ"
+
+msgid "Copies for your devices"
+msgstr "نسخ لأجهزتك"
+
+msgid "Copy"
+msgstr "نسخ"
+
+msgid "Copy details"
+msgstr "انسخ التفاصيل"
+
+msgid "Copy the code"
+msgstr "نسخ الرمز"
+
+msgid "Corners"
+msgstr "الزوايا"
+
+msgid "Cover"
+msgstr "الغلاف"
+
+msgid "Covers"
+msgstr "الأغلفة"
+
+msgid "Crash report"
+msgstr "تقرير الانهيار"
+
+msgid "Crash reports"
+msgstr "تقارير الأعطال"
+
+msgid "Crossfade"
+msgstr "تلاشٍ متداخل"
+
+msgid "Crown"
+msgstr "تاج"
+
+msgid "Current password"
+msgstr "كلمة المرور الحالية"
+
+msgid "Customize"
+msgstr "تخصيص"
+
+msgid "Customize this page"
+msgstr "تخصيص هذه الصفحة"
+
+msgid "Dark"
+msgstr "داكن"
+
+msgid "Decline"
+msgstr "رفض"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "Delete it"
+msgstr "حذفه"
+
+msgid "Details"
+msgstr "التفاصيل"
+
+msgid "Details of what’s playing"
+msgstr "تفاصيل ما يُشغَّل"
+
+msgid "Device"
+msgstr "الجهاز"
+
+msgid "Devices"
+msgstr "الأجهزة"
+
+msgid "Diamond"
+msgstr "ماسة"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "يخفض الموسيقى حيث تقع الأصوات، ليبرز الصوت"
+
+msgid "Direct play"
+msgstr "تشغيل مباشر"
+
+msgid "Disc"
+msgstr "القرص"
+
+msgid "Disc menu"
+msgstr "قائمة القرص"
+
+msgid "Disc remote"
+msgstr "جهاز تحكم القرص"
+
+msgid "Discrimination"
+msgstr "تمييز"
+
+msgid "Discs"
+msgstr "الأقراص"
+
+msgid "Dismiss"
+msgstr "إغلاق"
+
+msgid "Dock"
+msgstr "الشريط"
+
+msgid "Documents"
+msgstr "المستندات"
+
+msgid "Done"
+msgstr "تم"
+
+msgid "Doubling"
+msgstr "المضاعفة"
+
+msgid "Down"
+msgstr "أسفل"
+
+msgid "Download"
+msgstr "تنزيل"
+
+msgid "Downloads"
+msgstr "التنزيلات"
+
+msgid "Downloads are turned off for this profile."
+msgstr "التنزيلات معطلة لهذا الملف الشخصي."
+
+msgid "Drama"
+msgstr "دراما"
+
+msgid "Drift"
+msgstr "انسياب"
+
+msgid "Drugs"
+msgstr "مخدرات"
+
+msgid "Each song the same"
+msgstr "كل الأغاني بالمستوى نفسه"
+
+msgid "Earlier"
+msgstr "سابقاً"
+
+msgid "Echo"
+msgstr "الصدى"
+
+msgid "Echo repeats"
+msgstr "تكرار الصدى"
+
+msgid "Echo time"
+msgstr "زمن الصدى"
+
+msgid "Edit"
+msgstr "تعديل"
+
+msgid "Eject"
+msgstr "إخراج"
+
+msgid "Empty"
+msgstr "فارغ"
+
+msgid "End party"
+msgstr "إنهاء الحفلة"
+
+msgid "End party for everyone"
+msgstr "إنهاء الحفلة للجميع"
+
+msgid "English"
+msgstr "الإنجليزية"
+
+msgid "Episode"
+msgstr "الحلقة"
+
+msgid "Errors"
+msgstr "الأخطاء"
+
+msgid "Evens out loud and quiet lines"
+msgstr "يوازن بين المقاطع العالية والهادئة"
+
+msgid "Every library"
+msgstr "كل المكتبات"
+
+msgid "Everyone"
+msgstr "الجميع"
+
+msgid "Everyone can play, pause and seek"
+msgstr "يمكن للجميع التشغيل والإيقاف المؤقت والتنقل"
+
+msgid "Everything"
+msgstr "كل شيء"
+
+msgid "Everything else"
+msgstr "كل شيء آخر"
+
+msgid "Failed"
+msgstr "فشل"
+
+msgid "Failed scans"
+msgstr "عمليات الفحص الفاشلة"
+
+msgid "Favorite"
+msgstr "مفضّلة"
+
+msgid "Favorites"
+msgstr "المفضّلة"
+
+msgid "Female vocal, high"
+msgstr "صوت نسائي، مرتفع"
+
+msgid "Female vocal, low"
+msgstr "صوت نسائي، منخفض"
+
+msgid "Female vocal, medium"
+msgstr "صوت نسائي، متوسط"
+
+msgid "File"
+msgstr "الملف"
+
+msgid "Files"
+msgstr "الملفات"
+
+msgid "Fill the screen"
+msgstr "ملء الشاشة"
+
+msgid "Find"
+msgstr "بحث"
+
+msgid "Finding the server"
+msgstr "إيجاد الخادم"
+
+msgid "Fit"
+msgstr "ملاءمة"
+
+msgid "Flashing lights"
+msgstr "أضواء وامضة"
+
+msgid "Floating"
+msgstr "عائم"
+
+msgid "Flower"
+msgstr "زهرة"
+
+msgid "Folder"
+msgstr "المجلد"
+
+msgid "Folders"
+msgstr "المجلدات"
+
+msgid "Follow along"
+msgstr "المتابعة"
+
+msgid "Follow the server"
+msgstr "اتباع الخادم"
+
+msgid "Follows the theme"
+msgstr "يتبع السمة"
+
+msgid "For everyone"
+msgstr "للجميع"
+
+msgid "Forced"
+msgstr "إجبارية"
+
+msgid "Forget"
+msgstr "نسيان"
+
+msgid "Forgotten password?"
+msgstr "نسيت كلمة المرور؟"
+
+msgid "Forward 30 seconds"
+msgstr "تقدّم 30 ثانية"
+
+msgid "Frame"
+msgstr "إطار"
+
+msgid "Free to choose"
+msgstr "حرية الاختيار"
+
+msgid "Frightening scenes"
+msgstr "مشاهد مخيفة"
+
+msgid "From"
+msgstr "من"
+
+msgid "From a small room to a hall"
+msgstr "من غرفة صغيرة إلى قاعة"
+
+msgid "From the start"
+msgstr "من البداية"
+
+msgid "Full guide"
+msgstr "الدليل كاملًا"
+
+msgid "Full quality"
+msgstr "الجودة الكاملة"
+
+msgid "Full screen"
+msgstr "ملء الشاشة"
+
+msgid "Fullscreen"
+msgstr "ملء الشاشة"
+
+msgid "Game"
+msgstr "لعبة"
+
+msgid "Gamepad"
+msgstr "يد تحكم"
+
+msgid "Games"
+msgstr "الألعاب"
+
+msgid "Games are turned off for this profile."
+msgstr "الألعاب معطلة لهذا الملف الشخصي."
+
+msgid "Genres"
+msgstr "الأنواع"
+
+msgid "Genres and tags"
+msgstr "الأنواع والوسوم"
+
+msgid "Get a new code"
+msgstr "الحصول على رمز جديد"
+
+msgid "Go back in"
+msgstr "العودة"
+
+msgid "Go to album"
+msgstr "الذهاب إلى الألبوم"
+
+msgid "Go to artist"
+msgstr "الذهاب إلى الفنان"
+
+msgid "Green"
+msgstr "أخضر"
+
+msgid "Grid"
+msgstr "شبكة"
+
+msgid "Guest"
+msgstr "ضيف"
+
+msgid "Guide"
+msgstr "الدليل"
+
+msgid "Heart"
+msgstr "قلب"
+
+msgid "Help"
+msgstr "المساعدة"
+
+msgid "Hidden"
+msgstr "مخفي"
+
+msgid "Hide"
+msgstr "إخفاء"
+
+msgid "Hide controls after"
+msgstr "إخفاء عناصر التحكم بعد"
+
+msgid "Hide the controls after"
+msgstr "إخفاء عناصر التحكم بعد"
+
+msgid "Hints"
+msgstr "التلميحات"
+
+msgid "History"
+msgstr "السجل"
+
+msgid "Hold OK"
+msgstr "اضغط مطولًا على OK"
+
+msgid "Home"
+msgstr "الرئيسية"
+
+msgid "Home and End"
+msgstr "Home وEnd"
+
+msgid "How"
+msgstr "الطريقة"
+
+msgid "How it looks"
+msgstr "كيف يبدو"
+
+msgid "How long before it comes back"
+msgstr "كم من الوقت قبل أن يعود"
+
+msgid "How loud the echo is"
+msgstr "مدى ارتفاع الصدى"
+
+msgid "How much each echo echoes again"
+msgstr "مقدار تكرار كل صدى مرة أخرى"
+
+msgid "How this is playing"
+msgstr "كيف يُشغَّل هذا"
+
+msgid "How to update"
+msgstr "كيفية التحديث"
+
+msgid "Huge"
+msgstr "ضخم"
+
+msgid "I've saved them"
+msgstr "لقد حفظتها"
+
+msgid "Import"
+msgstr "استيراد"
+
+msgid "In the menu"
+msgstr "في القائمة"
+
+msgid "In the middle"
+msgstr "في المنتصف"
+
+msgid "Info"
+msgstr "معلومات"
+
+msgid "Initials"
+msgstr "الأحرف الأولى"
+
+msgid "Interrupted"
+msgstr "مُقاطَع"
+
+msgid "Intro"
+msgstr "المقدمة"
+
+msgid "Invite"
+msgstr "دعوة"
+
+msgid "Invite someone"
+msgstr "دعوة شخص"
+
+msgid "Invited"
+msgstr "مدعو"
+
+msgid "Japanese"
+msgstr "اليابانية"
+
+msgid "Join"
+msgstr "انضمام"
+
+msgid "Join with a code"
+msgstr "انضم باستخدام رمز"
+
+msgid "Just now"
+msgstr "الآن"
+
+msgid "Karaoke"
+msgstr "كاريوكي"
+
+msgid "Keep it"
+msgstr "الإبقاء عليه"
+
+msgid "Keep watching"
+msgstr "واصل المشاهدة"
+
+msgid "Key"
+msgstr "المفتاح"
+
+msgid "Keyboard"
+msgstr "لوحة المفاتيح"
+
+msgid "Keyboard shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgid "Keys"
+msgstr "المفاتيح"
+
+msgid "Kids"
+msgstr "الأطفال"
+
+msgid "Kids profiles"
+msgstr "الملفات الشخصية للأطفال"
+
+msgid "Kind of profile"
+msgstr "نوع الملف الشخصي"
+
+msgid "LOADING"
+msgstr "تحميل"
+
+msgid "Language"
+msgstr "اللغة"
+
+msgid "Large"
+msgstr "كبير"
+
+msgid "Larger"
+msgstr "أكبر"
+
+msgid "Larger preview"
+msgstr "معاينة أكبر"
+
+msgid "Last channel"
+msgstr "القناة السابقة"
+
+msgid "Later"
+msgstr "لاحقًا"
+
+msgid "Layout"
+msgstr "التخطيط"
+
+msgid "Leave"
+msgstr "مغادرة"
+
+msgid "Leave TV mode"
+msgstr "الخروج من وضع التلفاز"
+
+msgid "Leave full screen"
+msgstr "الخروج من ملء الشاشة"
+
+msgid "Left"
+msgstr "يسار"
+
+msgid "Left or right of center"
+msgstr "يسار المركز أو يمينه"
+
+msgid "Legal notice"
+msgstr "إشعار قانوني"
+
+msgid "Less"
+msgstr "أقل"
+
+msgid "Let other devices play here"
+msgstr "السماح للأجهزة الأخرى بالتشغيل هنا"
+
+msgid "Letters"
+msgstr "الحروف"
+
+msgid "Libraries"
+msgstr "المكتبات"
+
+msgid "Library"
+msgstr "المكتبة"
+
+msgid "Library health"
+msgstr "سلامة المكتبة"
+
+msgid "Light"
+msgstr "فاتح"
+
+msgid "Like"
+msgstr "إعجاب"
+
+msgid "Liked"
+msgstr "المفضّلة"
+
+msgid "Limits"
+msgstr "الحدود"
+
+msgid "Link"
+msgstr "الرابط"
+
+msgid "List"
+msgstr "قائمة"
+
+msgid "Listening"
+msgstr "الاستماع"
+
+msgid "Live TV"
+msgstr "التلفاز المباشر"
+
+msgid "Load state"
+msgstr "تحميل الحالة"
+
+msgid "Loading"
+msgstr "جارٍ التحميل"
+
+msgid "Loading…"
+msgstr "جارٍ التحميل…"
+
+msgid "Look"
+msgstr "المظهر"
+
+msgid "Look it up"
+msgstr "ابحث عنه"
+
+msgid "Looking for the words…"
+msgstr "جارٍ البحث عن الكلمات…"
+
+msgid "Looking…"
+msgstr "جارٍ البحث…"
+
+msgid "Low cut"
+msgstr "قطع الترددات المنخفضة"
+
+msgid "Low vocal, high"
+msgstr "صوت منخفض، مرتفع"
+
+msgid "Low vocal, low"
+msgstr "صوت منخفض، منخفض"
+
+msgid "Low vocal, medium"
+msgstr "صوت منخفض، متوسط"
+
+msgid "Lyrics"
+msgstr "الكلمات"
+
+msgid "Lyrics and karaoke"
+msgstr "الكلمات والكاريوكي"
+
+msgid "Made"
+msgstr "تم إنشاؤه"
+
+msgid "Made for you"
+msgstr "مصمَّم لك"
+
+msgid "Main"
+msgstr "الرئيسي"
+
+msgid "Make a link"
+msgstr "إنشاء رابط"
+
+msgid "Make a theme"
+msgstr "أنشئ مظهراً"
+
+msgid "Make host"
+msgstr "تعيين مضيفًا"
+
+msgid "Mark as not watched"
+msgstr "وضع علامة غير مُشاهد"
+
+msgid "Mark as watched"
+msgstr "وضع علامة مُشاهد"
+
+msgid "May"
+msgstr "مايو"
+
+msgid "Media"
+msgstr "الوسائط"
+
+msgid "Medium"
+msgstr "متوسط"
+
+msgid "Menu"
+msgstr "القائمة"
+
+msgid "Menus and panels"
+msgstr "القوائم واللوحات"
+
+msgid "Messages"
+msgstr "الرسائل"
+
+msgid "Mid-range vocal, high"
+msgstr "صوت متوسط الطبقة، مرتفع"
+
+msgid "Mid-range vocal, low"
+msgstr "صوت متوسط الطبقة، منخفض"
+
+msgid "Mid-range vocal, medium"
+msgstr "صوت متوسط الطبقة، متوسط"
+
+msgid "Mini"
+msgstr "مصغّر"
+
+msgid "Mini guide"
+msgstr "دليل مصغّر"
+
+msgid "Mini player"
+msgstr "المشغل المصغّر"
+
+msgid "Mix"
+msgstr "مزج"
+
+msgid "Module protection"
+msgstr "حماية الوحدات"
+
+msgid "Module updates"
+msgstr "تحديثات الوحدات"
+
+msgid "Modules"
+msgstr "الوحدات"
+
+msgid "Mono"
+msgstr "أحادي"
+
+msgid "Moon"
+msgstr "قمر"
+
+msgid "More"
+msgstr "المزيد"
+
+msgid "More info"
+msgstr "مزيد من المعلومات"
+
+msgid "More time today"
+msgstr "وقت إضافي اليوم"
+
+msgid "Most played"
+msgstr "الأكثر تشغيلًا"
+
+msgid "Move here"
+msgstr "النقل إلى هنا"
+
+msgid "Move it"
+msgstr "انقله"
+
+msgid "Movie"
+msgstr "فيلم"
+
+msgid "Movies"
+msgstr "الأفلام"
+
+msgid "Music"
+msgstr "الموسيقى"
+
+msgid "Mute"
+msgstr "كتم الصوت"
+
+msgid "Mute or unmute"
+msgstr "كتم الصوت أو إلغاء كتمه"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "Name (optional)"
+msgstr "الاسم (اختياري)"
+
+msgid "Name and logo"
+msgstr "الاسم والشعار"
+
+msgid "Name and username"
+msgstr "الاسم واسم المستخدم"
+
+msgid "Name to sign in with"
+msgstr "اسم تسجيل الدخول"
+
+msgid "Needs a look"
+msgstr "يحتاج إلى نظرة"
+
+msgid "Network"
+msgstr "الشبكة"
+
+msgid "Never"
+msgstr "أبدًا"
+
+msgid "New"
+msgstr "جديد"
+
+msgid "New album"
+msgstr "ألبوم جديد"
+
+msgid "New episodes"
+msgstr "حلقات جديدة"
+
+msgid "New here"
+msgstr "جديد هنا"
+
+msgid "New password"
+msgstr "كلمة المرور الجديدة"
+
+msgid "New playlist"
+msgstr "قائمة تشغيل جديدة"
+
+msgid "New sign-ins"
+msgstr "تسجيلات دخول جديدة"
+
+msgid "New titles"
+msgstr "عناوين جديدة"
+
+msgid "Next"
+msgstr "التالي"
+
+msgid "Next channel"
+msgstr "القناة التالية"
+
+msgid "Next chapter"
+msgstr "الفصل التالي"
+
+msgid "Next episode"
+msgstr "الحلقة التالية"
+
+msgid "Next line"
+msgstr "السطر التالي"
+
+msgid "Nightly"
+msgstr "الإصدار الليلي"
+
+msgid "No"
+msgstr "لا"
+
+msgid "No age limit"
+msgstr "بلا حد عمري"
+
+msgid "No language found"
+msgstr "لم يُعثر على أي لغة"
+
+msgid "No limit"
+msgstr "بلا حد"
+
+msgid "None"
+msgstr "لا شيء"
+
+msgid "Normal"
+msgstr "عادي"
+
+msgid "Not before"
+msgstr "ليس قبل"
+
+msgid "Not connected"
+msgstr "غير متصل"
+
+msgid "Not known"
+msgstr "غير معروف"
+
+msgid "Not now"
+msgstr "ليس الآن"
+
+msgid "Not set"
+msgstr "غير مضبوط"
+
+msgid "Note"
+msgstr "ملاحظة"
+
+msgid "Notes"
+msgstr "ملاحظات"
+
+msgid "Nothing"
+msgstr "لا شيء"
+
+msgid "Nothing has been logged yet."
+msgstr "لم يُسجَّل أي شيء بعد."
+
+msgid "Nothing is playing there."
+msgstr "لا شيء قيد التشغيل هناك."
+
+msgid "Nothing playing"
+msgstr "لا شيء قيد التشغيل"
+
+msgid "Notifications"
+msgstr "الإشعارات"
+
+msgid "Now"
+msgstr "الآن"
+
+msgid "Now playing"
+msgstr "يُشغَّل الآن"
+
+msgid "Nudity"
+msgstr "عري"
+
+msgid "Numbers"
+msgstr "الأرقام"
+
+msgid "OK"
+msgstr "حسنًا"
+
+msgid "Off"
+msgstr "إيقاف"
+
+msgid "On"
+msgstr "مفعّل"
+
+msgid "On a computer"
+msgstr "على كمبيوتر"
+
+msgid "On this device"
+msgstr "على هذا الجهاز"
+
+msgid "Only an administrator can turn a photo."
+msgstr "المسؤول وحده يستطيع تدوير الصورة."
+
+msgid "Only the host controls this watch party."
+msgstr "المضيف وحده يتحكم في حفلة المشاهدة هذه."
+
+msgid "Only these"
+msgstr "هذه فقط"
+
+msgid "Open"
+msgstr "فتح"
+
+msgid "Open settings"
+msgstr "فتح الإعدادات"
+
+msgid "Options"
+msgstr "الخيارات"
+
+msgid "Orange"
+msgstr "برتقالي"
+
+msgid "Order"
+msgstr "الترتيب"
+
+msgid "Original"
+msgstr "الأصلي"
+
+msgid "Other languages"
+msgstr "لغات أخرى"
+
+msgid "Other versions"
+msgstr "إصدارات أخرى"
+
+msgid "Other ways to sign in"
+msgstr "طرق أخرى لتسجيل الدخول"
+
+msgid "Outline"
+msgstr "الحدود"
+
+msgid "Over-under"
+msgstr "فوق وتحت"
+
+msgid "Overall level"
+msgstr "المستوى العام"
+
+msgid "Page"
+msgstr "الصفحة"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up و Page Down"
+
+msgid "Pages"
+msgstr "الصفحات"
+
+msgid "Pan"
+msgstr "التوزيع"
+
+msgid "Paper"
+msgstr "ورق"
+
+msgid "Parents' PIN"
+msgstr "رمز PIN للوالدين"
+
+msgid "Part skipped"
+msgstr "تم تخطي الجزء"
+
+msgid "Party"
+msgstr "حفلة"
+
+msgid "Password"
+msgstr "كلمة المرور"
+
+msgid "Pause"
+msgstr "إيقاف مؤقت"
+
+msgid "Paused"
+msgstr "متوقف مؤقتًا"
+
+msgid "Paused."
+msgstr "متوقف مؤقتًا."
+
+msgid "Paw"
+msgstr "مخلب"
+
+msgid "People"
+msgstr "الأشخاص"
+
+msgid "People and parental limits"
+msgstr "الأشخاص وقيود الرقابة الأبوية"
+
+msgid "Person"
+msgstr "شخص"
+
+msgid "Phone"
+msgstr "هاتف"
+
+msgid "Photo"
+msgstr "صورة"
+
+msgid "Photos"
+msgstr "الصور"
+
+msgid "Picture"
+msgstr "الصورة"
+
+msgid "Picture and sound"
+msgstr "الصورة والصوت"
+
+msgid "Picture in picture"
+msgstr "صورة داخل صورة"
+
+msgid "Picture quality"
+msgstr "جودة الصورة"
+
+msgid "Pictures"
+msgstr "الصور"
+
+msgid "Pictures to pick from"
+msgstr "صور للاختيار منها"
+
+msgid "Pin"
+msgstr "تثبيت"
+
+msgid "Pink"
+msgstr "وردي"
+
+msgid "Place"
+msgstr "المكان"
+
+msgid "Plain"
+msgstr "بسيط"
+
+msgid "Planet"
+msgstr "كوكب"
+
+msgid "Play"
+msgstr "تشغيل"
+
+msgid "Play from the start"
+msgstr "التشغيل من البداية"
+
+msgid "Play here"
+msgstr "التشغيل هنا"
+
+msgid "Play movie"
+msgstr "تشغيل الفيلم"
+
+msgid "Play now"
+msgstr "تشغيل الآن"
+
+msgid "Play on another device"
+msgstr "التشغيل على جهاز آخر"
+
+msgid "Play on…"
+msgstr "التشغيل على…"
+
+msgid "Play or pause"
+msgstr "تشغيل أو إيقاف مؤقت"
+
+msgid "Play the song"
+msgstr "تشغيل الأغنية"
+
+msgid "Play this album"
+msgstr "تشغيل هذا الألبوم"
+
+msgid "Playback speed"
+msgstr "سرعة التشغيل"
+
+msgid "Player"
+msgstr "المشغّل"
+
+msgid "Playing"
+msgstr "قيد التشغيل"
+
+msgid "Playing now"
+msgstr "قيد التشغيل الآن"
+
+msgid "Playing on other devices"
+msgstr "التشغيل على أجهزة أخرى"
+
+msgid "Playing on this device"
+msgstr "يُشغَّل على هذا الجهاز"
+
+msgid "Playing something"
+msgstr "يُشغّل شيئًا"
+
+msgid "Podcasts"
+msgstr "البودكاست"
+
+msgid "Position"
+msgstr "الموضع"
+
+msgid "Presence"
+msgstr "الحضور"
+
+msgid "Presets"
+msgstr "الإعدادات المسبقة"
+
+msgid "Prev"
+msgstr "السابق"
+
+msgid "Preview"
+msgstr "معاينة"
+
+msgid "Previous"
+msgstr "السابق"
+
+msgid "Previous chapter"
+msgstr "الفصل السابق"
+
+msgid "Previous line"
+msgstr "السطر السابق"
+
+msgid "Private connections"
+msgstr "الاتصالات الخاصة"
+
+msgid "Purple"
+msgstr "بنفسجي"
+
+msgid "Put back"
+msgstr "إعادة"
+
+msgid "Put it back"
+msgstr "إعادته"
+
+msgid "Quality"
+msgstr "الجودة"
+
+msgid "Quality: picture size and data"
+msgstr "الجودة: حجم الصورة والبيانات"
+
+msgid "Queue"
+msgstr "قائمة الانتظار"
+
+msgid "Quick version"
+msgstr "نسخة سريعة"
+
+msgid "Radio"
+msgstr "الراديو"
+
+msgid "Range"
+msgstr "النطاق"
+
+msgid "Reaching your server away from home"
+msgstr "الوصول إلى خادمك خارج المنزل"
+
+msgid "Read"
+msgstr "قراءة"
+
+msgid "Reader"
+msgstr "القارئ"
+
+msgid "Reading the file…"
+msgstr "جارٍ قراءة الملف…"
+
+msgid "Ready"
+msgstr "جاهزة"
+
+msgid "Recap"
+msgstr "الملخص"
+
+msgid "Recent"
+msgstr "الأخيرة"
+
+msgid "Recent searches"
+msgstr "عمليات البحث الأخيرة"
+
+msgid "Recently played"
+msgstr "شُغِّل مؤخرًا"
+
+msgid "Recommended"
+msgstr "موصى به"
+
+msgid "Reconnecting…"
+msgstr "جارٍ إعادة الاتصال…"
+
+msgid "Record"
+msgstr "تسجيل"
+
+msgid "Record every airing"
+msgstr "تسجيل كل عرض"
+
+msgid "Record in its sleeve"
+msgstr "أسطوانة في غلافها"
+
+msgid "Record player"
+msgstr "مشغل الأسطوانات"
+
+msgid "Recording"
+msgstr "تسجيل"
+
+msgid "Recordings"
+msgstr "التسجيلات"
+
+msgid "Red"
+msgstr "أحمر"
+
+msgid "Redo"
+msgstr "إعادة"
+
+msgid "Refresh"
+msgstr "تحديث"
+
+msgid "Refuse"
+msgstr "رفض"
+
+msgid "Remote"
+msgstr "التحكم عن بُعد"
+
+msgid "Remote control"
+msgstr "التحكم عن بُعد"
+
+msgid "Remote control and watch parties"
+msgstr "التحكم عن بُعد وحفلات المشاهدة"
+
+msgid "Remote style"
+msgstr "نمط جهاز التحكم"
+
+msgid "Remove"
+msgstr "إزالة"
+
+msgid "Remove it"
+msgstr "إزالته"
+
+msgid "Remove the logo"
+msgstr "إزالة الشعار"
+
+msgid "Removed"
+msgstr "أُزيل"
+
+msgid "Removed."
+msgstr "تمت الإزالة."
+
+msgid "Rename"
+msgstr "إعادة التسمية"
+
+msgid "Repeat"
+msgstr "تكرار"
+
+msgid "Replace"
+msgstr "استبدال"
+
+msgid "Report"
+msgstr "التقرير"
+
+msgid "Reset"
+msgstr "إعادة الضبط"
+
+msgid "Restart"
+msgstr "إعادة التشغيل"
+
+msgid "Restart now"
+msgstr "إعادة التشغيل الآن"
+
+msgid "Results"
+msgstr "النتائج"
+
+msgid "Resume"
+msgstr "استئناف"
+
+msgid "Retry"
+msgstr "إعادة المحاولة"
+
+msgid "Return"
+msgstr "رجوع"
+
+msgid "Reverb"
+msgstr "الارتداد"
+
+msgid "Rewind"
+msgstr "إرجاع"
+
+msgid "Rewrapped"
+msgstr "أُعيد تغليفه"
+
+msgid "Right"
+msgstr "يمين"
+
+msgid "Rocket"
+msgstr "صاروخ"
+
+msgid "Room for the voice"
+msgstr "مساحة للصوت"
+
+msgid "Room size"
+msgstr "حجم الغرفة"
+
+msgid "Round"
+msgstr "دائري"
+
+msgid "Running"
+msgstr "قيد التشغيل"
+
+msgid "Save"
+msgstr "حفظ"
+
+msgid "Save state"
+msgstr "حفظ الحالة"
+
+msgid "Save the queue as a playlist"
+msgstr "حفظ قائمة الانتظار كقائمة تشغيل"
+
+msgid "Save this view"
+msgstr "حفظ هذا العرض"
+
+msgid "Saved"
+msgstr "تم الحفظ"
+
+msgid "Saved."
+msgstr "تم الحفظ."
+
+msgid "Saving…"
+msgstr "جارٍ الحفظ…"
+
+msgid "Scan"
+msgstr "فحص"
+
+msgid "Scan a QR code"
+msgstr "مسح رمز QR"
+
+msgid "Scan again"
+msgstr "الفحص مجددًا"
+
+msgid "Scenes"
+msgstr "المشاهد"
+
+msgid "Screen"
+msgstr "الشاشة"
+
+msgid "Screen time"
+msgstr "وقت الشاشة"
+
+msgid "Screen time is over"
+msgstr "انتهى وقت الشاشة"
+
+msgid "Search"
+msgstr "بحث"
+
+msgid "Search for lyrics"
+msgstr "البحث عن الكلمات"
+
+msgid "Search languages"
+msgstr "البحث في اللغات"
+
+msgid "Search settings"
+msgstr "البحث في الإعدادات"
+
+msgid "Season"
+msgstr "الموسم"
+
+msgid "See-through"
+msgstr "شفافية"
+
+msgid "Seek bar"
+msgstr "شريط التقدم"
+
+msgid "Select"
+msgstr "تحديد"
+
+msgid "Separated"
+msgstr "مفصول"
+
+msgid "Server"
+msgstr "الخادم"
+
+msgid "Server address"
+msgstr "عنوان الخادم"
+
+msgid "Server update"
+msgstr "تحديث الخادم"
+
+msgid "Server updates"
+msgstr "تحديثات الخادم"
+
+msgid "Set"
+msgstr "تعيين"
+
+msgid "Set it up"
+msgstr "إعداده"
+
+msgid "Set now"
+msgstr "المضبوط الآن"
+
+msgid "Set up"
+msgstr "إعداد"
+
+msgid "Setting"
+msgstr "الإعداد"
+
+msgid "Settings"
+msgstr "الإعدادات"
+
+msgid "Sex"
+msgstr "جنس"
+
+msgid "Share"
+msgstr "مشاركة"
+
+msgid "Share links"
+msgstr "روابط المشاركة"
+
+msgid "Shared"
+msgstr "مشتركة"
+
+msgid "Sharing"
+msgstr "المشاركة"
+
+msgid "Shelves"
+msgstr "الرفوف"
+
+msgid "Show"
+msgstr "إظهار"
+
+msgid "Show a code"
+msgstr "عرض رمز"
+
+msgid "Show everything"
+msgstr "عرض كل شيء"
+
+msgid "Show more"
+msgstr "عرض المزيد"
+
+msgid "Show or hide the remote"
+msgstr "إظهار جهاز التحكم أو إخفاؤه"
+
+msgid "Show profiles away from home"
+msgstr "عرض الملفات الشخصية خارج المنزل"
+
+msgid "Shown"
+msgstr "معروض"
+
+msgid "Shows"
+msgstr "المسلسلات"
+
+msgid "Shuffle"
+msgstr "ترتيب عشوائي"
+
+msgid "Side by side"
+msgstr "جنبًا إلى جنب"
+
+msgid "Side menu"
+msgstr "القائمة الجانبية"
+
+msgid "Sidebar"
+msgstr "الشريط الجانبي"
+
+msgid "Sign in"
+msgstr "تسجيل الدخول"
+
+msgid "Sign in with your phone"
+msgstr "تسجيل الدخول بهاتفك"
+
+msgid "Sign it in"
+msgstr "سجّل دخوله"
+
+msgid "Sign it in as"
+msgstr "سجّل دخوله باسم"
+
+msgid "Sign out"
+msgstr "تسجيل الخروج"
+
+msgid "Sign-in"
+msgstr "تسجيل الدخول"
+
+msgid "Sign-in and security"
+msgstr "تسجيل الدخول والأمان"
+
+msgid "Signed in"
+msgstr "مسجّل الدخول"
+
+msgid "Signing in"
+msgstr "تسجيل الدخول"
+
+msgid "Simple"
+msgstr "بسيط"
+
+msgid "Size"
+msgstr "الحجم"
+
+msgid "Skip"
+msgstr "تخطٍّ"
+
+msgid "Skip by itself"
+msgstr "التخطي تلقائيًا"
+
+msgid "Skip credits"
+msgstr "تخطي الشارة الختامية"
+
+msgid "Skipped"
+msgstr "تم التخطي"
+
+msgid "Skipping"
+msgstr "التخطي"
+
+msgid "Sleep timer"
+msgstr "مؤقت النوم"
+
+msgid "Slower or faster"
+msgstr "أبطأ أو أسرع"
+
+msgid "Small"
+msgstr "صغير"
+
+msgid "Smaller"
+msgstr "أصغر"
+
+msgid "Smaller preview"
+msgstr "معاينة أصغر"
+
+msgid "Something went wrong."
+msgstr "حدث خطأ ما."
+
+msgid "Something you can't see"
+msgstr "شيء لا يمكنك رؤيته"
+
+msgid "Song"
+msgstr "الأغنية"
+
+msgid "Sound"
+msgstr "الصوت"
+
+msgid "Sound off"
+msgstr "كتم الصوت"
+
+msgid "Sound on"
+msgstr "تشغيل الصوت"
+
+msgid "Space"
+msgstr "مسافة"
+
+msgid "Space or K"
+msgstr "مسافة أو K"
+
+msgid "Spacious"
+msgstr "فسيح"
+
+msgid "Speed"
+msgstr "السرعة"
+
+msgid "Square"
+msgstr "مربع"
+
+msgid "Stack"
+msgstr "تكديس"
+
+msgid "Standard"
+msgstr "قياسي"
+
+msgid "Star"
+msgstr "نجمة"
+
+msgid "Start"
+msgstr "بدء"
+
+msgid "Start a listening party"
+msgstr "بدء حفلة استماع"
+
+msgid "Start a station from this song"
+msgstr "بدء محطة من هذه الأغنية"
+
+msgid "Start a watch party"
+msgstr "بدء حفلة مشاهدة"
+
+msgid "Start again"
+msgstr "البدء من جديد"
+
+msgid "Start early"
+msgstr "البدء مبكرًا"
+
+msgid "Start over"
+msgstr "البدء من جديد"
+
+msgid "Stereo"
+msgstr "ستيريو"
+
+msgid "Stop"
+msgstr "إيقاف"
+
+msgid "Streaming"
+msgstr "البث"
+
+msgid "Strong language"
+msgstr "ألفاظ نابية"
+
+msgid "Style"
+msgstr "النمط"
+
+msgid "Subtitle size"
+msgstr "حجم الترجمة"
+
+msgid "Subtitles"
+msgstr "الترجمة"
+
+msgid "Sun"
+msgstr "شمس"
+
+msgid "Switch profile"
+msgstr "تبديل الملف الشخصي"
+
+msgid "System"
+msgstr "النظام"
+
+msgid "TV guide"
+msgstr "دليل التلفاز"
+
+msgid "TV mode"
+msgstr "وضع التلفاز"
+
+msgid "TV shows"
+msgstr "المسلسلات التلفزيونية"
+
+msgid "Tablet"
+msgstr "جهاز لوحي"
+
+msgid "Tabs"
+msgstr "علامات التبويب"
+
+msgid "Tags"
+msgstr "الوسوم"
+
+msgid "Take all back"
+msgstr "سحب كل ما سُمح به"
+
+msgid "Take it back"
+msgstr "استرجعه"
+
+msgid "Take out"
+msgstr "إخراج"
+
+msgid "Taken"
+msgstr "تاريخ الالتقاط"
+
+msgid "Taken back"
+msgstr "تم التراجع"
+
+msgid "Takes out rumble and breath below this"
+msgstr "يزيل الهدير والأنفاس أسفل هذا الحد"
+
+msgid "Teal"
+msgstr "أزرق مخضر"
+
+msgid "Technical details"
+msgstr "التفاصيل التقنية"
+
+msgid "Testing"
+msgstr "الاختبار"
+
+msgid "Text"
+msgstr "النص"
+
+msgid "That didn't work"
+msgstr "لم ينجح ذلك"
+
+msgid "That didn’t work."
+msgstr "لم ينجح ذلك."
+
+msgid "That password isn't right."
+msgstr "كلمة المرور هذه غير صحيحة."
+
+msgid "The look's own"
+msgstr "الخاص بالمظهر"
+
+msgid "The low end of the music"
+msgstr "الترددات المنخفضة للموسيقى"
+
+msgid "The low end of the voice"
+msgstr "الترددات المنخفضة للصوت"
+
+msgid "The parents' PIN"
+msgstr "رمز PIN للوالدين"
+
+msgid "The sound of a room"
+msgstr "صوت الغرفة"
+
+msgid "The top of the music"
+msgstr "الترددات العالية للموسيقى"
+
+msgid "Their password"
+msgstr "كلمة مرورهم"
+
+msgid "Theme"
+msgstr "السمة"
+
+msgid "Themes"
+msgstr "السمات"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "يتصل هذا التطبيق بخادم يديره مالكه. وما على ذلك الخادم ملكه، وليس ملك مشروع WittyMediaServer: فالمشروع والمساهمون فيه والجهات التابعة له لا يوفّرونه ولا يستضيفونه ولا يؤيدونه ولا يتحققون منه."
+
+msgid "This device"
+msgstr "هذا الجهاز"
+
+msgid "This device can't do that."
+msgstr "لا يستطيع هذا الجهاز فعل ذلك."
+
+msgid "This disc"
+msgstr "هذا القرص"
+
+msgid "This disc has no menus"
+msgstr "لا يحتوي هذا القرص على قوائم"
+
+msgid "This list"
+msgstr "هذه القائمة"
+
+msgid "This page"
+msgstr "هذه الصفحة"
+
+msgid "This server"
+msgstr "هذا الخادم"
+
+msgid "This song has no words"
+msgstr "لا توجد كلمات لهذه الأغنية"
+
+msgid "Title"
+msgstr "العنوان"
+
+msgid "Title menu"
+msgstr "قائمة العنوان"
+
+msgid "Titles"
+msgstr "العناوين"
+
+msgid "Titles and collections"
+msgstr "العناوين والمجموعات"
+
+msgid "Today"
+msgstr "اليوم"
+
+msgid "Top"
+msgstr "أعلى"
+
+msgid "Top menu"
+msgstr "القائمة الرئيسية"
+
+msgid "Top rated"
+msgstr "الأعلى تقييمًا"
+
+msgid "Track"
+msgstr "مقطع"
+
+msgid "Transcoding"
+msgstr "تحويل الترميز"
+
+msgid "Treble"
+msgstr "الحدّة"
+
+msgid "Tree"
+msgstr "شجرة"
+
+msgid "Try again"
+msgstr "إعادة المحاولة"
+
+msgid "Tuning…"
+msgstr "جارٍ الضبط…"
+
+msgid "Turn it off"
+msgstr "إيقافه"
+
+msgid "Turn off"
+msgstr "إيقاف"
+
+msgid "Turn on"
+msgstr "تشغيل"
+
+msgid "Two-step sign-in"
+msgstr "تسجيل الدخول بخطوتين"
+
+msgid "Two-step sign-in is off."
+msgstr "تسجيل الدخول بخطوتين متوقف."
+
+msgid "Two-tone"
+msgstr "لونان"
+
+msgid "Type the code from your authenticator app."
+msgstr "اكتب الرمز من تطبيق المصادقة."
+
+msgid "Type your password."
+msgstr "اكتب كلمة مرورك."
+
+msgid "Typewriter"
+msgstr "آلة كاتبة"
+
+msgid "Under More"
+msgstr "ضمن «المزيد»"
+
+msgid "Undo"
+msgstr "تراجع"
+
+msgid "Undo changes"
+msgstr "التراجع عن التغييرات"
+
+msgid "Undo the last one"
+msgstr "التراجع عن الأخير"
+
+msgid "Undone"
+msgstr "تم التراجع"
+
+msgid "Up"
+msgstr "أعلى"
+
+msgid "Up next"
+msgstr "التالي"
+
+msgid "Up one folder"
+msgstr "الصعود مجلدًا واحدًا"
+
+msgid "Update now"
+msgstr "التحديث الآن"
+
+msgid "Updates"
+msgstr "التحديثات"
+
+msgid "Use a password instead"
+msgstr "استخدام كلمة مرور بدلًا من ذلك"
+
+msgid "Use another account"
+msgstr "تسجيل الدخول بحساب آخر"
+
+msgid "Use it"
+msgstr "استخدمه"
+
+msgid "Use the theme's colors"
+msgstr "استخدم ألوان السمة"
+
+msgid "Use this"
+msgstr "استخدام هذا"
+
+msgid "Use this folder"
+msgstr "استخدام هذا المجلد"
+
+msgid "Use this gradient"
+msgstr "استخدام هذا التدرّج"
+
+msgid "Version"
+msgstr "الإصدار"
+
+msgid "Video"
+msgstr "الفيديو"
+
+msgid "Video version"
+msgstr "نسخة الفيديو"
+
+msgid "Videos"
+msgstr "الفيديوهات"
+
+msgid "View"
+msgstr "العرض"
+
+msgid "Viewing settings"
+msgstr "إعدادات العرض"
+
+msgid "Violence"
+msgstr "عنف"
+
+msgid "Visualizer"
+msgstr "المؤثرات البصرية"
+
+msgid "Voice"
+msgstr "الصوت البشري"
+
+msgid "Voice dynamics and place"
+msgstr "ديناميكية الصوت وموضعه"
+
+msgid "Voice echo and reverb"
+msgstr "صدى الصوت وارتداده"
+
+msgid "Voice tone"
+msgstr "نبرة الصوت"
+
+msgid "Volume"
+msgstr "مستوى الصوت"
+
+msgid "Volume leveling"
+msgstr "موازنة مستوى الصوت"
+
+msgid "Volume up or down"
+msgstr "رفع مستوى الصوت أو خفضه"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "انتظار الجميع عند توقف فيديو أحدهم"
+
+msgid "Waiting"
+msgstr "في الانتظار"
+
+msgid "Waiting for its turn"
+msgstr "في انتظار دوره"
+
+msgid "Waiting for the server"
+msgstr "بانتظار الخادم"
+
+msgid "Warmth"
+msgstr "الدفء"
+
+msgid "Watch"
+msgstr "مشاهدة"
+
+msgid "Watch from the start"
+msgstr "المشاهدة من البداية"
+
+msgid "Watch parties"
+msgstr "حفلات المشاهدة"
+
+msgid "Watch parties are turned off on this server."
+msgstr "حفلات المشاهدة متوقفة على هذا الخادم."
+
+msgid "Watch party"
+msgstr "حفلة مشاهدة"
+
+msgid "Watch the video"
+msgstr "شاهد الفيديو"
+
+msgid "Web address"
+msgstr "عنوان الويب"
+
+msgid "Welcome"
+msgstr "مرحبًا"
+
+msgid "What they can do"
+msgstr "ما يمكنهم فعله"
+
+msgid "What they see"
+msgstr "ما يرونه"
+
+msgid "What you change there applies on this TV too."
+msgstr "ما تغيّره هناك ينطبق على هذا التلفاز أيضًا."
+
+msgid "What you're told about"
+msgstr "ما تُخبَر به"
+
+msgid "When modules you have get new versions."
+msgstr "عندما تحصل الوحدات التي لديك على إصدارات جديدة."
+
+msgid "Where it is"
+msgstr "أين هو"
+
+msgid "Which channels"
+msgstr "أي القنوات"
+
+msgid "White"
+msgstr "أبيض"
+
+msgid "Who sees it"
+msgstr "من يراه"
+
+msgid "Who's watching?"
+msgstr "من يشاهد؟"
+
+msgid "Words"
+msgstr "الكلمات"
+
+msgid "Words on the accent"
+msgstr "الكلمات على لون التمييز"
+
+msgid "Working…"
+msgstr "جارٍ العمل…"
+
+msgid "Year"
+msgstr "السنة"
+
+msgid "Yellow"
+msgstr "أصفر"
+
+msgid "Yes"
+msgstr "نعم"
+
+msgid "You"
+msgstr "أنت"
+
+msgid "Your device"
+msgstr "جهازك"
+
+msgid "Your devices"
+msgstr "أجهزتك"
+
+msgid "Your links"
+msgstr "روابطك"
+
+msgid "Your own"
+msgstr "خاص بك"
+
+msgid "Your own badge is one or two characters."
+msgstr "شارتك الخاصة من حرف أو حرفين."
+
+msgid "Your own settings"
+msgstr "إعداداتك الخاصة"
+
+msgid "Your password"
+msgstr "كلمة مرورك"
+
+msgid "Zoom"
+msgstr "تكبير"

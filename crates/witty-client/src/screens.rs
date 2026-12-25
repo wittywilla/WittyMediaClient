@@ -11,7 +11,9 @@ use witty_shell::{Comfort, Viewport};
 
 use crate::people::avatar::Avatar;
 use crate::customise::{Customise, Density, Line, Size};
+use crate::words::said;
 
+pub mod language;
 pub mod livetv;
 pub mod playing;
 mod video;
@@ -426,7 +428,7 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
             &format!("{}/label", field.key),
             rect,
             None,
-            Paint::Text { text: field.label.into(), style: label },
+            Paint::Text { text: said(field.label).into(), style: label },
         );
         form.y += label_height + 4.0;
 
@@ -445,14 +447,14 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
         node.action = Some(Action::App(field.key));
         // A secret field never says what it holds, only how much.
         let spoken = if hidden { format!("{} characters", shown.chars().count()) } else { shown.clone() };
-        node.access = Some(Access::new(Role::TextField, field.label).value(spoken).typing(keyboard_of(field), Enter::default()));
+        node.access = Some(Access::new(Role::TextField, said(field.label)).value(spoken).typing(keyboard_of(field), Enter::default()));
         let inside = Rect::new(form.x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
         let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
         form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
         if toggle > 0.0 {
             let words = if hidden { "Show" } else { "Hide" };
             // "Show password", "Hide parents' PIN".
-            let mut what = field.label.to_owned();
+            let mut what = said(field.label).to_owned();
             if let Some(first) = what.get_mut(..1) {
                 first.make_ascii_lowercase();
             }
@@ -570,7 +572,7 @@ pub fn who(
         server.draw(&mut form, theme);
     }
     let style = TextStyle::new(size * 1.7, theme.text).bold().centered().lines(2);
-    form.line("title", "Who's watching?", style, Role::Heading);
+    form.line("title", said("Who's watching?"), style, Role::Heading);
     form.y += size * 0.8;
     if let Some(problem) = problem {
         let style = TextStyle::new(size * 0.95, theme.danger).centered().lines(4);
@@ -588,8 +590,8 @@ pub fn who(
             let focus = form.focus().unwrap_or(Focus { order: 0, group: None });
             let button = Chip {
                 key: one.button(),
-                words: one.word(),
-                spoken: format!("Show as {}", one.word()),
+                words: said(one.word()),
+                spoken: format!("Show as {}", said(one.word())),
                 rect: Rect::new(at, form.y, wide, tall),
                 works: !busy,
                 chosen: Some(one == view),
@@ -740,6 +742,7 @@ pub fn who(
     let row = each >= size * 12.0;
     let left = grid_x + (grid_width - each * count - gap * (count - 1.0)) / 2.0;
     for (at, (key, words)) in ways.into_iter().enumerate() {
+        let words = said(words);
         if row {
             let focus = form.focus();
             let place = (left + at as f32 * (each + gap), each);
@@ -814,8 +817,9 @@ pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, as
     if !pin {
         buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
     }
-    let title = if pin { "Parents' PIN".to_owned() } else { name.to_owned() };
-    let intro = if pin { "Leaving this profile takes a parent's PIN" } else { "Type the password to sign in" };
+    let buttons: Vec<_> = buttons.into_iter().map(|(key, words, main, works)| (key, said(words), main, works)).collect();
+    let title = if pin { said("Parents' PIN").to_owned() } else { name.to_owned() };
+    let intro = said(if pin { "Leaving this profile takes a parent's PIN" } else { "Type the password to sign in" });
     let scene = if pin { "Parents' PIN" } else { "Password" };
     let page = Entry { scene, title: &title, intro: Some(intro), fields: &fields, problem, buttons: &buttons };
     let mut form = entry_top(viewport, theme, text, &page, server);

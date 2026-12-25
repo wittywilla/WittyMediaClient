@@ -1,0 +1,2181 @@
+# The web app's own translations of the sentences this app has too, taken from WittyMediaServer
+# (web/src/i18n/locales). Machine translated there; correct them there and take them again.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+
+msgid "A port is a number from 1 to 65535."
+msgstr "Port je číslo od 1 do 65535."
+
+msgid "A second, slightly late voice, for a fuller sound"
+msgstr "Druhý, mírně opožděný hlas pro plnější zvuk"
+
+msgid "About"
+msgstr "Informace"
+
+msgid "Above the timeline"
+msgstr "Nad časovou osou"
+
+msgid "Accent"
+msgstr "Zvýraznění"
+
+msgid "Accent, pointed at"
+msgstr "Zvýraznění po najetí"
+
+msgid "Accept"
+msgstr "Přijmout"
+
+msgid "Activity"
+msgstr "Aktivita"
+
+msgid "Activity settings"
+msgstr "Nastavení aktivity"
+
+msgid "Add"
+msgstr "Přidat"
+
+msgid "Add a line"
+msgstr "Přidat řádek"
+
+msgid "Add a profile"
+msgstr "Přidat profil"
+
+msgid "Add one"
+msgstr "Přidat jednu"
+
+msgid "Add to Watch later"
+msgstr "Přidat do seznamu Podívat se později"
+
+msgid "Add to a playlist"
+msgstr "Přidat do playlistu"
+
+msgid "Add to favorites"
+msgstr "Přidat do oblíbených"
+
+msgid "Added"
+msgstr "Přidáno"
+
+msgid "Adjusts to your connection and settings"
+msgstr "Přizpůsobí se vašemu připojení a nastavení"
+
+msgid "Administrator"
+msgstr "Správce"
+
+msgid "Adult"
+msgstr "Dospělý"
+
+msgid "Advanced"
+msgstr "Pokročilé"
+
+msgid "Advanced…"
+msgstr "Pokročilé…"
+
+msgid "After this song"
+msgstr "Po této skladbě"
+
+msgid "Air"
+msgstr "Vzduch"
+
+msgid "Album art"
+msgstr "Obal alba"
+
+msgid "Albums"
+msgstr "Alba"
+
+msgid "All"
+msgstr "Vše"
+
+msgid "All channels"
+msgstr "Všechny kanály"
+
+msgid "All of them"
+msgstr "Všechny"
+
+msgid "Always allow"
+msgstr "Vždy povolit"
+
+msgid "Always on"
+msgstr "Vždy zapnuto"
+
+msgid "Amber"
+msgstr "Jantarová"
+
+msgid "Angle"
+msgstr "Úhel"
+
+msgid "Arrange the menu"
+msgstr "Uspořádat nabídku"
+
+msgid "Artist"
+msgstr "Interpret"
+
+msgid "As recorded"
+msgstr "Jak bylo nahráno"
+
+msgid "Ask a parent"
+msgstr "Zeptat se rodiče"
+
+msgid "At home"
+msgstr "Doma"
+
+msgid "At the end"
+msgstr "Na konec"
+
+msgid "Audio"
+msgstr "Zvuk"
+
+msgid "Audio & language"
+msgstr "Zvuk a jazyk"
+
+msgid "Audio and language"
+msgstr "Zvuk a jazyk"
+
+msgid "Audio description"
+msgstr "Zvukový popis"
+
+msgid "Audiobooks"
+msgstr "Audioknihy"
+
+msgid "Auto"
+msgstr "Automaticky"
+
+msgid "Automatic"
+msgstr "Automaticky"
+
+msgid "Away"
+msgstr "Nepřítomen"
+
+msgid "Away from home"
+msgstr "Mimo domov"
+
+msgid "Back"
+msgstr "Zpět"
+
+msgid "Back 10 seconds"
+msgstr "Zpět o 10 sekund"
+
+msgid "Back 15 seconds"
+msgstr "Zpět o 15 sekund"
+
+msgid "Back to home"
+msgstr "Zpět domů"
+
+msgid "Back to library"
+msgstr "Zpět do knihovny"
+
+msgid "Back to live"
+msgstr "Zpět na živé vysílání"
+
+msgid "Back to the guide"
+msgstr "Zpět do průvodce"
+
+msgid "Background"
+msgstr "Pozadí"
+
+msgid "Balanced"
+msgstr "Vyvážené"
+
+msgid "Bars"
+msgstr "Sloupce"
+
+msgid "Bass"
+msgstr "Basy"
+
+msgid "Behind the player"
+msgstr "Za přehrávačem"
+
+msgid "Below the timeline"
+msgstr "Pod časovou osou"
+
+msgid "Black"
+msgstr "Černá"
+
+msgid "Blue"
+msgstr "Modrá"
+
+msgid "Bolt"
+msgstr "Blesk"
+
+msgid "Book"
+msgstr "Kniha"
+
+msgid "Bookmarks"
+msgstr "Záložky"
+
+msgid "Books"
+msgstr "Knihy"
+
+msgid "Brightness and breath on top"
+msgstr "Jas a dech nahoře"
+
+msgid "Brings the words forward"
+msgstr "Posune slova dopředu"
+
+msgid "Button"
+msgstr "Tlačítko"
+
+msgid "Buttons"
+msgstr "Tlačítka"
+
+msgid "Camera"
+msgstr "Fotoaparát"
+
+msgid "Can't reach the server"
+msgstr "Server je nedostupný"
+
+msgid "Cancel"
+msgstr "Zrušit"
+
+msgid "Canceled"
+msgstr "Zrušeno"
+
+msgid "Canvas video"
+msgstr "Video Canvas"
+
+msgid "Can’t reach the server"
+msgstr "Server není dostupný"
+
+msgid "Card"
+msgstr "Karta"
+
+msgid "Cards and fields"
+msgstr "Karty a pole"
+
+msgid "Cassette"
+msgstr "Kazeta"
+
+msgid "Center"
+msgstr "Uprostřed"
+
+msgid "Change"
+msgstr "Změnit"
+
+msgid "Change password"
+msgstr "Změnit heslo"
+
+msgid "Change server"
+msgstr "Změnit server"
+
+msgid "Change the port"
+msgstr "Změnit port"
+
+msgid "Channel"
+msgstr "Kanál"
+
+msgid "Channel down"
+msgstr "Předchozí kanál"
+
+msgid "Channel up"
+msgstr "Další kanál"
+
+msgid "Channels"
+msgstr "Kanály"
+
+msgid "Chapter marks"
+msgstr "Značky kapitol"
+
+msgid "Chapters"
+msgstr "Kapitoly"
+
+msgid "Check"
+msgstr "Zkontrolovat"
+
+msgid "Check again"
+msgstr "Zkontrolovat znovu"
+
+msgid "Check now"
+msgstr "Zkontrolovat nyní"
+
+msgid "Checking"
+msgstr "Kontrola"
+
+msgid "Checking…"
+msgstr "Kontrola…"
+
+msgid "Choices"
+msgstr "Volby"
+
+msgid "Choose"
+msgstr "Vybrat"
+
+msgid "Choose a file"
+msgstr "Vybrat soubor"
+
+msgid "Choose a layout"
+msgstr "Vyberte rozvržení"
+
+msgid "Choose subtitles"
+msgstr "Vybrat titulky"
+
+msgid "Choose your language"
+msgstr "Vyberte si jazyk"
+
+msgid "Circle"
+msgstr "Kruh"
+
+msgid "Classic"
+msgstr "Klasický"
+
+msgid "Clear"
+msgstr "Vymazat"
+
+msgid "Clear the search"
+msgstr "Vymazat hledání"
+
+msgid "Clear what's to come"
+msgstr "Vymazat, co následuje"
+
+msgid "Close"
+msgstr "Zavřít"
+
+msgid "Close a window, or shrink the player"
+msgstr "Zavřít okno nebo zmenšit přehrávač"
+
+msgid "Close quality"
+msgstr "Zavřít kvalitu"
+
+msgid "Code"
+msgstr "Kód"
+
+msgid "Collections"
+msgstr "Kolekce"
+
+msgid "Color"
+msgstr "Barva"
+
+msgid "Colors"
+msgstr "Barvy"
+
+msgid "Comfortable"
+msgstr "Pohodlné"
+
+msgid "Comments"
+msgstr "Komentáře"
+
+msgid "Compact"
+msgstr "Kompaktní"
+
+msgid "Compression"
+msgstr "Komprese"
+
+msgid "Confirm"
+msgstr "Potvrdit"
+
+msgid "Connect"
+msgstr "Připojit"
+
+msgid "Connect a device"
+msgstr "Připojit zařízení"
+
+msgid "Connected"
+msgstr "Připojeno"
+
+msgid "Connected through a relay"
+msgstr "Připojeno přes relay"
+
+msgid "Connecting…"
+msgstr "Připojování…"
+
+msgid "Console"
+msgstr "Konzole"
+
+msgid "Content filters"
+msgstr "Filtry obsahu"
+
+msgid "Continue"
+msgstr "Pokračovat"
+
+msgid "Control"
+msgstr "Ovládání"
+
+msgid "Controller"
+msgstr "Ovladač"
+
+msgid "Controllers"
+msgstr "Ovladače"
+
+msgid "Controls"
+msgstr "Ovládání"
+
+msgid "Copied"
+msgstr "Zkopírováno"
+
+msgid "Copies for your devices"
+msgstr "Kopie pro vaše zařízení"
+
+msgid "Copy"
+msgstr "Kopírovat"
+
+msgid "Copy details"
+msgstr "Kopírovat podrobnosti"
+
+msgid "Copy the code"
+msgstr "Kopírovat kód"
+
+msgid "Corners"
+msgstr "Rohy"
+
+msgid "Cover"
+msgstr "Obal"
+
+msgid "Covers"
+msgstr "Obaly"
+
+msgid "Crash report"
+msgstr "Hlášení o pádu"
+
+msgid "Crash reports"
+msgstr "Hlášení o pádech"
+
+msgid "Crossfade"
+msgstr "Prolínání"
+
+msgid "Crown"
+msgstr "Koruna"
+
+msgid "Current password"
+msgstr "Současné heslo"
+
+msgid "Customize"
+msgstr "Přizpůsobit"
+
+msgid "Customize this page"
+msgstr "Přizpůsobit tuto stránku"
+
+msgid "Dark"
+msgstr "Tmavý"
+
+msgid "Decline"
+msgstr "Odmítnout"
+
+msgid "Delete"
+msgstr "Smazat"
+
+msgid "Delete it"
+msgstr "Smazat"
+
+msgid "Details"
+msgstr "Podrobnosti"
+
+msgid "Details of what’s playing"
+msgstr "Podrobnosti o přehrávaném"
+
+msgid "Device"
+msgstr "Zařízení"
+
+msgid "Diamond"
+msgstr "Diamant"
+
+msgid "Dips the music where voices sit, so the voice comes through"
+msgstr "Ztlumí hudbu tam, kde jsou hlasy, aby hlas vynikl"
+
+msgid "Direct play"
+msgstr "Přímé přehrávání"
+
+msgid "Disc"
+msgstr "Disk"
+
+msgid "Disc menu"
+msgstr "Nabídka disku"
+
+msgid "Disc remote"
+msgstr "Ovladač disku"
+
+msgid "Discrimination"
+msgstr "Diskriminace"
+
+msgid "Discs"
+msgstr "Disky"
+
+msgid "Dismiss"
+msgstr "Zavřít"
+
+msgid "Dock"
+msgstr "Dok"
+
+msgid "Documents"
+msgstr "Dokumenty"
+
+msgid "Done"
+msgstr "Hotovo"
+
+msgid "Doubling"
+msgstr "Zdvojení"
+
+msgid "Down"
+msgstr "Dolů"
+
+msgid "Download"
+msgstr "Stáhnout"
+
+msgid "Downloads"
+msgstr "Stažené"
+
+msgid "Drugs"
+msgstr "Drogy"
+
+msgid "Each song the same"
+msgstr "Každá skladba stejně"
+
+msgid "Earlier"
+msgstr "Dříve"
+
+msgid "Echo"
+msgstr "Ozvěna"
+
+msgid "Echo repeats"
+msgstr "Opakování ozvěny"
+
+msgid "Echo time"
+msgstr "Čas ozvěny"
+
+msgid "Edit"
+msgstr "Upravit"
+
+msgid "Eject"
+msgstr "Vysunout"
+
+msgid "Empty"
+msgstr "Prázdné"
+
+msgid "End party"
+msgstr "Ukončit skupinu"
+
+msgid "End party for everyone"
+msgstr "Ukončit skupinu pro všechny"
+
+msgid "English"
+msgstr "Angličtina"
+
+msgid "Episode"
+msgstr "Epizoda"
+
+msgid "Errors"
+msgstr "Chyby"
+
+msgid "Evens out loud and quiet lines"
+msgstr "Vyrovnává hlasité a tiché pasáže"
+
+msgid "Every library"
+msgstr "Všechny knihovny"
+
+msgid "Everyone"
+msgstr "Všichni"
+
+msgid "Everyone can play, pause and seek"
+msgstr "Každý může přehrávat, pozastavovat a přetáčet"
+
+msgid "Everything"
+msgstr "Vše"
+
+msgid "Everything else"
+msgstr "Všechno ostatní"
+
+msgid "Failed"
+msgstr "Selhalo"
+
+msgid "Favorite"
+msgstr "Oblíbené"
+
+msgid "Favorites"
+msgstr "Oblíbené"
+
+msgid "Female vocal, high"
+msgstr "Ženský hlas, vysoký"
+
+msgid "Female vocal, low"
+msgstr "Ženský hlas, nízký"
+
+msgid "Female vocal, medium"
+msgstr "Ženský hlas, střední"
+
+msgid "File"
+msgstr "Soubor"
+
+msgid "Files"
+msgstr "Soubory"
+
+msgid "Fill the screen"
+msgstr "Vyplnit obrazovku"
+
+msgid "Find"
+msgstr "Najít"
+
+msgid "Fit"
+msgstr "Přizpůsobit"
+
+msgid "Flashing lights"
+msgstr "Blikající světla"
+
+msgid "Floating"
+msgstr "Plovoucí"
+
+msgid "Flower"
+msgstr "Květina"
+
+msgid "Folder"
+msgstr "Složka"
+
+msgid "Folders"
+msgstr "Složky"
+
+msgid "Follow along"
+msgstr "Sledovat text"
+
+msgid "Follow the server"
+msgstr "Podle serveru"
+
+msgid "Follows the theme"
+msgstr "Podle motivu"
+
+msgid "For everyone"
+msgstr "Pro všechny"
+
+msgid "Forced"
+msgstr "Vynucené"
+
+msgid "Forgotten password?"
+msgstr "Zapomněli jste heslo?"
+
+msgid "Forward 30 seconds"
+msgstr "Vpřed o 30 sekund"
+
+msgid "Frame"
+msgstr "Snímek"
+
+msgid "Free to choose"
+msgstr "Volná volba"
+
+msgid "Frightening scenes"
+msgstr "Děsivé scény"
+
+msgid "From"
+msgstr "Od"
+
+msgid "From a small room to a hall"
+msgstr "Od malé místnosti po sál"
+
+msgid "From the start"
+msgstr "Od začátku"
+
+msgid "Full guide"
+msgstr "Celý průvodce"
+
+msgid "Full quality"
+msgstr "Plná kvalita"
+
+msgid "Full screen"
+msgstr "Celá obrazovka"
+
+msgid "Fullscreen"
+msgstr "Celá obrazovka"
+
+msgid "Game"
+msgstr "Hra"
+
+msgid "Gamepad"
+msgstr "Herní ovladač"
+
+msgid "Games"
+msgstr "Hry"
+
+msgid "Genres"
+msgstr "Žánry"
+
+msgid "Genres and tags"
+msgstr "Žánry a štítky"
+
+msgid "Get a new code"
+msgstr "Získat nový kód"
+
+msgid "Go back in"
+msgstr "Vrátit se"
+
+msgid "Go to album"
+msgstr "Přejít na album"
+
+msgid "Go to artist"
+msgstr "Přejít na interpreta"
+
+msgid "Green"
+msgstr "Zelená"
+
+msgid "Grid"
+msgstr "Mřížka"
+
+msgid "Guest"
+msgstr "Host"
+
+msgid "Guide"
+msgstr "Průvodce"
+
+msgid "Heart"
+msgstr "Srdce"
+
+msgid "Help"
+msgstr "Nápověda"
+
+msgid "Hidden"
+msgstr "Skryto"
+
+msgid "Hide"
+msgstr "Skrýt"
+
+msgid "Hide controls after"
+msgstr "Skrýt ovládání po"
+
+msgid "Hide the controls after"
+msgstr "Skrýt ovládání po"
+
+msgid "Hints"
+msgstr "Nápovědy"
+
+msgid "History"
+msgstr "Historie"
+
+msgid "Hold OK"
+msgstr "Podržet OK"
+
+msgid "Home"
+msgstr "Domů"
+
+msgid "Home and End"
+msgstr "Home a End"
+
+msgid "How"
+msgstr "Jak"
+
+msgid "How it looks"
+msgstr "Jak to vypadá"
+
+msgid "How long before it comes back"
+msgstr "Za jak dlouho se vrátí"
+
+msgid "How loud the echo is"
+msgstr "Jak hlasitá je ozvěna"
+
+msgid "How much each echo echoes again"
+msgstr "Kolikrát se každá ozvěna znovu ozve"
+
+msgid "How this is playing"
+msgstr "Jak se to přehrává"
+
+msgid "How to update"
+msgstr "Jak aktualizovat"
+
+msgid "Huge"
+msgstr "Obrovský"
+
+msgid "I've saved them"
+msgstr "Mám je uložené"
+
+msgid "In the menu"
+msgstr "V nabídce"
+
+msgid "In the middle"
+msgstr "Uprostřed"
+
+msgid "Initials"
+msgstr "Iniciály"
+
+msgid "Intro"
+msgstr "Úvod"
+
+msgid "Invite"
+msgstr "Pozvat"
+
+msgid "Invite someone"
+msgstr "Pozvat někoho"
+
+msgid "Invited"
+msgstr "Pozváni"
+
+msgid "Japanese"
+msgstr "Japonština"
+
+msgid "Join"
+msgstr "Připojit se"
+
+msgid "Join with a code"
+msgstr "Připojit se kódem"
+
+msgid "Just now"
+msgstr "Právě teď"
+
+msgid "Keep it"
+msgstr "Ponechat"
+
+msgid "Keep watching"
+msgstr "Sledovat dál"
+
+msgid "Key"
+msgstr "Klíč"
+
+msgid "Keyboard"
+msgstr "Klávesnice"
+
+msgid "Keyboard shortcuts"
+msgstr "Klávesové zkratky"
+
+msgid "Keys"
+msgstr "Klávesy"
+
+msgid "Kids"
+msgstr "Děti"
+
+msgid "Kids profiles"
+msgstr "Dětské profily"
+
+msgid "Kind of profile"
+msgstr "Druh profilu"
+
+msgid "LOADING"
+msgstr "NAČÍTÁNÍ"
+
+msgid "Language"
+msgstr "Jazyk"
+
+msgid "Large"
+msgstr "Velké"
+
+msgid "Larger"
+msgstr "Větší"
+
+msgid "Larger preview"
+msgstr "Větší náhled"
+
+msgid "Last channel"
+msgstr "Předchozí kanál"
+
+msgid "Later"
+msgstr "Později"
+
+msgid "Layout"
+msgstr "Rozvržení"
+
+msgid "Leave"
+msgstr "Odejít"
+
+msgid "Leave TV mode"
+msgstr "Ukončit režim TV"
+
+msgid "Leave full screen"
+msgstr "Ukončit celou obrazovku"
+
+msgid "Left"
+msgstr "Vlevo"
+
+msgid "Left or right of center"
+msgstr "Vlevo nebo vpravo od středu"
+
+msgid "Legal notice"
+msgstr "Právní upozornění"
+
+msgid "Less"
+msgstr "Méně"
+
+msgid "Let other devices play here"
+msgstr "Povolit jiným zařízením přehrávat zde"
+
+msgid "Letters"
+msgstr "Písmena"
+
+msgid "Libraries"
+msgstr "Knihovny"
+
+msgid "Library"
+msgstr "Knihovna"
+
+msgid "Library health"
+msgstr "Stav knihovny"
+
+msgid "Light"
+msgstr "Světlý"
+
+msgid "Like"
+msgstr "To se mi líbí"
+
+msgid "Liked"
+msgstr "Oblíbené"
+
+msgid "Limits"
+msgstr "Limity"
+
+msgid "Link"
+msgstr "Odkaz"
+
+msgid "List"
+msgstr "Seznam"
+
+msgid "Listening"
+msgstr "Poslech"
+
+msgid "Live TV"
+msgstr "Živá TV"
+
+msgid "Load state"
+msgstr "Načíst stav"
+
+msgid "Loading"
+msgstr "Načítání"
+
+msgid "Loading…"
+msgstr "Načítání…"
+
+msgid "Look"
+msgstr "Vzhled"
+
+msgid "Looking for the words…"
+msgstr "Hledání textu…"
+
+msgid "Looking…"
+msgstr "Hledání…"
+
+msgid "Low cut"
+msgstr "Potlačení basů"
+
+msgid "Low vocal, high"
+msgstr "Hluboký hlas, vysoký"
+
+msgid "Low vocal, low"
+msgstr "Hluboký hlas, nízký"
+
+msgid "Low vocal, medium"
+msgstr "Hluboký hlas, střední"
+
+msgid "Lyrics"
+msgstr "Text"
+
+msgid "Lyrics and karaoke"
+msgstr "Texty a karaoke"
+
+msgid "Made for you"
+msgstr "Pro vás"
+
+msgid "Main"
+msgstr "Hlavní"
+
+msgid "Make a link"
+msgstr "Vytvořit odkaz"
+
+msgid "Make host"
+msgstr "Udělat hostitelem"
+
+msgid "Mark as not watched"
+msgstr "Označit jako nezhlédnuté"
+
+msgid "Mark as watched"
+msgstr "Označit jako zhlédnuté"
+
+msgid "May"
+msgstr "kvě"
+
+msgid "Media"
+msgstr "Média"
+
+msgid "Medium"
+msgstr "Střední"
+
+msgid "Menu"
+msgstr "Nabídka"
+
+msgid "Menus and panels"
+msgstr "Nabídky a panely"
+
+msgid "Messages"
+msgstr "Zprávy"
+
+msgid "Mid-range vocal, high"
+msgstr "Střední hlas, vysoký"
+
+msgid "Mid-range vocal, low"
+msgstr "Střední hlas, nízký"
+
+msgid "Mid-range vocal, medium"
+msgstr "Střední hlas, střední"
+
+msgid "Mini guide"
+msgstr "Mini průvodce"
+
+msgid "Mini player"
+msgstr "Minipřehrávač"
+
+msgid "Module protection"
+msgstr "Ochrana modulů"
+
+msgid "Modules"
+msgstr "Moduly"
+
+msgid "Moon"
+msgstr "Měsíc"
+
+msgid "More"
+msgstr "Více"
+
+msgid "More info"
+msgstr "Další informace"
+
+msgid "Most played"
+msgstr "Nejpřehrávanější"
+
+msgid "Move here"
+msgstr "Přesunout sem"
+
+msgid "Move it"
+msgstr "Přesunout"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Filmy"
+
+msgid "Music"
+msgstr "Hudba"
+
+msgid "Mute"
+msgstr "Ztlumit"
+
+msgid "Mute or unmute"
+msgstr "Ztlumit nebo zrušit ztlumení"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "Name (optional)"
+msgstr "Název (volitelné)"
+
+msgid "Name and logo"
+msgstr "Název a logo"
+
+msgid "Name and username"
+msgstr "Jméno a uživatelské jméno"
+
+msgid "Name to sign in with"
+msgstr "Přihlašovací jméno"
+
+msgid "Needs a look"
+msgstr "Potřebuje kontrolu"
+
+msgid "Network"
+msgstr "Síť"
+
+msgid "Never"
+msgstr "Nikdy"
+
+msgid "New"
+msgstr "Nové"
+
+msgid "New album"
+msgstr "Nové album"
+
+msgid "New here"
+msgstr "Nově zde"
+
+msgid "New password"
+msgstr "Nové heslo"
+
+msgid "New playlist"
+msgstr "Nový playlist"
+
+msgid "New sign-ins"
+msgstr "Nová přihlášení"
+
+msgid "New titles"
+msgstr "Nové tituly"
+
+msgid "Next"
+msgstr "Další"
+
+msgid "Next channel"
+msgstr "Další kanál"
+
+msgid "Next chapter"
+msgstr "Další kapitola"
+
+msgid "Next episode"
+msgstr "Další díl"
+
+msgid "Next line"
+msgstr "Další řádek"
+
+msgid "Nightly"
+msgstr "Noční"
+
+msgid "No"
+msgstr "Ne"
+
+msgid "No age limit"
+msgstr "Bez věkového omezení"
+
+msgid "No language found"
+msgstr "Žádný jazyk nenalezen"
+
+msgid "No limit"
+msgstr "Bez omezení"
+
+msgid "None"
+msgstr "Žádné"
+
+msgid "Normal"
+msgstr "Normální"
+
+msgid "Not before"
+msgstr "Ne dříve než"
+
+msgid "Not connected"
+msgstr "Nepřipojeno"
+
+msgid "Not known"
+msgstr "Neznámé"
+
+msgid "Not now"
+msgstr "Teď ne"
+
+msgid "Not set"
+msgstr "Nenastaveno"
+
+msgid "Note"
+msgstr "Poznámka"
+
+msgid "Notes"
+msgstr "Poznámky"
+
+msgid "Nothing"
+msgstr "Nic"
+
+msgid "Nothing is playing there."
+msgstr "Tam nic nehraje."
+
+msgid "Nothing playing"
+msgstr "Nic nehraje"
+
+msgid "Notifications"
+msgstr "Oznámení"
+
+msgid "Now"
+msgstr "Nyní"
+
+msgid "Now playing"
+msgstr "Právě hraje"
+
+msgid "Nudity"
+msgstr "Nahota"
+
+msgid "Numbers"
+msgstr "Čísla"
+
+msgid "Off"
+msgstr "Vypnuto"
+
+msgid "On"
+msgstr "Zapnuto"
+
+msgid "On a computer"
+msgstr "Na počítači"
+
+msgid "On this device"
+msgstr "Na tomto zařízení"
+
+msgid "Only the host controls this watch party."
+msgstr "Toto společné sledování ovládá jen hostitel."
+
+msgid "Open"
+msgstr "Otevřít"
+
+msgid "Open settings"
+msgstr "Otevřít nastavení"
+
+msgid "Options"
+msgstr "Možnosti"
+
+msgid "Orange"
+msgstr "Oranžová"
+
+msgid "Order"
+msgstr "Pořadí"
+
+msgid "Original"
+msgstr "Originál"
+
+msgid "Other languages"
+msgstr "Další jazyky"
+
+msgid "Other versions"
+msgstr "Další verze"
+
+msgid "Other ways to sign in"
+msgstr "Další způsoby přihlášení"
+
+msgid "Outline"
+msgstr "Obrys"
+
+msgid "Over-under"
+msgstr "Nad sebou"
+
+msgid "Overall level"
+msgstr "Celková úroveň"
+
+msgid "Page"
+msgstr "Stránka"
+
+msgid "Page Up and Page Down"
+msgstr "Page Up a Page Down"
+
+msgid "Pages"
+msgstr "Stránky"
+
+msgid "Pan"
+msgstr "Panoráma"
+
+msgid "Paper"
+msgstr "Papír"
+
+msgid "Parents' PIN"
+msgstr "Rodičovský PIN"
+
+msgid "Part skipped"
+msgstr "Část přeskočena"
+
+msgid "Party"
+msgstr "Společně"
+
+msgid "Password"
+msgstr "Heslo"
+
+msgid "Pause"
+msgstr "Pozastavit"
+
+msgid "Paused"
+msgstr "Pozastaveno"
+
+msgid "Paw"
+msgstr "Tlapka"
+
+msgid "People"
+msgstr "Lidé"
+
+msgid "People and parental limits"
+msgstr "Lidé a rodičovská omezení"
+
+msgid "Person"
+msgstr "Osoba"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Photo"
+msgstr "Fotka"
+
+msgid "Photos"
+msgstr "Fotky"
+
+msgid "Picture"
+msgstr "Obraz"
+
+msgid "Picture in picture"
+msgstr "Obraz v obraze"
+
+msgid "Picture quality"
+msgstr "Kvalita obrazu"
+
+msgid "Pictures"
+msgstr "Obrázky"
+
+msgid "Pin"
+msgstr "Připnout"
+
+msgid "Pink"
+msgstr "Růžová"
+
+msgid "Place"
+msgstr "Místo"
+
+msgid "Plain"
+msgstr "Prosté"
+
+msgid "Planet"
+msgstr "Planeta"
+
+msgid "Play"
+msgstr "Přehrát"
+
+msgid "Play from the start"
+msgstr "Přehrát od začátku"
+
+msgid "Play here"
+msgstr "Přehrát zde"
+
+msgid "Play movie"
+msgstr "Přehrát film"
+
+msgid "Play now"
+msgstr "Přehrát nyní"
+
+msgid "Play on another device"
+msgstr "Přehrát na jiném zařízení"
+
+msgid "Play on…"
+msgstr "Přehrát na…"
+
+msgid "Play or pause"
+msgstr "Přehrát nebo pozastavit"
+
+msgid "Play the song"
+msgstr "Přehrát skladbu"
+
+msgid "Play this album"
+msgstr "Přehrát toto album"
+
+msgid "Playback speed"
+msgstr "Rychlost přehrávání"
+
+msgid "Player"
+msgstr "Přehrávač"
+
+msgid "Playing"
+msgstr "Přehrává se"
+
+msgid "Playing now"
+msgstr "Právě se přehrává"
+
+msgid "Playing on other devices"
+msgstr "Přehrávání na jiných zařízeních"
+
+msgid "Playing on this device"
+msgstr "Přehrává se na tomto zařízení"
+
+msgid "Playing something"
+msgstr "Něco se přehrává"
+
+msgid "Podcasts"
+msgstr "Podcasty"
+
+msgid "Position"
+msgstr "Pozice"
+
+msgid "Presence"
+msgstr "Prezence"
+
+msgid "Presets"
+msgstr "Předvolby"
+
+msgid "Prev"
+msgstr "Předch."
+
+msgid "Preview"
+msgstr "Náhled"
+
+msgid "Previous"
+msgstr "Předchozí"
+
+msgid "Previous chapter"
+msgstr "Předchozí kapitola"
+
+msgid "Previous line"
+msgstr "Předchozí řádek"
+
+msgid "Purple"
+msgstr "Fialová"
+
+msgid "Put back"
+msgstr "Vrátit"
+
+msgid "Put it back"
+msgstr "Vrátit"
+
+msgid "Quality"
+msgstr "Kvalita"
+
+msgid "Quality: picture size and data"
+msgstr "Kvalita: velikost obrazu a objem dat"
+
+msgid "Queue"
+msgstr "Fronta"
+
+msgid "Quick version"
+msgstr "Rychlá verze"
+
+msgid "Radio"
+msgstr "Rádio"
+
+msgid "Range"
+msgstr "Rozsah"
+
+msgid "Reaching your server away from home"
+msgstr "Přístup k serveru mimo domov"
+
+msgid "Read"
+msgstr "Číst"
+
+msgid "Reader"
+msgstr "Čtečka"
+
+msgid "Reading the file…"
+msgstr "Čtu soubor…"
+
+msgid "Ready"
+msgstr "Připraveno"
+
+msgid "Recap"
+msgstr "Shrnutí"
+
+msgid "Recent"
+msgstr "Nedávné"
+
+msgid "Recently played"
+msgstr "Nedávno přehrané"
+
+msgid "Recommended"
+msgstr "Doporučeno"
+
+msgid "Reconnecting…"
+msgstr "Opětovné připojování…"
+
+msgid "Record"
+msgstr "Nahrát"
+
+msgid "Record every airing"
+msgstr "Nahrávat každé vysílání"
+
+msgid "Record in its sleeve"
+msgstr "Deska v obalu"
+
+msgid "Record player"
+msgstr "Gramofon"
+
+msgid "Recording"
+msgstr "Nahrávání"
+
+msgid "Recordings"
+msgstr "Nahrávky"
+
+msgid "Red"
+msgstr "Červená"
+
+msgid "Redo"
+msgstr "Znovu"
+
+msgid "Refresh"
+msgstr "Obnovit"
+
+msgid "Refuse"
+msgstr "Odmítnout"
+
+msgid "Remote"
+msgstr "Ovladač"
+
+msgid "Remote style"
+msgstr "Styl ovladače"
+
+msgid "Remove"
+msgstr "Odebrat"
+
+msgid "Remove it"
+msgstr "Odebrat"
+
+msgid "Remove the logo"
+msgstr "Odebrat logo"
+
+msgid "Removed"
+msgstr "Odebráno"
+
+msgid "Rename"
+msgstr "Přejmenovat"
+
+msgid "Repeat"
+msgstr "Opakovat"
+
+msgid "Replace"
+msgstr "Nahradit"
+
+msgid "Report"
+msgstr "Hlášení"
+
+msgid "Reset"
+msgstr "Obnovit"
+
+msgid "Restart"
+msgstr "Restartovat"
+
+msgid "Restart now"
+msgstr "Restartovat nyní"
+
+msgid "Results"
+msgstr "Výsledky"
+
+msgid "Resume"
+msgstr "Pokračovat"
+
+msgid "Retry"
+msgstr "Zkusit znovu"
+
+msgid "Return"
+msgstr "Zpět"
+
+msgid "Reverb"
+msgstr "Dozvuk"
+
+msgid "Rewind"
+msgstr "Převinout zpět"
+
+msgid "Rewrapped"
+msgstr "Přebaleno"
+
+msgid "Right"
+msgstr "Vpravo"
+
+msgid "Rocket"
+msgstr "Raketa"
+
+msgid "Room for the voice"
+msgstr "Prostor pro hlas"
+
+msgid "Room size"
+msgstr "Velikost místnosti"
+
+msgid "Round"
+msgstr "Zaoblené"
+
+msgid "Running"
+msgstr "Běží"
+
+msgid "Save"
+msgstr "Uložit"
+
+msgid "Save state"
+msgstr "Uložit stav"
+
+msgid "Save the queue as a playlist"
+msgstr "Uložit frontu jako playlist"
+
+msgid "Save this view"
+msgstr "Uložit toto zobrazení"
+
+msgid "Saved"
+msgstr "Uloženo"
+
+msgid "Saving…"
+msgstr "Ukládání…"
+
+msgid "Scan"
+msgstr "Prohledat"
+
+msgid "Scan a QR code"
+msgstr "Naskenovat QR kód"
+
+msgid "Scan again"
+msgstr "Prohledat znovu"
+
+msgid "Scenes"
+msgstr "Scény"
+
+msgid "Screen"
+msgstr "Obrazovka"
+
+msgid "Screen time"
+msgstr "Čas u obrazovky"
+
+msgid "Screen time is over"
+msgstr "Čas u obrazovky vypršel"
+
+msgid "Search"
+msgstr "Hledat"
+
+msgid "Search for lyrics"
+msgstr "Hledat text"
+
+msgid "Search languages"
+msgstr "Hledat jazyky"
+
+msgid "Search settings"
+msgstr "Hledat v nastavení"
+
+msgid "Season"
+msgstr "Řada"
+
+msgid "See-through"
+msgstr "Průhlednost"
+
+msgid "Seek bar"
+msgstr "Posuvník"
+
+msgid "Select"
+msgstr "Vybrat"
+
+msgid "Separated"
+msgstr "Oddělené"
+
+msgid "Server address"
+msgstr "Adresa serveru"
+
+msgid "Server update"
+msgstr "Aktualizace serveru"
+
+msgid "Set"
+msgstr "Nastavit"
+
+msgid "Set it up"
+msgstr "Nastavit"
+
+msgid "Set now"
+msgstr "Nastaveno nyní"
+
+msgid "Set up"
+msgstr "Nastavit"
+
+msgid "Setting"
+msgstr "Nastavení"
+
+msgid "Settings"
+msgstr "Nastavení"
+
+msgid "Share"
+msgstr "Sdílet"
+
+msgid "Share links"
+msgstr "Odkazy ke sdílení"
+
+msgid "Shared"
+msgstr "Sdílené"
+
+msgid "Sharing"
+msgstr "Sdílení"
+
+msgid "Show"
+msgstr "Zobrazit"
+
+msgid "Show everything"
+msgstr "Zobrazit vše"
+
+msgid "Show more"
+msgstr "Zobrazit více"
+
+msgid "Show or hide the remote"
+msgstr "Zobrazit nebo skrýt ovladač"
+
+msgid "Shown"
+msgstr "Zobrazeno"
+
+msgid "Shows"
+msgstr "Seriály"
+
+msgid "Shuffle"
+msgstr "Náhodně"
+
+msgid "Side by side"
+msgstr "Vedle sebe"
+
+msgid "Side menu"
+msgstr "Boční nabídka"
+
+msgid "Sidebar"
+msgstr "Postranní panel"
+
+msgid "Sign in"
+msgstr "Přihlásit se"
+
+msgid "Sign in with your phone"
+msgstr "Přihlásit se telefonem"
+
+msgid "Sign it in"
+msgstr "Přihlásit ji"
+
+msgid "Sign it in as"
+msgstr "Přihlásit ji jako"
+
+msgid "Sign out"
+msgstr "Odhlásit se"
+
+msgid "Sign-in"
+msgstr "Přihlášení"
+
+msgid "Sign-in and security"
+msgstr "Přihlášení a zabezpečení"
+
+msgid "Signed in"
+msgstr "Přihlášeno"
+
+msgid "Signing in"
+msgstr "Přihlašování"
+
+msgid "Simple"
+msgstr "Jednoduchý"
+
+msgid "Size"
+msgstr "Velikost"
+
+msgid "Skip"
+msgstr "Přeskočit"
+
+msgid "Skip by itself"
+msgstr "Přeskočit samo"
+
+msgid "Skip credits"
+msgstr "Přeskočit závěrečné titulky"
+
+msgid "Skipped"
+msgstr "Přeskočeno"
+
+msgid "Skipping"
+msgstr "Přeskakování"
+
+msgid "Sleep timer"
+msgstr "Časovač vypnutí"
+
+msgid "Slower or faster"
+msgstr "Pomaleji nebo rychleji"
+
+msgid "Small"
+msgstr "Malé"
+
+msgid "Smaller"
+msgstr "Menší"
+
+msgid "Smaller preview"
+msgstr "Menší náhled"
+
+msgid "Something went wrong."
+msgstr "Něco se pokazilo."
+
+msgid "Something you can't see"
+msgstr "Něco, co nevidíte"
+
+msgid "Song"
+msgstr "Skladba"
+
+msgid "Sound"
+msgstr "Zvuk"
+
+msgid "Sound off"
+msgstr "Zvuk vypnut"
+
+msgid "Sound on"
+msgstr "Zvuk zapnut"
+
+msgid "Space"
+msgstr "Mezerník"
+
+msgid "Space or K"
+msgstr "Mezerník nebo K"
+
+msgid "Spacious"
+msgstr "Prostorné"
+
+msgid "Speed"
+msgstr "Rychlost"
+
+msgid "Square"
+msgstr "Čtverec"
+
+msgid "Stack"
+msgstr "Zásobník"
+
+msgid "Standard"
+msgstr "Standardní"
+
+msgid "Star"
+msgstr "Hvězda"
+
+msgid "Start"
+msgstr "Spustit"
+
+msgid "Start a listening party"
+msgstr "Zahájit společný poslech"
+
+msgid "Start a station from this song"
+msgstr "Vytvořit stanici z této skladby"
+
+msgid "Start a watch party"
+msgstr "Zahájit společné sledování"
+
+msgid "Start again"
+msgstr "Začít znovu"
+
+msgid "Start early"
+msgstr "Začít dřív"
+
+msgid "Start over"
+msgstr "Od začátku"
+
+msgid "Stop"
+msgstr "Zastavit"
+
+msgid "Streaming"
+msgstr "Streamování"
+
+msgid "Strong language"
+msgstr "Vulgární jazyk"
+
+msgid "Style"
+msgstr "Styl"
+
+msgid "Subtitle size"
+msgstr "Velikost titulků"
+
+msgid "Subtitles"
+msgstr "Titulky"
+
+msgid "Sun"
+msgstr "Slunce"
+
+msgid "Switch profile"
+msgstr "Přepnout profil"
+
+msgid "System"
+msgstr "Systém"
+
+msgid "TV guide"
+msgstr "TV program"
+
+msgid "TV mode"
+msgstr "Režim TV"
+
+msgid "TV shows"
+msgstr "Seriály"
+
+msgid "Tabs"
+msgstr "Karty"
+
+msgid "Tags"
+msgstr "Štítky"
+
+msgid "Take all back"
+msgstr "Vzít vše zpět"
+
+msgid "Taken"
+msgstr "Pořízeno"
+
+msgid "Taken back"
+msgstr "Vráceno zpět"
+
+msgid "Takes out rumble and breath below this"
+msgstr "Odstraní hučení a dech pod touto hodnotou"
+
+msgid "Teal"
+msgstr "Modrozelená"
+
+msgid "Technical details"
+msgstr "Technické podrobnosti"
+
+msgid "Testing"
+msgstr "Testovací"
+
+msgid "That didn't work"
+msgstr "Nepodařilo se"
+
+msgid "That didn’t work."
+msgstr "To se nepovedlo."
+
+msgid "That password isn't right."
+msgstr "Toto heslo není správné."
+
+msgid "The look's own"
+msgstr "Vlastní motiv stylu"
+
+msgid "The low end of the music"
+msgstr "Hloubky hudby"
+
+msgid "The low end of the voice"
+msgstr "Hloubky hlasu"
+
+msgid "The parents' PIN"
+msgstr "Rodičovský PIN"
+
+msgid "The sound of a room"
+msgstr "Zvuk místnosti"
+
+msgid "The top of the music"
+msgstr "Výšky hudby"
+
+msgid "Their password"
+msgstr "Jeho heslo"
+
+msgid "Theme"
+msgstr "Motiv"
+
+msgid "Themes"
+msgstr "Motivy"
+
+msgid "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it."
+msgstr "Tato aplikace se připojuje k serveru, který provozuje jeho vlastník. Co je na tom serveru, patří jemu, nikoli projektu WittyMediaServer: projekt, jeho přispěvatelé a přidružené osoby to neposkytují, nehostují, neschvalují ani nekontrolují."
+
+msgid "This device"
+msgstr "Toto zařízení"
+
+msgid "This device can't do that."
+msgstr "Toto zařízení to neumí."
+
+msgid "This disc"
+msgstr "Tento disk"
+
+msgid "This disc has no menus"
+msgstr "Tento disk nemá menu"
+
+msgid "This list"
+msgstr "Tento seznam"
+
+msgid "This page"
+msgstr "Tato stránka"
+
+msgid "This server"
+msgstr "Tento server"
+
+msgid "This song has no words"
+msgstr "Tato skladba nemá text"
+
+msgid "Title"
+msgstr "Název"
+
+msgid "Title menu"
+msgstr "Nabídka titulu"
+
+msgid "Titles"
+msgstr "Tituly"
+
+msgid "Today"
+msgstr "Dnes"
+
+msgid "Top"
+msgstr "Nahoře"
+
+msgid "Top menu"
+msgstr "Hlavní menu"
+
+msgid "Top rated"
+msgstr "Nejlépe hodnocené"
+
+msgid "Track"
+msgstr "Skladba"
+
+msgid "Transcoding"
+msgstr "Překódování"
+
+msgid "Treble"
+msgstr "Výšky"
+
+msgid "Tree"
+msgstr "Strom"
+
+msgid "Try again"
+msgstr "Zkusit znovu"
+
+msgid "Tuning…"
+msgstr "Ladění…"
+
+msgid "Turn it off"
+msgstr "Vypnout"
+
+msgid "Turn off"
+msgstr "Vypnout"
+
+msgid "Turn on"
+msgstr "Zapnout"
+
+msgid "Two-step sign-in"
+msgstr "Dvoufázové přihlášení"
+
+msgid "Two-tone"
+msgstr "Dvoubarevný"
+
+msgid "Type the code from your authenticator app."
+msgstr "Zadejte kód z ověřovací aplikace."
+
+msgid "Type your password."
+msgstr "Zadejte heslo."
+
+msgid "Typewriter"
+msgstr "Psací stroj"
+
+msgid "Under More"
+msgstr "Pod Více"
+
+msgid "Undo"
+msgstr "Zpět"
+
+msgid "Undo changes"
+msgstr "Vrátit změny"
+
+msgid "Undo the last one"
+msgstr "Vrátit poslední"
+
+msgid "Undone"
+msgstr "Vráceno zpět"
+
+msgid "Up"
+msgstr "Nahoru"
+
+msgid "Up next"
+msgstr "Následuje"
+
+msgid "Up one folder"
+msgstr "O složku výš"
+
+msgid "Update now"
+msgstr "Aktualizovat nyní"
+
+msgid "Updates"
+msgstr "Aktualizace"
+
+msgid "Use a password instead"
+msgstr "Použít místo toho heslo"
+
+msgid "Use another account"
+msgstr "Přihlásit se jiným účtem"
+
+msgid "Use it"
+msgstr "Použít"
+
+msgid "Use this"
+msgstr "Použít"
+
+msgid "Use this folder"
+msgstr "Použít tuto složku"
+
+msgid "Use this gradient"
+msgstr "Použít tento přechod"
+
+msgid "Version"
+msgstr "Verze"
+
+msgid "Video version"
+msgstr "Verze videa"
+
+msgid "Videos"
+msgstr "Videa"
+
+msgid "View"
+msgstr "Zobrazení"
+
+msgid "Viewing settings"
+msgstr "Nastavení obrazu"
+
+msgid "Violence"
+msgstr "Násilí"
+
+msgid "Visualizer"
+msgstr "Vizualizace"
+
+msgid "Voice"
+msgstr "Hlas"
+
+msgid "Voice dynamics and place"
+msgstr "Dynamika a umístění hlasu"
+
+msgid "Voice echo and reverb"
+msgstr "Ozvěna a dozvuk hlasu"
+
+msgid "Voice tone"
+msgstr "Barva hlasu"
+
+msgid "Volume"
+msgstr "Hlasitost"
+
+msgid "Volume leveling"
+msgstr "Vyrovnávání hlasitosti"
+
+msgid "Volume up or down"
+msgstr "Hlasitost nahoru nebo dolů"
+
+msgid "Wait for everyone when someone's video stalls"
+msgstr "Počkat na všechny, když se někomu video zasekne"
+
+msgid "Waiting"
+msgstr "Čeká"
+
+msgid "Waiting for the server"
+msgstr "Čeká se na server"
+
+msgid "Warmth"
+msgstr "Teplo"
+
+msgid "Watch"
+msgstr "Sledovat"
+
+msgid "Watch from the start"
+msgstr "Sledovat od začátku"
+
+msgid "Watch parties"
+msgstr "Společné sledování"
+
+msgid "Watch party"
+msgstr "Společné sledování"
+
+msgid "Watch the video"
+msgstr "Sledovat video"
+
+msgid "Web address"
+msgstr "Webová adresa"
+
+msgid "Welcome"
+msgstr "Vítejte"
+
+msgid "What they can do"
+msgstr "Co mohou dělat"
+
+msgid "What they see"
+msgstr "Co vidí"
+
+msgid "What you change there applies on this TV too."
+msgstr "Co tam změníte, platí i na této televizi."
+
+msgid "Where it is"
+msgstr "Kde to je"
+
+msgid "Which channels"
+msgstr "Které kanály"
+
+msgid "White"
+msgstr "Bílá"
+
+msgid "Who sees it"
+msgstr "Kdo to vidí"
+
+msgid "Who's watching?"
+msgstr "Kdo se dívá?"
+
+msgid "Words"
+msgstr "Text"
+
+msgid "Words on the accent"
+msgstr "Text na zvýraznění"
+
+msgid "Working…"
+msgstr "Pracuji…"
+
+msgid "Year"
+msgstr "Rok"
+
+msgid "Yellow"
+msgstr "Žlutá"
+
+msgid "Yes"
+msgstr "Ano"
+
+msgid "You"
+msgstr "Vy"
+
+msgid "Your device"
+msgstr "Vaše zařízení"
+
+msgid "Your devices"
+msgstr "Vaše zařízení"
+
+msgid "Your links"
+msgstr "Vaše odkazy"
+
+msgid "Your own"
+msgstr "Vlastní"
+
+msgid "Your own badge is one or two characters."
+msgstr "Vlastní odznak je jeden nebo dva znaky."
+
+msgid "Your own settings"
+msgstr "Vlastní nastavení"
+
+msgid "Your password"
+msgstr "Vaše heslo"
+
+msgid "Zoom"
+msgstr "Přiblížení"
