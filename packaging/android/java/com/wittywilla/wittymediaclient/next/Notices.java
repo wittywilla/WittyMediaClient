@@ -239,7 +239,7 @@ public final class Notices extends BroadcastReceiver {
     static void channels(Context app) {
         NotificationManager all = app.getSystemService(NotificationManager.class);
         for (String kind : new String[] {"titles", "episodes", "recordings", "downloads", "invites", "signins",
-                "scans", "modules", "server", "messages", "requests", "people"}) {
+                "scans", "modules", "server", "messages", "requests", "people", "weekly"}) {
             channel(all, kind);
         }
     }
@@ -271,6 +271,8 @@ public final class Notices extends BroadcastReceiver {
                 return "Wishes";
             case "people":
                 return "From people here";
+            case "weekly":
+                return "A weekly letter";
             case "":
                 return "Other";
             default:

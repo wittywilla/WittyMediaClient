@@ -9,7 +9,21 @@ use super::*;
 impl Client {
     /// Opens the list of what is kept.
     pub(super) fn open_downloads(&mut self) {
+        self.tend_downloads();
         self.screen = Screen::Downloads(Box::default());
+    }
+
+    /// Removes what was watched and fetches what is wanted next.
+    pub(super) fn tend_downloads(&mut self) {
+        self.downloads.nudge();
+        let playing = self.film.as_ref().and_then(|film| film.local.clone());
+        self.downloads.clear_watched(&[], playing.as_deref());
+        let Some(api) = self.api.clone().filter(|_| self.downloads.plan().tend) else { return };
+        let downloads = self.downloads.clone();
+        self.work.start(move || {
+            downloads.tend(&api, playing.as_deref());
+            Done::Saved
+        });
     }
 
     /// A route or a button of a page that is about what is kept. `true` when it was one.
@@ -29,7 +43,7 @@ impl Client {
 
     /// Asks the server what a title can be kept as.
     fn open_sizes(&mut self, item: &str) {
-        let mut choosing = dscreen::Choosing { item: item.to_owned(), offer: None, problem: None };
+        let mut choosing = dscreen::Choosing { item: item.to_owned(), offer: None, problem: None, scrolled: None };
         match self.api.clone() {
             Some(api) if self.downloads.allowed() => {
                 let item = item.to_owned();
@@ -58,24 +72,37 @@ impl Client {
         }
     }
 
-    /// Queues a title at one of the sizes it was offered. On the list when it is, on the sizes with the reason when not.
+    /// Queues what was offered at one of the sizes. On the list when it is, on the sizes with the reason when not.
     fn keep_as(&mut self, item: &str, offer: &Offer, at: usize) {
         let Some(choice) = offer.options.get(at) else { return };
-        let spec = Spec {
-            item: item.to_owned(),
-            title: offer.title.clone(),
-            kind: offer.kind.clone(),
-            audio_only: !offer.has_video,
-            runtime_ms: offer.runtime_ms,
-            quality: choice.quality.clone(),
-            label: choice.label.clone(),
-            bytes: choice.bytes,
-            position_ms: offer.position_ms,
+        // A show's choices lead to sizes of their own.
+        if offer.kind == "show" {
+            return self.open_sizes(&choice.quality);
+        }
+        let show = offer.series.as_ref().map(|(show, _)| show.clone());
+        let specs: Vec<Spec> = offer
+            .parts
+            .iter()
+            .filter_map(|part| {
+                let size = part.sizes.iter().find(|size| size.quality == choice.quality)?;
+                Some(part.spec(size, show.clone()))
+            })
+            .collect();
+        let added = match specs.as_slice() {
+            [one] if offer.series.is_none() => self.downloads.add(one.clone()),
+            _ => self.downloads.add_all(specs).map(drop),
         };
-        match self.downloads.add(spec) {
-            Ok(()) => self.open_downloads(),
+        match added {
+            Ok(()) => {
+                if let Some((show, title)) = &offer.series {
+                    self.downloads.keep_series(show, title, &choice.quality, &choice.label);
+                }
+                self.open_downloads();
+            }
             Err(why) => {
-                if let Screen::Sizes(choosing) = &mut self.screen {
+                if let Screen::Sizes(choosing) = &mut self.screen
+                    && choosing.item == item
+                {
                     choosing.problem = Some(why);
                 }
             }
@@ -86,6 +113,13 @@ impl Client {
     pub(super) fn keeping(&mut self, name: &str, ask: &mut Ask) -> bool {
         if name == dscreen::TRY_AGAIN {
             self.try_online();
+        } else if name == dscreen::WIFI_ONLY {
+            let on = !self.downloads.snapshot().wifi_only;
+            self.downloads.set_wifi_only(on);
+        } else if name == dscreen::REMOVE_WATCHED {
+            let on = !self.downloads.snapshot().remove_watched;
+            self.downloads.set_remove_watched(on);
+            self.tend_downloads();
         } else if name == dscreen::SIGN_IN {
             self.offline = None;
             self.downloads.set_account(None, None);
@@ -104,7 +138,9 @@ impl Client {
                 downloads::Button::Play => self.play_copy(&id, false),
                 downloads::Button::Pause => self.downloads.pause(&id),
                 downloads::Button::Resume => self.downloads.resume(&id),
-                downloads::Button::Cancel | downloads::Button::Delete => self.downloads.remove(&id),
+                downloads::Button::Cancel | downloads::Button::Delete | downloads::Button::Stop => {
+                    self.downloads.remove(&id);
+                }
                 downloads::Button::Save => self.save_copy(&id),
             }
         } else {
@@ -250,13 +286,20 @@ impl Client {
                 })
             }
             Screen::Sizes(choosing) => {
+                if let Some(before) = before
+                    && before.id == NodeId::of("KeepSizes")
+                {
+                    choosing.scrolled = before.scrollers.first().map(|found| found.offset);
+                }
                 let free = self.folder.as_deref().and_then(downloads::free_space);
                 let view = dscreen::Sizes {
                     title: choosing.offer.as_ref().map_or("", |offer| offer.title.as_str()),
                     loading: choosing.offer.is_none() && choosing.problem.is_none(),
                     problem: choosing.problem.as_deref(),
                     choices: choosing.offer.as_ref().map_or(&[][..], |offer| offer.options.as_slice()),
+                    title_is_show: choosing.offer.as_ref().is_some_and(|offer| offer.kind == "show"),
                     free,
+                    scrolled: choosing.scrolled,
                 };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     dscreen::sizes_screen(viewport, theme, text, &view)
