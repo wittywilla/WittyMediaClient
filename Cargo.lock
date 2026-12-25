@@ -310,7 +310,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb 0.13.2",
 ]
@@ -2188,7 +2188,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2921,7 +2921,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7131,7 +7131,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.15.0",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -7251,7 +7251,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7732,7 +7732,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9002,10 +9002,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10437,7 +10437,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11150,7 +11150,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea#5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea"
 dependencies = [
  "bytes",
  "http",
@@ -11367,7 +11367,7 @@ dependencies = [
 [[package]]
 name = "witty-voice"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea#5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea"
 dependencies = [
  "realfft",
 ]
@@ -11445,7 +11445,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea#5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -11459,9 +11459,8 @@ dependencies = [
  "igd-next 0.18.0",
  "jiff",
  "libp2p",
- "libp2p-autonat",
  "libp2p-stream",
- "rand 0.10.5",
+ "prost",
  "serde",
  "serde_json",
  "sha2",
@@ -11477,7 +11476,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#febe8dbbf6aa5844186204c98ac7b648795729c7"
 dependencies = [
  "asynchronous-codec",
  "base64 0.23.1",
@@ -11489,6 +11488,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hmac",
  "libp2p",
+ "libp2p-autonat",
  "libp2p-stream",
  "memory-stats",
  "prost",
@@ -11511,7 +11511,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-code"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#febe8dbbf6aa5844186204c98ac7b648795729c7"
 dependencies = [
  "bs58",
  "sha2",
@@ -11521,7 +11521,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-file"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#febe8dbbf6aa5844186204c98ac7b648795729c7"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -11541,7 +11541,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-flow"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#febe8dbbf6aa5844186204c98ac7b648795729c7"
 dependencies = [
  "futures",
 ]
@@ -11549,7 +11549,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-quic"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#febe8dbbf6aa5844186204c98ac7b648795729c7"
 dependencies = [
  "futures",
  "futures-timer",
@@ -11570,7 +11570,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-web"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#32dcdb3df6c7ada29dc685596070192b5c5af5c7"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#febe8dbbf6aa5844186204c98ac7b648795729c7"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -11639,7 +11639,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea#5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -11651,7 +11651,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=fd09fca4c307a0e8d5f989931acbb57a343e001f#fd09fca4c307a0e8d5f989931acbb57a343e001f"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea#5c3ba0b7ae7e37c09cfe90b512ac3d64125171ea"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -12254,7 +12254,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.30.1",
+ "nix 0.31.4",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",

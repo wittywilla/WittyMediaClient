@@ -138,7 +138,7 @@ mod tests {
 
     fn credits() -> Credits {
         let bundle = Bundle {
-            texts: vec!["The licence\nbroken at eighty.\n\nSecond paragraph.".into()],
+            texts: vec!["The license\nbroken at eighty.\n\nSecond paragraph.".into()],
             entries: vec![
                 entry("zeta", "1.0.0", "MIT", Kind::Crate),
                 entry("Alpha", "2.0.0", "Apache-2.0 OR MIT", Kind::Crate),
@@ -171,12 +171,12 @@ mod tests {
 
     #[test]
     fn a_text_is_joined_into_paragraphs_and_keeps_indented_lines() {
-        let text = "Copyright 2026 Someone\n\nThe licence is\nbroken at eighty\ncolumns.\n  indented line\n  another\n* item one\n* item two\n\n\n(a) first\n(b) second\n";
+        let text = "Copyright 2026 Someone\n\nThe license is\nbroken at eighty\ncolumns.\n  indented line\n  another\n* item one\n* item two\n\n\n(a) first\n(b) second\n";
         assert_eq!(
             paragraphs(text),
             [
                 "Copyright 2026 Someone",
-                "The licence is broken at eighty columns.\n  indented line\n  another\n* item one\n* item two",
+                "The license is broken at eighty columns.\n  indented line\n  another\n* item one\n* item two",
                 "(a) first\n(b) second",
             ]
         );

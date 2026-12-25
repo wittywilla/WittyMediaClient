@@ -484,7 +484,7 @@ pub fn scene(viewport: &Viewport, text: &mut dyn TextMeasure, photo: &Photo, loo
                 buttons.insert(1, ("play", "Play".to_owned(), PLAY));
             }
             if let Some(detail) = photo.detail() {
-                buttons.push(("favorite", if detail.favorite { "Not a favourite" } else { "Favourite" }.into(), FAVORITE));
+                buttons.push(("favorite", if detail.favorite { "Not a favorite" } else { "Favorite" }.into(), FAVORITE));
                 buttons.push(("save", if photo.saving { "Saving…" } else { "Save to device" }.to_owned(), SAVE));
             }
             buttons.push(("options", "Options".to_owned(), OPTIONS));

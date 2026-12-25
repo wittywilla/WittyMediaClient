@@ -275,9 +275,9 @@ mod tests {
         for fault in Fault::ALL {
             let error = Error::Other(Box::new(fault));
             assert_eq!(Fault::in_error(&error), Some(fault));
-            assert_eq!(Fault::in_words(&format!("The film stopped coming: {error}")), Some(fault));
+            assert_eq!(Fault::in_words(&format!("The movie stopped coming: {error}")), Some(fault));
         }
-        assert_eq!(Fault::in_words("The server answered 502 for the film."), None);
+        assert_eq!(Fault::in_words("The server answered 502 for the movie."), None);
     }
 
     #[test]

@@ -82,7 +82,7 @@ pub const fn short_fault(fault: Fault) -> Option<&'static str> {
 /// What is said when the way changes while the app is used.
 pub const fn changed(relayed: bool) -> &'static str {
     if relayed {
-        "Now connected through a relay. Films may be smaller."
+        "Now connected through a relay. Movies may be smaller."
     } else {
         "Now connected directly to your server."
     }

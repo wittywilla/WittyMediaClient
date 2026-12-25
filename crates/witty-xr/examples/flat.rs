@@ -11,7 +11,7 @@ use witty_xr::plate;
 use witty_xr::prefs::Prefs;
 
 fn colour(hex: &str) -> Rgba {
-    Rgba::parse(hex).expect("a colour")
+    Rgba::parse(hex).expect("a color")
 }
 
 /// The house looks, dark and light.

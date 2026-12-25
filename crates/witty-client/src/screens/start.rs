@@ -663,7 +663,7 @@ impl Page<'_> {
         &mut self,
         scene: &mut Scene,
         text: &mut dyn TextMeasure,
-        (typed, tv, two, nothing): (&str, bool, bool, bool),
+        (typed, tv, two, nothing, finger): (&str, bool, bool, bool, bool),
         (x, y, width): (f32, f32, f32),
     ) -> f32 {
         let (theme, size) = (self.theme, self.size);
@@ -671,11 +671,13 @@ impl Page<'_> {
         let y = self.section(scene, text, "Add a server", (x, y, width));
         let read = crate::recognise::recognise(typed);
         let works = read.as_ref().is_some_and(crate::recognise::Recognised::acts);
-        let go = Press { kind: if works { Kind::Main } else { Kind::Other }, works, ..Press::new(ADD_GO, "Connect", None) };
+        // Filled once something is typed: it is then what to press next.
+        let typing = !typed.trim().is_empty();
+        let go = Press { kind: if typing { Kind::Main } else { Kind::Other }, works, ..Press::new(ADD_GO, "Connect", None) };
         let mut before = Vec::new();
         let mut after = Vec::new();
         if tv {
-            let kind = if nothing && !works { Kind::Main } else { Kind::Other };
+            let kind = if nothing && !typing { Kind::Main } else { Kind::Other };
             before.push(Press { kind, ..Press::new(AWAY_CODE, "Show a code", None) });
         } else {
             if crate::connect::camera::worth_offering(tv) {
@@ -722,9 +724,9 @@ impl Page<'_> {
         }
         let (words, ink) = match &read {
             Some(read) => (read.words(), if works { accent_text(theme) } else { theme.danger }),
-            None if !typed.trim().is_empty() => ("Not recognised yet.".to_owned(), theme.text_secondary),
-            // A phone or tablet takes no file dropped on it.
-            None if crate::picker::FILES && !tv && !cfg!(any(target_os = "android", target_os = "ios")) => {
+            None if !typed.trim().is_empty() => ("Not recognized yet.".to_owned(), theme.text_secondary),
+            // A phone or tablet takes no file dropped on it, and a finger can't drag one there.
+            None if crate::picker::FILES && !tv && !finger && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) => {
                 (DROPS.to_owned(), theme.text_secondary)
             }
             None => return bottom + size * 0.5,
@@ -778,7 +780,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let words = ("Find your server", "Pick your WittyMediaServer, or add one.");
     let y = page.heading(&mut scene, text, words, (left_edge, y, at.width));
     let nothing = list.saved.is_empty() && list.found.is_empty();
-    let asked = (list.typed, viewport.tv, at.two, nothing);
+    let asked = (list.typed, viewport.tv, at.two, nothing, list.finger);
     let y = page.add(&mut scene, text, asked, (left_edge, y, at.width)) + size * 0.5;
 
     // With no server used before, those found start the first column rather than leave it bare.
@@ -854,18 +856,11 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     });
     let chosen =
         list.chosen.filter(|at| *at < list.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
-    // A server on the list comes first. With none, a television starts on its code, a wide window in the field, and a
-    // narrow one, whose keyboard would cover the page, past it.
+    // A server on the list comes first. With none, a television starts on its code, and anything else in the field.
     let server = if found_first && !list.found.is_empty() { Some(found_names()[0]) } else { None }
         .or_else(|| (!list.saved.is_empty()).then(|| saved_names()[0]))
         .or_else(|| (!list.found.is_empty()).then(|| found_names()[0]));
-    let empty = if viewport.tv {
-        AWAY_CODE
-    } else if at.two {
-        ADD
-    } else {
-        reaching::ENTER_CODE
-    };
+    let empty = if viewport.tv { AWAY_CODE } else { ADD };
     scene.default_focus = chosen.or_else(|| Some(NodeId::of(server.unwrap_or(empty))));
 
     if let Some(words) = list.undo {
@@ -1079,6 +1074,7 @@ mod tests {
             chosen: None,
             back: false,
             typed: "",
+            finger: false,
         };
         let viewport = Viewport {
             size: (1440.0, 900.0),

@@ -844,8 +844,10 @@ impl Api {
         self.call(async |client| client.stop_playback(playback, &Default::default()).await)
     }
 
-    pub fn progress(&self, item: &str, position: f64) -> Result<(), String> {
-        let body = ProgressInput { position_ms: (position * 1000.0) as i64, watched: None };
+    /// `paused` is said by a player, so the server knows of a pause at once; anything else that only keeps a place
+    /// leaves it out.
+    pub fn progress(&self, item: &str, position: f64, paused: Option<bool>) -> Result<(), String> {
+        let body = ProgressInput { position_ms: (position * 1000.0) as i64, watched: None, paused };
         self.call(async |client| client.save_progress(item, &body).await)
     }
 

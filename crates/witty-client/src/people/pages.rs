@@ -185,7 +185,7 @@ impl Room {
             items.push(Item::Chips(
                 ages.map(|(age, words)| chip(*words, Do::NewAge(*age)).chosen(self.fresh.age == *age)).collect(),
             ));
-            items.push(quiet("Titles without a rating are hidden. You can change that afterwards."));
+            items.push(quiet("Titles without a rating are hidden. You can change that afterward."));
         }
         items.push(heading("Password"));
         items.push(quiet(match role {
@@ -284,7 +284,7 @@ impl Room {
             Item::Chips(shapes),
         ];
         if let Some(now) = now {
-            items.push(heading("Colour"));
+            items.push(heading("Color"));
             let colours = COLOURS.iter().map(|(colour, words, _)| {
                 chip(*words, Do::Colour(*colour)).chosen(now.colour == *colour).swatch(&avatar::hex(colour))
             });
@@ -322,7 +322,13 @@ impl Room {
         };
         let now = jiff::Timestamp::now();
         let mut items = vec![quiet("Every device that is signed in as you. Sign out one you don't know, and change your password.")];
-        for session in sessions {
+        // This device first, on a card of its own; each of the others has its own button under it.
+        let (mine, others): (Vec<_>, Vec<_>) = sessions.iter().partition(|session| session.current);
+        let others_at = mine.len();
+        for (place, session) in mine.into_iter().chain(others).enumerate() {
+            if place == others_at && others_at > 0 {
+                items.push(heading("Other devices"));
+            }
             let used = when::ago(&session.last_seen_at, now).map(|ago| format!("Used {ago}."));
             let since = when::ago(&session.created_at, now).map(|ago| format!("Signed in {ago}."));
             let words: Vec<String> = used.into_iter().chain(since).collect();

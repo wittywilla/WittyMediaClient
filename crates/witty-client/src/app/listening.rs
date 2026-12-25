@@ -942,7 +942,7 @@ impl Client {
             self.work.start(move || {
                 // The place in what is over is its end, so that the server knows it was heard.
                 if let Some(all) = done.1
-                    && let Err(error) = api.progress(&done.0, all)
+                    && let Err(error) = api.progress(&done.0, all, None)
                 {
                     log::warn!("The end of a song wasn't saved: {error}");
                 }

@@ -333,7 +333,7 @@ impl Draft {
             return Some("The server needs a name.".into());
         }
         if self.too_many() {
-            return Some(format!("A name has at most {MOST_PARTS} coloured parts. Give some letters the same colour."));
+            return Some(format!("A name has at most {MOST_PARTS} colored parts. Give some letters the same color."));
         }
         self.mark.problem().map(str::to_owned)
     }

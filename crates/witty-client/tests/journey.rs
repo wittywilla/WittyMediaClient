@@ -625,7 +625,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
                 .any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
     });
     assert_ne!(sam.scene.background, dawn);
-    assert!(drawn(&sam.scene, "Films"), "its menu is there");
+    assert!(drawn(&sam.scene, "Movies"), "its menu is there");
     sam.press("Leave it as it was");
     sam.until("no preview", |scene| !words(scene).contains(&"Use this"));
     assert_eq!(choices(&sam), 0);
@@ -685,13 +685,13 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     assert!(chosen(&sam.scene)[0].starts_with("classic."), "{:?}", chosen(&sam.scene));
     // Every look is drawn: its Home has the same made-up titles in it.
     let pictures = |scene: &Scene| {
-        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Films")).count()
+        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Movies")).count()
     };
     sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
     sam.press("rail. ");
     assert!(chosen(&sam.scene)[0].starts_with("rail."));
     sam.press("Next");
-    sam.until("the themes", |scene| words(scene).contains(&"Choose colours"));
+    sam.until("the themes", |scene| words(scene).contains(&"Choose colors"));
     assert_eq!(chosen(&sam.scene), ["House. Dark"]);
     sam.until("the look in the light theme", |scene| {
         scene.nodes.iter().any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
@@ -1160,7 +1160,7 @@ fn a_page_is_asked_for_with_what_it_is_about_in_the_body_and_not_in_the_address(
 
 /// Whether the arranging screen is what is shown.
 fn arranging(scene: &Scene) -> bool {
-    scene.id == NodeId::of("Customise")
+    scene.id == NodeId::of("Customize")
 }
 
 /// The sections as the arranging screen lists them, with what's said about each.
@@ -1283,7 +1283,7 @@ fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it(
     let mut sam = Person::new();
     sam.signs_in();
     // The phone's own way in: a button on the page.
-    sam.press("Customise this page");
+    sam.press("Customize this page");
     sam.until("the arranging screen", ready);
     let first = sections(&sam.scene);
     let Some(top) = drawn_section(&first) else {
@@ -1466,7 +1466,7 @@ impl Person {
         sam.signs_in_as(NAME);
         // The menu is asked for after the page is shown, and a page can say "Films" itself: wait for the menu's own
         // stops, or the walk can begin before there is a menu to walk into.
-        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Films"));
+        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Movies"));
         sam.settles();
         sam
     }
@@ -1609,11 +1609,11 @@ fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
 fn a_library_in_the_menu_opens_its_page() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "classic");
-    sam.press("Films");
+    sam.press("Movies");
     sam.until("the library", |scene| on(scene, "library", "/library/1"));
     // It's the entry now.
     let current = sam.scene.nodes.iter().find_map(|node| node.access.as_ref().filter(|access| access.selected));
-    assert_eq!(current.map(|access| access.label.as_str()), Some("Films"));
+    assert_eq!(current.map(|access| access.label.as_str()), Some("Movies"));
     assert!(sam.asked_about("library", "library", "1") > 0);
 }
 
@@ -1646,7 +1646,7 @@ fn a_change_of_look_redraws_the_frame() {
     let mut sam = Person::framed(DESKTOP, "lumen");
     let place = |sam: &Person| {
         let node =
-            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Films"));
+            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Movies"));
         sam.scene.on_screen(node.unwrap()).0
     };
     // Along the top: Films is high up.
@@ -1658,7 +1658,7 @@ fn a_change_of_look_redraws_the_frame() {
     // Films is at the left in both looks, so what tells the sidebar is that Films has gone down.
     sam.until("a sidebar", |scene| {
         scene.nodes.iter().any(|node| {
-            node.access.as_ref().is_some_and(|access| access.label == "Films") && scene.on_screen(node).0.y > top.y
+            node.access.as_ref().is_some_and(|access| access.label == "Movies") && scene.on_screen(node).0.y > top.y
         }) && scene.scrollers[0].viewport.w > 0.0
     });
     let side = place(&sam);
@@ -1856,7 +1856,7 @@ fn the_corner_stands_above_the_pages_dock() {
         sam.server().look("lumen");
         sam.view = DESKTOP;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam.until("the menu", |scene| words(scene).contains(&"Movies"));
         assert!(sam.app.play_in_corner(playing("/")));
         go(&mut sam, "/library/1");
         sam.until("the library", |scene| on(scene, "library", "/library/1"));
@@ -1923,7 +1923,7 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         sam.server().look(look.split(' ').nth(1).unwrap());
         sam.view = view;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam.until("the menu", |scene| words(scene).contains(&"Movies"));
         sam.settles();
         if form == "phone" {
             assert!(sam.rect_of("Options").is_some(), "{look}: the dock is behind an Options button");
@@ -1980,7 +1980,7 @@ fn a_corner_keeps_clear_of_a_dock_at_the_side() {
     sam.server().look("lumen");
     sam.view = DESKTOP;
     sam.signs_in_as(NAME);
-    sam.until("the menu", |scene| words(scene).contains(&"Films"));
+    sam.until("the menu", |scene| words(scene).contains(&"Movies"));
     sam.settles();
     assert!(sam.app.play_in_corner(playing("/")));
     go(&mut sam, "/library/1");
@@ -2064,21 +2064,21 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
     }
     sam.press("Blue, #1e88e5");
     assert!(selected(&sam.scene, "Blue"));
-    sam.press("Use this colour");
+    sam.press("Use this color");
     sam.waits_for("kept", |sam| sam.server().setting(NAME, "tint").is_some());
     assert_eq!(sam.server().setting(NAME, "tint"), Some(serde_json::json!("#1e88e5")));
     assert!(words(&sam.scene).contains(&"Tint: #1e88e5"));
 
     // A code is typed too, and what isn't a colour is refused without asking the server.
     sam.press("Change Tint");
-    erase_all(&mut sam, "Colour code");
-    sam.type_in("Colour code", "12");
-    sam.press("Use this colour");
+    erase_all(&mut sam, "Color code");
+    sam.type_in("Color code", "12");
+    sam.press("Use this color");
     assert!(on_settings(&sam.scene, "PickColour"));
     assert!(words(&sam.scene).iter().any(|said| said.contains("six letters or numbers")));
-    erase_all(&mut sam, "Colour code");
-    sam.type_in("Colour code", "FF00ff");
-    sam.press("Use this colour");
+    erase_all(&mut sam, "Color code");
+    sam.type_in("Color code", "FF00ff");
+    sam.press("Use this color");
     sam.waits_for("kept again", |sam| sam.server().setting(NAME, "tint") == Some(serde_json::json!("#ff00ff")));
 
     // It comes back from the server, for this account only.
@@ -2172,7 +2172,7 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     assert!(words(&sam.scene).contains(&"Rows on this screen: 7"));
     sam.press("Change This screen's tint");
     sam.press("Pink, #d81b60");
-    sam.press("Use this colour");
+    sam.press("Use this color");
     assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
 
     let file = sam.folder.join("device.json");

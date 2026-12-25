@@ -540,6 +540,8 @@ struct Film {
     status: Status,
     controls_until: Option<Instant>,
     saved: Instant,
+    /// Whether the last report of the place said it was paused.
+    told_paused: bool,
     next_tick: Instant,
     /// The subtitles' words on the picture now.
     captions: Vec<String>,
@@ -1653,7 +1655,7 @@ impl Client {
                 })
             });
             let theme = api.theme(form, light).and_then(|(id, json)| {
-                let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
+                let theme = read_theme(&json).ok_or_else(|| "It has no colors.".to_owned())?;
                 let finish = crate::finish::Finish::read(&json, |name| api.theme_file(&id, name).ok());
                 Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)), finish)))
             });
@@ -2366,7 +2368,7 @@ impl Client {
                 log::info!("The server didn't hear how far it is: {error}");
             }
             if let Err(error) = api.stop(&playback) {
-                log::warn!("The server didn't hear that the film is over: {error}");
+                log::warn!("The server didn't hear that the movie is over: {error}");
             }
             Done::Saved
         });
@@ -2486,6 +2488,7 @@ impl Client {
                     status: Status::default(),
                     controls_until: Some(now + stay),
                     saved: now,
+                    told_paused: false,
                     next_tick: now + TICK,
                     captions: Vec::new(),
                     title: named.title,
@@ -2942,13 +2945,14 @@ impl Client {
     fn save(&mut self) {
         if let Some(film) = &mut self.film {
             film.saved = Instant::now();
+            film.told_paused = film.status.state == State::Paused;
         }
         if self.save_stream(None) {
             return;
         }
         let Some(film) = &mut self.film else { return };
-        film.saved = Instant::now();
         let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
+        let paused = film.told_paused;
         // A stream that is no title has no place to keep.
         if position < SAVE_NOT_BEFORE || item.is_empty() {
             return;
@@ -2960,13 +2964,13 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         let downloads = self.downloads.clone();
         self.work.start(move || {
-            match api.progress(&item, position) {
+            match api.progress(&item, position, Some(paused)) {
                 Ok(()) => {
                     if let Some(copy) = local {
                         downloads.synced(&copy, position);
                     }
                 }
-                Err(error) => log::warn!("The place in the film wasn't saved: {error}"),
+                Err(error) => log::warn!("The place in the movie wasn't saved: {error}"),
             }
             Done::Saved
         });
@@ -3014,7 +3018,10 @@ impl Client {
             film.next_tick = now + QUIET;
         }
         let (state, saved) = (film.status.state, film.saved);
+        // A pause or a resume, whoever asked for it, is told at once.
+        let turned = matches!(state, State::Playing | State::Paused) && (state == State::Paused) != film.told_paused;
         match state {
+            _ if turned => self.save(),
             State::Ended => self.finished(),
             // A module's address may have run out.
             State::Failed if self.take_fresh() => {}
@@ -4212,6 +4219,7 @@ impl App for Client {
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                     back: self.api.is_some(),
                     typed: &typed,
+                    finger: self.playing.finger,
                 };
                 let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
@@ -4225,7 +4233,7 @@ impl App for Client {
                 // Where the list was scrolled to is only in the scene on the screen.
                 if let Some(before) = before
                     && !std::mem::take(&mut view.fresh)
-                    && before.id == NodeId::of("Customise")
+                    && before.id == NodeId::of("Customize")
                 {
                     view.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
@@ -5557,6 +5565,7 @@ mod tests {
             status: Status { position: 60.0, duration: Some(7200.0), state: State::Playing },
             controls_until: None,
             saved: now,
+            told_paused: false,
             next_tick: now,
             captions: Vec::new(),
             title: String::new(),

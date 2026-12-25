@@ -422,7 +422,7 @@ mod tests {
         for node in &scene.nodes {
             if let Paint::Text { text, style } = &node.paint {
                 let size = style.size * degrees / DMM;
-                assert!(size >= 16.0, "{text:?} is {size} mm at a metre");
+                assert!(size >= 16.0, "{text:?} is {size} mm at a meter");
             }
             if node.action.is_some() {
                 let (wide, high) = (node.rect.w * degrees / DMM, node.rect.h * degrees / DMM);
