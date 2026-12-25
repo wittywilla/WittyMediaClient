@@ -693,7 +693,8 @@ pub fn scene(
 const TOP: [&str; 5] = [crate::screens::HUSH, LIKE, QUEUE, FULL, MORE];
 
 fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<'_>) {
-    let tall = size * 2.6;
+    // Never under what a finger needs.
+    let tall = (size * 2.6).max(44.0);
     let group = || Some("hear/top".to_owned());
     let buttons = [(COLLAPSE, COLLAPSE_SHAPE, "Close the full player"), (BAR_STOP, STOP_SHAPE, "Stop playing and close")];
     for (at, (key, shape, spoken)) in (0..).zip(buttons) {

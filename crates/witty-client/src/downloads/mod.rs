@@ -104,6 +104,8 @@ struct Inner {
     api: Option<Api>,
     /// Whether the thread that fetches is there.
     worker: bool,
+    /// The connection was spoken of again while the worker was asking about it.
+    nudged: bool,
     running: Option<(String, Arc<AtomicU8>)>,
     last_wake: Instant,
     /// Waiting for a connection that isn't counted.
@@ -221,6 +223,7 @@ impl Downloads {
             who: None,
             api: None,
             worker: false,
+            nudged: false,
             running: None,
             last_wake: Instant::now(),
             held: false,
@@ -456,7 +459,9 @@ impl Downloads {
 
     /// The connection may be another one: what waited for it is looked at again.
     pub fn nudge(&self) {
-        self.start_worker(&mut lock(&self.shared.inner));
+        let mut inner = lock(&self.shared.inner);
+        inner.nudged = true;
+        self.start_worker(&mut inner);
     }
 
     pub fn plan(&self) -> Plan {
@@ -871,9 +876,14 @@ impl Downloads {
     fn fetch_all(&self) {
         loop {
             // Asked outside the lock: the system takes a moment.
+            lock(&self.shared.inner).nudged = false;
             let held = lock(&self.shared.inner).index.wifi_only && (self.shared.counted)();
             let (download, api, control) = {
                 let mut inner = lock(&self.shared.inner);
+                // What was answered may be old: ask again.
+                if held && inner.nudged {
+                    continue;
+                }
                 inner.held = held;
                 if held {
                     inner.worker = false;
