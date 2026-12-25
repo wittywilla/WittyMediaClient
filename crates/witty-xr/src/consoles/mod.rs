@@ -11,10 +11,13 @@
 use glam::{Affine3A, Mat4, Quat, Vec3};
 
 use crate::sets::form::Form;
-use crate::sets::{PARTS, Part, Set, Tube, from_forms};
+use crate::sets::skin::Canvas;
+use crate::sets::{PARTS, Part, Set, Skin};
 
+pub mod bake;
 mod cabinet;
 mod kit;
+mod labels;
 pub mod media;
 mod micro;
 mod orbit;
@@ -23,7 +26,8 @@ mod porthole;
 mod stepper;
 mod today;
 
-pub use media::{Art, Label, Medium};
+pub use labels::{Art, Label};
+pub use media::Medium;
 
 /// How high the table's top is.
 pub const TOP: f32 = 0.50;
@@ -170,7 +174,8 @@ impl Model {
         moved[usize::from(DOOR)] = match about.door {
             Door::None => Mat4::IDENTITY,
             Door::Lid { about, along, far } | Door::Flap { about, along, far } => turned(about, along, far * door),
-            Door::Tray { out } => Mat4::from_translation(out * door),
+            // A tray is made pulled out, so that its soft shadows are those of where it is seen.
+            Door::Tray { out } => Mat4::from_translation(out * (door - 1.0)),
         };
         for button in about.buttons {
             let (part, much) = match button.control {
@@ -185,28 +190,24 @@ impl Model {
         moved
     }
 
-    /// Builds it with its table and rack, `ways` rays to a point for the soft shadows.
-    pub fn build(self, ways: u32) -> Set {
-        let (skins, canvases, build): (_, _, fn(&mut Form)) = match self {
+    /// Its skins, its sheets and what shapes it.
+    fn made(self) -> (Vec<Skin>, Vec<Canvas>, fn(&mut Form)) {
+        match self {
             Self::Orbit => orbit::made(),
             Self::Stepper => stepper::made(),
             Self::Micro => micro::made(),
             Self::Porthole => porthole::made(),
             Self::Today => today::made(),
             Self::Cabinet => cabinet::made(),
-        };
-        let forms: Vec<Form> = [1.0, 0.55, 0.3]
-            .into_iter()
-            .map(|fine| {
-                let mut form = Form::new(fine);
-                build(&mut form);
-                form
-            })
-            .collect();
-        // The last of a set's forms is what is carried: nothing of a console is, so the coarsest stands there twice.
-        let mut all = forms.clone();
-        all.push(forms[2].clone());
-        from_forms(Tube::default(), skins, &canvases, &all, ways)
+        }
+    }
+
+    /// The console with its table and rack, from its baked file and freshly painted. `None` if the program's own file can't
+    /// be read. Takes a moment: not for the thread that draws.
+    pub fn load(self) -> Option<Set> {
+        let shape = bake::console(self)?;
+        let (skins, canvases, _) = self.made();
+        Some(shape.into_set(skins, canvases.iter().map(Canvas::finish).collect()))
     }
 }
 

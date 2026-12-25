@@ -98,6 +98,8 @@ pub struct View<'a> {
     pub said: bool,
     /// It waits for data.
     pub waiting: Option<std::time::Duration>,
+    /// The server says it is still converting what is waited for.
+    pub preparing: bool,
     /// How much of it is loaded, as a part of the bar.
     pub buffered: Option<f32>,
     pub hushed: bool,
