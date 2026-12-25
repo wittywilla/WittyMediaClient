@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use witty_client_api::types::PersonalFor;
 use witty_scene::{
-    Access, Action, Align, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
+    Access, Action, Align, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Pulse, Range, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextSize, TextStyle, Theme,
 };
 use witty_shell::{Comfort, Viewport};
@@ -506,6 +506,7 @@ fn entry_top<'a>(
 }
 
 pub use start::{ADD, ADD_GO, GET_SERVER, KEYS, SERVER_PAGE, servers, sign_in as connect};
+pub use start::{LEGAL_HIDE, LEGAL_SHOW, fold_legal};
 pub(crate) use start::back as back_at_top;
 
 /// Whether the way back of a page stands at its top left, as on every page but a television's, where the remote goes
@@ -821,6 +822,50 @@ pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, as
 /// One letter at a time, or a screen reader tries to say it as a word.
 fn spelled(code: &str) -> String {
     code.chars().filter(|char| *char != '-').map(String::from).collect::<Vec<_>>().join(" ")
+}
+
+/// Grey shapes where a page is coming: a heading over a row of cards, as many rows as begin in the window. They
+/// pulse as the server's placeholders do, and stand still where less motion is asked for. A screen reader hears
+/// that it is loading.
+pub fn skeleton(viewport: &Viewport, theme: &Theme) -> Scene {
+    let size = base(viewport);
+    let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
+    let witty_screens::Loading { ms, from, to, after_ms } = witty_screens::loading(viewport.comfort.reduce_motion);
+    scene.pulse = Some(Pulse { ms, from, to, after_ms });
+    // Under high contrast a card is the colour of the page behind it: its edge's colour shows then.
+    let fill = if theme.card == theme.background { theme.border } else { theme.card };
+    let (left, top) = (viewport.insets.left + size * 2.0, viewport.insets.top + size * 2.0);
+    let right = viewport.size.0 - viewport.insets.right - size * 2.0;
+    let foot = viewport.size.1 - viewport.insets.bottom;
+    let (card, gap) = (size * 9.0, size);
+    let columns = (((right - left + gap) / (card + gap)).ceil() as usize).max(1);
+    let mut y = top;
+    for row in 0..3 {
+        if y >= foot {
+            break;
+        }
+        let heading = (Rect::new(left, y, size * 9.0, size * 1.25), "heading".to_owned());
+        let under = y + size * 2.25;
+        let cards = (0..columns).flat_map(|column| {
+            let x = left + column as f32 * (card + gap);
+            let wide = card.min(right - x).max(0.0);
+            [
+                (Rect::new(x, under, wide, card * 1.5), format!("{column}/picture")),
+                (Rect::new(x, under + card * 1.5 + size * 0.5, wide, size * 0.7), format!("{column}/title")),
+                (Rect::new(x, under + card * 1.5 + size * 1.6, wide / 2.0, size * 0.6), format!("{column}/line")),
+            ]
+        });
+        for (rect, part) in std::iter::once(heading).chain(cards) {
+            let paint = Paint::Box { fill: Fill::Solid(fill), radius: (size * 0.5).min(rect.h / 2.0), border: None };
+            let node = scene.push(&format!("skeleton/{row}/{part}"), rect, None, paint);
+            node.look.pulses = true;
+        }
+        y = under + card * 1.5 + size * 4.5;
+    }
+    if let Some(first) = scene.nodes.first_mut() {
+        first.access = Some(Access::new(Role::Alert, "Loading…"));
+    }
+    scene
 }
 
 /// A few words in the middle of the screen, with a way back when there's somewhere to go, and a way to try again.
@@ -3951,5 +3996,23 @@ mod size_tests {
         assert!(sizes.iter().all(|place| place.1 == sizes[0].1 && place.1 < laid.places[0].1));
         assert!(sizes[3].0 + sizes[3].2 <= 350.5);
         assert_eq!(size_word(&rows[24]), Some("Huge"));
+    }
+}
+
+#[cfg(test)]
+mod skeleton_tests {
+    use super::*;
+
+    #[test]
+    fn what_is_coming_is_shapes_that_stand_still_with_less_motion() {
+        let theme = Theme::default();
+        let comfort = Comfort::default();
+        let mut viewport = Viewport { size: (1440.0, 900.0), scale: 1.0, insets: Default::default(), tv: false, comfort };
+        let scene = skeleton(&viewport, &theme);
+        assert!(scene.nodes.len() > 3 && scene.nodes.iter().all(|node| node.look.pulses));
+        assert!(scene.nodes.iter().all(|node| node.focus.is_none() && !matches!(node.paint, Paint::Text { .. })));
+        assert!(scene.pulse.is_some_and(|pulse| pulse.ms > 0));
+        viewport.comfort.reduce_motion = true;
+        assert!(skeleton(&viewport, &theme).pulse.is_some_and(|pulse| pulse.ms == 0));
     }
 }

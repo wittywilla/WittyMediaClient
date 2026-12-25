@@ -30,6 +30,7 @@ mod finish;
 mod first;
 mod frame;
 mod gallery;
+mod gameworld;
 mod games;
 mod given;
 mod habits;
@@ -356,6 +357,31 @@ mod views_java {
                 Some(kept)
             });
             crate::notes::background::check(std::path::Path::new(&folder.try_to_string(env)?));
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// The downloads carried on with no window (`FetchJob.java`), in a process that has nothing else running.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_FetchJob_run<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        context: JObject<'local>,
+        folder: JString<'local>,
+    ) {
+        /// The context every call into the app's Java classes takes, kept for as long as the process lives.
+        static CONTEXT: std::sync::OnceLock<Option<Global<JObject<'static>>>> = std::sync::OnceLock::new();
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let vm = env.get_java_vm()?;
+            CONTEXT.get_or_init(|| {
+                let kept = env.new_global_ref(&context).ok()?;
+                // SAFETY: the VM, and a global reference that lives in the static; only this process's job does this,
+                // and no window ever starts in it.
+                unsafe { ndk_context::initialize_android_context(vm.get_raw().cast(), kept.as_raw().cast()) };
+                Some(kept)
+            });
+            crate::downloads::closed::run(std::path::Path::new(&folder.try_to_string(env)?));
             Ok(())
         })
         .resolve::<LogErrorAndDefault>();

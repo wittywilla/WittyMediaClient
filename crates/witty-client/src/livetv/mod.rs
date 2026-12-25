@@ -162,6 +162,29 @@ pub struct Security {
 pub struct UpNext {
     pub at: Vec<i64>,
     pub sec: i64,
+    /// When the end credits play, where that is known.
+    pub credits: Option<Credits>,
+    /// Over the credits the stream itself has the picture in a box and names what is next beside it.
+    pub squeeze: bool,
+}
+
+/// The end credits of a programme, in Unix seconds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Credits {
+    pub start: i64,
+    pub end: i64,
+}
+
+/// The stream is full size again this long before the credits end, in seconds.
+const SQUEEZE_RETURN: f64 = 1.5;
+
+impl UpNext {
+    /// Whether the picture at `at` is one the stream has squeezed to name what is next.
+    pub fn squeezed(&self, at: f64) -> bool {
+        let inside = |credits: Credits| credits.start as f64 <= at && at < credits.end as f64 - SQUEEZE_RETURN;
+        self.squeeze && self.credits.is_some_and(inside)
+    }
 }
 
 /// The channel's logo over the picture.

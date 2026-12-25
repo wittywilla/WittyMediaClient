@@ -48,6 +48,8 @@ pub struct Prefs {
     pub language: Option<String>,
     /// How a song's cover is shown while it plays. `None`: the usual look.
     pub art: Option<ArtLook>,
+    /// The legal words of the pages before sign-in are folded into a button. `None`: spelled out.
+    pub legal_folded: Option<bool>,
 }
 
 /// The looks there are for a song's cover.
@@ -162,6 +164,7 @@ impl Prefs {
             art: get("albumArt")
                 .and_then(Value::as_str)
                 .and_then(|key| ArtLook::ALL.into_iter().find(|look| look.key() == key)),
+            legal_folded: get("legalFolded").and_then(Value::as_bool),
         }
     }
 
@@ -185,6 +188,7 @@ impl Prefs {
             ("letters", self.letters.map_or(Value::Null, |set| Value::from(set.key()))),
             ("language", self.language.clone().map_or(Value::Null, Value::from)),
             ("albumArt", self.art.map_or(Value::Null, |look| Value::from(look.key()))),
+            ("legalFolded", self.legal_folded.map_or(Value::Null, Value::from)),
         ];
         for (key, value) in items {
             if here.get(APP, key).unwrap_or(&Value::Null) != &value {

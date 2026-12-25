@@ -41,22 +41,35 @@ const QR: &str = "outline:M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8zM15 5v4h4V5zM3 13h8
 /// What the code that this device shows is for.
 const SHOWN_CODE: &str = "With your phone, or a server away from here.";
 const INVITED_BY_FILE: &str = "Use an invitation you were sent.";
-const LOOKING: &str = "Servers on your network show up here as they answer.";
+const LOOKING: &str = "Servers show up here as they answer.";
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
 /// What to do when no server is found.
-const TO_TRY: &str = "Check that your server is on and on the same network as this device; a guest Wi-Fi often keeps devices apart. A server elsewhere is reached by its address.";
+const TO_TRY: &str = "Check the server is on and on this Wi-Fi, or type its address.";
 /// What to do about a server on the list that doesn't answer.
 const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
 /// What the first start says under its heading, where there is no server at all yet.
-const FIRST_LEAD: &str = "This app plays the movies, shows and music kept on a WittyMediaServer. You need one to start.";
-const OWN_SERVER: &str = "Install WittyMediaServer on a computer at home and add your media to it. It then appears on this page.";
-const THEIR_SERVER: &str = "Ask the person who runs it for an invitation, its address or a code. Then use it below.";
+const FIRST_LEAD: &str = "Plays the movies, shows and music on your WittyMediaServer.";
+const OWN_SERVER: &str = "Install it on a computer at home. It then shows up here.";
+const THEIR_SERVER: &str = "Ask its owner for an invitation, address or code.";
 /// The button that opens the server project's own page, and where that is.
 pub const GET_SERVER: &str = "start/get-server";
 pub const SERVER_PAGE: &str = "https://github.com/wittywilla/WittyMediaServer";
 /// The list of keys, from the foot of the page: a field has the keyboard there, so `?` is typed into it.
 pub const KEYS: &str = "start/keys";
+
+/// Folds the legal words under these pages into one small button, and spells them out again.
+pub const LEGAL_HIDE: &str = "start/legal-hide";
+pub const LEGAL_SHOW: &str = "start/legal-show";
+
+thread_local! {
+    /// Whether this device was told to fold them. Pages are drawn on the thread that keeps the choice.
+    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn fold_legal(on: bool) {
+    FOLDED.set(on);
+}
 
 /// Where things go across the window.
 struct Across {
@@ -455,10 +468,18 @@ impl Page<'_> {
         if self.far {
             return y;
         }
+        let short = width.min(size * 12.0);
+        let under = x + (width - short) / 2.0;
+        if FOLDED.get() {
+            let show = Press { kind: Kind::Quiet, ..Press::new(LEGAL_SHOW, "Legal notice", None) };
+            return self.pairs(scene, text, &[show], (under, y, short));
+        }
         let style = TextStyle::new(small_print(size, 0.875), self.theme.text_secondary).centered().lines(8);
         // A paragraph's width, in a headset too: a line across the whole panel is more than a head should turn for.
         let wide = width.min(size * READ);
-        self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
+        let y = self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide));
+        let hide = Press { kind: Kind::Quiet, ..Press::new(LEGAL_HIDE, "Hide", None) };
+        self.pairs(scene, text, &[hide], (under, y + size * 0.5, short))
     }
 }
 
@@ -1128,6 +1149,37 @@ mod tests {
         let left = scrolled.iter().map(|node| node.rect.x).fold(f32::MAX, f32::min);
         let right = scrolled.iter().map(|node| node.rect.right()).fold(0.0, f32::max);
         assert!((left - (inside - right)).abs() < 2.0, "{left} and {right} of {inside}");
+    }
+
+    #[test]
+    fn folded_legal_words_are_a_button_that_spells_them_out() {
+        let list = Servers {
+            saved: &[],
+            found: &[],
+            saved_first: true,
+            scrolled: None,
+            undo: None,
+            search: Search::Looked,
+            chosen: None,
+            back: false,
+            typed: "",
+            finger: false,
+        };
+        let viewport = Viewport {
+            size: (1440.0, 900.0),
+            scale: 1.0,
+            insets: Default::default(),
+            tv: false,
+            comfort: Default::default(),
+        };
+        let drawn = |folded| {
+            fold_legal(folded);
+            let scene = servers(&viewport, &Theme::default(), &mut Even, &list);
+            fold_legal(false);
+            [LEGAL_HIDE, LEGAL_SHOW, "legal"].map(|key| scene.node(NodeId::of(key)).is_some())
+        };
+        assert_eq!(drawn(false), [true, false, true]);
+        assert_eq!(drawn(true), [false, true, false]);
     }
 
     #[test]

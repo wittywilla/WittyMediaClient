@@ -285,7 +285,8 @@ impl Watch {
     pub fn up_next(&self) -> bool {
         let Some(up) = self.tuned.as_ref().and_then(|tuned| tuned.up_next.as_ref()) else { return false };
         let at = self.at();
-        up.at.iter().any(|from| *from as f64 <= at && at < (from + up.sec) as f64)
+        // Not over a picture that says it already.
+        !up.squeezed(at) && up.at.iter().any(|from| *from as f64 <= at && at < (from + up.sec) as f64)
     }
 
     /// The channel's logo over the picture is up now.

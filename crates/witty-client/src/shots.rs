@@ -182,7 +182,7 @@ fn all(
                 screens::servers(viewport, theme, text, &new)
             }),
         ),
-        ("loading", own(text, &|theme, text| screens::message(viewport, theme, text, "Loading…", false, false))),
+        ("loading", own(text, &|theme, _| screens::skeleton(viewport, theme))),
         (
             "failed",
             own(text, &|theme, text| {
@@ -250,6 +250,8 @@ fn all(
     if viewport.tv {
         out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
         out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
+        out.push(("world-home".into(), game_world(viewport, theme, false)));
+        out.push(("world-game".into(), game_world(viewport, theme, true)));
     }
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
     let view = pairing::Pair {
@@ -903,7 +905,7 @@ fn watching_live(
         };
         if shown == Shown::Next {
             let from = crate::livetv::seconds() as i64 - 1;
-            tuned.up_next = Some(crate::livetv::UpNext { at: vec![from], sec: 60 });
+            tuned.up_next = Some(crate::livetv::UpNext { at: vec![from], sec: 60, ..Default::default() });
         }
         watch.take(tuned);
         watch.started = shown != Shown::Starting;
@@ -1219,6 +1221,36 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
 }
 
 /// A page of the server as a television draws it.
+/// WittyPlay's Home on a television, with made-up games.
+fn game_world(viewport: &Viewport, theme: &Theme, one: bool) -> Scene {
+    use crate::gameworld::{self, Top, World};
+    let game = |id: u32, title: &str, console: &str| serde_json::json!({ "id": id, "title": title, "console": console });
+    let home = serde_json::json!({
+        "continue": [
+            { "item": game(1, "Harbor Run", "gba"), "lastPlayed": 9, "save": {} },
+            { "item": game(2, "Attic Blocks", "nes"), "lastPlayed": 8 },
+            { "item": game(3, "Lantern Maze", "gb"), "lastPlayed": 7 },
+        ],
+        "recent": [game(4, "Quiet Trains", "md"), game(5, "Paper Planes", "snes"), game(6, "A Very Long Name of a Second Adventure", "n64")],
+        "favourites": [],
+    });
+    let console = |id: &str, short: &str, ready: bool| serde_json::json!({ "id": id, "short": short, "name": short, "ready": ready, "totalGames": 3 });
+    let consoles = serde_json::json!([console("gba", "GBA", true), console("nes", "NES", true), console("gb", "GB", true), console("n64", "N64", false)]);
+    let mut world = World { home: Some(gameworld::read(&home, &consoles)), ..World::default() };
+    if one {
+        let item = serde_json::json!({ "id": 1, "title": "Harbor Run", "console": "gba", "year": 2019,
+            "overview": "A small boat, a long harbor and the tide coming in. Made up for these pictures." });
+        let saves = serde_json::json!([{ "slot": 0, "updatedAt": 9 }, { "slot": 1, "updatedAt": 5, "name": "Before the lighthouse" }]);
+        let metadata = serde_json::json!({ "players": 2 });
+        let none = serde_json::Value::Null;
+        let mut page = gameworld::game::Page::of("1");
+        page.detail = gameworld::game::read(&item, &none, &saves, &metadata, &none, Some("Game Boy Advance"));
+        world.open = Some(Box::new(page));
+    }
+    let top = Top { person: "Robin", server: "Harbor House", clock: "04:58" };
+    gameworld::scene(&mut world, viewport, theme, &top, &|_, _| None)
+}
+
 fn tv_page(
     viewport: &Viewport,
     _theme: &Theme,
