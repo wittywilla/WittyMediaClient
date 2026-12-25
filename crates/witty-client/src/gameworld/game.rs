@@ -106,7 +106,8 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
         covers: (0.0, height * 4.0),
     });
     let list = Some(0);
-    let y = top + size * 0.6;
+    // Places inside the scrolling part are counted from its own top.
+    let y = 4.0;
     let cover = Rect::new(left + size * 1.4, y + size * 1.4, size * 10.0, size * 14.0);
     let x = cover.right() + size * 2.0;
     let across = left + room - x - size;
@@ -123,14 +124,14 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
     draw.cartridge("gameworld/detail", cover, list, &detail.game);
     let title = TextStyle::new(size * 2.0, TEXT).bold();
     draw.words("gameworld/title", Rect::new(x, cover.y, across, size * 2.8), list, &detail.game.title, title);
-    draw.words("gameworld/line", Rect::new(x, cover.y + size * 3.0, across, size * 1.4), list, &line.join(" · "), TextStyle::new(size, MUTED));
+    draw.words("gameworld/line", Rect::new(x, cover.y + size * 3.0, across, size * 1.4), list, &line.join(" · "), TextStyle::new(super::SMALL, MUTED));
     // What is missing is said before Play.
     let (said, ink) = match (&detail.missing, &detail.notice) {
         (Some(missing), _) => (format!("It can’t be played yet. {missing}"), WARN),
         (None, Some(notice)) => (notice.clone(), MUTED),
         (None, None) => ("Runs on your server and is sent to this TV.".to_owned(), MUTED),
     };
-    let style = TextStyle::new(size, ink).lines(2);
+    let style = TextStyle::new(super::SMALL, ink).lines(2);
     draw.words("gameworld/state", Rect::new(x, cover.y + size * 4.8, across, size * 2.8), list, &said, style);
 
     let id = &detail.game.id;
@@ -151,7 +152,7 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
     }
     let heart = if detail.favorite { "Take out of favorites" } else { "Add to favorites" };
     button(draw, "gameworld/heart", heart, detail.missing.is_some(), "favorite".to_owned());
-    let style = TextStyle::new(size, TEXT).lines(3);
+    let style = TextStyle::new(super::SMALL, TEXT).lines(3);
     draw.words("gameworld/about", Rect::new(x, row + high + size, across, size * 4.2), list, &detail.about, style);
 
     let mut y = card.bottom() + size * 1.4;
@@ -159,7 +160,7 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
     y += size * 2.3;
     if detail.saves.is_empty() {
         let words = "Your place is kept when you leave the game. It shows here, and you can go on from it.";
-        draw.words("gameworld/no-saves", Rect::new(left, y, room, size * 2.8), list, words, TextStyle::new(size, MUTED).lines(2));
+        draw.words("gameworld/no-saves", Rect::new(left, y, room, size * 2.8), list, words, TextStyle::new(super::SMALL, MUTED).lines(2));
         y += size * 3.0;
     } else {
         let (wide, tall, gap) = (size * 11.0, size * 8.2, size * 1.2);
@@ -178,11 +179,11 @@ pub(super) fn draw(draw: &mut Drawing, page: &mut Page, viewport: &Viewport, lef
                 draw.scene.push(&format!("{key}/picture"), rect, list, paint);
             }
             let below = Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, size * 1.3);
-            draw.words(&format!("{key}/name"), below, list, &save.name, TextStyle::new(size * 0.9, ACCENT).bold());
+            draw.words(&format!("{key}/name"), below, list, &save.name, TextStyle::new(super::SMALL, ACCENT).bold());
         }
         y += tall + size * 2.4;
     }
-    let content = y - top + viewport.insets.bottom;
+    let content = y + height * 0.05;
     if let Some(list) = draw.scene.scrollers.first_mut() {
         page.offset = page.offset.clamp(0.0, (content - view.h).max(0.0));
         list.content = content;

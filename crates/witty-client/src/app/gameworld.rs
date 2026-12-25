@@ -115,6 +115,16 @@ impl Client {
                 Some(open) => open.offset = list.offset,
                 None => world.offset = list.offset,
             }
+            // The rows that go on to the side, by their names.
+            let names = ["played", "consoles", "favorites", "new"];
+            world.across = names
+                .iter()
+                .filter_map(|name| {
+                    let id = NodeId::of(&format!("gameworld/across/{name}"));
+                    let row = scene.scrollers.iter().find(|row| row.id == id)?;
+                    Some(((*name).to_owned(), row.offset))
+                })
+                .collect();
         }
         false
     }

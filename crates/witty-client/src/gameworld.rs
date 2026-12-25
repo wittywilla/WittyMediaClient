@@ -7,6 +7,7 @@ use witty_shell::Viewport;
 
 use crate::readers::does;
 
+mod art;
 pub mod game;
 
 const LIST: &str = "gameworld/list";
@@ -80,6 +81,8 @@ pub struct Console {
     pub name: String,
     pub short: String,
     pub games: u64,
+    /// How its games come: `cart`, `pocket` or `disc`.
+    pub media: String,
     /// Empty when it is ready.
     pub lacks: &'static str,
 }
@@ -123,18 +126,19 @@ fn console(one: &Value) -> Option<Console> {
     let ready = one["ready"].as_bool() == Some(true);
     let bios = text_of(&one["biosMissing"]).is_some();
     let lacks = match one["reason"].as_str() {
-        _ if bios => "Needs a BIOS file",
+        _ if bios => "Needs a file",
         _ if ready => "",
         Some("gpu") => "Needs a graphics card",
         Some("emulator") => "Needs an emulator",
         Some("unavailable") => "Can't play here",
-        _ => "Needs a core",
+        _ => "One small download",
     };
     Some(Console {
         name: text_of(&one["name"]).unwrap_or_else(|| id.clone()),
         short: text_of(&one["short"]).unwrap_or_else(|| id.to_uppercase()),
         games: one["totalGames"].as_u64().unwrap_or(0),
         lacks,
+        media: text_of(&one["media"]).unwrap_or_else(|| "cart".to_owned()),
         id,
     })
 }
@@ -164,6 +168,8 @@ pub struct World {
     pub home: Option<Home>,
     pub problem: Option<String>,
     pub offset: f32,
+    /// How far each row is moved along, by its name.
+    pub across: Vec<(String, f32)>,
     /// The game whose page is open over Home.
     pub open: Option<Box<game::Page>>,
 }
@@ -181,6 +187,8 @@ struct Drawing<'a> {
     order: u32,
     picture: &'a dyn Fn(&str, i32) -> Option<String>,
     scale: f32,
+    /// How each console's games come, by its id.
+    media: Vec<(String, String)>,
 }
 
 impl Drawing<'_> {
@@ -210,40 +218,28 @@ impl Drawing<'_> {
         let at = Rect::new(rect.x, rect.y + (rect.h - self.size * 1.3) / 2.0, rect.w, self.size * 1.3);
         self.scene.push(&format!("{key}/words"), at, list, Paint::Text { text: words.into(), style });
     }
-
-    /// The cartridge a game stands in: its console's color around its picture.
-    fn cartridge(&mut self, key: &str, rect: Rect, list: Option<usize>, game: &Game) {
-        let color = hue(&game.console);
-        let body = Paint::Box { fill: Fill::Vertical(color, color.with_opacity(0.62)), radius: rect.w * 0.09, border: None };
-        self.scene.push(&format!("{key}/body"), rect, list, body);
-        for ridge in 0..3 {
-            let at = Rect::new(rect.x + rect.w * 0.2, rect.y + rect.h * (0.025 + ridge as f32 * 0.02), rect.w * 0.6, 3.0);
-            let paint = Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 60])), radius: 1.5, border: None };
-            self.scene.push(&format!("{key}/ridge{ridge}"), at, list, paint);
-        }
-        let label = Rect::new(rect.x + rect.w * 0.07, rect.y + rect.h * 0.1, rect.w * 0.86, rect.h * 0.8);
-        let url = game.picture.as_deref().and_then(|id| (self.picture)(id, (label.w * self.scale).ceil() as i32));
-        match url {
-            Some(url) => {
-                let paint = Paint::Image { url, fill: true, radius: rect.w * 0.05, placeholder: SURFACE };
-                self.scene.push(&format!("{key}/label"), label, list, paint);
-            }
-            None => {
-                self.card(&format!("{key}/label"), label, list, Fill::Solid(Rgba([0, 0, 0, 70])), rect.w * 0.05);
-                let style = TextStyle::new(self.size, TEXT).bold().centered().lines(3);
-                let at = Rect::new(label.x + 8.0, label.y + label.h * 0.25, label.w - 16.0, self.size * 4.0);
-                self.scene.push(&format!("{key}/name"), at, list, Paint::Text { text: game.title.clone(), style });
-            }
-        }
-    }
 }
 
-/// Where a row of tiles is: across the screen it goes on to the side with what has the focus.
-struct Row {
-    top: f32,
-    tile: f32,
-    high: f32,
-    gap: f32,
+/// The smallest words: 28 on a screen 1080 high.
+const SMALL: f32 = 34.0;
+
+impl Drawing<'_> {
+    /// A row that goes on to the side, inside the page: its place in the scrollers.
+    fn row(&mut self, name: &str, at: Rect, content: f32, across: &[(String, f32)]) -> usize {
+        let offset = across.iter().find(|(own, _)| own == name).map_or(0.0, |(_, offset)| *offset);
+        self.scene.scrollers.push(Scroller {
+            id: NodeId::of(&format!("gameworld/across/{name}")),
+            parent: Some(0),
+            viewport: at,
+            axis: Axis::Horizontal,
+            content,
+            offset: offset.clamp(0.0, (content - at.w).max(0.0)),
+            margin: at.w * 0.05,
+            reversed: false,
+            covers: (0.0, content.max(at.w)),
+        });
+        self.scene.scrollers.len() - 1
+    }
 }
 
 /// Draws the world's Home. `picture` gives the address of a game's picture at a width in pixels.
@@ -259,7 +255,8 @@ pub fn scene(
     let size = crate::readers::letters(viewport);
     let mut scene = Scene::new("Games", viewport.size, theme);
     scene.id = NodeId::of("Games");
-    let mut draw = Drawing { scene, size, order: 0, picture, scale: viewport.scale };
+    let media = world.home.iter().flat_map(|home| home.consoles.iter().map(|c| (c.id.clone(), c.media.clone()))).collect();
+    let mut draw = Drawing { scene, size, order: 0, picture, scale: viewport.scale, media };
     let whole = Rect::new(0.0, 0.0, width, height);
     draw.scene.push("gameworld/ground", whole, None, Paint::Box { fill: Fill::Solid(SURFACE), radius: 0.0, border: None });
     for (at, (x, y, w)) in [(-0.2, -0.25, 0.7), (0.55, 0.35, 0.75), (0.2, -0.3, 0.65)].into_iter().enumerate() {
@@ -268,10 +265,11 @@ pub fn scene(
         draw.scene.push(&format!("gameworld/glow{at}"), glow, None, paint);
     }
     // Held to a width that reads well, in the middle of a wide screen.
-    let room = (width - insets.left - insets.right - size * 3.0).min(height * 16.0 / 9.0);
+    let edge = insets.left.max(insets.right).max(width * 0.05);
+    let room = (width - edge * 2.0).min(height * 16.0 / 9.0);
     let left = (width - room) / 2.0;
 
-    let y = insets.top + size * 0.6;
+    let y = insets.top.max(height * 0.05);
     let round = size * 2.2;
     let initial: String = top.person.chars().take(1).flat_map(char::to_uppercase).collect();
     draw.card("gameworld/face", Rect::new(left, y, round, round), None, Fill::Solid(ACCENT), round / 2.0);
@@ -279,7 +277,7 @@ pub fn scene(
     draw.scene.push("gameworld/initial", Rect::new(left, y + size * 0.4, round, size * 1.5), None, Paint::Text { text: initial, style });
     let beside = left + round + size * 0.6;
     draw.words("gameworld/person", Rect::new(beside, y, room * 0.3, size * 1.3), None, top.person, TextStyle::new(size, TEXT).bold());
-    draw.words("gameworld/world", Rect::new(beside, y + size * 1.25, room * 0.3, size * 1.2), None, "WittyPlay", TextStyle::new(size * 0.85, MUTED));
+    draw.words("gameworld/world", Rect::new(beside, y + size * 1.25, room * 0.3, size * 1.2), None, "WittyPlay", TextStyle::new(SMALL, MUTED));
     let back = format!("Back to {}", top.server);
     let wide = (back.chars().count() as f32 * size * 0.56 + size * 2.0).min(room * 0.4);
     let back_at = Rect::new(left + room - wide, y, wide, round);
@@ -306,8 +304,9 @@ pub fn scene(
         reversed: false,
         covers: (0.0, height * 4.0),
     });
+    // Inside the scrolling part, places are counted from its own top.
     let list = Some(0);
-    let mut y = top_edge + size * 0.4;
+    let mut y = 4.0;
 
     let words = match (&world.home, &world.problem) {
         (_, Some(problem)) => Some((problem.clone(), Role::Alert)),
@@ -336,12 +335,13 @@ pub fn scene(
     // The one to go on with: what was played last, or else one to begin with.
     let first = home.played.first().or_else(|| home.new.first());
     if let Some(game) = first {
-        let cover = Rect::new(left + size * 1.4, y + size * 1.2, size * 7.5, size * 10.5);
-        let card = Rect::new(left, y, room, cover.h + size * 2.4);
-        draw.card("gameworld/hero", card, list, Fill::Horizontal(RAISED, RAISED.with_opacity(0.6)), size * 1.2);
+        let cover = Rect::new(left + 34.0, y + 30.0, 270.0, 378.0);
+        let card = Rect::new(left, y, room, cover.h + 60.0);
+        draw.card("gameworld/hero", card, list, Fill::Horizontal(RAISED, RAISED.with_opacity(0.6)), 36.0);
         draw.cartridge("gameworld/hero", cover, list, game);
-        let x = cover.right() + size * 1.8;
-        let across = card.right() - x - size;
+        let x = cover.right() + 54.0;
+        let machine = Rect::new(card.right() - 520.0, card.y + 30.0, 480.0, card.h - 60.0);
+        let across = machine.x - x - 30.0;
         let eyebrow = if game.saved {
             "Go on where you stopped"
         } else if game.played.is_some() {
@@ -349,64 +349,76 @@ pub fn scene(
         } else {
             "Ready to play"
         };
-        draw.words("gameworld/eyebrow", Rect::new(x, cover.y + size * 0.4, across, size * 1.3), list, eyebrow, TextStyle::new(size, ACCENT).bold());
-        draw.words("gameworld/title", Rect::new(x, cover.y + size * 1.9, across, size * 2.8), list, &game.title, TextStyle::new(size * 2.0, TEXT).bold());
+        draw.words("gameworld/eyebrow", Rect::new(x, cover.y + 16.0, across, 46.0), list, eyebrow, TextStyle::new(SMALL, ACCENT).bold());
+        draw.words("gameworld/title", Rect::new(x, cover.y + 74.0, across, 96.0), list, &game.title, TextStyle::new(72.0, TEXT).bold());
         let line = console_name(&game.console);
-        draw.words("gameworld/line", Rect::new(x, cover.y + size * 4.9, across, size * 1.4), list, &line, TextStyle::new(size, MUTED));
+        draw.words("gameworld/line", Rect::new(x, cover.y + 182.0, across, 46.0), list, &line, TextStyle::new(SMALL, MUTED));
         let words = if game.saved { "Continue" } else { "Play" };
-        let at = Rect::new(x, cover.y + size * 7.2, size * 8.0, size * 2.4);
+        let at = Rect::new(x, cover.y + 270.0, 290.0, 86.0);
         draw.button("gameworld/continue", at, list, words, true, "hero", format!("play/{}", game.id));
-        let more = Rect::new(at.right() + size, at.y, size * 7.0, at.h);
+        let more = Rect::new(at.right() + 30.0, at.y, 250.0, at.h);
         draw.button("gameworld/details", more, list, "Details", false, "hero", format!("open/{}", game.id));
-        y = card.bottom() + size * 1.4;
+        let media = home.consoles.iter().find(|c| c.id == game.console).map_or("cart", |c| c.media.as_str());
+        draw.machine("gameworld/hero-machine", machine, list, &game.console, media);
+        y = card.bottom() + 40.0;
     }
 
-    let tile = size * 7.0;
-    let row = |y: f32| Row { top: y, tile, high: tile * 1.4, gap: size * 1.2 };
+    let gap = 36.0;
     let played: Vec<&Game> = home.played.iter().skip(1).take(12).collect();
     let new: Vec<&Game> = home.new.iter().take(16).collect();
     let favorites: Vec<&Game> = home.favorites.iter().take(16).collect();
-    let mut games_row = |draw: &mut Drawing, y: &mut f32, name: &str, title: &str, games: &[&Game]| {
+    let across = &world.across;
+    // Six covers, or four consoles, fill the width.
+    let games_row = |draw: &mut Drawing, y: &mut f32, name: &str, title: &str, games: &[&Game]| {
         if games.is_empty() {
             return;
         }
-        draw.words(&format!("gameworld/{name}"), Rect::new(left, *y, room, size * 1.8), list, title, TextStyle::new(size * 1.25, TEXT).bold());
-        let row = row(*y + size * 2.3);
+        draw.words(&format!("gameworld/{name}"), Rect::new(left, *y, room, 60.0), list, title, TextStyle::new(46.0, TEXT).bold());
+        let tile = (room - gap * 5.0) / 6.0;
+        let high = tile * 1.4;
+        // Room above for a cover that lifts when it has the focus.
+        let strip = Rect::new(0.0, *y + 66.0, width, high + 140.0);
+        let content = left * 2.0 + games.len() as f32 * (tile + gap) - gap;
+        let row = Some(draw.row(name, strip, content, across));
         for (at, game) in games.iter().enumerate() {
-            let rect = Rect::new(left + at as f32 * (row.tile + row.gap), row.top, row.tile, row.high);
+            let rect = Rect::new(left + at as f32 * (tile + gap), 16.0, tile, high);
             let key = format!("gameworld/{name}/{at}");
-            draw.press(&key, rect, list, Paint::None, name, format!("open/{}", game.id), &game.title);
-            draw.cartridge(&key, rect, list, game);
-            let below = Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, size * 1.3);
-            draw.words(&format!("{key}/title"), below, list, &game.title, TextStyle::new(size * 0.9, TEXT).bold());
-            let under = Rect::new(rect.x, below.bottom(), rect.w, size * 1.2);
-            draw.words(&format!("{key}/console"), under, list, &console_name(&game.console), TextStyle::new(size * 0.8, MUTED));
+            draw.press(&key, rect, row, Paint::None, name, format!("open/{}", game.id), &game.title);
+            draw.cartridge(&key, rect, row, game);
+            let below = Rect::new(rect.x, rect.bottom() + 14.0, rect.w, 46.0);
+            draw.words(&format!("{key}/title"), below, row, &game.title, TextStyle::new(SMALL, TEXT).bold());
+            let under = Rect::new(rect.x, below.bottom(), rect.w, 46.0);
+            draw.words(&format!("{key}/console"), under, row, &console_name(&game.console), TextStyle::new(SMALL, MUTED));
         }
-        *y = row.top + row.high + size * 4.4;
+        *y = strip.bottom() + 24.0;
     };
     games_row(&mut draw, &mut y, "played", "Recently played", &played);
     if !home.consoles.is_empty() {
-        draw.words("gameworld/consoles", Rect::new(left, y, room, size * 1.8), list, "Your consoles", TextStyle::new(size * 1.25, TEXT).bold());
-        let row = Row { top: y + size * 2.3, tile: size * 9.0, high: size * 6.0, gap: size * 1.2 };
+        draw.words("gameworld/consoles", Rect::new(left, y, room, 60.0), list, "Your consoles", TextStyle::new(46.0, TEXT).bold());
+        let tile = (room - gap * 3.0) / 4.0;
+        let high = 410.0;
+        let strip = Rect::new(0.0, y + 66.0, width, high + 30.0);
+        let content = left * 2.0 + home.consoles.len() as f32 * (tile + gap) - gap;
+        let row = Some(draw.row("consoles", strip, content, across));
         for (at, console) in home.consoles.iter().enumerate() {
-            let rect = Rect::new(left + at as f32 * (row.tile + row.gap), row.top, row.tile, row.high);
+            let rect = Rect::new(left + at as f32 * (tile + gap), 16.0, tile, high);
             let color = hue(&console.id);
             let key = format!("gameworld/console/{at}");
-            draw.card(&key, rect, list, Fill::Vertical(color.with_opacity(0.55), RAISED), size);
-            let across = rect.w - size;
-            let x = rect.x + size * 0.5;
-            draw.words(&format!("{key}/short"), Rect::new(x, rect.y + size * 0.7, across, size * 2.0), list, &console.short, TextStyle::new(size * 1.4, TEXT).bold());
+            draw.card(&key, rect, row, Fill::Vertical(color.with_opacity(0.55), RAISED), 30.0);
+            draw.machine(&key, Rect::new(rect.x + 20.0, rect.y + 16.0, rect.w - 40.0, 210.0), row, &console.id, &console.media);
+            let (x, across) = (rect.x + 28.0, rect.w - 56.0);
+            draw.words(&format!("{key}/short"), Rect::new(x, rect.y + 232.0, across, 58.0), row, &console.short, TextStyle::new(46.0, TEXT).bold());
             let many = if console.games == 1 { "1 game".to_owned() } else { format!("{} games", console.games) };
-            draw.words(&format!("{key}/games"), Rect::new(x, rect.y + size * 2.8, across, size * 1.3), list, &many, TextStyle::new(size * 0.85, MUTED));
+            draw.words(&format!("{key}/games"), Rect::new(x, rect.y + 294.0, across, 46.0), row, &many, TextStyle::new(SMALL, MUTED));
             let (state, ink) = if console.lacks.is_empty() { ("Ready", ACCENT) } else { (console.lacks, WARN) };
-            draw.words(&format!("{key}/state"), Rect::new(x, rect.y + size * 4.2, across, size * 1.3), list, state, TextStyle::new(size * 0.8, ink).bold());
+            draw.words(&format!("{key}/state"), Rect::new(x, rect.y + 346.0, across, 46.0), row, state, TextStyle::new(SMALL, ink).bold());
         }
-        y = row.top + row.high + size * 1.8;
+        y = strip.bottom() + 24.0;
     }
     games_row(&mut draw, &mut y, "favorites", "Your favorites", &favorites);
     games_row(&mut draw, &mut y, "new", "New here", &new);
 
-    let content = y - top_edge + insets.bottom;
+    let content = y + height * 0.05;
     if let Some(list) = draw.scene.scrollers.first_mut() {
         world.offset = world.offset.clamp(0.0, (content - view.h).max(0.0));
         list.content = content;
@@ -437,6 +449,6 @@ mod tests {
         assert_eq!((home.played[0].id.as_str(), home.played[0].saved), ("7", true));
         assert_eq!(home.new[0].picture.as_deref(), Some("8-poster"));
         let consoles: Vec<_> = home.consoles.iter().map(|c| (c.id.as_str(), c.lacks)).collect();
-        assert_eq!(consoles, [("gba", ""), ("n64", "Needs a core")], "ready ones first, empty ones left out");
+        assert_eq!(consoles, [("gba", ""), ("n64", "One small download")], "ready ones first, empty ones left out");
     }
 }
