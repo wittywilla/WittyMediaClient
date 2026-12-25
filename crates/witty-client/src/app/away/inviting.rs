@@ -161,7 +161,10 @@ impl Inviting {
         use crate::away::showing::Now;
         let (shows, gives) = (self.shows.as_ref().map(|one| &one.state), self.gives.as_ref().map(|one| &one.state));
         let file = self.file.as_ref().map(|file| &file.page);
-        let starts = invite_pages::starts_on(shows, gives, file);
+        let mut starts = invite_pages::starts_on(shows, gives, file);
+        if view.what == For::Invite {
+            starts = self.list.as_deref().and_then(|list| invite_pages::starts_on_waiting(view, list));
+        }
         // What asks something is a page of its own: a press meant for what was there before must not answer it.
         let title = match view.what {
             For::Code => match shows.map(|showing| &showing.now) {

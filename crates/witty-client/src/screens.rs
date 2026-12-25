@@ -158,6 +158,7 @@ pub const BAR_NEXT: &str = "bar/next";
 pub const BAR_OPEN: &str = "bar/open";
 pub const BAR_STOP: &str = "bar/stop";
 pub const BAR_CONTINUE: &str = "bar/continue";
+pub const BAR_DISMISS: &str = "bar/dismiss";
 pub const BAR_QUIETER: &str = "bar/quieter";
 pub const BAR_LOUDER: &str = "bar/louder";
 
@@ -3783,7 +3784,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     }
     let text_x = picture.right() + pad;
     // Where the button stands beside the words, they end before it.
-    let kept = if beside { size * 9.0 } else { 0.0 };
+    let kept = if beside { size * 14.0 } else { 0.0 };
     let text_w = rect.right() - pad - text_x - kept;
     let spoken = match bar.subtitle {
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
@@ -3842,6 +3843,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         }
         BarKind::Continue { .. } => {
             buttons.push((BAR_CONTINUE, "Continue", "Continue", Action::App(BAR_CONTINUE), true, false));
+            buttons.push((BAR_DISMISS, "Not now", "Not now: hide this offer", Action::App(BAR_DISMISS), false, false));
         }
     }
     let spoken_continue = format!("Continue from {}: {}", label.trim_start_matches("Continue from "), bar.title);
@@ -3849,13 +3851,11 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let total: f32 =
         buttons.iter().map(|button| words_of(button.1) * 0.62 + 1.8).sum::<f32>() + 0.5 * buttons.len() as f32;
     let text = (size * 0.9).min((rect.w - pad * 2.0) / total.max(1.0));
-    let mut x = rect.x + pad;
+    // Beside the words they end at the far edge.
+    let mut x = if beside { rect.right() - pad - (total - 0.5) * text } else { rect.x + pad };
     let mut ids = Vec::new();
     for (at, (key, words, spoken, action, main, off)) in buttons.into_iter().enumerate() {
         let wide = (words_of(words) * 0.62 + 1.8) * text;
-        if beside {
-            x = rect.right() - pad - wide;
-        }
         let spoken = if key == BAR_CONTINUE { spoken_continue.as_str() } else { spoken };
         let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let button = Pill {
