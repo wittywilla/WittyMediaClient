@@ -459,7 +459,7 @@ public final class Playing extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, "Playing", NotificationManager.IMPORTANCE_LOW));
         Notification.Builder card = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setSmallIcon(R.drawable.status_icon)
                 .setContentTitle(title)
                 .setContentText(line)
                 .setLargeIcon(picture)

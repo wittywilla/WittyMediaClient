@@ -353,19 +353,23 @@ mod views_java {
         .resolve::<LogErrorAndDefault>();
     }
 
-    /// A notice swiped away or put off (`Notices.java`).
+    /// A notice swiped away, put off or opened (`Notices.java`).
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_did<'local>(
         mut env: EnvUnowned<'local>,
         _: JClass<'local>,
         folder: JString<'local>,
         id: jlong,
-        later: jboolean,
+        what: jni::sys::jint,
     ) {
         env.with_env(|env| -> jni::errors::Result<()> {
             use crate::notes::{outbox, system};
             outbox::set_folder(std::path::Path::new(&folder.try_to_string(env)?));
-            let what = if u8::from(later) != 0 { system::Acted::Later } else { system::Acted::Dismiss };
+            let what = match what {
+                1 => system::Acted::Later,
+                2 => system::Acted::Open,
+                _ => system::Acted::Dismiss,
+            };
             system::acted(id, what, String::new());
             Ok(())
         })
