@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use witty_app_credits::Entry;
 use witty_scene::{
-    Access, Action, Axis, Fill, Focus, NodeId, Paint, Rect, Role, Scene, Scroller, TextMeasure, TextStyle, Theme,
+    Access, Action, Axis, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure, TextStyle, Theme,
 };
 use witty_shell::Viewport;
 
@@ -59,12 +59,37 @@ pub(crate) fn window(offset: f32, view_h: f32, pitch: f32, count: usize) -> (usi
     (first.min(count), last, (from, to))
 }
 
+/// The way back: at the top left, or the pill at `foot` on a television and in a headset.
+fn way_back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, foot: Rect, plain: (Rgba, Rgba)) {
+    if crate::screens::back_on_top(viewport) {
+        crate::screens::back_at_top(scene, viewport, theme, size, BACK, true);
+    } else {
+        let back = Chip {
+            key: BACK,
+            words: "Back",
+            spoken: "Back".into(),
+            rect: foot,
+            works: true,
+            chosen: None,
+            group: None,
+            focus: Focus { order: 1_000_000, group: Some("credits/bar".into()) },
+            scroller: None,
+            plain,
+        };
+        chip(scene, theme, size, back);
+    }
+    if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(BACK)) {
+        node.action = Some(Action::Back);
+    }
+}
+
 pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &ListView<'_>) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
     let mut scene = Scene::new(LIST, viewport.size, theme);
     let (chip_h, gap) = (size * 2.6, size * 0.4);
-    let mut y = viewport.insets.top + size;
+    let top = crate::screens::back_on_top(viewport);
+    let mut y = viewport.insets.top + size * if top { 4.0 } else { 1.0 };
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(LIST, &style, width).height;
@@ -118,23 +143,9 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
         Some(access);
     y += height + size * 0.5;
 
-    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let back = Chip {
-        key: BACK,
-        words: "Back",
-        spoken: "Back".into(),
-        rect: Rect::new(x, bar_y, width, chip_h),
-        works: true,
-        chosen: None,
-        group: None,
-        focus: Focus { order: 1_000_000, group: Some("credits/bar".into()) },
-        scroller: None,
-        plain: (theme.card, theme.text),
-    };
-    chip(&mut scene, theme, size, back);
-    if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(BACK)) {
-        node.action = Some(Action::Back);
-    }
+    // The room the way back takes at the foot, where it stands there.
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - if top { 0.0 } else { chip_h };
+    way_back(&mut scene, viewport, theme, size, Rect::new(x, bar_y, width, chip_h), (theme.card, theme.text));
 
     let region = Rect::new(x, y, width, (bar_y - size * 0.6 - y).max(chip_h));
     let (pad, row_h) = (size * 0.7, size * 3.4);
@@ -210,7 +221,8 @@ pub fn detail(
     let title = format!("{} {}", entry.name, entry.version);
     let mut scene = Scene::new(&title, viewport.size, theme);
     let (chip_h, gap) = (size * 2.6, size * 0.5);
-    let mut y = viewport.insets.top + size;
+    let top = crate::screens::back_on_top(viewport);
+    let mut y = viewport.insets.top + size * if top { 4.0 } else { 1.0 };
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(3);
     let height = text.measure(&title, &style, width).height;
@@ -275,23 +287,9 @@ pub fn detail(
         y += chip_h + size * 0.6;
     }
 
-    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
-    let back = Chip {
-        key: BACK,
-        words: "Back",
-        spoken: "Back".into(),
-        rect: Rect::new(x, bar_y, width, chip_h),
-        works: true,
-        chosen: None,
-        group: None,
-        focus: Focus { order: 1_000_000, group: Some("credits/bar".into()) },
-        scroller: None,
-        plain,
-    };
-    chip(&mut scene, theme, size, back);
-    if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(BACK)) {
-        node.action = Some(Action::Back);
-    }
+    // The room the way back takes at the foot, where it stands there.
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - if top { 0.0 } else { chip_h };
+    way_back(&mut scene, viewport, theme, size, Rect::new(x, bar_y, width, chip_h), plain);
 
     // The text.
     let region = Rect::new(x, y, width, (bar_y - size * 0.6 - y).max(chip_h));

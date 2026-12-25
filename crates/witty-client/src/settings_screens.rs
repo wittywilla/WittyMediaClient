@@ -219,9 +219,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let chip_h = size * 2.6;
     let mut y = viewport.insets.top + size;
 
-    // Where the way back is: at the top left on a phone, along the foot elsewhere, and on a television the remote's.
+    // Where the way back is: at the top left, and on a television and in a headset along the foot.
     let leaves = matches!(show.leaving, "Back" | "Done");
-    let at_top = leaves && !viewport.tv && !crate::host::in_headset();
+    let at_top = leaves && crate::screens::back_on_top(viewport);
     let stage = crate::built::stage(crate::built::VERSION);
     // The stage's word stands inside the safe area: beside the way back, or on a line over the title.
     let word_at = if at_top { viewport.insets.top + size * 1.7 } else { y };

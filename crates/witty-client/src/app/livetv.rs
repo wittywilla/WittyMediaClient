@@ -25,6 +25,9 @@ use crate::screens::{self, Look, Row, livetv as draw};
 use crate::system::{Heard, Now};
 use crate::tracks;
 
+/// How far the step forward goes, as in every player.
+const SKIP_ON: f64 = SKIP * 3.0;
+
 const SIZES: [i64; 5] = [220, 320, 460, 640, 880];
 /// How long the list of channels is good for, and how far ahead it goes.
 const LISTED: Duration = Duration::from_secs(300);
@@ -646,7 +649,7 @@ impl Client {
             Heard::Previous => self.live_zap(-1),
             Heard::Step(by) => self.live_seek(at + by),
             Heard::Back => self.live_seek(at - SKIP),
-            Heard::On => self.live_seek(at + SKIP),
+            Heard::On => self.live_seek(at + SKIP_ON),
             _ => return false,
         }
         true
@@ -1327,7 +1330,7 @@ impl Client {
         }
         let known = self.live.watch.as_ref().is_some_and(|watch| self.live.channel(&watch.key).is_some());
         [
-            (draw::FAVOURITE, "This channel is a favourite", known),
+            (draw::FAVOURITE, "This channel is a favorite", known),
             (draw::MUTE, "Sound off", true),
             (draw::RECENT, "Recent channels", true),
             (draw::LAST, "Last channel", self.live_last().is_some()),
@@ -1918,7 +1921,7 @@ impl Client {
                     _ if !found.is_empty() => None,
                     (_, true) => Some("The channels are on their way…"),
                     (Some(problem), _) => Some(problem.as_str()),
-                    (None, false) if set == "Favourites" => {
+                    (None, false) if set == "Favourites" || set == "Favorites" => {
                         Some("No favorites yet. ☆ Favorite adds the channel you watch.")
                     }
                     (None, false) => Some("There are no channels here."),
@@ -2673,7 +2676,7 @@ impl Client {
             draw::BACK => self.live_back(),
             draw::PLAY => self.live_pause(),
             draw::REWIND => self.live_seek(at - SKIP),
-            draw::FORWARD => self.live_seek(at + SKIP),
+            draw::FORWARD => self.live_seek(at + SKIP_ON),
             draw::OVER => self.live_over(),
             draw::LIVE => self.live_now(),
             draw::SKIP => {
