@@ -152,6 +152,8 @@ pub struct Sets {
     around: Option<Around>,
     groups: Vec<wgpu::BindGroup>,
     shown: Vec<Standing>,
+    /// How often every set was let go of, so that whoever keeps a number of one knows when it is gone.
+    generation: u32,
 }
 
 fn frame_slot() -> u64 {
@@ -420,6 +422,7 @@ impl Sets {
             around: None,
             groups: Vec::new(),
             shown: Vec::new(),
+            generation: 0,
         }
     }
 
@@ -478,8 +481,24 @@ impl Sets {
         self.here.len() - 1
     }
 
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+
+    /// How many sets the card has, which is the number the next one gets.
+    pub fn count(&self) -> usize {
+        self.here.len()
+    }
+
+    /// Lets go of every set from `from` on.
+    pub fn truncate(&mut self, from: usize) {
+        self.here.truncate(from);
+        (self.shown, self.groups) = (Vec::new(), Vec::new());
+    }
+
     /// Lets go of every set.
     pub fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
         (self.here, self.shown, self.groups) = (Vec::new(), Vec::new(), Vec::new());
     }
 

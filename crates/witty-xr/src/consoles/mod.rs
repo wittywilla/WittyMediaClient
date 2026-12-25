@@ -23,11 +23,13 @@ mod micro;
 mod orbit;
 pub mod play;
 mod porthole;
+pub mod stand;
 mod stepper;
 mod today;
 
 pub use labels::{Art, Label};
 pub use media::Medium;
+pub use play::Play;
 
 /// How high the table's top is.
 pub const TOP: f32 = 0.50;
