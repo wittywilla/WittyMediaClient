@@ -389,14 +389,14 @@ mod tests {
         games
     }
 
+    /// Until what is being built is there, however long that takes, and a few seconds of the room's time after.
     fn wait(stand: &mut Stand) -> Vec<Came> {
         let mut all = Vec::new();
-        for _ in 0..2000 {
+        while stand.building.is_some() {
             all.push(stand.step(1.0 / 60.0));
-            if stand.building.is_some() {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
+        all.extend((0..600).map(|_| stand.step(1.0 / 60.0)));
         all
     }
 
