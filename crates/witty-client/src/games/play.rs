@@ -549,7 +549,7 @@ impl Game {
         }
         (self.item, self.session, self.controls, self.values, self.seat) = (item, session, controls, values, seat);
         self.hotkeys = Hotkeys::new(&self.values);
-        self.keyboard = keys::Way::keyboard(&self.controls, true);
+        self.keyboard = keys::Way::keyboard(&self.controls, self.device == "tv");
         self.numbers = self.values.on("osd.on", false);
         self.muted = self.values.on("audio.mute", false);
         self.layout = touch::layout(&self.controls, self.portrait);
@@ -583,7 +583,7 @@ impl Game {
     fn came_apart(&mut self, session: Session) {
         self.session = session;
         self.controls = pc::controls();
-        self.keyboard = keys::Way::keyboard(&self.controls, true);
+        self.keyboard = keys::Way::keyboard(&self.controls, self.device == "tv");
         self.layout = touch::layout(&self.controls, self.portrait);
         self.ports = vec![0];
         let held: Vec<Held> = std::mem::take(&mut self.pads).into_iter().map(|pad| pad.held).collect();

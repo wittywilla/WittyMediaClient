@@ -193,7 +193,7 @@ pub(super) fn draw(
                 draw.scene.push(&key, rect, list, paint);
             }
             if save.thumb {
-                let url = format!("/api/v2/modules/{}/games/{id}/saves/{}/thumb", crate::games::pc::MODULE, save.slot);
+                let url = format!("/api/v2/modules/{}/games/{id}/saves/{}/thumb", super::MODULE, save.slot);
                 let paint = Paint::Image { url, fill: true, radius: size * 0.6, placeholder: RAISED };
                 draw.scene.push(&format!("{key}/picture"), rect, list, paint);
             }

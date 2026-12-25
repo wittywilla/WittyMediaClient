@@ -182,10 +182,7 @@ impl Api {
 
     /// The module and view that play a kind of item, from the list: the first that says it does.
     pub fn player_of(&self, kind: &str) -> Result<Option<(String, String)>, String> {
-        Ok(self.list_views()?.into_iter().find_map(|of| {
-            let player = of.players.iter().find(|player| player.media_kinds.iter().any(|plays| plays == kind))?;
-            Some((of.module.clone(), player.view.clone()))
-        }))
+        Ok(first_player(&self.list_views()?, kind))
     }
 
     /// A file of a module's view, with this person's sign-in.
@@ -389,12 +386,33 @@ fn find<'a>(operations: &'a [Operation], id: &str, socket: Option<bool>) -> Resu
     }
 }
 
+/// WittyRigs says it plays games too, but those are the ones on a person's own PC, which have a route of their own
+/// ([`crate::games::pc::route`]): a game of the library is never its.
+fn first_player(modules: &[ModuleViews], kind: &str) -> Option<(String, String)> {
+    let may = |of: &&ModuleViews| kind != "game" || of.module != crate::games::pc::MODULE;
+    modules.iter().filter(may).find_map(|of| {
+        let player = of.players.iter().find(|player| player.media_kinds.iter().any(|plays| plays == kind))?;
+        Some((of.module.clone(), player.view.clone()))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
     use witty_client_api::Secret;
     use witty_mock_server::{Mock, NAME, views::MODULE};
+
+    #[test]
+    fn a_game_of_the_library_is_not_for_the_module_of_a_persons_own_pc() {
+        // As a server with both lists them.
+        let list: ViewList = serde_json::from_value(json!({"modules": [
+            {"module": "wittyrigs", "players": [{"view": "play", "mediaKinds": ["game"]}]},
+            {"module": "wittyplay", "players": [{"view": "player", "mediaKinds": ["game"]}]}]}))
+        .unwrap();
+        assert_eq!(first_player(&list.modules, "game"), Some(("wittyplay".into(), "player".into())));
+        assert_eq!(first_player(&list.modules[..1], "game"), None);
+    }
 
     fn api(mock: &Mock) -> Api {
         Api::resume(mock.url(), NAME.to_owned(), Secret::new("made-up-token"))

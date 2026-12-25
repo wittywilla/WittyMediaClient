@@ -133,13 +133,20 @@ pub fn free_slot(saves: &[Save]) -> Option<i64> {
 #[serde(default)]
 pub struct Control {
     pub key: String,
-    /// The button's bit.
+    /// The button's bit. The module says -1 for the D-pad, which is no one button: that reads as [`NO_BUTTON`].
+    #[serde(deserialize_with = "button")]
     pub id: u8,
     pub label: String,
     /// `dpad`, `stick`, `face`, `shoulder` or `meta`.
     pub kind: String,
     /// A D-pad that steers with the stick.
     pub stick: bool,
+}
+
+pub const NO_BUTTON: u8 = u8::MAX;
+
+fn button<'de, D: serde::Deserializer<'de>>(from: D) -> Result<u8, D::Error> {
+    Ok(u8::try_from(i64::deserialize(from)?).unwrap_or(NO_BUTTON))
 }
 
 impl Control {
@@ -396,6 +403,16 @@ mod tests {
         let resumed = read("/game/7?resume=1&slot=3&safe=1");
         assert_eq!((resumed.resume, resumed.safe, resumed.slot), (true, true, Some(3)));
         assert_eq!(read("/game/7?join=abc").join.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn a_consoles_d_pad_is_no_one_button() {
+        // As the module's `/consoles/{console}/controls` begins for every console.
+        let answer = json!({"console": "gb", "controls": [
+            {"key": "dpad", "id": -1, "label": "D-pad", "kind": "dpad"},
+            {"key": "b8", "id": 8, "label": "A", "kind": "face"}]});
+        let read: Controls = serde_json::from_value(answer).unwrap();
+        assert_eq!(read.controls.iter().map(|control| control.id).collect::<Vec<_>>(), [NO_BUTTON, 8]);
     }
 
     #[test]

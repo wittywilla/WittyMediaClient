@@ -6,8 +6,7 @@ use std::time::Duration;
 use super::*;
 use crate::api::games::Refused;
 use crate::gameworld::game::{self as page, Detail, Page};
-use crate::gameworld::{self, Brought, Top, View};
-use crate::games::pc::MODULE;
+use crate::gameworld::{self, Brought, MODULE, Top, View};
 use crate::modview;
 
 mod lists;
@@ -239,5 +238,29 @@ impl Client {
         // Its letters in a headset are a television's: the host gives the window a width to match.
         let viewport = Viewport { tv: viewport.tv || crate::host::in_headset(), ..viewport.clone() };
         gameworld::scene(world, &viewport, &theme, &top, &picture)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn on_a_television_the_games_page_the_server_gives_is_the_apps_own_world() {
+        let mut client = Client::new(&Waker::new(|| {}), Err("no movie plays in this test".into()), None);
+        client.viewport = Some(Viewport {
+            size: (1920.0, 1080.0),
+            scale: 1.0,
+            insets: Default::default(),
+            tv: true,
+            comfort: witty_shell::Comfort::USUAL,
+        });
+        client.push("/");
+        // Where the server's menu leads a device with no web view: WittyPlay's `navigation` and `worlds`.
+        client.push("/page/wittyplay-couch");
+        client.screen = Screen::Loading;
+        let id = client.trail.last().unwrap().id;
+        assert!(client.gameworld_page(id, "wittyplay-couch"));
+        assert!(client.in_game_world());
     }
 }
