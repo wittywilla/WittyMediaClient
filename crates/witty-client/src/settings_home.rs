@@ -3,7 +3,7 @@
 //! television, one that isn't offered there shows a code to scan instead.
 
 use witty_client_api::types::{Account, FormFactor, Role};
-use witty_screens::{MenuRow, settings_menu};
+use witty_screens::{MenuRow, TvLevel, settings_menu, tv_level_of, tv_part_level};
 
 use crate::diagnostics;
 use crate::people::{self, avatar::Avatar};
@@ -41,6 +41,24 @@ fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
         "notOff:syncplay" => home.mine.may("watchParties"),
         other => other.strip_prefix("notOff:").is_some_and(|feature| home.mine.may(feature)),
     })
+}
+
+/// Whether a television can't change a row: a page the server keeps for a computer, or a part of one that is. The
+/// app's own screens for other rows work with a remote.
+fn elsewhere(row: &MenuRow) -> bool {
+    match row.native.as_str() {
+        "" => tv_level_of(&row.path) == TvLevel::DesktopOnly,
+        "nameAndLogo" | "editLayout" => tv_part_level(&row.part) == TvLevel::DesktopOnly,
+        _ => false,
+    }
+}
+
+/// What such a row does: it opens the card that says where to change it.
+fn card_press(row: &MenuRow) -> Press {
+    match row.native.as_str() {
+        "" => Press::Route(row.path.clone()),
+        name => Press::Route(format!("native:{name}")),
+    }
 }
 
 fn people_do(what: people::Do) -> Press {
@@ -228,7 +246,11 @@ pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
     for group in &settings_menu().groups {
         let mut rows = Vec::new();
         for row in group.rows.iter().filter(|row| holds(row, home, cx)) {
-            if let Some((label, value, press)) = own(row, home, cx) {
+            let own = own(row, home, cx);
+            if cx.form == FormFactor::Tv && !row.path.is_empty() && elsewhere(row) {
+                let label = own.as_ref().map_or(row.title.as_str(), |(label, ..)| label);
+                rows.push(tile(row, label, "On a computer".into(), card_press(row)));
+            } else if let Some((label, value, press)) = own {
                 rows.push(tile(row, label, value, press));
             } else if !row.path.is_empty() {
                 let press = Press::Route(row.path.clone());
@@ -264,6 +286,10 @@ mod tests {
     use crate::prefs::Prefs;
 
     fn labels(admin: bool, role: &str) -> Vec<String> {
+        tiles(admin, role, FormFactor::Desktop).into_iter().map(|tile| tile.label).collect()
+    }
+
+    fn tiles(admin: bool, role: &str, form: FormFactor) -> Vec<Tile> {
         let account: Account = serde_json::from_value(serde_json::json!({
             "id": "1", "name": "sam", "role": role, "hasPassword": true, "twoFactor": false,
             "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
@@ -280,7 +306,7 @@ mod tests {
             address: "http://localhost",
             version: "1",
             look: "",
-            form: FormFactor::Desktop,
+            form,
             arranged: None,
             shows: Default::default(),
             fingerprint: None,
@@ -291,10 +317,22 @@ mod tests {
         items(&home, &cx)
             .into_iter()
             .filter_map(|item| match item {
-                Item::Tile(tile) => Some(tile.label),
+                Item::Tile(tile) => Some(tile),
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_television_says_which_rows_are_changed_on_a_computer() {
+        let value = |form, label: &str| {
+            tiles(true, "admin", form).into_iter().find(|tile| tile.label == label).map(|tile| tile.value)
+        };
+        for label in ["Libraries", "Backup", "Network", "Name and logo"] {
+            assert_eq!(value(FormFactor::Tv, label).as_deref(), Some("On a computer"), "{label}");
+            assert_ne!(value(FormFactor::Desktop, label).as_deref(), Some("On a computer"), "{label}");
+        }
+        assert_ne!(value(FormFactor::Tv, "Password").as_deref(), Some("On a computer"));
     }
 
     #[test]

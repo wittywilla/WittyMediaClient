@@ -80,7 +80,7 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "NSURL", "NSValue", "NSOperation", "NSURLError", "NSURLRequest", "NSURLResponse", "NSURLSession", "block2"] }
 objc2-uniform-type-identifiers = "0.3"
 objc2-photos-ui = "0.3"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIColor", "UIColorPickerViewController", "UIDocumentPickerViewController", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2", "objc2-uniform-type-identifiers"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIColor", "UIColorPickerViewController", "UIDevice", "UIDocumentPickerViewController", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2", "objc2-uniform-type-identifiers"] }
 
 # A page of the server that is a game or a player opens in the person's own browser from a button.
 [target.'cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))'.dependencies]

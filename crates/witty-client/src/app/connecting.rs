@@ -1403,6 +1403,11 @@ impl Client {
                 }
             }
             screens::KEYS => self.keys_sheet = true,
+            screens::LEGAL_HIDE | screens::LEGAL_SHOW => {
+                let mut prefs = self.prefs.clone();
+                prefs.legal_folded = (name == screens::LEGAL_HIDE).then_some(true);
+                self.keep_prefs(prefs, ask);
+            }
             reaching::BOXES | reaching::EDIT_NAME | reaching::EDIT_ADDRESS => {}
             reaching::EDIT_SAVE => self.save_edited(ask),
             reaching::PASTE => self.paste_code(ask),
