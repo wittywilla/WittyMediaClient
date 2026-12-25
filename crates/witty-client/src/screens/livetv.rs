@@ -10,7 +10,7 @@ use witty_shell::Viewport;
 use super::player_bar::{self as bar, Control, row_width};
 use super::video::{self, View, marks};
 use super::{
-    Captions, Pill, WHITE, about_wide, base, black, column, dimmed, pill, raised, safe, seek_bar, stage, toast,
+    Captions, Pill, WHITE, about_wide, base, black, column, dimmed, pill, raised, safe, seek_bar, stage, toast_over_picture,
 };
 use crate::engine::State;
 use crate::livetv::banner::Banner;
@@ -276,7 +276,7 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
         }
         number(&mut scene, viewport, over);
         if let Some((words, bad)) = over.toast {
-            toast(&mut scene, viewport, theme, words, bad);
+            toast_over_picture(&mut scene, viewport, theme, words, bad);
         }
         return scene;
     }
@@ -329,7 +329,7 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
     }
     number(&mut scene, viewport, over);
     if let Some((words, bad)) = over.toast {
-        toast(&mut scene, viewport, theme, words, bad);
+        toast_over_picture(&mut scene, viewport, theme, words, bad);
     }
     scene
 }

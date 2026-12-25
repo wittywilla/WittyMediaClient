@@ -8,6 +8,9 @@ use super::{Do, EXTRA, Line, Page, Read, Room, role_words, when};
 use crate::settings::{Chip, Field, Item, LEAST_PASSWORD, Press, Tile, Tone};
 use crate::settings_icons;
 
+/// A crescent moon and a sun, for the page that says the time is up.
+const MOON: &str = "M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a9 9 0 1 0 11 11z";
+const SUN: &str = "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4z";
 /// What a day's allowance can be, in minutes.
 const ALLOWANCES: [i32; 8] = [0, 30, 60, 90, 120, 180, 240, 360];
 
@@ -89,16 +92,20 @@ impl Room {
     }
 
     fn over(&self) -> Vec<Item> {
-        let mut items = Vec::new();
-        let time = self.time.as_ref();
-        if let Some(message) = time.and_then(|time| time.message.clone()).filter(|_| time.is_some_and(|time| !time.allowed)) {
-            items.push(Item::Text(message, Tone::Lead));
-        }
-        items.extend(time.into_iter().flat_map(today).map(quiet));
-        if time.is_some_and(|time| time.allowed) {
+        let Some(time) = self.time.as_ref().filter(|time| !time.allowed) else {
+            let mut items: Vec<Item> = self.time.iter().flat_map(today).map(quiet).collect();
             items.push(Item::Chips(vec![chip("Go on watching", Do::Leave).main()]));
             return items;
-        }
+        };
+        // A child is told with a picture and few words.
+        let (outline, words) = match time.reason {
+            Some(ScreenTimeReason::Early) => (SUN, "Not time yet"),
+            _ => (MOON, "Good night"),
+        };
+        let mut items = vec![Item::Big { outline, words }];
+        items.extend(time.message.clone().map(|message| Item::Text(message, Tone::Lead)));
+        let next = time.next_at.as_deref().and_then(|at| when::clock(at, jiff::tz::TimeZone::system()));
+        items.extend(next.map(|next| quiet(format!("Again from {next}."))));
         items.push(Item::Chips(vec![
             chip("Ask a parent", Do::Open(Page::Parent)).main(),
             chip("Switch profile", Do::SwitchProfile),
