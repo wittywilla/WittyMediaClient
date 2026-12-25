@@ -609,7 +609,7 @@ mod tests {
         Room {
             id: "r".into(),
             code: "ABC234".into(),
-            name: "Film night".into(),
+            name: "Movie night".into(),
             host_id: "1".into(),
             you: "1".into(),
             can_control: true,

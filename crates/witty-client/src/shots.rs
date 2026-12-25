@@ -145,7 +145,7 @@ fn all(
         options: None,
         heard: None,
         read: None,
-        title: "Film 1",
+        title: "Movie 1",
         subtitle: Some("1991"),
         music: false,
         steps: None,
@@ -191,7 +191,7 @@ fn all(
         ),
         (
             "question",
-            own(text, &|theme, text| screens::question(viewport, theme, text, "Remove Film 1 from this device?")),
+            own(text, &|theme, text| screens::question(viewport, theme, text, "Remove Movie 1 from this device?")),
         ),
         ("player", own(text, &|theme, _| screens::player(viewport, theme, &playing))),
     ];
@@ -284,7 +284,7 @@ fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme
                 .works(false),
         ]),
         Item::Heading("Start a watch party".into()),
-        Item::Text("It starts with Film 1, from where it is now.".into(), Tone::Quiet),
+        Item::Text("It starts with Movie 1, from where it is now.".into(), Tone::Quiet),
         Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: String::new() },
     ];
     let show = Show {
@@ -663,7 +663,7 @@ fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
         options: None,
         heard: Some("English · 5.1".into()),
         read: Some("Off".into()),
-        title: "Film 1",
+        title: "Movie 1",
         subtitle: Some("1991"),
         music: false,
         steps: Some(Steps { previous: true, next: true }),
@@ -774,7 +774,7 @@ fn channels(now: i64) -> Vec<crate::livetv::Channel> {
         ("Quiet Trains", "Across the Valley", 4, 3),
     ];
     let names =
-        ["Harbour One", "Garden", "Lantern Films", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
+        ["Harbour One", "Garden", "Lantern Movies", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
     names
         .into_iter()
         .enumerate()
@@ -896,7 +896,7 @@ fn watching_live(
         watch.refusal = match shown {
             Shown::Encrypted => Some(Refusal::Encrypted {
                 words: "The broadcaster protects this channel, so it can't be played here.".into(),
-                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Films".into() }),
+                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Movies".into() }),
             }),
             Shown::Silent => Some(Refusal::Unreachable("The channel didn't answer. It may be off the air.".into())),
             _ => None,
@@ -910,7 +910,7 @@ fn watching_live(
             channel: Some(channel),
             heading: &heading,
             typed: if shown == Shown::Typing { "4" } else { "" },
-            typed_name: if shown == Shown::Typing { "4.1 Lantern Films" } else { "" },
+            typed_name: if shown == Shown::Typing { "4.1 Lantern Movies" } else { "" },
             captions: Captions::default(),
             muted: false,
             fullscreen: false,

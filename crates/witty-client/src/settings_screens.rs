@@ -217,7 +217,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     // Where the way back is: at the top left, and on a television and in a headset along the foot.
     let leaves = matches!(show.leaving, "Back" | "Done");
     let at_top = leaves && crate::screens::back_on_top(viewport);
-    let stage = crate::built::stage(crate::built::VERSION);
+    // A page that is one large picture and a few words says its piece itself.
+    let pictured = show.items.iter().any(|item| matches!(item, Item::Big { .. }));
+    let stage = crate::built::stage(crate::built::VERSION).filter(|_| !pictured);
     // The stage's word stands inside the safe area: beside the way back, or on a line over the title.
     let word_at = if at_top { viewport.insets.top + size * 1.7 } else { y };
     if at_top {
@@ -229,12 +231,14 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
 
     let title_y = y;
     let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
-    let height = text.measure(&title, &style, width).height;
-    let paint = Paint::Text { text: title.clone(), style };
-    let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
-    let mut access = Access::new(Role::Heading, title);
-    access.level = 1;
-    node.access = Some(access);
+    let height = if pictured { 0.0 } else { text.measure(&title, &style, width).height };
+    if !pictured {
+        let paint = Paint::Text { text: title.clone(), style };
+        let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
+        let mut access = Access::new(Role::Heading, title);
+        access.level = 1;
+        node.access = Some(access);
+    }
     // How far along the app is, over the end of the title's line: a long title reaches to the column's edge.
     if let Some(word) = stage {
         let style = TextStyle::new(size * 0.7, theme.text_secondary).bold().lines(1);

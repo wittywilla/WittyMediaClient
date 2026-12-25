@@ -432,10 +432,15 @@ impl Page<'_> {
         if logs && !crate::host::in_headset() {
             list.push(Press { kind: Kind::Quiet, ..Press::new(reaching::LOGS, "Open logs folder", None) });
         }
-        let credits = Press::new(crate::credits_screens::OPEN, "Open-source credits", None);
+        // A television's first screen has a small way to what the app is made of, and no small print under it.
+        let words = if self.far { "About" } else { "Open-source credits" };
+        let credits = Press::new(crate::credits_screens::OPEN, words, None);
         list.push(Press { kind: Kind::Quiet, ..credits });
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
+        if self.far {
+            return y;
+        }
         let style = TextStyle::new(small_print(size, 0.875), self.theme.text_secondary).centered().lines(8);
         // A paragraph's width, in a headset too: a line across the whole panel is more than a head should turn for.
         let wide = width.min(size * READ);
