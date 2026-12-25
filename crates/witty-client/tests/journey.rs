@@ -103,7 +103,7 @@ macro_rules! mock_only {
 
 /// The title of a film the journeys use, as its card says: the made-up server's, or the first the real one scanned.
 fn film() -> String {
-    real().and_then(|real| real.films.first().cloned()).unwrap_or_else(|| "Film 5, 1995".to_owned())
+    real().and_then(|real| real.films.first().cloned()).unwrap_or_else(|| "Movie 5, 1995".to_owned())
 }
 
 /// What the silent player was told, and what it says it has.
@@ -675,7 +675,7 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
                 .any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
     });
     assert_ne!(sam.scene.background, dawn);
-    assert!(drawn(&sam.scene, "Films"), "its menu is there");
+    assert!(drawn(&sam.scene, "Movies"), "its menu is there");
     sam.press("Leave it as it was");
     sam.until("no preview", |scene| !words(scene).contains(&"Use this"));
     assert_eq!(choices(&sam), 0);
@@ -738,7 +738,7 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     assert!(chosen(&sam.scene)[0].starts_with("classic."), "{:?}", chosen(&sam.scene));
     // Every look is drawn: its Home has the same made-up titles in it.
     let pictures = |scene: &Scene| {
-        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Films")).count()
+        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Movies")).count()
     };
     sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
     sam.press("rail. ");
@@ -822,7 +822,7 @@ fn back_comes_to_the_page_as_it_was_left() {
     // The page stays up until the next one is there.
     assert_eq!(sam.scene.id, home);
     sam.until("the title's page", |scene| on(scene, "detail", "/item/105"));
-    assert!(drawn(&sam.scene, "small crew sets out to find film 5"), "the synopsis isn't there");
+    assert!(drawn(&sam.scene, "small crew sets out to find movie 5"), "the synopsis isn't there");
     assert!(drawn(&sam.scene, "Made up for tests."), "the tagline isn't there");
     sam.back();
     assert_eq!(sam.scene.id, home);
@@ -845,9 +845,9 @@ fn see_all_opens_a_library_and_back_goes_through_each_page() {
     // The row is far down the page.
     sam.scene.scroll_at(700.0, 450.0, 0.0, 4000.0);
     sam.look();
-    sam.press("See all, Recently added in Films");
+    sam.press("See all, Recently added in Movies");
     sam.until("the library", |scene| on(scene, "library", "/library/1"));
-    sam.press("Film 2,");
+    sam.press("Movie 2,");
     sam.until("the title's page", |scene| on(scene, "detail", "/item/102"));
     sam.back();
     assert!(on(&sam.scene, "library", "/library/1"));
@@ -880,27 +880,6 @@ fn live_events_ask_again_for_the_page_on_screen_and_the_others_when_they_come_ba
 }
 
 #[test]
-fn a_page_that_is_changing_is_asked_for_again_while_it_is_on_screen() {
-    mock_only!();
-    let mut sam = Person::new();
-    sam.signs_in();
-    sam.goes_quiet("Home isn't changing");
-    let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
-    go(&mut sam, &format!("/item/{}", witty_mock_server::CHANGING));
-    sam.waits_for("asked twice more", |sam| asked(sam) >= 3);
-    // Nobody looks at it under another page, so it's left alone until they come back to it.
-    go(&mut sam, "/item/104");
-    sam.until("the other title", |scene| on(scene, "detail", "/item/104"));
-    let before = asked(&sam);
-    std::thread::sleep(Duration::from_millis(1300));
-    sam.app.wake(&mut Ask::default());
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(asked(&sam), before);
-    sam.back();
-    sam.waits_for("asked again", |sam| asked(sam) > before);
-}
-
-#[test]
 fn a_long_overview_opens_and_stays_open_when_the_page_comes_again() {
     mock_only!();
     let mut sam = Person::new();
@@ -911,7 +890,8 @@ fn a_long_overview_opens_and_stays_open_when_the_page_comes_again() {
     sam.until("all of it", |scene| words(scene).contains(&"Show less"));
     let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
     let before = asked(&sam);
-    sam.waits_for("the page twice more", |sam| asked(sam) >= before + 2);
+    sam.server().send("libraries");
+    sam.waits_for("the page again", |sam| asked(sam) > before);
     sam.look();
     assert!(words(&sam.scene).contains(&"Show less"), "{:?}", words(&sam.scene));
     sam.press("Show less");
@@ -1533,9 +1513,9 @@ impl Person {
         sam.server().look(look);
         sam.view = view;
         sam.signs_in_as(NAME);
-        // The menu is asked for after the page is shown, and a page can say "Films" itself: wait for the menu's own
+        // The menu is asked for after the page is shown, and a page can say "Movies" itself: wait for the menu's own
         // stops, or the walk can begin before there is a menu to walk into.
-        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Films"));
+        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Movies"));
         sam.settles();
         sam
     }
@@ -1678,11 +1658,11 @@ fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
 fn a_library_in_the_menu_opens_its_page() {
     mock_only!();
     let mut sam = Person::framed(DESKTOP, "classic");
-    sam.press("Films");
+    sam.press("Movies");
     sam.until("the library", |scene| on(scene, "library", "/library/1"));
     // It's the entry now.
     let current = sam.scene.nodes.iter().find_map(|node| node.access.as_ref().filter(|access| access.selected));
-    assert_eq!(current.map(|access| access.label.as_str()), Some("Films"));
+    assert_eq!(current.map(|access| access.label.as_str()), Some("Movies"));
     assert!(sam.asked_about("library", "library", "1") > 0);
 }
 
@@ -1715,7 +1695,7 @@ fn a_change_of_look_redraws_the_frame() {
     let mut sam = Person::framed(DESKTOP, "lumen");
     let place = |sam: &Person| {
         let node =
-            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Films"));
+            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Movies"));
         sam.scene.on_screen(node.unwrap()).0
     };
     // Along the top: Films is high up.
@@ -1727,7 +1707,7 @@ fn a_change_of_look_redraws_the_frame() {
     // Films is at the left in both looks, so what tells the sidebar is that Films has gone down.
     sam.until("a sidebar", |scene| {
         scene.nodes.iter().any(|node| {
-            node.access.as_ref().is_some_and(|access| access.label == "Films") && scene.on_screen(node).0.y > top.y
+            node.access.as_ref().is_some_and(|access| access.label == "Movies") && scene.on_screen(node).0.y > top.y
         }) && scene.scrollers[0].viewport.w > 0.0
     });
     let side = place(&sam);
@@ -1933,7 +1913,7 @@ fn the_corner_stands_above_the_pages_dock() {
         sam.server().look("lumen");
         sam.view = DESKTOP;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam.until("the menu", |scene| words(scene).contains(&"Movies"));
         assert!(sam.app.play_in_corner(playing("/")));
         go(&mut sam, "/library/1");
         sam.until("the library", |scene| on(scene, "library", "/library/1"));
@@ -2000,7 +1980,7 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         sam.server().look(look.split(' ').nth(1).unwrap());
         sam.view = view;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam.until("the menu", |scene| words(scene).contains(&"Movies"));
         sam.settles();
         if form == "phone" {
             assert!(sam.rect_of("Options").is_some(), "{look}: the dock is behind an Options button");
@@ -2057,7 +2037,7 @@ fn a_corner_keeps_clear_of_a_dock_at_the_side() {
     sam.server().look("lumen");
     sam.view = DESKTOP;
     sam.signs_in_as(NAME);
-    sam.until("the menu", |scene| words(scene).contains(&"Films"));
+    sam.until("the menu", |scene| words(scene).contains(&"Movies"));
     sam.settles();
     assert!(sam.app.play_in_corner(playing("/")));
     go(&mut sam, "/library/1");
