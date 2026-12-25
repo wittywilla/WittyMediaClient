@@ -19,6 +19,8 @@ const LAST_PAUSE: Duration = Duration::from_secs(30);
 pub enum Heard {
     /// Something a page shows may have changed.
     Changed,
+    /// How far this person is in a title changed.
+    Progress,
     /// The account or the server's settings changed, and with them maybe what a page shows.
     Rules,
     /// The server says the sign-in is over.
@@ -113,6 +115,7 @@ fn meaning(data: &str) -> Option<Heard> {
         EventKind::Unknown if data.contains("\"syncplay\"") => Some(Heard::Party),
         EventKind::Notifications => Some(Heard::Notices),
         EventKind::Libraries => Some(Heard::Changed),
+        EventKind::Progress => Some(Heard::Progress),
         EventKind::Resync | EventKind::Me | EventKind::Server => Some(Heard::Rules),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),
         EventKind::Offline => Some(Heard::Offline),

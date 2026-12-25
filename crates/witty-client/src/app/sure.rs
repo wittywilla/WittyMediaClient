@@ -105,11 +105,13 @@ impl Client {
     /// Sends a command with what was typed for it. `turn` is the dialog's, or [`BY_PAGE`].
     pub(super) fn send_given(&mut self, pending: Pending, given: Given, way: Way, turn: u64) {
         let Some(api) = self.api.clone() else { return };
+        let again = self.top_again();
         self.work.start(move || {
+            let command = |request| api.command_on(again.as_ref(), &pending.op, &request);
             let came = match way {
-                Way::Beside => Came::Answer(api.command(&pending.op, &pending.request_with(&given))),
+                Way::Beside => Came::Answer(command(pending.request_with(&given))),
                 Way::Session => match api.confirm(given.password(), given.code()) {
-                    Ok(()) => Came::Answer(api.command(&pending.op, &pending.request(false))),
+                    Ok(()) => Came::Answer(command(pending.request(false))),
                     Err(why) => Came::Unconfirmed(why),
                 },
             };
