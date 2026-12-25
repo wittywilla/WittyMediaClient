@@ -303,13 +303,17 @@ impl Client {
 
     /// A television's Play/Pause on a title card plays the title. `false` when there is no such card with focus.
     pub(super) fn play_card(&mut self, ask: &mut Ask) -> bool {
-        if !self.tv || !matches!(self.screen, Screen::Page) || self.page_asks() {
-            return false;
-        }
-        let card = self.page_focus.and_then(|id| self.page()?.node_at(id));
-        let Some(action) = card.and_then(card_play) else { return false };
+        let Some(action) = self.playable() else { return false };
         self.act(action, ask);
         true
+    }
+
+    /// How what has focus on a television's page is played without opening it.
+    fn playable(&self) -> Option<Action> {
+        if !self.tv || !matches!(self.screen, Screen::Page) || self.page_asks() {
+            return None;
+        }
+        self.page_focus.and_then(|id| self.page()?.node_at(id)).and_then(card_play)
     }
 
     /// What can be done with something of the page besides pressing it.
@@ -814,7 +818,7 @@ impl Client {
                 if let Some(what) = arranging.filter(|_| self.tv) {
                     television::arranging_legend(&mut scene, viewport, &theme, text, self.television.hand, what);
                 } else if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
-                    television::legend(&mut scene, viewport, &theme, text, self.television.hand);
+                    television::legend(&mut scene, viewport, &theme, text, self.television.hand, self.playable().is_some());
                 }
                 return scene;
             }
