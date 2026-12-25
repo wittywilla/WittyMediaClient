@@ -24,6 +24,7 @@ use crate::prefs::Prefs;
 use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
+mod headset;
 mod credits;
 mod pref;
 
@@ -3879,6 +3880,9 @@ impl App for Client {
             {
                 *step = (*step).max(12);
             }
+            if crate::host::in_headset() {
+                headset::fit(&mut document);
+            }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             if let Some(tools) = livetv::guide_tools(&mut document) {
                 self.live.tools = tools;
@@ -4176,6 +4180,9 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                if crate::host::in_headset() {
+                    here.insets.top += headset::under_menu(page.document());
+                }
                 // In a headset the tab bar has its own place: the page ends where the bar begins, so nothing of it shows
                 // under or beside it.
                 let mut cut = 0.0;

@@ -16,6 +16,7 @@ pub mod livetv;
 pub mod playing;
 mod video;
 mod player_bar;
+mod player_headset;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
@@ -1349,10 +1350,12 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         settings(&mut scene, viewport, theme, size, sheet);
         return scene;
     }
+    // A headset has one row of round buttons, and everything else in the Options sheet.
+    let headset = crate::host::in_headset() && !viewport.tv;
     // A film on a phone or a small tablet has the simple bar and its Options sheet.
-    let simple = !playing.music && !viewport.tv && !player_bar::fits(viewport);
+    let simple = !headset && !playing.music && !viewport.tv && !player_bar::fits(viewport);
     // A television's "…" opens the same sheet.
-    if (simple || viewport.tv && !playing.music)
+    if (simple || (viewport.tv || headset) && !playing.music)
         && let Some(scrolled) = playing.options
     {
         let rows = player_sheet::rows(playing, viewport.tv);
@@ -1395,6 +1398,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         }
     };
     if !playing.controls {
+        pad(&mut scene);
+        return scene;
+    }
+    if headset {
+        player_headset::draw(&mut scene, viewport, theme, size, playing);
         pad(&mut scene);
         return scene;
     }

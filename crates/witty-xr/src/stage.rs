@@ -53,6 +53,10 @@ const SHARP: f32 = 2.0 * MM;
 const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
 const PANEL_RISE: f32 = -0.07;
+/// How wide the panel is while the app's player is on it, and how far under its foot the row of buttons stands, in
+/// degrees.
+const PLAYER_WIDE: f32 = 60.0;
+const BAR_GAP: f32 = 2.0;
 /// How wide the visualizer's own picture may be, in degrees: its guard counts on no more than 35 (see `around.rs`).
 const MUSIC: f32 = 34.0;
 /// How long a hand has to be still before it and its ray go away over a film.
@@ -262,6 +266,8 @@ pub struct Stage {
     picked: Option<(String, menu::Shape)>,
     music: Canvas,
     playing_music: bool,
+    /// The app's player is what the panel shows: it is narrower then, so that no control takes a turn of the head.
+    player: bool,
     around: Option<Around>,
     walls: Option<Walls>,
     guests: Vec<(Person, bool, Board)>,
@@ -447,6 +453,7 @@ impl Stage {
             picked: None,
             music: Canvas::default(),
             playing_music: false,
+            player: false,
             around: None,
             walls: None,
             guests: Vec::new(),
@@ -550,14 +557,22 @@ impl Stage {
 
     // ---- Where things are ----
 
+    /// How wide the app's panel is now, in degrees.
+    fn panel_wide(&self) -> f32 {
+        if self.player { self.prefs.panel.min(PLAYER_WIDE) } else { self.prefs.panel }
+    }
+
     fn fit_app(&mut self) {
-        let mut size = (PANEL.0 / self.prefs.text, PANEL.1 / self.prefs.text);
+        // Narrower is fewer points across, and not smaller ones.
+        let share = self.panel_wide() / self.prefs.panel;
+        let mut size = (PANEL.0 * share / self.prefs.text, PANEL.1 / self.prefs.text);
         if self.on_screen() {
             size.0 = ON_SCREEN / MM / self.prefs.text;
             size.1 = size.0 * 9.0 / 16.0;
         }
         let size = (size.0.round(), size.1.round());
-        self.hosted.set_viewport(Viewport { size, scale: SHARP * PANEL.0 / size.0, ..Self::viewport() });
+        let pixels = if self.on_screen() { PANEL.0 } else { PANEL.0 * share };
+        self.hosted.set_viewport(Viewport { size, scale: SHARP * pixels / size.0, ..Self::viewport() });
     }
 
     /// A flat film is on the cinema's screen.
@@ -577,7 +592,25 @@ impl Stage {
             };
         }
         let Spot { turn, rise, far } = self.spot;
-        (cinema::facing(turn, rise, far), cinema::bent(self.prefs.panel, PANEL_ASPECT, far))
+        let share = self.panel_wide() / self.prefs.panel;
+        (cinema::facing(turn, rise, far), cinema::bent(self.panel_wide(), PANEL_ASPECT * share, far))
+    }
+
+    /// Where the row of buttons goes: under the foot of the app's panel, wherever that is and however it is turned.
+    fn bar_place(&self) -> (Pose, Shape) {
+        let Spot { far, .. } = self.spot;
+        let (pose, shape) = self.app_place();
+        let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / WIDE.0);
+        let high = match shape {
+            Shape::Panel { size, .. } => size.y,
+            _ => 0.0,
+        };
+        let foot = pose.point(Vec3::new(0.0, -high / 2.0, 0.0)) - EYE;
+        let rise = (foot.y / foot.length().max(0.01)).clamp(-1.0, 1.0).asin();
+        // Half the bar's own height, and a clear gap over it.
+        let under = rise - (size.y / 2.0 / (far * 0.98)).atan() - BAR_GAP.to_radians();
+        let turn = (-foot.x).atan2(-foot.z);
+        (cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far })
     }
 
     /// The headset's menu or card is in front of where the panel stands. The panel is wider than they are, so it goes
@@ -595,12 +628,8 @@ impl Stage {
                 all.push((Which::App, pose, shape));
             }
             if self.bar.is_shown() {
-                let Spot { turn, rise, far } = self.spot;
-                // Half the panel's height as the eye sees it: it is bent round, and not up and down.
-                let half = (self.prefs.panel.to_radians() / PANEL_ASPECT / 2.0).atan();
-                let under = rise - half - 4.0_f32.to_radians();
-                let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / WIDE.0);
-                all.push((Which::Bar, cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far }));
+                let (pose, shape) = self.bar_place();
+                all.push((Which::Bar, pose, shape));
             }
         }
         let far = self.spot.far.min(1.9);
@@ -671,7 +700,11 @@ impl Stage {
         let shows = self.hosted.scene().is_some_and(|scene| !picture_nodes(scene).is_empty());
         let there = self.film.serial.is_some();
         let film = self.now.as_ref().and_then(|(_, now)| now.film.as_ref());
-        let cinema = shows && (there || film.is_some_and(|film| film.place == Where::Player));
+        let player = film.is_some_and(|film| film.place == Where::Player);
+        let cinema = shows && (there || player);
+        if self.player != player {
+            (self.player, self.changed) = (player, true);
+        }
         if self.cinema != cinema {
             self.cinema = cinema;
             if !cinema {

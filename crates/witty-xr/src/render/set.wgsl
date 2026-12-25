@@ -322,18 +322,18 @@ fn lighten(seen: Seen, front: bool) -> vec4f {
     // A soft key and fill of the set's own, so that its materials can be read in any room: from before it, high to the
     // left and low to the right, and a little from behind for who walks round it. A remote has them from the eye's side,
     // however it is held. Nothing else in the room gets them.
-    var front = normalize(item.place[2].xyz);
+    var ahead = normalize(item.place[2].xyz);
     var side = normalize(item.place[0].xyz);
     if item.more.y > 0.5 {
-        front = v;
+        ahead = v;
         side = normalize(cross(vec3f(0.0, 1.0, 0.0), v) + vec3f(1e-4, 0.0, 0.0));
     }
     let up = vec3f(0.0, 1.0, 0.0);
     let soft_narrow = max(rough, 0.34);
     var from = array<vec3f, 3>(
-        front * 0.80 - side * 0.70 + up * 0.70,
-        front * 0.70 + side * 0.90 + up * 0.10,
-        -front * 0.80 + side * 0.35 + up * 0.60,
+        ahead * 0.80 - side * 0.70 + up * 0.70,
+        ahead * 0.70 + side * 0.90 + up * 0.10,
+        -ahead * 0.80 + side * 0.35 + up * 0.60,
     );
     var strong = array<vec3f, 3>(
         vec3f(1.0, 0.93, 0.83) * KEY,

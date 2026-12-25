@@ -20,7 +20,7 @@ use crate::screens::{
 use crate::settings_screens::{self, Show};
 
 /// A size: its name, the window, pixels per point, and whether it is a television.
-const SIZES: [(&str, (f32, f32), f32, bool); 7] = [
+const SIZES: [(&str, (f32, f32), f32, bool); 9] = [
     ("phone", (393.0, 852.0), 2.0, false),
     ("tablet", (820.0, 1180.0), 1.0, false),
     ("desktop", (1440.0, 900.0), 1.0, false),
@@ -28,6 +28,9 @@ const SIZES: [(&str, (f32, f32), f32, bool); 7] = [
     ("ultra", (3440.0, 1440.0), 1.0, false),
     ("super", (5120.0, 1440.0), 1.0, false),
     ("tv", (1920.0, 1080.0), 1.0, true),
+    // A headset's panel, and as narrow as it is under the player. Drawn only when asked for by name.
+    ("headset", (947.0, 677.0), 2.0, false),
+    ("headset-player", (710.0, 677.0), 2.0, false),
 ];
 
 fn listed(variable: &str) -> Option<Vec<String>> {
@@ -412,6 +415,7 @@ fn invitations(
         ("invite-page-told", "Invite someone", invites::invite(&told, &cx, Some(&list))),
         ("invite-made", "Your invitation", invites::invite(&View { made: Some(made), ..view(For::Invite) }, &cx, None)),
         ("invite-settings", "Away from home", pages::settings(&view(For::Settings), &cx)),
+        ("first-look", "Choose a layout", first_look()),
     ];
     let mut out = Vec::new();
     for (name, title, items) in pages {
@@ -423,7 +427,13 @@ fn invitations(
             scrolled: None,
             fresh: true,
             names,
-            leaving: if viewport.tv && (name.starts_with("invite-code") || name.starts_with("invite-tv")) { "" } else { "Back" },
+            leaving: if viewport.tv && (name.starts_with("invite-code") || name.starts_with("invite-tv")) {
+                ""
+            } else if name == "first-look" {
+                "Follow the server"
+            } else {
+                "Back"
+            },
         };
         let mut scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
@@ -439,6 +449,26 @@ fn invitations(
         out.push((name.to_owned(), scene));
     }
     out
+}
+
+/// The first sign-in's choice of a layout.
+fn first_look() -> Vec<crate::settings::Item> {
+    use crate::settings::{Card, Chip, Item, Press, Tone};
+    let cards = ["Classic", "Cinema", "Shelves", "Simple"].into_iter().enumerate().map(|(at, name)| Card {
+        words: name.into(),
+        detail: "The menu at the top, rows of covers".into(),
+        scene: None,
+        chosen: at == 0,
+        press: Press::FirstLook(name.into()),
+    });
+    let detail = "Each look is a layout of its own: the menu, Home and the cards, drawn as they are on this device. \
+        You can change it any time in Settings.";
+    vec![
+        Item::Heading("Welcome, Sam".into()),
+        Item::Text(detail.into(), Tone::Quiet),
+        Item::Cards(cards.collect()),
+        Item::Chips(vec![Chip::new("Use this", Press::FirstUse).main()]),
+    ]
 }
 
 /// The screens before and around signing in, and the first page of the settings.
@@ -1221,6 +1251,11 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
         let names = witty_screens::scene::Theme::named(id).expect("a built-in theme");
         let theme = witty_page::app_theme(&names);
         for (size, window, scale, tv) in SIZES.iter().filter(|size| wanted(sizes.as_ref(), size.0)) {
+            let headset = size.starts_with("headset");
+            if headset && sizes.is_none() {
+                continue;
+            }
+            crate::host::HEADSET.store(headset, std::sync::atomic::Ordering::Relaxed);
             let viewport = Viewport {
                 size: *window,
                 scale: *scale,

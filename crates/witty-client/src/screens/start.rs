@@ -93,6 +93,11 @@ enum Kind {
 }
 
 /// A button: its name, its words, and a line under them that says what it does.
+/// Words under the usual size, `usual` of it: in a headset never under 1.2 degrees, which is nine tenths of it.
+fn small_print(size: f32, usual: f32) -> f32 {
+    size * if crate::host::in_headset() { usual.max(0.9) } else { usual }
+}
+
 struct Press<'a> {
     key: &'static str,
     title: &'a str,
@@ -118,7 +123,7 @@ impl Page<'_> {
     }
 
     fn note_style(&self, colour: Rgba) -> TextStyle {
-        TextStyle::new(self.size * 0.8, colour).centered().lines(3)
+        TextStyle::new(small_print(self.size, 0.8), colour).centered().lines(3)
     }
 
     /// How tall the words of a button are in that much room.
@@ -232,7 +237,7 @@ impl Page<'_> {
 
     /// A line of help, or of what is going on, in a column.
     fn note(&self, scene: &mut Scene, text: &mut dyn TextMeasure, words: &str, role: Role, at: (f32, f32, f32)) -> f32 {
-        let style = TextStyle::new(self.size * 0.85, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(small_print(self.size, 0.85), self.theme.text_secondary).centered().lines(8);
         self.words(scene, text, (&format!("note/{words}"), words, role), style, at) + self.size * 0.5
     }
 
@@ -288,7 +293,7 @@ impl Page<'_> {
         let mut y = line.bottom();
         if let Some(print) = at.fingerprint {
             let words = format!("Fingerprint {print}");
-            let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
+            let style = TextStyle::new(small_print(size, 0.8), theme.text_secondary).centered();
             y = self.words(scene, text, ("server/print", &words, Role::Text), style, (x, y, width));
         }
         if at.reach != Reach::Unknown {
@@ -324,16 +329,16 @@ impl Page<'_> {
     ) -> f32 {
         let size = self.size;
         let mut list = Vec::new();
-        if logs {
+        if logs && !crate::host::in_headset() {
             list.push(Press { kind: Kind::Quiet, ..Press::new(reaching::LOGS, "Open logs folder", None) });
         }
         let credits = Press::new(crate::credits_screens::OPEN, "Open-source credits", None);
         list.push(Press { kind: Kind::Quiet, ..credits });
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
-        let style = TextStyle::new(size * 0.8, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(small_print(size, 0.8), self.theme.text_secondary).centered().lines(8);
         // In a headset a line across the whole panel is more than a head should turn for.
-        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * 48.0) };
+        let wide = if crate::host::in_headset() { width.min(size * 28.0) } else { width.min(size * 48.0) };
         self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
     }
 }
@@ -383,7 +388,7 @@ fn server_row(
     let room = end - at - if card.asked.is_some() { ring + gap } else { 0.0 };
 
     let name_style = TextStyle::new(size, theme.text).bold();
-    let tag_style = |ink| TextStyle::new(size * 0.7, ink).bold().centered();
+    let tag_style = |ink| TextStyle::new(small_print(size, 0.7), ink).bold().centered();
     let tags: Vec<(Tag, f32)> = card
         .tags
         .iter()
@@ -393,9 +398,9 @@ fn server_row(
     let name_w = text.measure(&card.face.name, &name_style, 10_000.0).width + size * 0.3;
     // The pills follow the name where there is room, and have a row of their own where there isn't.
     let after_name = name_w + tags_w <= room;
-    let small = TextStyle::new(size * 0.8, theme.text_secondary);
+    let small = TextStyle::new(small_print(size, 0.8), theme.text_secondary);
     let line_words = state_line(card, |words| text.measure(words, &small, 10_000.0).width <= room);
-    let line_style = TextStyle::new(size * 0.8, theme.text_secondary).lines(4);
+    let line_style = TextStyle::new(small_print(size, 0.8), theme.text_secondary).lines(4);
     let line_h = text.measure(&line_words, &line_style, room).height;
     let own_h = if card.own.is_some() { size * 1.1 } else { 0.0 };
     let tags_h = if after_name || tags.is_empty() { 0.0 } else { size * 1.5 };
