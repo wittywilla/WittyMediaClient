@@ -152,6 +152,9 @@ const HANDING: &str = "handing";
 
 /// Removes what [`save`] left behind.
 pub fn tidy(folder: Option<&std::path::Path>) {
+    // The share sheet read a second copy, in the app's cache.
+    #[cfg(target_os = "android")]
+    crate::system::android::unshare(wittyrelay_file::ENDING);
     let shared = std::env::temp_dir().join("shared");
     for folder in folder.map(|folder| folder.join(HANDING)).into_iter().chain([shared]) {
         for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {

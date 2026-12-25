@@ -70,6 +70,18 @@ public final class Shared extends ContentProvider {
         }).start();
     }
 
+    /** Removes the copies with this ending, once what they were handed over for is done with. */
+    static void tidy(Activity activity, String ending) {
+        File[] files = new File(activity.getCacheDir(), "shared").listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (file.getName().endsWith("." + ending)) {
+                    file.delete();
+                }
+            }
+        }
+    }
+
     private static String kind(String name) {
         String end = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         String kind = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(end);
