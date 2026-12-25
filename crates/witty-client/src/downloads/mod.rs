@@ -121,6 +121,8 @@ struct Shared {
     data: Option<PathBuf>,
     /// Whether the connection is a counted one.
     counted: Box<dyn Fn() -> bool + Send + Sync>,
+    /// There is no window: nothing that needs one is asked for.
+    windowless: AtomicBool,
 }
 
 /// The downloads of this device. Cheap to copy: every copy is the same.
@@ -231,6 +233,7 @@ impl Downloads {
             changed: AtomicBool::new(false),
             data,
             counted: Box::new(counted),
+            windowless: AtomicBool::new(false),
         };
         Self { shared: Arc::new(shared) }
     }
@@ -504,8 +507,9 @@ impl Downloads {
                 .map(|item| (item.id.clone(), item.item.clone()))
                 .collect();
             let series = inner.index.series.iter();
-            let series = series.filter(|series| series.server == who.server && series.account == who.name).cloned();
-            (who, ask, series.collect())
+            let series: Vec<Series> =
+                series.filter(|series| series.server == who.server && series.account == who.name).cloned().collect();
+            (who, ask, series)
         };
         let elsewhere: Vec<String> =
             ask.into_iter().filter(|(_, item)| api.watched(item) == Some(true)).map(|(id, _)| id).collect();
@@ -834,6 +838,12 @@ impl Downloads {
         self.shared.changed.store(true, Ordering::Relaxed);
     }
 
+    /// For the job that runs with the app closed.
+    #[cfg(any(target_os = "android", test))]
+    pub fn without_window(&self) {
+        self.shared.windowless.store(true, Ordering::Relaxed);
+    }
+
     /// Waits until the thread that fetches has ended.
     #[cfg(any(target_os = "android", test))]
     pub fn wait_idle(&self) {
@@ -997,7 +1007,10 @@ impl Downloads {
                                 item.file = named;
                             }
                             drop(inner);
-                            self.learn(api, &download.id, false);
+                            // Asking starts the title, which takes a window on a phone: it is asked when it is played.
+                            if !self.shared.windowless.load(Ordering::Relaxed) {
+                                self.learn(api, &download.id, false);
+                            }
                             Ended::Done
                         }
                         Err(error) => Ended::Failed(format!("The file can't be put in place: {error}")),

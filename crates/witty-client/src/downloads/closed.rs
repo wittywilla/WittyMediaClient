@@ -19,6 +19,7 @@ use crate::servers::Book;
 pub fn run(folder: &Path) {
     // The system already holds the job until the connection is one that may be used.
     let downloads = Downloads::with_connection(Some(folder.to_owned()), &Waker::new(|| {}), || false);
+    downloads.without_window();
     for saved in Book::load(folder).list() {
         if !concerns(folder, &saved.url) {
             continue;
