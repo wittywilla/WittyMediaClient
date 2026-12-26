@@ -14,6 +14,8 @@ use crate::{notes, people, style};
 #[derive(Clone, Debug)]
 pub enum Op {
     Me,
+    /// The entries modules add to the menus.
+    ModuleMenus,
     TwoFactor,
     StartTwoFactor,
     TurnOnTwoFactor(String),
@@ -61,6 +63,8 @@ pub enum Op {
 #[derive(Debug)]
 pub enum Answer {
     Me(Account),
+    /// Empty when the server gave no answer that can be read.
+    ModuleMenus(Vec<witty_client_api::types::ModuleMenu>),
     TwoFactor(TwoFactor),
     Setup(TwoFactorSetup),
     Codes(RecoveryCodes),

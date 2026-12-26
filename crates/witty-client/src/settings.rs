@@ -836,6 +836,8 @@ pub struct View {
     pub doing: Arc<crate::activity::Kept>,
     /// What the server has of what not every server has.
     pub features: crate::features::Features,
+    /// The entries modules add to the menus.
+    modules: Vec<witty_client_api::types::ModuleMenu>,
     gallery: usize,
     /// What has focus, for Back to come to it again.
     pub focused: Option<NodeId>,
@@ -881,6 +883,7 @@ impl View {
             fresh: true,
             doing: Arc::default(),
             features: Default::default(),
+            modules: Vec::new(),
             gallery: 0,
             focused: None,
             places: Vec::new(),
@@ -1212,6 +1215,7 @@ impl View {
             admin: self.admin,
             looks_after: self.people.looks_after(),
             features: &self.features,
+            modules: &self.modules,
             mine: &self.people.mine,
             find: self.texts.get(&Field::Find).map_or("", String::as_str),
             leaving: self.leaving_asked,
@@ -2420,6 +2424,11 @@ impl View {
         self.say(words, bad);
     }
 
+    /// Modules may have changed: their rows are asked for again.
+    pub fn ask_module_menus(&mut self) -> Effect {
+        self.run(Op::ModuleMenus)
+    }
+
     fn run(&mut self, op: Op) -> Effect {
         self.busy += 1;
         Effect::Run(op)
@@ -2633,7 +2642,11 @@ impl View {
             (Op::Me, Answer::Me(account)) => {
                 self.people.me = Some(account.clone());
                 self.account = Some(account);
-                // What it may do is asked for next.
+                // What modules add to the menu, then what the account may do.
+                return self.run(Op::ModuleMenus);
+            }
+            (Op::ModuleMenus, Answer::ModuleMenus(menus)) => {
+                self.modules = menus;
                 return self.run(Op::People(people::Ask::Mine));
             }
             (Op::People(ask), Answer::People(told)) => {
