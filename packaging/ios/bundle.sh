@@ -52,7 +52,7 @@ case $target in
 	shelf="$out/PlugIns/TopShelf.appex"
 	mkdir -p "$shelf"
 	xcrun --sdk "$sdk" swiftc -target "$triple" -module-name TopShelf -parse-as-library \
-		-application-extension -O -Xlinker -e -Xlinker _NSExtensionMain -framework TVServices \
+		-application-extension -O -file-prefix-map "$HOME=/home" -file-prefix-map "$PWD=/build" -Xlinker -e -Xlinker _NSExtensionMain -framework TVServices \
 		-o "$shelf/TopShelf" packaging/ios/TopShelf/ContentProvider.swift
 	cp packaging/ios/TopShelf/Info.plist "$shelf/"
 	plutil -insert CFBundleShortVersionString -string "$APPLE_SHORT_VERSION" "$shelf/Info.plist"

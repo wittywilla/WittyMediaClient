@@ -1,12 +1,12 @@
 #!/bin/bash
 # Builds the release app for this Mac and its disk image: build.sh <output folder>
-# FFmpeg is made by scripts/ffmpeg.sh in $WITTY_FFMPEG (default ~/.witty-ffmpeg); WITTY_VERSION as for any build.
+# FFmpeg is made by scripts/ffmpeg.sh in $WITTY_FFMPEG (default: a folder in /Users/Shared); WITTY_VERSION as for any build.
 set -euo pipefail
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
 export MACOSX_DEPLOYMENT_TARGET=12.0
-FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" | tail -n 1)
+FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-neutral}" | tail -n 1)
 export FFMPEG_DIR
 . packaging/private-paths.sh
 cargo build --locked --release -p witty-client
