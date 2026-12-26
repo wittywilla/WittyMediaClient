@@ -181,11 +181,12 @@ fn shape(show: &Show<'_>) -> Shape {
 
 /// Two columns that are no wider together than a page of settings or of two cards is: 1080, and 1500 of a television's
 /// 1920. None where each would be under 22 sizes of text.
-fn pair(viewport: &Viewport, size: f32) -> Option<(usize, f32, f32, f32)> {
+/// `cards`: each column stands in a card of its own, which takes room round it.
+fn pair(viewport: &Viewport, size: f32, cards: bool) -> Option<(usize, f32, f32, f32)> {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     let widest = if viewport.tv { 1500.0 * viewport.size.0 / 1920.0 } else { (size * 54.0).max(1080.0) };
-    let gutter = size * 1.5;
-    let each = ((free - size * 2.5 - gutter) / 2.0).min((widest - gutter) / 2.0);
+    let (gutter, edges) = if cards { (size * 2.4, size * 3.4) } else { (size * 1.5, size * 2.5) };
+    let each = ((free - edges - gutter) / 2.0).min((widest - gutter) / 2.0);
     let left = viewport.insets.left + (free - each * 2.0 - gutter) / 2.0;
     (each >= size * 22.0).then_some((2, left, each, each + gutter))
 }
@@ -206,7 +207,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     // A page of several groups stands in two columns where the window has room for them.
     let groups = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
     let kind = shape(show);
-    let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size) };
+    let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size, kind == Shape::Cards) };
     let several = several.filter(|_| groups > 1 || kind == Shape::Home);
     // A grid of looks takes up to 1200 points; other pages of one column are as narrow as is comfortably read.
     let grid = show.items.iter().any(|item| matches!(item, Item::Cards(_)));
@@ -259,7 +260,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     if let Some(word) = stage {
         let style = TextStyle::new(size * 0.7, theme.text_secondary).bold().lines(1);
         let style = TextStyle { align: witty_scene::Align::Right, ..style };
-        let at = Rect::new(x + width - size * 7.0, word_at, size * 7.0, size * 0.9);
+        // Beside the way back it is as far from its edge of the window as that is from the other.
+        let end = if at_top { viewport.size.0 - viewport.insets.right - size * 1.45 } else { x + width };
+        let at = Rect::new(end - size * 7.0, word_at, size * 7.0, size * 0.9);
         let paint = Paint::Text { text: word.into(), style };
         scene.push("pref/stage", at, None, paint).access = Some(Access::new(Role::Text, word));
     }
@@ -375,6 +378,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         shape: viewport.size.1 / viewport.size.0.max(1.0),
         tv: viewport.tv,
         question: asks(show.items),
+        begun: matches!(kind, Shape::Home),
     };
     // What stands across the top, over the columns.
     let lead = match kind {
@@ -396,6 +400,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         if at == lead {
             laid.width = column_wide;
         }
+        laid.begun |= !matches!(item, Item::Text(_, Tone::Quiet | Tone::Lead) | Item::Avatar(..));
         if let Item::Header { avatar, label, value } = item {
             let buttons = match show.items.get(at + 1) {
                 Some(Item::Chips(chips)) => &chips[..],
@@ -444,6 +449,11 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
             let hint = about(show.items, at + 1).map(tr);
             laid.row(at, label, "", Some(*on), hint.as_deref());
             continue;
+        }
+        // Buttons under a sentence don't touch it: the ring round one has room. Choices stay close to their name.
+        let after_words = at > 0 && matches!(show.items.get(at - 1), Some(Item::Text(..)));
+        if after_words && matches!(item, Item::Chips(chips) if !chips.iter().all(|chip| chip.radio)) {
+            laid.top += size * 0.4;
         }
         laid.item(at, item);
     }
@@ -590,6 +600,8 @@ struct Laying<'a> {
     tv: bool,
     /// The page is one question, whose words stand in its middle.
     question: bool,
+    /// Something but what the page says first has been laid.
+    begun: bool,
 }
 
 impl Laying<'_> {
@@ -689,12 +701,13 @@ impl Laying<'_> {
 
     /// A card behind each column, from the node `from` on.
     fn behind(&mut self, from: usize, columns: usize, across: f32) {
-        let pad = self.size * 0.4;
+        let pad = self.size * 0.7;
+        // Side by side they are as tall as the tallest.
+        let foot = self.scene.nodes[from..].iter().map(|node| node.rect.bottom()).fold(0.0, f32::max);
         for column in (0..columns).rev() {
             let x = across * column as f32;
-            let inside = |node: &&witty_scene::Node| node.rect.x >= x - 1.0 && node.rect.x < x + self.width;
-            let foot = self.scene.nodes[from..].iter().filter(inside).map(|node| node.rect.bottom()).fold(0.0, f32::max);
-            if foot <= self.base {
+            let inside = |node: &witty_scene::Node| node.rect.x >= x - 1.0 && node.rect.x < x + self.width;
+            if !self.scene.nodes[from..].iter().any(inside) {
                 continue;
             }
             let rect = Rect::new(x - pad, self.base - pad, self.width + pad * 2.0, foot - self.base + pad * 2.0);
@@ -881,8 +894,10 @@ impl Laying<'_> {
                     Tone::Good => self.theme.accent,
                 };
                 let style = TextStyle::new(size * 0.95, ink).lines(60);
-                // A short quiet line under a group's heading is centred with it.
-                let style = if matches!(tone, Tone::Quiet | Tone::Lead) { style.centered() } else { style };
+                // What a page says first stands in the middle, under its title. Further down everything starts at the
+                // left edge, the headings and the lines beside it too, and so do quiet words.
+                let middle = *tone == Tone::Lead || *tone == Tone::Quiet && (self.question || !self.begun);
+                let style = if middle { style.centered() } else { style };
                 let role = Role::Text;
                 self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + if *tone == Tone::Lead { size * 1.2 } else { size * 0.5 };
             }
@@ -1445,11 +1460,11 @@ impl Laying<'_> {
         let plain_words = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
         let even = (beside.is_none() && choosing && chips.len() > 1 && chips.iter().all(plain_words)).then(|| {
             let widest = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &style)).fold(0.0, f32::max);
-            let least = (widest + size * 2.1).max(size * 3.0).min(self.width);
+            let least = (widest + size * 1.9).max(size * 3.0).min(self.width);
             let fit = (((self.width + gap) / (least + gap)).floor() as usize).clamp(1, chips.len());
             // As even as the lines can be: six of which five fit are three and three.
             let per = chips.len().div_ceil(chips.len().div_ceil(fit));
-            (((self.width - gap * (per - 1) as f32) / per as f32).min(size * 11.0).max(least), per)
+            (((self.width - gap * (per - 1) as f32) / per as f32).max(least), per)
         });
         // What a line leaves over is shared out among its choices.
         let spare = beside.map_or(0.0, |_| {

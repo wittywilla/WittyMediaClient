@@ -206,7 +206,9 @@ pub fn options_sheet(
     let head = (size * 2.8).max(TOUCH);
     let pad = size;
     let content = row_h * rows.len() as f32;
-    let high = (grab + head + size * 0.4 + content + pad + inset.bottom).min(height * 0.7);
+    // Under the way out there is room for the ring round the first line.
+    let under = size * 0.75;
+    let high = (grab + head + under + content + pad + inset.bottom).min(height * 0.7);
     let card = Rect::new(x, height - high, wide, high);
     // Drawn on past the bottom edge, so that only the top is rounded.
     let radius = size * 1.2;
@@ -239,7 +241,7 @@ pub fn options_sheet(
     };
     pill(scene, size, close);
 
-    let list_y = card.y + grab + head + size * 0.4;
+    let list_y = card.y + grab + head + under;
     let list = Rect::new(inner_x - size * 0.5, list_y, inner_w + size, (height - inset.bottom - list_y).max(0.0));
     let offset = scrolled.unwrap_or(0.0).clamp(0.0, (content - list.h).max(0.0));
     scene.scrollers.push(Scroller {

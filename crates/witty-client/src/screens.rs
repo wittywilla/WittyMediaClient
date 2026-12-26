@@ -2311,8 +2311,14 @@ fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {
     let tall_text = |row: &Row| {
         row.look == Look::Text && row.detail.is_none() && about_wide(&row.label, size * 0.9) > room - size
     };
-    let across = if grid && room >= size * 18.0 { 2 } else { 1 };
     let tile_w = (room - between) / 2.0;
+    // Two beside each other only where every one can be read whole. The guess at a width is a little long.
+    let whole = |row: &Row| {
+        let words = about_wide(&row.label, size) * 0.9;
+        let detail = row.detail.as_deref().map_or(0.0, |detail| about_wide(detail, size * 0.9) * 0.9 + size * 0.6);
+        row.look != Look::Radio || row.picture.is_some() || size_word(row).is_some() || words + detail <= tile_w - size * 1.2
+    };
+    let across = if grid && room >= size * 18.0 && rows.iter().all(whole) { 2 } else { 1 };
     // Tiles share a line; anything else has its own.
     let mut places: Vec<(f32, f32, f32, f32)> = Vec::with_capacity(rows.len());
     let (mut at_y, mut column, mut line_h) = (0.0_f32, 0_usize, 0.0_f32);
