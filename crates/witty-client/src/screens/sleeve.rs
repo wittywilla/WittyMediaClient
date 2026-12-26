@@ -218,4 +218,10 @@ pub fn draw(
             scene.push("hear/disc/hole", middle(art, hole), None, circle(black(255), hole, true));
         }
     }
+    // With no cover a plain square looks like something still loading: it carries a record's mark.
+    if cover.is_none() && matches!(look, ArtLook::Sleeve | ArtLook::Cover | ArtLook::Round | ArtLook::Stack) {
+        let (mark, hole) = (side * 0.3, side * 0.08);
+        scene.push("hear/cover/mark", middle(art, mark), None, circle(theme.text_secondary.with_opacity(0.6), mark, false));
+        scene.push("hear/cover/mark/hole", middle(art, hole), None, circle(theme.card, hole, false));
+    }
 }

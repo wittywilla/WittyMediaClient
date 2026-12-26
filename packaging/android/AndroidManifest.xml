@@ -66,7 +66,7 @@
         android:enableOnBackInvokedCallback="false">
         <activity
             android:name="com.wittywilla.wittymediaclient.next.Main"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|mcc|mnc|touchscreen|colorMode|grammaticalGender|fontWeightAdjustment|assetsPaths"
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
