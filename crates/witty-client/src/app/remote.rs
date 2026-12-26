@@ -457,10 +457,13 @@ impl Client {
     }
 
     /// Sound off, or on again, for what plays now.
-    fn hush(&mut self, off: bool) {
+    pub(super) fn hush(&mut self, off: bool) {
         let mut filtered = false;
-        match (&self.disc, &mut self.film) {
-            (Some(_), _) => self.disc_hushed = off,
+        match (&mut self.disc, &mut self.film) {
+            (Some(deck), _) => {
+                deck.hush(self.muted || off);
+                self.disc_hushed = off;
+            }
             (None, Some(film)) => (film.hushed, filtered) = (off, film.view.muted),
             (None, None) => return,
         }
@@ -778,7 +781,7 @@ impl Client {
                 Handed { item, title: film.title.clone(), kind: if film.audio_only { "audio" } else { "video" }, send: None }
             }
             _ => {
-                let title = self.disc.as_ref().map(|deck| deck.heading().to_owned()).unwrap_or_default();
+                let title = self.disc.as_ref().map(|deck| deck.heading()).unwrap_or_default();
                 Handed { item, title, kind: "video", send: None }
             }
         })

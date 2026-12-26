@@ -6,6 +6,9 @@
 # armv7 is every Fire TV there is; aarch64 and x86_64 are the SDK's virtual device, on an Apple and on an Intel or AMD
 # computer. WITTY_FFMPEG is where FFmpeg's shared libraries for that architecture are, with lib/ in it.
 #
+# The package holds no folder of the building computer and no path with its user's name in it (packaging/private-paths.sh);
+# the build stops if it would. FFmpeg writes the folders it was built from into itself: build it outside the home folder.
+#
 # Also read: VEGA_ENV (the SDK's env file, else ~/vega/env), WITTY_RUST_TARGET (the Rust target, else the one below),
 # RUSTFLAGS (added to), CARGO_TARGET_DIR.
 #
@@ -58,6 +61,8 @@ FFMPEG="$(cd "$FFMPEG" && pwd)"
 # 2. The Rust library.
 cd "$ROOT"
 export RUSTFLAGS="${RUSTFLAGS:-} --cfg vega $FLAGS"
+# Also sets CFLAGS and CXXFLAGS, which CMake reads for the glue.
+. packaging/private-paths.sh
 cargo rustc -p witty-vega --release --target "$TARGET" --crate-type staticlib
 LIB="${CARGO_TARGET_DIR:-$ROOT/target}/$TARGET/release/libwitty_vega.a"
 case "$LIB" in /*) ;; *) LIB="$ROOT/$LIB" ;; esac
@@ -75,4 +80,8 @@ vega build -t "$ARCH" -b Release
 
 OUT="$(find "$HERE/build/$ARCH-release" -name '*.vpkg' -print 2>/dev/null | head -n 1)"
 [ -n "$OUT" ] || { echo "vega build ended, but there is no .vpkg in $HERE/build/$ARCH-release" >&2; exit 1; }
+look=$(mktemp -d)
+trap 'rm -rf "$look"' EXIT
+unzip -q "$OUT" -d "$look" || { echo "Cannot open $OUT to see what it holds." >&2; rm -f "$OUT"; exit 1; }
+no_private_paths "$look" || { rm -f "$OUT"; exit 1; }
 echo "$OUT"

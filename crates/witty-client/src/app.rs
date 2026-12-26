@@ -4101,6 +4101,9 @@ impl App for Client {
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
+        if matches!(self.screen, Screen::Disc) {
+            self.disc_stirred(ask);
+        }
         self.mouse_moved(ask);
     }
 
