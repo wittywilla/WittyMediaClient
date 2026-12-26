@@ -520,6 +520,14 @@ impl Client {
         self.waker.wake();
     }
 
+    /// A film that is cast goes on or back by so many seconds.
+    pub fn cast_skip(&mut self, by: f64) {
+        if let Some(film) = self.film.as_ref().filter(|film| !film.audio_only) {
+            self.seek_seconds(film.status.position + by);
+            self.waker.wake();
+        }
+    }
+
     /// A set's tone knob, from -1 for more bass to 1 for more treble. At 0 the person's own equalizer is back.
     pub fn cast_tone(&mut self, tone: f32) {
         if tone == 0.0 {

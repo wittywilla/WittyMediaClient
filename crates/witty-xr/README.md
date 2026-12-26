@@ -77,15 +77,21 @@ display has about 21.
 ## The Physical TV
 
 Menu, Place, "Physical TV" (or the TV tab, which also chooses the set and the remote). A set stands in the room and shows
-live TV through the app's own live screen, so changing channels is the cable box's code and nothing else. With the set on
-and the channel on the app's screen, or a hand pointing at the set: A OK, X info, left stick left or Y the small guide,
-right recent, up and down the channel, triggers pulled at nothing go back and on in time, B back, menu the channel's
-options while pointing at the set. Its knobs and the remote in the other hand work too; hold it to carry it, two hands
-resize it, a tap is a thump. Calm mode shows no static and no interference: a spoiled signal only dims the picture.
+live TV through the app's own live screen, so changing channels is the cable box's code and nothing else. While a hand
+points at the set with a channel on: A OK, X info, left stick left or Y the small guide, right recent, up and down the
+channel, B back, and the menu button the channel's options. With a film on, left and right go back and on in it. With
+nothing on, the controllers' buttons are the headset's as ever, and no key ever reaches the app's page. Hold the set to
+carry it, two hands resize it, a tap is a thump. Calm mode shows no static and no interference: a spoiled signal only dims
+the picture.
+
+Everything works from afar with a ray, and up close with a fingertip or a controller's front, which presses a key by going
+into it. The remote is in the hand that doesn't point. Close that hand at nothing and it is put down on what is under it:
+the set, the furniture or the floor (`tv/rest.rs`). Point at it and press to take it up again with either hand; pointing
+near it shows its name.
 
 Every knob does what it says: brightness, contrast, tone (bass or treble), focus and fine tuning on the 1950s set, color
 and tint on the 1970s one, and behind the old sets the repairman's holds, height and width. A knob is turned with the
-wrist or the stick, or pressed to step round. The 1970s remote's one key turns it on, then louder, then off; INPUT goes
+wrist or the stick, or pressed to step round, and stands where the channel, the volume or the color is. The 1970s remote's one key turns it on, then louder, then off; INPUT goes
 between the channels and the console's game.
 
 WittyPlay's world, where the server has it, shows on the window as it does on a television. A game started there takes the

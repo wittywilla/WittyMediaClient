@@ -853,8 +853,8 @@ impl Stage {
             self.leads = 1 - self.leads;
         }
         let (leads, on_screen) = (self.leads, self.on_screen());
-        let cable = [self.tv_cable(0), self.tv_cable(1)];
-        // A or X that is the cable box's, and not a press.
+        // X at the glass is the cable box's info key, and not a press.
+        let info = self.tv_info();
         let mut boxed = [false; 2];
         let mut edges = [(None, None); 2];
         let mut taps = [[false; 4]; 2];
@@ -891,8 +891,7 @@ impl Stage {
                 (None, Some(grip)) => Some(Held::Controller { grip: back.then(&grip), left: at == 0 }),
                 (None, None) => hand.mouse.then_some(Held::Nothing),
             };
-            boxed[at] =
-                cable[at] && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
+            boxed[at] = at == 0 && info && !hand.is_bare() && !hand.mouse;
             state.pressed = hand.select.max(if hand.first && !boxed[at] { 1.0 } else { 0.0 });
             edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
             for (tap, (is, was)) in taps[at].iter_mut().zip([
@@ -935,6 +934,7 @@ impl Stage {
                 continue;
             };
             let [second, menu, stick_in, first] = taps[at];
+            self.tv_poke(at, out);
             if self.console_hand(at, edges[at], menu, out) {
                 continue;
             }
@@ -951,23 +951,25 @@ impl Stage {
                 }
                 self.telly.aim[at] = aim;
             }
-            // The controller as the cable box has it: A OK, X info, Y the small guide, B back.
+            // The controller as the cable box has it, while it points at a set with a channel on: A OK, X info, Y the small
+            // guide, B back, and the menu button the channel's options. Else they are the headset's.
+            let cable = self.tv_cable(at) && self.tv_channel();
             if menu {
-                if cable[at] && self.telly.aim[at].is_some() {
+                if cable {
                     self.tv_deed(Deed::Options);
                 } else {
                     self.toggle_menu();
                 }
             }
             if second {
-                if boxed[at] && at == 0 {
+                if cable && at == 0 {
                     self.tv_deed(Deed::Guide);
                 } else {
                     self.back();
                 }
             }
             if first && boxed[at] {
-                self.tv_deed(if at == 0 { Deed::Info } else { Deed::Ok });
+                self.tv_deed(Deed::Info);
             }
             if stick_in {
                 self.recentre(self.base().then(&self.head), false);
@@ -982,17 +984,13 @@ impl Stage {
                 Some(Edge::Down) if self.hands[at].hold.is_none() && self.telly.aim[at].is_some() => {
                     self.tv_press(at, false, out);
                 }
-                // A trigger pulled at nothing goes back or on in time.
-                Some(Edge::Down) if boxed[at] && self.hands[at].hold.is_none() && self.hands[at].on.is_none() => {
-                    self.tv_box(Key::Char(if at == 0 { '[' } else { ']' }));
-                    self.hands[at].hold = Some(Hold::Done);
-                }
                 Some(Edge::Down) => self.press(at, now, out),
                 Some(Edge::Up) if on_tv => self.tv_release(at, out),
                 Some(Edge::Up) => self.release(at, out),
                 None if on_tv => self.tv_held(at, hand.stick, hand.is_bare(), dt, out),
                 None => self.held(at, now, out),
             }
+            self.tv_closed(at, squeeze, hand.is_bare(), dt, out);
             match squeeze {
                 Some(Edge::Down) if self.hands[at].hold.is_none() && self.telly.aim[at].is_some() => {
                     self.tv_press(at, true, out);
@@ -1338,7 +1336,10 @@ impl Stage {
         };
         // With the set on, up and down change the channel, left is the small guide and right the recent ones.
         if on != Some(Which::App) && self.tv_cable(at) {
-            return self.tv_box(Key::Named(key));
+            if self.tv_channel() || self.tv_film() {
+                self.tv_deed(Deed::Move(way));
+            }
+            return;
         }
         self.hosted.key(Key::Named(key), None, false, Keys::default());
         self.hosted.let_go();
@@ -1503,6 +1504,9 @@ impl Stage {
             out.rate = Some(self.prefs.rate);
         }
         out.ask_eyes |= self.can.eyes && self.prefs.look_to_point && !before.look_to_point;
+        if before.left_handed != self.prefs.left_handed || !before.tv.remote && self.prefs.tv.remote {
+            self.telly.holder = None;
+        }
         if before.left_handed != self.prefs.left_handed {
             self.leads = usize::from(!self.prefs.left_handed);
         }
@@ -1841,10 +1845,14 @@ impl Stage {
             // No controller through the set's remote; its ray shows where it points, once it points at something.
             let remote = matches!(held, Held::Controller { .. }) && self.holds_remote(at);
             let idle = remote && hand.on.is_none() && self.tv_far(at).is_none();
+            let far = hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at));
+            // Out of the remote's far end, and not over its keys.
+            let out = if remote { self.tv_ray_out(hand.ray) } else { 0.0 };
+            let from = |ray: Pose| Pose::new(ray.at + ray.ahead() * out, ray.turn);
             Some(Hand {
                 held: if remote { Held::Remote } else { held },
-                ray: hand.ray.filter(|_| !looks && !idle),
-                far: hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at)),
+                ray: hand.ray.filter(|_| !looks && !idle).map(from),
+                far: far.map(|far| (far - out).max(0.0)),
                 pressed: hand.pressed,
                 leads: at == self.leads,
             })

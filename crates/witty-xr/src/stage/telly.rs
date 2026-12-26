@@ -10,16 +10,25 @@ use super::{Hold, Stage};
 use crate::around::Walls;
 use crate::board::Kit;
 use crate::cinema;
-use crate::render::{Behind, Glow, Painter};
+use crate::hands::Edge;
+use crate::render::{Behind, Glow, Held, Painter};
 use crate::rooms::Kind;
 use crate::sets;
 use crate::space::{Pose, WHOLE};
-use crate::tv::{self, Aim, Came, Deed, Knob, Tv};
+use crate::tv::{self, Aim, Came, Deed, Knob, Real, Tv};
 
 /// What an empty set says.
 const HOW: &str = "Pick something in the window, then press Cast to TV";
+/// How long the grip of the hand that has the remote is held to put it down, in seconds: a controller's, and a bare hand's,
+/// which is half closed as it rests.
+const PUT_DOWN: (f32, f32) = (0.3, 0.8);
 /// How far to the left the app's window stands while the set is out, in radians: the set stands to the right.
 pub(super) const WINDOW_ASIDE: f32 = 0.6;
+
+/// OpenXR's numbers of a hand's joints.
+const THUMB_TIP: usize = 5;
+const FINGER_FOOT: usize = 7;
+const FINGER_TIP: usize = 10;
 
 #[derive(Default)]
 pub(super) struct Telly {
@@ -36,6 +45,10 @@ pub(super) struct Telly {
     pub(super) stood: bool,
     /// The real floor's height in the headset's own space.
     floor: Option<f32>,
+    /// The hand that took the remote, when that isn't the one which usually has it.
+    pub(super) holder: Option<usize>,
+    /// For how long the hand with the remote has been closed at nothing.
+    closed: Option<f32>,
     /// Two hands that pull it: how far apart they were, and how large it was.
     spread: Option<(f32, f32)>,
 }
@@ -54,10 +67,34 @@ impl Stage {
     fn tv_room(&self) -> tv::Room {
         let head = self.base().point(self.head.at);
         let floor = self.telly.floor.map_or(0.0, |y| self.base().inverse().point(Vec3::new(head.x, y, head.z)).y);
-        // The remote is in the hand that isn't the main one.
-        let other = usize::from(self.prefs.left_handed);
-        let hand = self.hands[other].ray.filter(|_| self.hands[other].held.is_some());
-        tv::Room { behind: self.behind, origin: self.room_pose(), floor, hand }
+        let own = |at: usize| self.hands[at].own.filter(|_| self.hands[at].held.is_some());
+        let lies = |at: usize| match &self.hands[at].held {
+            // Between the thumb and the first finger, and out before them.
+            Some(Held::Hand { joints }) => {
+                let ray = own(at)?;
+                let grip = joints[THUMB_TIP].0.midpoint(joints[FINGER_FOOT].0);
+                Some(Pose::new(grip + ray.ahead() * 0.045, ray.turn * tv::held_so()))
+            }
+            _ => own(at).map(|ray| tv::in_hand(&ray)),
+        };
+        let tip = |at: usize| match &self.hands[at].held {
+            Some(Held::Hand { joints }) => Some(joints[FINGER_TIP].0),
+            Some(Held::Controller { .. }) => own(at).map(|ray| ray.at),
+            _ => None,
+        };
+        tv::Room {
+            behind: self.behind,
+            origin: self.room_pose(),
+            floor,
+            hands: [lies(0), lies(1)],
+            tips: [tip(0), tip(1)],
+            holder: self.remote_hand(),
+        }
+    }
+
+    /// Which hand has the set's remote, when one does: the one that doesn't point, unless the other took it.
+    fn remote_hand(&self) -> usize {
+        self.telly.holder.unwrap_or(usize::from(self.prefs.left_handed))
     }
 
     /// The set is on, and nothing of the headset's own is in front: the controller's buttons are its cable box's.
@@ -69,6 +106,21 @@ impl Stage {
     /// This hand's buttons are the cable box's: it points at the set. Everywhere else they stay the app's.
     pub(super) fn tv_cable(&self, at: usize) -> bool {
         self.tv_controls() && self.telly.aim[at].is_some()
+    }
+
+    /// X is the box's info key: the left hand points at the glass, with a channel on.
+    pub(super) fn tv_info(&self) -> bool {
+        self.tv_cable(0) && self.tv_channel() && self.telly.aim[0].is_some_and(|aim| aim.target.deed == Deed::Ok)
+    }
+
+    /// A film is what is cast.
+    pub(super) fn tv_film(&self) -> bool {
+        self.now.as_ref().is_some_and(|(_, now)| now.casting && now.film.is_some())
+    }
+
+    /// A channel is on, and not a film: only then the cable box has keys to press.
+    pub(super) fn tv_channel(&self) -> bool {
+        self.now.as_ref().is_some_and(|(_, now)| now.film.is_none() && now.channel.is_some())
     }
 
     pub(super) fn tv_step(&mut self, dt: f32) {
@@ -138,7 +190,68 @@ impl Stage {
             // The console's cable, not the aerial.
             choice.reception = tv::Reception::Clean;
         }
-        self.telly.set.step(&choice, picture, self.prefs.calm, dt);
+        let number = casting.then(|| self.now.as_ref()?.1.channel.as_ref()?.number.parse::<f32>().ok()).flatten();
+        let real = Real { loud: self.hosted.app().loudness() as f32, channel: number };
+        self.telly.set.step(&choice, &real, picture, self.prefs.calm, dt);
+        let room = self.tv_room();
+        self.telly.set.follow(&choice, &room, dt);
+        if self.telly.set.take_landed() {
+            self.hosted.app().play_short(sets::sound::RATE, tv::knock);
+        }
+    }
+
+    /// The hand that has the remote is closed at nothing, for a moment: that puts it down. `bare`: a hand with no controller.
+    pub(super) fn tv_closed(&mut self, at: usize, edge: Option<Edge>, bare: bool, dt: f32, out: &mut super::Out) {
+        if !self.holds_remote(at) {
+            return;
+        }
+        let nothing = self.hands[at].hold.is_none() && self.hands[at].on.is_none() && self.telly.aim[at].is_none();
+        match edge {
+            Some(Edge::Down) if nothing && !self.menu_open && !self.hint => self.telly.closed = Some(0.0),
+            Some(_) => self.telly.closed = None,
+            None => {}
+        }
+        let Some(closed) = &mut self.telly.closed else { return };
+        *closed += dt;
+        if *closed < if bare { PUT_DOWN.1 } else { PUT_DOWN.0 } {
+            return;
+        }
+        self.telly.closed = None;
+        let room = self.tv_room();
+        let Some(rest) = self.telly.set.put_down(&self.prefs.tv, &room) else { return };
+        (self.prefs.tv.remote, self.prefs.tv.rest) = (false, Some(rest));
+        out.buzz[at] = out.buzz[at].max(0.35);
+        self.keep_tv();
+    }
+
+    /// A hand takes the remote: from where it lies, or out of the other one.
+    fn tv_take(&mut self, at: usize) {
+        self.telly.holder = Some(at);
+        self.prefs.tv.remote = true;
+        self.keep_tv();
+    }
+
+    fn keep_tv(&mut self) {
+        self.prefs.save(self.folder.as_deref());
+        self.menu.prefs = self.prefs.clone();
+    }
+
+    /// Fingertips and controllers' fronts on the keys: they press without a pinch, and let go as they leave.
+    pub(super) fn tv_poke(&mut self, at: usize, out: &mut super::Out) {
+        if self.menu_open || self.hint || !self.telly.stood {
+            return;
+        }
+        let room = self.tv_room();
+        if self.telly.set.is_unpoked(at, &self.prefs.tv, &room) {
+            return self.tv_release(at, out);
+        }
+        if self.hands[at].hold.is_some() || self.console_plays() {
+            return;
+        }
+        if let Some(aim) = self.telly.set.poke(at, &self.prefs.tv, &room) {
+            self.telly.aim[at] = Some(aim);
+            self.tv_press(at, false, out);
+        }
     }
 
     pub(super) fn telly_floor(&self, spot: &tv::Spot) -> f32 {
@@ -203,7 +316,7 @@ impl Stage {
     /// This hand is the one the set's remote is in.
     pub(super) fn holds_remote(&self, at: usize) -> bool {
         let tv = &self.prefs.tv;
-        self.telly.stood && tv.remote && at == usize::from(self.prefs.left_handed) && self.telly.set.is_here()
+        self.telly.stood && tv.remote && at == self.remote_hand() && self.telly.set.is_here()
     }
 
     /// What a hand means on the set or its remote, if nothing of the app is nearer.
@@ -214,7 +327,7 @@ impl Stage {
         let hand = &self.hands[at];
         let ray = hand.ray?;
         let room = self.tv_room();
-        let aim = self.telly.set.aim(&ray, &self.prefs.tv, &room, hand.on.map(|(_, met)| met.far));
+        let aim = self.telly.set.aim(at, &ray, &self.prefs.tv, &room, hand.on.map(|(_, met)| met.far));
         // While a game plays the hands are its controller: only the power switch is still the set's.
         aim.filter(|aim| !self.console_plays() || aim.target.deed == Deed::Power)
     }
@@ -257,17 +370,39 @@ impl Stage {
     fn tv_came(&mut self, at: usize, came: Came, out: &mut super::Out) {
         out.buzz[at] = out.buzz[at].max(came.buzz);
         if came.moved {
-            self.prefs.save(self.folder.as_deref());
-            self.menu.prefs = self.prefs.clone();
+            self.keep_tv();
         }
-        if let Some(deed) = came.deed {
-            self.tv_deed(deed);
+        match came.deed {
+            Some(Deed::Remote) => self.tv_take(at),
+            Some(deed) => self.tv_deed(deed),
+            None => {}
         }
     }
 
     /// The set has been made and handed to the painter.
     pub(crate) fn tv_ready(&self) -> bool {
         self.telly.set.is_here()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tv_is_on(&self) -> bool {
+        self.telly.set.is_on()
+    }
+
+    /// How far along the ray of the hand that has the remote the remote's own end is.
+    pub(super) fn tv_ray_out(&self, ray: Option<Pose>) -> f32 {
+        let end = self.telly.set.remote_end(&self.prefs.tv, &self.tv_room());
+        ray.zip(end).map_or(0.0, |(ray, end)| (end - ray.at).dot(ray.ahead()).clamp(0.0, 0.4))
+    }
+
+    /// Where the remote is, as the person sits, and where on it a key is: only for pictures and tests without a headset.
+    pub(crate) fn tv_remote(&self) -> Option<Pose> {
+        self.telly.set.remote_pose(&self.prefs.tv, &self.tv_room())
+    }
+
+    /// Where the first control or key is that does this, as the person sits: only for pictures and tests.
+    pub(crate) fn tv_find(&self, deed: Deed, remote: bool) -> Option<Vec3> {
+        self.telly.set.find(deed, remote, &self.prefs.tv, &self.tv_room())
     }
 
     /// Turns a knob of the set or presses a key of its remote, only for pictures drawn without a headset.
@@ -288,7 +423,7 @@ impl Stage {
             Deed::Power => self.tv_power(!on),
             Deed::Body => self.hosted.app().play_short(sets::sound::RATE, tv::thump),
             // Worked inside the set itself.
-            Deed::Colour | Deed::Flap | Deed::Rod(_) => {}
+            Deed::Colour | Deed::Flap | Deed::Rod(_) | Deed::Remote => {}
             Deed::Ok if !on => self.tv_power(true),
             _ if !on => {}
             Deed::VolumeOn => {
@@ -320,10 +455,16 @@ impl Stage {
             Deed::Recent => self.tv_box(Key::Char('h')),
             Deed::Options => self.tv_box(Key::Char('o')),
             // On a film, OK is its play and pause.
-            Deed::Ok if self.casting() && self.now.as_ref().is_some_and(|(_, now)| now.film.is_some()) => {
+            Deed::Ok if self.tv_film() => {
                 self.hosted.app_mut().cast_play_pause();
             }
             Deed::Ok => self.tv_box(Key::Named(NamedKey::Enter)),
+            // And its wheel goes back and on in it.
+            Deed::Move(way @ (witty_scene::Direction::Left | witty_scene::Direction::Right)) if self.tv_film() => {
+                let on = way == witty_scene::Direction::Right;
+                self.hosted.app_mut().cast_skip(if on { 30.0 } else { -10.0 });
+                self.telly.set.say(if on { "30 seconds on" } else { "10 seconds back" }.into());
+            }
             Deed::Move(way) => self.tv_box(Key::Named(match way {
                 witty_scene::Direction::Up => NamedKey::ArrowUp,
                 witty_scene::Direction::Down => NamedKey::ArrowDown,
@@ -331,7 +472,10 @@ impl Stage {
                 witty_scene::Direction::Right => NamedKey::ArrowRight,
                 witty_scene::Direction::Next | witty_scene::Direction::Previous => NamedKey::Tab,
             })),
-            Deed::Back => self.back(),
+            // Off what is on, a step at a time; never out of the app.
+            Deed::Back if self.tv_channel() => self.back(),
+            Deed::Back if self.casting() => self.hosted.app_mut().stop_casting(),
+            Deed::Back => {}
         }
         // What the remote did shows on the window too.
         self.hosted.refresh();
@@ -353,8 +497,12 @@ impl Stage {
         self.telly.set.say(words.into());
     }
 
-    /// A key of the cable box, with the channel on the app's screen to take it.
+    /// A key of the cable box, with the channel on the app's screen to take it. With no channel on there is no box: whatever
+    /// the app's page has in focus, a field for an address too, never gets the key.
     pub(super) fn tv_box(&mut self, key: Key) {
+        if !self.tv_channel() {
+            return self.tv_begin();
+        }
         self.hosted.app_mut().show_live();
         let typed = match key {
             Key::Char(letter) => Some(letter.to_string()),
@@ -362,6 +510,17 @@ impl Stage {
         };
         self.hosted.key(key, typed.as_deref(), false, Keys::default());
         self.hosted.let_go();
+    }
+
+    /// A key of the box while there is no channel: it puts live TV on, or the glass says why there is none.
+    fn tv_begin(&mut self) {
+        if self.tv_film() {
+            return self.telly.set.say("That key is for channels".into());
+        }
+        match self.hosted.app().live_missing() {
+            Some(why) => self.telly.set.say(why.into()),
+            None => self.hosted.app_mut().cast_channel(1),
+        }
     }
 
     /// Draws the picture for the glass, the light it throws, and the name of what a hand points at.
@@ -398,9 +557,9 @@ impl Stage {
             let room = self.tv_room();
             let main = self.leads;
             let aim = self.telly.aim[main].or(self.telly.aim[1 - main]);
-            let aim = aim.as_ref().map(|aim| (aim, Vec3::ZERO));
+            let rays = [self.hands[0].ray, self.hands[1].ray];
             let large = self.comfort.text_scale;
-            self.telly.set.draw_tag(kit, &mut self.text, aim, &self.prefs.tv, &room, large)?;
+            self.telly.set.draw_tag(kit, &mut self.text, (aim.as_ref(), &rays), &self.prefs.tv, &room, large)?;
         }
         Ok(())
     }

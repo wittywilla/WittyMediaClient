@@ -143,6 +143,7 @@ fn standing(set: usize, place: Mat4) -> Standing {
         grey: 0.0,
         levels: Vec2::ZERO,
         channel: None,
+        dip: None,
         shade: 0.0,
     }
 }
