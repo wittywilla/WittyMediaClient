@@ -952,7 +952,9 @@ impl Page<'_> {
         node.access = Some(access.typing(Keyboard::Url, Enter::default()));
         let (words, ink) = if typed.is_empty() { (TAKES, theme.text_secondary) } else { (typed, theme.text) };
         let inside = Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
-        let style = TextStyle::new(size, ink).lines(1);
+        // On a narrow phone the words for the empty field are set a little smaller rather than cut.
+        let small = if typed.is_empty() && inside.w < size * 13.5 { size * 0.82 } else { size };
+        let style = TextStyle::new(small, ink).lines(1);
         scene.push("add/typed", inside, self.scroller, Paint::Text { text: words.to_owned(), style });
     }
 }
@@ -1026,8 +1028,15 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     // The ways come first, level with the first server, so that the arrows reach across from it.
     right = page.stack(&mut scene, text, (&ways, true), (second, right, at.column)) + size * 0.5;
     right = page.note(&mut scene, text, AWAY_WORDS, Role::Text, (second, right, at.column));
+    let (mark, before) = (scene.nodes.len(), right);
     right = page.diagram(&mut scene, text, (second, right, at.column));
     right = page.promises(&mut scene, text, (second, right, at.column)) + size * 0.75;
+    // A remote scrolls only to what it can press, and nothing under this picture can be: on a television where it
+    // doesn't fit, it is left out rather than cut off. The words above say the same.
+    if viewport.tv && right + viewport.size.1 * 0.1 > area.h {
+        scene.nodes.truncate(mark);
+        right = before;
+    }
     if ways_first {
         right = then(&mut page, &mut scene, text, list, (second, right, at.column));
     }

@@ -860,6 +860,8 @@ pub struct Client {
     turning: Instant,
     /// Whether this is a television, as the shell last said.
     tv: bool,
+    /// A key moved about last, not a finger: what has focus is then brought into sight.
+    by_keys: bool,
     /// Where the sign-in is kept, if the system has a place.
     folder: Option<PathBuf>,
     /// The web views of modules' own views, and what the one on screen was opened as.
@@ -1149,6 +1151,7 @@ impl Client {
             viewport: None,
             turning: Instant::now(),
             tv: false,
+            by_keys: false,
             modules: crate::modview::Views::new(waker),
             module_open: None,
             gallery_under: None,
@@ -4109,6 +4112,7 @@ impl App for Client {
     }
 
     fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
+        self.by_keys = false;
         self.someone_there();
         self.live_touched();
         self.listening.pulled = None;
@@ -4321,6 +4325,10 @@ impl App for Client {
     }
 
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        // Under a finger a screen that has just opened stays at its top, though what a key would start at is lower.
+        if cfg!(any(target_os = "android", target_os = "ios")) && !self.tv && !self.by_keys && opens_at_top(scene, id) {
+            return;
+        }
         match self.page() {
             Some(page) => page.reveal(scene, id),
             None => scene.reveal(id),
@@ -5236,6 +5244,7 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        self.by_keys |= matches!(event, Event::Key { .. });
         let event = back_of(event);
         self.remote.stir();
         if !matches!(event, Event::Hidden | Event::Shown) {
@@ -6059,6 +6068,13 @@ fn ringed(scene: &mut Scene, id: NodeId, theme: &Theme) {
     scene.push(&format!("ring/{}", id.0), around, scroller, paint).when = witty_scene::When::Focused(id);
 }
 
+/// Whether this is where an unscrolled screen starts focus: bringing it into sight would only hide the screen's top.
+fn opens_at_top(scene: &Scene, id: NodeId) -> bool {
+    let list = scene.node(id).and_then(|node| node.scroller).and_then(|at| scene.scrollers.get(at));
+    scene.default_focus == Some(id)
+        && list.is_some_and(|list| list.axis == witty_scene::Axis::Vertical && list.offset == 0.0)
+}
+
 /// Scrolls a page on, where what has focus would be under what covers the foot of the window.
 fn uncover(scene: &mut Scene, id: NodeId, covered: f32) {
     let Some(node) = scene.node(id).filter(|node| node.scroller.is_some()) else { return };
@@ -6071,6 +6087,35 @@ fn uncover(scene: &mut Scene, id: NodeId, covered: f32) {
     if under > 0.0 {
         let most = (page.content - page.viewport.h).max(0.0);
         page.offset = (page.offset + under.min(at.y.max(0.0))).min(most);
+    }
+}
+
+#[cfg(test)]
+mod opened {
+    use witty_scene::{Axis, NodeId, Rect, Scene, Scroller};
+
+    #[test]
+    fn a_screen_just_opened_stays_at_its_top_and_a_scrolled_one_follows_focus() {
+        let mut scene = Scene::new("About", (360.0, 640.0), &witty_scene::Theme::default());
+        let list = Rect::new(0.0, 0.0, 360.0, 640.0);
+        scene.scrollers.push(Scroller {
+            id: NodeId::of("list"),
+            parent: None,
+            viewport: list,
+            axis: Axis::Vertical,
+            content: 1200.0,
+            offset: 0.0,
+            margin: 8.0,
+            reversed: false,
+            covers: witty_scene::EVERYTHING,
+        });
+        scene.push("credits", Rect::new(0.0, 900.0, 360.0, 40.0), Some(0), witty_scene::Paint::None);
+        let id = NodeId::of("credits");
+        assert!(!super::opens_at_top(&scene, id));
+        scene.default_focus = Some(id);
+        assert!(super::opens_at_top(&scene, id));
+        scene.scrollers[0].offset = 10.0;
+        assert!(!super::opens_at_top(&scene, id));
     }
 }
 
