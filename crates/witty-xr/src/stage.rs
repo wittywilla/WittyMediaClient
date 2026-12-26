@@ -1845,10 +1845,14 @@ impl Stage {
             // No controller through the set's remote; its ray shows where it points, once it points at something.
             let remote = matches!(held, Held::Controller { .. }) && self.holds_remote(at);
             let idle = remote && hand.on.is_none() && self.tv_far(at).is_none();
+            let far = hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at));
+            // Out of the remote's far end, and not over its keys.
+            let out = if remote { self.tv_ray_out(hand.ray) } else { 0.0 };
+            let from = |ray: Pose| Pose::new(ray.at + ray.ahead() * out, ray.turn);
             Some(Hand {
                 held: if remote { Held::Remote } else { held },
-                ray: hand.ray.filter(|_| !looks && !idle),
-                far: hand.on.map(|(_, met)| met.far).or_else(|| self.tv_far(at)),
+                ray: hand.ray.filter(|_| !looks && !idle).map(from),
+                far: far.map(|far| (far - out).max(0.0)),
                 pressed: hand.pressed,
                 leads: at == self.leads,
             })

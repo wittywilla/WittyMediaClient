@@ -389,6 +389,12 @@ impl Stage {
         self.telly.set.is_on()
     }
 
+    /// How far along the ray of the hand that has the remote the remote's own end is.
+    pub(super) fn tv_ray_out(&self, ray: Option<Pose>) -> f32 {
+        let end = self.telly.set.remote_end(&self.prefs.tv, &self.tv_room());
+        ray.zip(end).map_or(0.0, |(ray, end)| (end - ray.at).dot(ray.ahead()).clamp(0.0, 0.4))
+    }
+
     /// Where the remote is, as the person sits, and where on it a key is: only for pictures and tests without a headset.
     pub(crate) fn tv_remote(&self) -> Option<Pose> {
         self.telly.set.remote_pose(&self.prefs.tv, &self.tv_room())

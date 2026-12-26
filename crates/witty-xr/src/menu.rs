@@ -647,7 +647,7 @@ impl Menu {
             chips(ui, text, &format!("tv/remotes/{row}"), (RIGHT, y), some, true);
             y += TARGET + APART;
         }
-        let about = "Close that hand to put it down. Point at it to pick it up.";
+        let about = if tv.remote { "Close that hand to put it down." } else { "Point at it to pick it up." };
         y += switch(ui, text, "held", (RIGHT, y), "Hold the remote", about, tv.remote, true) + 20.0;
         label(ui, "tv/picture", (RIGHT, y, COLUMN), "Picture", quiet);
         y += 36.0;

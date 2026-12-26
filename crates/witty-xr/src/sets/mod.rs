@@ -21,7 +21,7 @@ mod seventies;
 pub mod skin;
 pub mod sound;
 mod stored;
-mod today;
+pub(crate) mod today;
 
 use form::Form;
 use rays::Rays;

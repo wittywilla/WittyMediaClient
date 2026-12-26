@@ -235,7 +235,18 @@ impl Touch {
                 add("front keys", Some((4, 5)), Deed::Channel(1), press, "Channel up");
                 add("flap", None, Deed::Flap, press, "Little door");
             }
-            Era::Today => {}
+            // It has no key that moves: one touches the lip with its name.
+            Era::Today => {
+                let at = crate::sets::today::LIP;
+                targets.push(Target {
+                    part: 0,
+                    at,
+                    reach: 0.012,
+                    deed: Deed::Power,
+                    works: press,
+                    words: "Touch for power",
+                });
+            }
         }
         fixed(era, &mut targets);
         // The rings around the old knobs, at their upper edge.
@@ -566,7 +577,7 @@ mod tests {
                 assert!((near.over - 0.015).abs() < 1e-4);
             }
             let power = |all: &[Target]| all.iter().any(|one| matches!(one.deed, Deed::Power | Deed::VolumeOn));
-            assert!(power(&touch.targets) || era == Era::Today, "{era:?} can be switched on by hand");
+            assert!(power(&touch.targets), "{era:?} can be switched on by hand");
             assert!(power(&touch.keys) && touch.keys.iter().any(|key| key.words == "Channel up"), "{era:?}");
             for key in &touch.keys {
                 let (found, _) = touch.on_remote(&towards(Vec3::new(0.03, -0.1, 0.35), key.at)).expect("a key");

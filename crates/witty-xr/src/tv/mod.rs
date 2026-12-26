@@ -654,6 +654,12 @@ impl Tv {
         }))
     }
 
+    /// The remote's far end, that points at the set.
+    pub fn remote_end(&self, choice: &Choice, room: &Room) -> Option<Vec3> {
+        let (_, touch) = self.here.as_ref()?;
+        Some(self.remote_pose(choice, room)?.point(Vec3::new(0.0, touch.remote.1.y, 0.0)))
+    }
+
     /// Where the control or key is that does this, as the person sits.
     pub fn find(&self, deed: Deed, remote: bool, choice: &Choice, room: &Room) -> Option<Vec3> {
         let (_, touch) = self.here.as_ref()?;

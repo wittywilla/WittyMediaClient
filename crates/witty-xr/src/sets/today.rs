@@ -30,6 +30,9 @@ const Z: f32 = 0.060;
 /// Where the front legs stand: far enough back that they pass behind the picture.
 const FOOT: f32 = 0.062;
 
+/// Its lip with the name and the light, under the picture: a touch there is its power key.
+pub(crate) const LIP: Vec3 = Vec3::new(0.0, CY - HALF.y - 0.0045, Z + 0.0090);
+
 pub const PARTS: &[Part] = &[
     Part { name: "body", about: Vec3::ZERO, along: Vec3::Y, slides: 0.0 },
     Part { name: "remote keys", about: Vec3::ZERO, along: Vec3::NEG_Z, slides: 0.0006 },
