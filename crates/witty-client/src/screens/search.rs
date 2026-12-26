@@ -136,6 +136,7 @@ struct Draw<'a> {
     text: &'a mut dyn TextMeasure,
     size: f32,
     order: u32,
+    tv: bool,
 }
 
 impl Draw<'_> {
@@ -202,7 +203,8 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
     }
     let size = base(&viewport);
     let (x, width) = column(&viewport, f32::INFINITY);
-    let mut draw = Draw { scene: Scene::new(TITLE, viewport.size, theme), theme, text, size, order: 0 };
+    let scene = Scene::new(TITLE, viewport.size, theme);
+    let mut draw = Draw { scene, theme, text, size, order: 0, tv: viewport.tv };
     let at = (x, viewport.insets.top + size * 0.8, width);
     let top = head(&mut draw, page.search, page.voice, at, back_on_top(&viewport).then_some(page.rtl));
     let foot = viewport.size.1 - viewport.insets.bottom;
@@ -219,6 +221,9 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
     }
     scene
 }
+
+/// What the empty field says it takes.
+const HINT: &str = "Titles, people and songs";
 
 /// The way back, the title, the field and how the search stands. Says where the rest begins.
 /// `arrow`: the way back is words behind an arrow, as on every page but a television's, and whether it points right.
@@ -275,9 +280,19 @@ fn head(
     if let Some(words) = said {
         right -= draw.wide(words) + gap;
     }
-    field(draw, search, Rect::new(left, line, (right - left).max(size * 4.0), high));
-    let mut at = right + gap;
-    let (line, under) = (line + (high - tall) / 2.0, line + high + gap);
+    // Beside the field where its words still fit, under it in the middle where they would be cut.
+    let style = TextStyle::new(size * 1.25, draw.theme.text);
+    let hint = draw.text.measure(HINT, &style, ONE_LINE).width + size * 2.0;
+    let pressed = left + whole - right;
+    let below = pressed > 0.0 && right - left < hint && !draw.tv;
+    let across = if below { whole } else { (right - left).max(size * 4.0) };
+    field(draw, search, Rect::new(left, line, across, high));
+    let mut at = if below { left + ((whole - pressed + gap) / 2.0).max(0.0) } else { right + gap };
+    let (line, under) = if below {
+        (line + high + gap, line + high + gap + tall + gap)
+    } else {
+        (line + (high - tall) / 2.0, line + high + gap)
+    };
     if !search.words().is_empty() {
         let wide = draw.wide("Clear");
         draw.button(CLEAR, ("Clear", "Clear the search"), Rect::new(at, line, wide, tall), TOP, None);
@@ -317,7 +332,7 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
     let inside = Rect::new(rect.x + size, rect.y + (rect.h - large * 1.3) / 2.0, rect.w - size * 2.0, large * 1.3);
     let words = search.words();
     let (shown, colour) = if words.is_empty() {
-        ("Titles, people and songs".to_owned(), theme.text_secondary)
+        (HINT.to_owned(), theme.text_secondary)
     } else {
         // The end is what is being typed, so the start is what goes when there is too much.
         let style = TextStyle::new(large, theme.text);

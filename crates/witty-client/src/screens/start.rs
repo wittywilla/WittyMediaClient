@@ -952,7 +952,9 @@ impl Page<'_> {
         node.access = Some(access.typing(Keyboard::Url, Enter::default()));
         let (words, ink) = if typed.is_empty() { (TAKES, theme.text_secondary) } else { (typed, theme.text) };
         let inside = Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
-        let style = TextStyle::new(size, ink).lines(1);
+        // On a narrow phone the words for the empty field are set a little smaller rather than cut.
+        let small = if typed.is_empty() && inside.w < size * 13.5 { size * 0.82 } else { size };
+        let style = TextStyle::new(small, ink).lines(1);
         scene.push("add/typed", inside, self.scroller, Paint::Text { text: words.to_owned(), style });
     }
 }

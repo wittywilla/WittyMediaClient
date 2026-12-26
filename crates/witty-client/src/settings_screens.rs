@@ -238,20 +238,27 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     }
 
     let title_y = y;
+    // Where the way here and the title would hold much of a short window, or of one with large text, they scroll away
+    // with the list rather than stand over it. A television keeps them.
+    let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
+    let height = if pictured { 0.0 } else { text.measure(&title, &style, width).height };
+    let over_high = if pictured || show.over.is_empty() { 0.0 } else { size * 1.3 };
+    let room = viewport.size.1 - viewport.insets.top - viewport.insets.bottom;
+    let rides = !viewport.tv && !pictured && y + over_high + height - viewport.insets.top > room * 0.25;
+    // In the list's own places, where they go with it: from its corner.
+    let (head_x, head_y, head_in) = if rides { (0.0, 0.0, Some(0)) } else { (x, y, None) };
     // The way here, over the title.
     if !pictured && !show.over.is_empty() {
         let style = TextStyle::new(size * 0.8, theme.text_secondary).bold().centered().lines(1);
         let paint = Paint::Text { text: show.over.to_owned(), style };
-        let at = Rect::new(x, y, width, size * 1.1);
-        scene.push("pref/over", at, None, paint).access = Some(Access::new(Role::Text, show.over));
-        y += size * 1.3;
+        let at = Rect::new(head_x, head_y, width, size * 1.1);
+        scene.push("pref/over", at, head_in, paint).access = Some(Access::new(Role::Text, show.over));
     }
 
-    let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
-    let height = if pictured { 0.0 } else { text.measure(&title, &style, width).height };
     if !pictured {
         let paint = Paint::Text { text: title.clone(), style };
-        let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
+        let at = Rect::new(head_x, head_y + over_high, width, height);
+        let node = scene.push("pref/title", at, head_in, paint);
         let mut access = Access::new(Role::Heading, title);
         access.level = 1;
         node.access = Some(access);
@@ -266,7 +273,10 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         let paint = Paint::Text { text: word.into(), style };
         scene.push("pref/stage", at, None, paint).access = Some(Access::new(Role::Text, word));
     }
-    y += height + size * 0.8;
+    let head = over_high + height + size * 0.8;
+    if !rides {
+        y += head;
+    }
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
     // The first time round, the way on is pinned at the foot: under more cards than a screen holds, a television
@@ -366,8 +376,8 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         card_node: 0,
         row: if several.is_some() { 2.9 } else { 3.2 },
         scroller,
-        top: 0.0,
-        base: 0.0,
+        top: if rides { head } else { 0.0 },
+        base: if rides { head } else { 0.0 },
         act: 0,
         bars: 0,
         order: 0,
@@ -521,7 +531,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         } else {
             spare * 0.35
         };
-        let moves = [Some("pref/title"), Some("pref/over"), (middle && !at_top).then_some("pref/stage")];
+        // What rides in the list moves with the list.
+        let head = |id| (!rides).then_some(id);
+        let moves = [head("pref/title"), head("pref/over"), (middle && !at_top).then_some("pref/stage")];
         for id in moves.into_iter().flatten().map(NodeId::of) {
             if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == id) {
                 node.rect.y += down;
@@ -736,7 +748,13 @@ impl Laying<'_> {
         let stacked = !beside && all > self.width - pad * 2.0;
         let lines = if stacked { buttons.len() as f32 } else { 1.0 };
         let under = lines * high + (lines - 1.0) * size * 0.5 + pad * 0.7;
-        let height = pad * 2.0 + side + if beside { 0.0 } else { under };
+        // With no room for the names beside the picture, as with very large text on a phone, they stand under it.
+        let name_style = TextStyle::new(size * 1.2, self.theme.text).bold().lines(1);
+        let style_under = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
+        let longest = wide(self.text, label, &name_style).max(wide(self.text, value, &style_under));
+        let over = !beside && longest > self.width - side - pad * 3.0;
+        let lower = if over { size * 3.5 } else { 0.0 };
+        let height = pad * 2.0 + side + lower + if beside { 0.0 } else { under };
         let rect = Rect::new(0.0, self.top, self.width, height);
         let paint = Paint::Box {
             fill: Fill::Solid(self.theme.card),
@@ -744,19 +762,25 @@ impl Laying<'_> {
             border: Some((1.0, self.theme.border)),
         };
         self.scene.push("pref/person", rect, self.scroller, paint);
-        avatar.draw(self.scene, "pref/person/avatar", Rect::new(pad, self.top + pad, side, side), self.scroller, None);
-        let left = pad * 2.0 + side;
+        let face = if over { (self.width - side) / 2.0 } else { pad };
+        avatar.draw(self.scene, "pref/person/avatar", Rect::new(face, self.top + pad, side, side), self.scroller, None);
+        let left = if over { pad } else { pad * 2.0 + side };
         let room = (self.width - left - pad - if beside { all + pad } else { 0.0 }).max(size * 4.0);
-        let name = Rect::new(left, self.top + pad + size * 0.25, room, size * 1.6);
-        let paint = Paint::Text { text: label.to_owned(), style: TextStyle::new(size * 1.2, self.theme.text).bold().lines(1) };
+        let top = self.top + pad + if over { side + size * 0.25 } else { size * 0.25 };
+        let name = Rect::new(left, top, room, size * 1.6);
+        let (name_style, style_under) = if over {
+            (name_style.centered(), style_under.centered())
+        } else {
+            (name_style, style_under)
+        };
+        let paint = Paint::Text { text: label.to_owned(), style: name_style };
         self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, paint).access =
             Some(Access::new(Role::Text, format!("{label}, {value}")));
-        let style_under = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
         let under = Rect::new(left, name.bottom() + size * 0.1, room, size * 1.3);
         let paint = Paint::Text { text: value.to_owned(), style: style_under };
         self.scene.push(&format!("pref/item/{at}/value"), under, self.scroller, paint);
         let mut x = if beside { self.width - pad - all } else { pad };
-        let mut y = if beside { self.top + (height - high) / 2.0 } else { self.top + pad * 1.7 + side };
+        let mut y = if beside { self.top + (height - high) / 2.0 } else { self.top + pad * 1.7 + side + lower };
         self.groups += 1;
         let group = format!("pref/chips/{}/0", self.groups);
         for (chip_of, wanted) in buttons.iter().zip(widths) {

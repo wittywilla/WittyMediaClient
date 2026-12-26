@@ -3943,7 +3943,10 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let beside = slim(viewport) && matches!(bar.kind, BarKind::Continue { .. });
-    let high = size * if beside { 5.2 } else { 8.2 };
+    // Where an offer to continue names its device over the whole card: beside the picture a phone cut it.
+    let headed = !beside && matches!(bar.kind, BarKind::Continue { .. });
+    let head = if headed { size * 1.2 } else { 0.0 };
+    let high = size * if beside { 5.2 } else { 8.2 } + head;
     let rect = Rect::new(
         inset.left + size,
         height - inset.bottom.max(lift) - high - size * 0.6,
@@ -3959,7 +3962,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     node.access = Some(Access::new(Role::Region, label.clone()));
     let pad = size * 0.8;
     let side = size * 3.6;
-    let picture = Rect::new(rect.x + pad, rect.y + pad, side, side);
+    let picture = Rect::new(rect.x + pad, rect.y + pad + head, side, side);
     match bar.picture {
         Some(url) => {
             let paint = Paint::Image { url: url.to_owned(), fill: true, radius: size * 0.5, placeholder: theme.border };
@@ -3978,16 +3981,18 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
     };
-    let mut y = rect.y + pad;
+    let mut y = rect.y + pad + head;
     if matches!(bar.kind, BarKind::Continue { .. }) {
         let style = TextStyle::new(size * 0.8, theme.text_secondary);
-        scene.push(
-            "bar/label",
-            Rect::new(text_x, y - size * 0.1, text_w, size * 1.0),
-            None,
-            Paint::Text { text: label.clone(), style },
-        );
-        y += size * 0.9;
+        let at = if headed {
+            Rect::new(rect.x + pad, rect.y + pad - size * 0.1, rect.w - pad * 2.0, size * 1.0)
+        } else {
+            Rect::new(text_x, y - size * 0.1, text_w, size * 1.0)
+        };
+        scene.push("bar/label", at, None, Paint::Text { text: label.clone(), style });
+        if !headed {
+            y += size * 0.9;
+        }
     }
     let title = TextStyle::new(size, theme.text).bold();
     let node = scene.push(
