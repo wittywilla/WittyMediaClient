@@ -60,7 +60,8 @@ $started = Start-Process (Join-Path $dist 'witty-client.exe') --version -Wait -P
 if ($started.ExitCode) { throw "witty-client.exe --version ended with $($started.ExitCode)" }
 # Nothing is packed while a file holds this PC's home folder or user name, in either text encoding.
 $needles = @($HOME, $HOME.Replace('\', '/'))
-if ($env:USERNAME.Length -ge 5 -and $env:USERNAME -ne 'runneradmin') { $needles += $env:USERNAME }
+# The user name only as a folder of a path: alone it can be the project's own public name too.
+$needles += "Users\$env:USERNAME\", "Users/$env:USERNAME/"
 $latin = [Text.Encoding]::GetEncoding(28591)
 foreach ($file in Get-ChildItem $dist -File -Recurse) {
   $bytes = $latin.GetString([IO.File]::ReadAllBytes($file.FullName))

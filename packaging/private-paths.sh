@@ -15,9 +15,9 @@ unset flags maps pair flag
 no_private_paths() {
 	local user found
 	local -a needles=(-e "$HOME")
+	# The user name only as a folder of a path: alone it can be the project's own public name too.
 	user=$(id -un)
-	# A short or a build machine's name says nothing about a person, and is found in ordinary words.
-	case $user in root | runner) ;; *) [ ${#user} -lt 5 ] || needles+=(-e "$user") ;; esac
+	needles+=(-e "/Users/$user/" -e "/home/$user/")
 	found=$(LC_ALL=C grep -rliaF "${needles[@]}" "$1" || true)
 	[ -z "$found" ] || { printf 'These hold this computer'\''s home folder or user name; nothing is packed:\n%s\n' "$found" >&2; return 1; }
 }
