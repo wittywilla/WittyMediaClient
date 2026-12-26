@@ -143,7 +143,7 @@ pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
 
     if let Some(words) = view.note {
         let wide = (size * 28.0).min(width - inset.left - inset.right - size * 4.0);
-        let rect = Rect::new((width - wide) / 2.0, inset.top + size * 6.5, wide, size * 2.8);
+        let rect = Rect::new((width - wide) / 2.0, inset.top + size * if viewport.tv { 4.6 } else { 6.5 }, wide, size * 2.8);
         let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
         scene.push("video/note", rect, None, paint).access = Some(Access::new(Role::Status, words));
         let style = TextStyle::new(size * 0.9, WHITE).centered();
@@ -152,7 +152,12 @@ pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     }
 
     // Clear of the buttons along the foot when they are there.
-    let floor = height - inset.bottom - if controls { size * 16.0 } else { size * 5.0 };
+    let floor = height - inset.bottom - match controls {
+        // A television's bar is lower, and its subtitles stand between the two.
+        true if viewport.tv => size * 11.0,
+        true => size * 16.0,
+        false => size * 5.0,
+    };
     let mut y = floor - tall;
     let focus = |order: u32| Some(Focus { order, group: Some("player/prompt".into()) });
     if let Some(words) = view.prompt {

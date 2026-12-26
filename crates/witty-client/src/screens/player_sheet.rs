@@ -183,7 +183,8 @@ pub fn rows(playing: &Playing<'_>, frames: bool) -> Vec<OptionRow> {
         .collect()
 }
 
-/// The Options sheet, up from the bottom edge and never taller than 70% of the window. A longer list scrolls.
+/// The Options sheet, up from the bottom edge and never taller than 70% of the window. A longer list scrolls. On a
+/// television it is a panel at the right, where every other list of the player is.
 pub fn options_sheet(
     scene: &mut Scene,
     viewport: &Viewport,
@@ -193,33 +194,47 @@ pub fn options_sheet(
     scrolled: Option<f32>,
 ) {
     let (width, height) = viewport.size;
-    let inset = viewport.insets;
+    let inset = safe(viewport).insets;
+    let tv = viewport.tv;
     let dim = Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None };
     let node = scene.push("picture", Rect::new(0.0, 0.0, width, height), None, dim);
     node.action = Some(Action::App(OPTIONS_CLOSE));
     node.access = Some(Access::new(Role::Button, "Close options"));
 
-    let wide = (width - inset.left - inset.right).min(640.0_f32.max(size * 30.0));
-    let x = inset.left + (width - inset.left - inset.right - wide) / 2.0;
+    let free = width - inset.left - inset.right;
+    let wide = if tv { size * 27.0 } else { free.min(640.0_f32.max(size * 30.0)) };
+    let x = if tv { width - inset.right - size - wide } else { inset.left + (free - wide) / 2.0 };
     let row_h = (size * 3.0).max(TOUCH);
-    let grab = size * 1.2;
+    let grab = if tv { size } else { size * 1.2 };
     let head = (size * 2.8).max(TOUCH);
     let pad = size;
     let content = row_h * rows.len() as f32;
     // Under the way out there is room for the ring round the first line.
     let under = size * 0.75;
-    let high = (grab + head + under + content + pad + inset.bottom).min(height * 0.7);
-    let card = Rect::new(x, height - high, wide, high);
+    let all = grab + head + under + content + pad;
+    let card = if tv {
+        let top = inset.top + size;
+        let most = height - inset.bottom - size - top;
+        // The last line of a longer list is cut in its middle, which says that there is more.
+        let lines = (most - grab - head - under - pad) / row_h;
+        let cut = most - (lines - ((lines - 0.6).floor() + 0.6)) * row_h;
+        Rect::new(x, top, wide, if all <= most { all } else { cut })
+    } else {
+        let high = (all + inset.bottom).min(height * 0.7);
+        Rect::new(x, height - high, wide, high)
+    };
     // Drawn on past the bottom edge, so that only the top is rounded.
     let radius = size * 1.2;
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius, border: Some((1.0, theme.border)) };
-    let node = scene.push(OPTIONS_CARD, Rect { h: card.h + radius, ..card }, None, paint);
+    let node = scene.push(OPTIONS_CARD, Rect { h: card.h + if tv { 0.0 } else { radius }, ..card }, None, paint);
     node.action = Some(Action::App(OPTIONS_CARD));
     node.access = Some(Access::new(Role::Group, "Options"));
 
-    let bar = Rect::new(card.x + (card.w - 40.0) / 2.0, card.y + (grab - 4.0) / 2.0, 40.0, 4.0);
-    let paint = Paint::Box { fill: Fill::Solid(theme.text_secondary.with_opacity(0.6)), radius: 2.0, border: None };
-    scene.push("options/grabber", bar, None, paint);
+    if !tv {
+        let bar = Rect::new(card.x + (card.w - 40.0) / 2.0, card.y + (grab - 4.0) / 2.0, 40.0, 4.0);
+        let paint = Paint::Box { fill: Fill::Solid(theme.text_secondary.with_opacity(0.6)), radius: 2.0, border: None };
+        scene.push("options/grabber", bar, None, paint);
+    }
 
     let inner_x = card.x + pad;
     let inner_w = card.w - pad * 2.0;
@@ -242,7 +257,8 @@ pub fn options_sheet(
     pill(scene, size, close);
 
     let list_y = card.y + grab + head + under;
-    let list = Rect::new(inner_x - size * 0.5, list_y, inner_w + size, (height - inset.bottom - list_y).max(0.0));
+    let end = if tv { card.bottom() - pad } else { height - inset.bottom };
+    let list = Rect::new(inner_x - size * 0.5, list_y, inner_w + size, (end - list_y).max(0.0));
     let offset = scrolled.unwrap_or(0.0).clamp(0.0, (content - list.h).max(0.0));
     scene.scrollers.push(Scroller {
         id: NodeId::of("options/list"),

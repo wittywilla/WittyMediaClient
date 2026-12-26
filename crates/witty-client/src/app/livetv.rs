@@ -1182,7 +1182,8 @@ impl Client {
                 let at = rows.iter().position(|row| row.chosen).or_else(|| rows.iter().position(|row| row.works))?;
                 screens::choose_name(at).map(NodeId::of)
             }
-            None => watch.controls().then(|| NodeId::of(draw::PLAY)),
+            // What opened the panel that closed, as when it is closed by Back.
+            None => watch.controls().then(|| self.sheet_from.unwrap_or(NodeId::of(draw::PLAY))),
         }
     }
 

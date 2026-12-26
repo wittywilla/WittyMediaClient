@@ -281,6 +281,22 @@ pub(crate) fn safe(viewport: &Viewport) -> Viewport {
     safe
 }
 
+/// The text of what lies over a picture. Across a room it is no smaller than 28 on a screen 1080 high.
+pub(crate) fn watched(viewport: &Viewport) -> f32 {
+    base(viewport) * if viewport.tv { 1.16 } else { 1.0 }
+}
+
+/// [`safe`] for what keeps a margin of its own (`by`) from the sides: on a television that margin is part of the 5%, so
+/// that it ends where the bar does.
+fn beside(viewport: &Viewport, by: f32) -> Viewport {
+    let mut at = safe(viewport);
+    if at.tv {
+        at.insets.left = (at.insets.left - by).max(0.0);
+        at.insets.right = (at.insets.right - by).max(0.0);
+    }
+    at
+}
+
 /// What a server's page keeps free. A television's sides are 5% here, as on the app's own screens: the page's own margin
 /// is a little less. Above and below, the page and its line of keys keep their own.
 pub(crate) fn page_insets(viewport: &Viewport) -> witty_scene::Insets {
@@ -1272,7 +1288,8 @@ pub struct Captions<'a> {
 }
 
 /// The subtitles' words at the bottom of the picture, above the controls when they show.
-fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captions<'_>, controls: bool) {
+/// `over`: how far from the foot of the window what they stand over begins, if anything is there.
+fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captions<'_>, over: Option<f32>) {
     use crate::engine::{SubtitleColor, SubtitleSize, SubtitleStyle};
     if captions.words.is_empty() {
         return;
@@ -1314,10 +1331,9 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     let lines = rows.clamp(1, 6);
     let high = points * 1.35 * lines as f32;
     let x = (width - wide) / 2.0;
-    // Over the controls: on a low window that is just over the time line, under the buttons in the middle.
-    let lift = if height < size * 34.0 { size * 8.5 } else { size * 13.0 };
-    let bottom = height - viewport.insets.bottom - if controls { lift } else { size * 3.0 };
-    let rect = Rect::new(x, bottom - high, wide, high);
+    let rest = safe(viewport).insets.bottom + size * if viewport.tv { 1.0 } else { 3.0 };
+    let bottom = height - over.unwrap_or(rest);
+    let rect = Rect::new(x, (bottom - high).max(viewport.insets.top), wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
     match edged {
@@ -1430,6 +1446,8 @@ fn menu(
 pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scene {
     let (width, height) = viewport.size;
     let size = base(viewport);
+    let far = watched(viewport);
+    let (edge, inner) = (&beside(viewport, far * 2.0), &beside(viewport, size * 2.0));
     let mut scene = Scene::new("Player", viewport.size, theme);
     scene.background = Rgba::TRANSPARENT;
     scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
@@ -1445,14 +1463,14 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             equalizer::draw(&mut scene, viewport, theme, size, view, sheet.scrolled);
             return scene;
         }
-        if !playing.music && player_bar::fits(viewport) && menu(&mut scene, viewport, theme, size, playing, sheet) {
+        if !playing.music && player_bar::fits(viewport) && menu(&mut scene, viewport, theme, far, playing, sheet) {
             return scene;
         }
         let dim = Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None };
         let node = scene.push("picture", everything, None, dim);
         node.action = Some(Action::App(CLOSE));
         node.access = Some(Access::new(Role::Button, "Close settings"));
-        settings(&mut scene, viewport, theme, size, sheet);
+        settings(&mut scene, viewport, theme, far, sheet);
         return scene;
     }
     // A headset has one row of round buttons, and everything else in the Options sheet.
@@ -1466,13 +1484,16 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         // Without a phone's "All playback settings" to hold them, the frame steps are lines of their own.
         let frames = viewport.tv || player_bar::fits(viewport);
         let rows = player_sheet::rows(playing, frames);
-        player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
+        player_sheet::options_sheet(&mut scene, viewport, theme, far, &rows, scrolled);
         return scene;
     }
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App("controls"));
     if !playing.music {
-        captions(&mut scene, viewport, size, &playing.captions, playing.controls);
+        // Over the controls: on a low window that is just over the time line, under the buttons in the middle.
+        let low = viewport.tv || height < size * 34.0;
+        let bar = safe(viewport).insets.bottom + size * if low { 8.5 } else { 13.0 };
+        captions(&mut scene, viewport, size, &playing.captions, playing.controls.then_some(bar));
         if let Some(mark) = &playing.skip {
             skip_mark::draw(&mut scene, viewport, theme, size, mark);
         }
@@ -1481,15 +1502,15 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
     scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
     if playing.view.asking {
-        playing::still_watching(&mut scene, viewport, theme, size, playing.title);
+        playing::still_watching(&mut scene, viewport, theme, far, playing.title);
         return scene;
     }
     if let Some(ended) = &playing.view.over {
-        playing::over(&mut scene, viewport, theme, size, playing.title, ended);
+        playing::over(&mut scene, inner, theme, size, playing.title, ended);
         return scene;
     }
     if let Some(stopped) = &playing.view.stopped {
-        playing::stopped(&mut scene, viewport, theme, size, stopped);
+        playing::stopped(&mut scene, viewport, theme, far, stopped);
         return scene;
     }
     let waited = playing.view.waiting.or(playing.view.preparing.then_some(std::time::Duration::ZERO));
@@ -1497,12 +1518,12 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         playing::waiting(&mut scene, viewport, size, waited, playing.view.preparing);
     }
     if let Some(card) = &playing.next {
-        next_card(&mut scene, viewport, theme, size, card);
+        next_card(&mut scene, edge, theme, far, card);
     }
-    video::over(&mut scene, viewport, theme, size, &playing.view, playing.controls);
+    video::over(&mut scene, edge, theme, far, &playing.view, playing.controls);
     let pad = |scene: &mut Scene| {
         if let Some(pad) = &playing.view.pad {
-            playing::remote(scene, viewport, theme, size, pad, playing.paused);
+            playing::remote(scene, inner, theme, size, pad, playing.paused);
         }
     };
     if !playing.controls {
@@ -1910,7 +1931,7 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let inset = viewport.insets;
     let wide = (size * 22.0).min(width - inset.left - inset.right - size * 4.0);
     let high = size * 9.6;
-    let rect = Rect::new(width - inset.right - size * 2.0 - wide, inset.top + size * 8.0, wide, high);
+    let rect = Rect::new(width - inset.right - size * 2.0 - wide, inset.top + size * if viewport.tv { 7.6 } else { 8.0 }, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
     // Told in steps of five, so that a screen reader isn't told every second.
     let said = card.seconds.map(|seconds| seconds.div_ceil(5) * 5);
@@ -2029,7 +2050,7 @@ pub(crate) fn list_panel(
     close: &'static str,
 ) {
     let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false, equalizer: None };
-    list_sheet(scene, viewport, theme, base(viewport), &sheet, Some((heading, close)));
+    list_sheet(scene, viewport, theme, watched(viewport), &sheet, Some((heading, close)));
 }
 
 /// The name of the line in this place of a list.
@@ -2051,7 +2072,7 @@ fn list_sheet(
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let margin = size;
-    let panel_w = (size * 24.0).min(width - inset.left - inset.right - margin * 2.0);
+    let panel_w = (size * if viewport.tv { 27.0 } else { 24.0 }).min(width - inset.left - inset.right - margin * 2.0);
     let (pad, tab_h) = (size, size * 2.8);
     let rows = &sheet.rows[..sheet.rows.len().min(MOST_ROWS)];
     let laid = lay(rows, size, panel_w - pad * 2.0, sheet.grid);
