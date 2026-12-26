@@ -11,6 +11,7 @@ fn main() {
     let mut about = winresource::WindowsResource::new();
     about.set_icon(ICON).set("ProductName", "WittyMediaClient").set("FileDescription", "WittyMediaClient VR");
     if let Err(why) = about.compile() {
-        panic!("the program's icon: {why}");
+        // The app works without it, so a computer without Windows' resource tool still builds it.
+        println!("cargo:warning=The program has no icon: {why}");
     }
 }
