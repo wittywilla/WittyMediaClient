@@ -1149,7 +1149,7 @@ fn picture_of(ui: &mut Ui<'_>, key: &str, at: Rect, scenery: Scenery, works: boo
                 (38.0, 10.0, 2.0, 2.0, 1.0, [220, 226, 255]),
                 (21.0, 36.0, 2.0, 2.0, 1.0, [220, 226, 255]),
                 (60.0, 38.0, 2.0, 2.0, 1.0, [220, 226, 255]),
-                (6.0, 50.0, 64.0, 30.0, 15.0, [32, 62, 62]),
+                (6.0, 50.0, 64.0, 26.0, 13.0, [32, 62, 62]),
                 (0.0, 62.0, 76.0, 14.0, 0.0, [32, 62, 62]),
             ],
         ),
@@ -1166,7 +1166,7 @@ fn picture_of(ui: &mut Ui<'_>, key: &str, at: Rect, scenery: Scenery, works: boo
     };
     let seen = if works { 1.0 } else { 0.35 };
     let colour = |[r, g, b]: [u8; 3]| Rgba([r, g, b, 255]).with_opacity(seen);
-    ui.boxed(&format!("{key}/picture"), at, colour(ground), 12.0, None);
+    ui.boxed(&format!("{key}/picture"), at, colour(ground), 6.0, None);
     let k = at.w / 76.0;
     for (number, (x, y, w, h, round, rgb)) in pieces.into_iter().enumerate() {
         let rect = Rect::new(at.x + x * k, at.y + y * k, w * k, h * k);

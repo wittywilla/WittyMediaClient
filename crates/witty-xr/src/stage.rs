@@ -413,10 +413,11 @@ fn purpose(field: &witty_shell::hosted::Field) -> Purpose {
     let says = |words: &[&str]| words.iter().any(|word| label.contains(word));
     if says(&["password", "passphrase"]) {
         Purpose::Password
+    } else if says(&["address", "server", "url", "link"]) {
+        // Before a code: a field that takes an address or a code needs the letters too.
+        Purpose::Address
     } else if says(&["pin", "code"]) && !says(&["typing", "encoder"]) {
         Purpose::Code
-    } else if says(&["address", "server", "url", "link"]) {
-        Purpose::Address
     } else if field.search {
         Purpose::Search
     } else {

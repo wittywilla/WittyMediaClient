@@ -9,17 +9,17 @@ use witty_scene::{Access, Action, Fill, NodeId, Paint, Rect, Role, Scene, TextMe
 use crate::plate::{Button, Look, Ui, middle, outline};
 
 /// The picture's size in points.
-pub const SIZE: (f32, f32) = (1200.0, 650.0);
+pub const SIZE: (f32, f32) = (1200.0, 674.0);
 /// How wide it is and how far from the eyes, in metres, and so how much of the view a point of it takes.
 pub const WIDTH: f32 = 0.86;
 pub const AWAY: f32 = 0.95;
 pub const DEGREES: f32 = WIDTH / AWAY * 57.29578 / SIZE.0;
 
-const EDGE: f32 = 16.0;
+const EDGE: f32 = 24.0;
 /// 16 mm at a metre between keys, and 64 to a key.
 const GAP: f32 = 22.0;
-const STRIP: (f32, f32) = (12.0, 86.0);
-const TOP: f32 = 120.0;
+const STRIP: (f32, f32) = (24.0, 86.0);
+const TOP: f32 = 132.0;
 const HIGH: f32 = 86.0;
 const WIDE: f32 = SIZE.0 - EDGE * 2.0;
 const LETTER: f32 = 32.0;
