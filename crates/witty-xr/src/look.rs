@@ -531,6 +531,22 @@ fn remotes(look: &mut Looking) -> Result<(), String> {
         look.prefs(|prefs| prefs.tv.stands = false);
         look.wait(0.3)?;
     }
+    // The highest console beside the set, from the seat: the picture stays in sight.
+    look.stage.console_demo(demo_games());
+    look.prefs(|prefs| {
+        (prefs.tv.stands, prefs.tv.era) = (true, Era::Seventies);
+        prefs.console = Some(crate::consoles::Model::Cabinet.file().to_owned());
+    });
+    look.head = Pose::new(EYE, Quat::from_rotation_y(-0.30) * Quat::from_rotation_x(-0.15));
+    look.stand()?;
+    for _ in 0..300 {
+        if look.stage.console_place().is_some() {
+            break;
+        }
+        look.wait(0.1)?;
+    }
+    look.wait(1.0)?;
+    look.take("13-cabinet-seat", false)?;
     look.stage.hide_panel(false);
     Ok(())
 }
@@ -838,7 +854,12 @@ mod tests {
         look.wait(1.0).expect("the page for an address");
         for _ in 0..40 {
             if look.stage.hosted.field().is_none() {
-                look.stage.hosted.key(witty_shell::Key::Named(witty_shell::NamedKey::Tab), None, false, Default::default());
+                look.stage.hosted.key(
+                    witty_shell::Key::Named(witty_shell::NamedKey::Tab),
+                    None,
+                    false,
+                    Default::default(),
+                );
             }
         }
         let typed = |look: &Looking| look.stage.hosted.field().map(|field| field.value.clone());

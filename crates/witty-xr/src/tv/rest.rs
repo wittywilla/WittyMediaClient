@@ -49,7 +49,15 @@ pub fn turn_of(held: Quat) -> f32 {
 }
 
 /// The set's own shape, to put things on it.
-pub struct Top(Rays);
+pub struct Top {
+    rays: Rays,
+    /// Where on it a remote lies well: level, whole on it, and as far to the front and to the right as that goes.
+    pub shelf: Option<Vec3>,
+}
+
+/// How a remote lies there, and half of the largest one with a little to spare.
+pub const LIES: f32 = 0.35;
+const LARGEST: Vec2 = Vec2::new(0.034, 0.100);
 
 impl Top {
     /// From its coarsest level, without the aerial's rods.
@@ -59,12 +67,26 @@ impl Top {
         let corners = &set.corners[level.solid.0 as usize..level.clear.1 as usize];
         let threes = corners.as_chunks::<3>().0.iter().map(|three| three.map(|k| &set.vertices[k as usize]));
         let threes = threes.filter(|three| !rods(three[0].kind[1])).map(|three| three.map(|p| Vec3::from_array(p.at)));
-        Self(Rays::new(threes))
+        let mut top = Self { rays: Rays::new(threes), shelf: None };
+        let places = [0.24, 0.20, 0.16, 0.12]
+            .into_iter()
+            .flat_map(|x| (0..20).map(move |k| Vec3::new(x, era.high() + 0.3, 0.26 - 0.025 * k as f32)));
+        let level = |at: Vec3| {
+            let high = top.down(at).filter(|high| *high > era.high() - 0.12)?;
+            let held = |end: Vec3| top.down(end).is_some_and(|end| (end - high).abs() < 0.02);
+            ends(at, LIES, LARGEST).into_iter().all(held).then(|| at.with_y(high))
+        };
+        top.shelf = places.into_iter().find_map(level);
+        top
+    }
+
+    fn down(&self, at: Vec3) -> Option<f32> {
+        self.rays.meet(at, Vec3::NEG_Y, 3.0, false).map(|hit| at.y - hit.far)
     }
 
     /// How high the set is under a place, for something `half` long and wide each way that is turned so.
     pub fn under(&self, at: Vec3, turn: f32, half: Vec2) -> Option<f32> {
-        let down = |at: Vec3| self.0.meet(at, Vec3::NEG_Y, 3.0, false).map(|hit| at.y - hit.far);
+        let down = |at: Vec3| self.down(at);
         // Its middle has to be over the set; the rest of it is held up by the highest thing under it.
         let middle = down(at)?;
         Some(ends(at, turn, half).into_iter().filter_map(down).fold(middle, f32::max))
@@ -161,6 +183,7 @@ mod tests {
             let set = Set::load(era).expect("a set in the program");
             let top = Top::of(era, &set);
             let high = top.under(Vec3::new(0.12, 2.0, 0.02), 0.4, half);
+            assert_eq!(top.shelf.is_some(), era != Era::Today, "{era:?} has room for it: {:?}", top.shelf);
             if era != Era::Today {
                 let high = high.expect("the top of its case");
                 assert!((high - era.high()).abs() < 0.12, "{era:?}: {high}");
