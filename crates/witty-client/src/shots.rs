@@ -146,7 +146,7 @@ fn all(
         chosen: None,
         back: false,
         typed: "",
-        finger: false,
+        finger: viewport.size.0.min(viewport.size.1) < 850.0,
     };
     let playing = Playing {
         tv: false,
@@ -582,7 +582,7 @@ fn entering(
             secure: false,
             by_itself: true,
             busy: false,
-            can_show_logs: true,
+            can_show_logs: viewport.size.0.min(viewport.size.1) >= 850.0,
         }),
         copy: Some("Copy what happened"),
     };

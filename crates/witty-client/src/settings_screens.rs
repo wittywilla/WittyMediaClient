@@ -400,6 +400,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         if at == lead {
             laid.width = column_wide;
         }
+        laid.begun |= !matches!(item, Item::Text(_, Tone::Quiet | Tone::Lead) | Item::Avatar(..));
         if let Item::Header { avatar, label, value } = item {
             let buttons = match show.items.get(at + 1) {
                 Some(Item::Chips(chips)) => &chips[..],
@@ -862,7 +863,6 @@ impl Laying<'_> {
 
     fn item(&mut self, at: usize, item: &Item) {
         let size = self.size;
-        self.begun |= !matches!(item, Item::Text(_, Tone::Quiet | Tone::Lead) | Item::Avatar(..));
         match item {
             Item::Heading(words) => {
                 let words = &capital(&tr(words));
