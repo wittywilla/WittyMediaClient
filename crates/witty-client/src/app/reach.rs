@@ -76,9 +76,11 @@ impl Client {
     /// Remembers what had focus when a sheet opened over the player, and gives focus back to it once the sheet has
     /// closed. It runs before the new scene's focus is told of, so focus is still where it was.
     fn sheet_closed(&mut self, scene: &mut Scene) {
-        let player = matches!(self.screen, Screen::Player);
+        let live = matches!(self.screen, Screen::Live);
+        let player = live || matches!(self.screen, Screen::Player);
         let open = player
-            && (self.hear_panel_open()
+            && (live && self.live.watch.as_ref().is_some_and(|watch| watch.panel.is_some())
+                || self.hear_panel_open()
                 || self.film.as_ref().is_some_and(|film| film.sheet.is_some() || film.options));
         if open {
             self.sheet_from = self.sheet_from.or(self.remote.focus);

@@ -313,10 +313,12 @@ pub(super) fn bar(
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let high = size * 8.2;
+    // A television's 5% is all the margin there is.
+    let (inset, edge) = if viewport.tv { (super::safe(viewport).insets, 0.0) } else { (inset, size) };
     let rect = Rect::new(
-        inset.left + size,
+        inset.left + edge,
         height - inset.bottom.max(lift) - high - size * 0.6,
-        width - inset.left - inset.right - size * 2.0,
+        width - inset.left - inset.right - edge * 2.0,
         high,
     );
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
@@ -355,7 +357,8 @@ pub(super) fn bar(
         (BAR_COLLAPSE, COLLAPSE_SHAPE, "Collapse the player"),
         (BAR_STOP, STOP_SHAPE, "Stop"),
     ];
-    if bar.volume && one_row {
+    // A television's loudness is on its own remote.
+    if bar.volume && one_row && !viewport.tv {
         right.push((BAR_QUIETER, QUIETER_SHAPE, "Volume down"));
         right.push((BAR_LOUDER, LOUDER_SHAPE, "Volume up"));
     }
@@ -1225,7 +1228,7 @@ fn karaoke(scene: &mut Scene, theme: &Theme, text: &mut dyn TextMeasure, size: f
 /// Down the right on a wide window, and over the whole of a narrow one.
 fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel: &Panel<'_>) {
     let (width, height) = viewport.size;
-    let inset = viewport.insets;
+    let inset = super::safe(viewport).insets;
     // What is under it can't be reached while it is open.
     for node in &mut scene.nodes {
         (node.focus, node.action) = (None, None);

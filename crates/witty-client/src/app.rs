@@ -2384,6 +2384,8 @@ impl Client {
             && let Some(film) = &mut self.film
             && std::mem::take(&mut film.options)
         {
+            // The buttons may have been due to go meanwhile: the one that opened it is there to go back to.
+            film.show_controls();
             return true;
         }
         // From a page that the diagnostics opened, to them again.
