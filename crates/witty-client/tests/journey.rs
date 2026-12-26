@@ -4040,6 +4040,8 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
 mod search_journeys;
 #[path = "journey/filter_journeys.rs"]
 mod filter_journeys;
+#[path = "journey/page_journeys.rs"]
+mod page_journeys;
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;
 
