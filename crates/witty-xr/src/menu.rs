@@ -468,7 +468,10 @@ impl Menu {
                 };
                 Some(Did::Look)
             }
-            "tv-back" => self.changed(|p| (p.tv.spots, p.tv.size) = ([None; 4], crate::tv::USUAL_SIZE)),
+            "tv-back" => self.changed(|p| {
+                (p.tv.spots, p.tv.size) = ([None; 4], crate::tv::USUAL_SIZE);
+                (p.tv.remote, p.tv.rest) = (true, None);
+            }),
             "close" => Some(Did::Close),
             "hide" => Some(Did::HidePanel),
             "leave" => Some(Did::Leave),
@@ -644,7 +647,7 @@ impl Menu {
             chips(ui, text, &format!("tv/remotes/{row}"), (RIGHT, y), some, true);
             y += TARGET + APART;
         }
-        let about = "In your other hand.";
+        let about = "Close that hand to put it down. Point at it to pick it up.";
         y += switch(ui, text, "held", (RIGHT, y), "Hold the remote", about, tv.remote, true) + 20.0;
         label(ui, "tv/picture", (RIGHT, y, COLUMN), "Picture", quiet);
         y += 36.0;

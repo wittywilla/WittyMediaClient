@@ -434,6 +434,7 @@ pub fn look(folder: &Path, only: &str, level: usize) {
                 grey: 0.0,
                 levels: Vec2::ZERO,
                 channel: None,
+                dip: None,
                 shade: 0.0,
             };
             let tv = Standing {

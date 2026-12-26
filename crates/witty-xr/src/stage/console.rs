@@ -407,6 +407,7 @@ fn standing(play: &Play, console: usize, games: Option<usize>, place: Mat4) -> V
         grey: 0.0,
         levels: Vec2::ZERO,
         channel: None,
+        dip: None,
         shade: 1.0,
     };
     let rack = games.map(|set| {

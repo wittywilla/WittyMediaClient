@@ -42,6 +42,9 @@ struct Item {
     more: vec4f,
     /// The floor's shade: how far it reaches, and how dark it is.
     shade: vec4f,
+    /// A key that is pressed: its middle and half its size; then how far it goes in, and which part it is one of.
+    dip: vec4f,
+    dip_by: vec4f,
     parts: array<mat4x4f, 32>,
     skins: array<Skin, 32>,
 }
@@ -96,10 +99,17 @@ fn unfolded(e: vec2f) -> vec3f {
     return normalize(n);
 }
 
+// A point as it is with the pressed key down.
+fn dipped(point: Point) -> vec4f {
+    let on = abs(point.at.xy - item.dip.xy) < item.dip.zw;
+    let down = item.dip_by.x > 0.0 && point.kind.y == u32(item.dip_by.y) && all(on);
+    return vec4f(point.at.xy, point.at.z - select(0.0, item.dip_by.x, down), 1.0);
+}
+
 @vertex
 fn standing(point: Point) -> Seen {
     let part = item.place * item.parts[point.kind.y];
-    let at = (part * vec4f(point.at, 1.0)).xyz;
+    let at = (part * dipped(point)).xyz;
     var out: Seen;
     out.at = at;
     out.clip = frame.clip * vec4f(at, 1.0);
@@ -129,7 +139,7 @@ fn standing(point: Point) -> Seen {
 
 @vertex
 fn thrown(point: Point) -> @builtin(position) vec4f {
-    return frame.lamp * (item.place * item.parts[point.kind.y] * vec4f(point.at, 1.0));
+    return frame.lamp * (item.place * item.parts[point.kind.y] * dipped(point));
 }
 
 fn soft_light(n: vec3f) -> vec3f {
