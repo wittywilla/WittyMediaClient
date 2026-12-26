@@ -366,14 +366,14 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
             ("Point", &point),
             ("Trigger", "Chooses what you are pointing at."),
             ("Thumbstick", "Moves between buttons, and scrolls."),
-            ("Menu button", "On the left controller: opens the headset menu."),
+            ("Menu button", "Or hold a thumbstick in: opens the headset menu."),
         ]
     };
     let title = if hands { "Using your hands" } else { "Using your controllers" };
     let top = 112.0;
     let after = top + rows.len() as f32 * HINT_ROW + 20.0;
     // For whom aiming a hand is hard: said here, as this is the one card everybody reads.
-    let other = "Rather look than aim? Turn on Look to point\nin the headset menu, under Comfort.";
+    let other = "Rather look than aim? Turn on Look to point:\nheadset menu, Comfort, Hands and eyes.";
     let foot = after + SECONDARY * 2.6 + 28.0;
     let mut ui = Ui::new(title, (HINT_WIDTH, foot + TARGET + HINT_EDGE), theme);
     let style = TextStyle::new(36.0, theme.text).bold().centered();

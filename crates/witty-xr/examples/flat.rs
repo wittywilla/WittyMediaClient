@@ -83,8 +83,10 @@ fn main() {
             let scene = plate::first_steps(hands, left, &theme);
             out.shot(&format!("{look}-first-{name}"), &scene, plate::DEGREES);
         }
-        let scene = bar::scene(&theme, &mut out.text);
-        out.draw(&format!("{look}-bar"), &scene, BAR, Marks::default());
+        for (name, scrolls) in [("bar", false), ("bar-scrolls", true)] {
+            let scene = bar::scene(&theme, &mut out.text, scrolls);
+            out.draw(&format!("{look}-{name}"), &scene, BAR, Marks::default());
+        }
     }
     let plates = [
         ("plate", "Sam", [244, 120, 80], ""),
@@ -170,6 +172,23 @@ fn menus(out: &mut Out<'_>, look: &str, theme: &Theme) {
             show("games-listed", &menu);
         }
     }
+    for (name, tab, eyes) in [("panel", Tab::Screen, false), ("hands-eyes", Tab::Comfort, true)] {
+        let mut menu = base();
+        (menu.tab, menu.panel, menu.pointing, menu.eyes) = (tab, true, true, eyes);
+        show(name, &menu);
+        menu.press(&Action::command("menu", "posture:lying"));
+        menu.press(&Action::command("menu", "dwell:1.5"));
+        menu.prefs.place = witty_xr::prefs::Place::Real;
+        show(&format!("{name}-picked"), &menu);
+    }
+    let mut menu = base();
+    menu.tab = Tab::Comfort;
+    menu.press(&Action::command("menu", "calm"));
+    show("comfort-asking", &menu);
+    let mut menu = base();
+    menu.prefs.place = witty_xr::prefs::Place::Real;
+    show("place-real", &menu);
+
     let mut menu = base();
     menu.real = false;
     show("place-no-real", &menu);

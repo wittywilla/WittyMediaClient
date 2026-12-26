@@ -7,6 +7,8 @@ use crate::plate::{Button, Ui, outline};
 
 /// The picture's size in points.
 pub const SIZE: (f32, f32) = (620.0, 84.0);
+/// The same with the two that scroll, for whoever has only their eyes.
+pub const WIDER: (f32, f32) = (788.0, 84.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Did {
@@ -16,14 +18,19 @@ pub enum Did {
     Handle,
     Recentre,
     Menu,
+    /// Scrolls the panel.
+    Up,
+    Down,
 }
 
-const ALL: [(Did, &str, &str); 5] = [
+const ALL: [(Did, &str, &str); 7] = [
+    (Did::Up, "up", "Scroll up"),
     (Did::Back, "back", "Back"),
     (Did::Keyboard, "keyboard", "Keyboard"),
     (Did::Handle, "handle", "Hold to move the panel"),
     (Did::Recentre, "recentre", "Bring everything in front of me"),
     (Did::Menu, "menu", "Headset menu"),
+    (Did::Down, "down", "Scroll down"),
 ];
 
 const BACK: &str = "outline:M14.5 5L7.5 12L14.5 19L16.6 16.9L11.7 12L16.6 7.1Z";
@@ -32,19 +39,25 @@ const KEYS: &str = "outline:M3 6H21V18H3Z M5 8V16H19V8Z M6.5 9.5H8.5V11.5H6.5Z M
 const CENTRE: &str =
     "outline:M11 2H13V7H11Z M11 17H13V22H11Z M2 11H7V13H2Z M17 11H22V13H17Z M12 9.5L14.5 12L12 14.5L9.5 12Z";
 
-pub fn scene(theme: &Theme, text: &mut Text) -> Scene {
-    let mut ui = Ui::new("Panel", SIZE, theme);
+const UP: &str = "outline:M12 5L21 14L18.8 16.2L12 9.4L5.2 16.2L3 14Z";
+const DOWN: &str = "outline:M12 19L21 10L18.8 7.8L12 14.6L5.2 7.8L3 10Z";
+
+/// With `scrolls` it has the two that scroll, at its ends.
+pub fn scene(theme: &Theme, text: &mut Text, scrolls: bool) -> Scene {
+    let size = if scrolls { WIDER } else { SIZE };
+    let mut ui = Ui::new("Panel", size, theme);
     ui.scene.background = Rgba::TRANSPARENT;
     ui.boxed(
         "ground",
-        Rect::new(0.0, 0.0, SIZE.0, SIZE.1),
+        Rect::new(0.0, 0.0, size.0, size.1),
         theme.card.with_opacity(0.94),
-        SIZE.1 / 2.0,
+        size.1 / 2.0,
         Some((1.0, theme.border)),
     );
-    let widths = [68.0, 68.0, 220.0, 68.0, 68.0];
-    let mut x = (SIZE.0 - widths.iter().sum::<f32>() - 4.0 * 16.0) / 2.0;
-    for ((what, name, spoken), width) in ALL.into_iter().zip(widths) {
+    let shown = ALL.into_iter().filter(|(what, ..)| scrolls || !matches!(what, Did::Up | Did::Down));
+    let mut x = 32.0;
+    for (what, name, spoken) in shown {
+        let width = if what == Did::Handle { 220.0 } else { 68.0 };
         let rect = Rect::new(x, 8.0, width, 68.0);
         let action = Action::command("bar", name);
         if what == Did::Handle {
@@ -57,6 +70,8 @@ pub fn scene(theme: &Theme, text: &mut Text) -> Scene {
                 Did::Back => BACK,
                 Did::Keyboard => KEYS,
                 Did::Recentre => CENTRE,
+                Did::Up => UP,
+                Did::Down => DOWN,
                 _ => outline::HEADSET,
             };
             let button = Button { spoken, icon: Some(icon), radius: 34.0, ..Button::new("", action) };

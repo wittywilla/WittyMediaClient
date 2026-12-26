@@ -18,7 +18,9 @@ pub fn room(prefs: &Prefs) -> Pose {
     let plan = plan(prefs.room);
     let middle = plan.rows.len() as i32 / 2;
     let row = (middle + prefs.seat).clamp(0, plan.rows.len().max(1) as i32 - 1) as usize;
-    plan.rows.get(row).unwrap_or(&plan.seat).inverse()
+    let mut origin = plan.rows.get(row).unwrap_or(&plan.seat).inverse();
+    origin.at.y -= prefs.lower();
+    origin
 }
 
 /// The film's screen, for a picture `aspect` wide to 1 high.

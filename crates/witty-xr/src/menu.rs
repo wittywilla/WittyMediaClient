@@ -9,7 +9,7 @@ use witty_scene::{Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, 
 
 use crate::consoles::Model;
 use crate::plate::{Button, Look, Ui};
-use crate::prefs::{Place, Prefs};
+use crate::prefs::{DWELLS, HEIGHTS, Place, Posture, Prefs, TURNS};
 use crate::rooms::Kind;
 use crate::sets::Era;
 use crate::tv::{Reception, years};
@@ -143,11 +143,31 @@ pub enum Slider {
     Depth,
     Vignette,
     Text,
+    /// How light the real room is, where the lamps are otherwise.
+    Real,
+    /// The app's panel.
+    Panel,
+    Near,
+    Height,
+    Tilt,
 }
 
 impl Slider {
-    const ALL: [Self; 8] =
-        [Self::Lamps, Self::Screen, Self::Distance, Self::Curve, Self::Seat, Self::Depth, Self::Vignette, Self::Text];
+    const ALL: [Self; 13] = [
+        Self::Lamps,
+        Self::Screen,
+        Self::Distance,
+        Self::Curve,
+        Self::Seat,
+        Self::Depth,
+        Self::Vignette,
+        Self::Text,
+        Self::Real,
+        Self::Panel,
+        Self::Near,
+        Self::Height,
+        Self::Tilt,
+    ];
 
     const fn name(self) -> &'static str {
         match self {
@@ -159,6 +179,11 @@ impl Slider {
             Self::Depth => "depth",
             Self::Vignette => "vignette",
             Self::Text => "text",
+            Self::Real => "real-light",
+            Self::Panel => "panel",
+            Self::Near => "near",
+            Self::Height => "height",
+            Self::Tilt => "tilt",
         }
     }
 
@@ -172,6 +197,11 @@ impl Slider {
             Self::Depth => "Subtitles stand out",
             Self::Vignette => "Narrow view when moving",
             Self::Text => "Size of words and buttons",
+            Self::Real => "Brightness of your room",
+            Self::Panel => "Panel size",
+            Self::Near => "Panel distance",
+            Self::Height => "Panel height",
+            Self::Tilt => "Panel tilt",
         }
     }
 
@@ -185,6 +215,11 @@ impl Slider {
             Self::Seat => (-2.0, 2.0, 1.0),
             Self::Depth => (0.0, 0.5, 0.05),
             Self::Text => (0.8, 1.8, 0.1),
+            Self::Real => (0.2, 1.0, 0.1),
+            Self::Panel => (35.0, 100.0, 5.0),
+            Self::Near => (0.6, 5.0, 0.1),
+            Self::Height => (HEIGHTS.0, HEIGHTS.1, 5.0),
+            Self::Tilt => (-30.0, 30.0, 5.0),
         }
     }
 
@@ -198,6 +233,11 @@ impl Slider {
             Self::Depth => prefs.words_depth,
             Self::Vignette => prefs.vignette,
             Self::Text => prefs.text,
+            Self::Real => prefs.real_light,
+            Self::Panel => prefs.panel,
+            Self::Near => prefs.panel_distance,
+            Self::Height => prefs.panel_height,
+            Self::Tilt => prefs.panel_tilt,
         }
     }
 
@@ -215,6 +255,11 @@ impl Slider {
             Self::Depth => prefs.words_depth = value,
             Self::Vignette => prefs.vignette = value,
             Self::Text => prefs.text = value,
+            Self::Real => prefs.real_light = value,
+            Self::Panel => prefs.panel = value,
+            Self::Near => prefs.panel_distance = value,
+            Self::Height => prefs.panel_height = value,
+            Self::Tilt => prefs.panel_tilt = value,
         }
     }
 
@@ -222,8 +267,18 @@ impl Slider {
         let value = self.get(prefs);
         let percent = |share: f32| format!("{}%", (share * 100.0).round());
         match self {
-            Self::Screen => format!("{}°", value.round()),
-            Self::Distance => format!("{} m", (value * 10.0).round() / 10.0),
+            Self::Screen | Self::Panel => format!("{}°", value.round()),
+            Self::Height => match value.round() as i32 {
+                0 => "Eye level".into(),
+                n if n < 0 => format!("{}° below your eyes", -n),
+                n => format!("{n}° above your eyes"),
+            },
+            Self::Tilt => match value.round() as i32 {
+                0 => "Straight".into(),
+                n if n < 0 => format!("Top {}° away", -n),
+                n => format!("Top {n}° toward you"),
+            },
+            Self::Distance | Self::Near => format!("{} m", (value * 10.0).round() / 10.0),
             Self::Curve if value <= 0.0 => "Flat".into(),
             Self::Seat => match prefs.seat {
                 0 => "Middle row".into(),
@@ -245,8 +300,13 @@ impl Slider {
             Self::Curve => (Tab::Screen, LEFT, TOP + SLIDER * 2.0),
             Self::Seat => (Tab::Screen, LEFT, TOP + SLIDER * 3.0),
             Self::Depth => (Tab::Screen, LEFT, TOP + SLIDER * 4.0),
-            Self::Vignette => (Tab::Comfort, LEFT, HANDS + TARGET + GROUP),
-            Self::Text => (Tab::Comfort, LEFT, HANDS + TARGET + GROUP + SLIDER),
+            Self::Vignette => (Tab::Comfort, LEFT, PAGE),
+            Self::Text => (Tab::Comfort, LEFT, PAGE + SLIDER),
+            Self::Real => (Tab::Place, RIGHT, UNDER),
+            Self::Panel => (Tab::Screen, LEFT, TOP),
+            Self::Near => (Tab::Screen, LEFT, TOP + SLIDER),
+            Self::Height => (Tab::Screen, LEFT, TOP + SLIDER * 2.0),
+            Self::Tilt => (Tab::Screen, LEFT, TOP + SLIDER * 3.0),
         }
     }
 
@@ -257,8 +317,8 @@ impl Slider {
     }
 }
 
-/// Where the choice of the main hand is.
-const HANDS: f32 = UNDER + 38.0;
+/// Where a column goes on under the choice of a tab's page.
+const PAGE: f32 = TOP + TARGET + GROUP;
 /// The knob's width: the bar's ends are half of it in from the ends of what is pressed.
 const KNOB: f32 = 28.0;
 
@@ -271,8 +331,6 @@ pub enum Did {
     /// The person gave that back to what is found in the film.
     AutoShape,
     Recentre,
-    /// Turn everything towards where the person looks, for lying down.
-    Lie,
     ResetPlace,
     /// Puts the television's aerial straight again.
     ResetAerial,
@@ -306,6 +364,10 @@ pub struct Shelved {
 #[derive(Clone, Debug)]
 pub struct Menu {
     pub tab: Tab,
+    /// The Screen tab is about the app's panel, and not about the movie's screen.
+    pub panel: bool,
+    /// The Comfort tab is about hands and eyes.
+    pub pointing: bool,
     pub prefs: Prefs,
     /// What the person picked for this film; `None` is Automatic.
     pub shape: Option<Shape>,
@@ -333,6 +395,11 @@ fn press_of(item: impl Into<String>) -> Action {
     Action::command("menu", item)
 }
 
+/// Whether this is one end of a slider, which is pressed again and again.
+pub fn steps(action: &Action) -> bool {
+    item_of(action).is_some_and(|item| item.starts_with("less:") || item.starts_with("more:"))
+}
+
 fn item_of(action: &Action) -> Option<&str> {
     match action {
         Action::Command { op, item, .. } if op == "menu" => Some(item),
@@ -344,6 +411,8 @@ impl Menu {
     pub fn new(prefs: Prefs) -> Self {
         Self {
             tab: Tab::Place,
+            panel: false,
+            pointing: false,
             prefs: prefs.within(),
             shape: None,
             found: Shape::default(),
@@ -354,6 +423,23 @@ impl Menu {
             games: Shelved::default(),
             asking: false,
         }
+    }
+
+    /// The panel's place is being chosen: it has to be seen.
+    pub fn previews(&self) -> bool {
+        self.tab == Tab::Screen && self.panel
+    }
+
+    /// Whether a slider is on the page that shows.
+    fn has(&self, slider: Slider) -> bool {
+        slider.place().0 == self.tab
+            && match slider {
+                Slider::Lamps => self.prefs.place == Place::Room,
+                Slider::Real => self.prefs.place == Place::Real,
+                Slider::Panel | Slider::Near | Slider::Height | Slider::Tilt => self.panel,
+                Slider::Vignette | Slider::Text => !self.pointing,
+                Slider::Screen | Slider::Distance | Slider::Curve | Slider::Seat | Slider::Depth => !self.panel,
+            }
     }
 
     /// Whether the row that asks about calm mode is open.
@@ -378,7 +464,7 @@ impl Menu {
 
     /// A ray was pressed at a point of the menu: on a slider's bar, the value there.
     pub fn pointed(&mut self, x: f32, y: f32) -> Option<Did> {
-        let slider = Slider::ALL.into_iter().find(|s| s.place().0 == self.tab && s.bar().contains(x, y))?;
+        let slider = Slider::ALL.into_iter().find(|s| self.has(*s) && s.bar().contains(x, y))?;
         let bar = slider.bar();
         let share = ((x - bar.x - KNOB / 2.0) / (bar.w - KNOB)).clamp(0.0, 1.0);
         let (least, most, _) = slider.range();
@@ -417,7 +503,34 @@ impl Menu {
             "real" if self.real => self.changed(|p| p.place = Place::Real),
             "glow" => self.changed(|p| p.glow = !p.glow),
             "recentre" => Some(Did::Recentre),
-            "lie" => Some(Did::Lie),
+            "posture" => {
+                let posture = match which {
+                    "standing" => Posture::Standing,
+                    "lying" => Posture::Lying,
+                    _ => Posture::Sitting,
+                };
+                // Again the same is for somebody who has moved since.
+                if self.prefs.posture == posture {
+                    return Some(Did::Recentre);
+                }
+                self.changed(|p| p.posture = posture)
+            }
+            "page" => {
+                match which {
+                    "movie" | "panel" => self.panel = which == "panel",
+                    _ => self.pointing = which == "pointing",
+                }
+                Some(Did::Look)
+            }
+            "turns" => {
+                let turns = which.parse().ok()?;
+                self.changed(|p| p.turns = turns)
+            }
+            // Looking alone needs looking to point.
+            "dwell" => {
+                let dwell: f32 = which.parse().ok()?;
+                self.changed(|p| (p.dwell, p.look_to_point) = (dwell, p.look_to_point || dwell > 0.0))
+            }
             "reset" => Some(Did::ResetPlace),
             "auto" => {
                 self.shape = None;
@@ -627,7 +740,7 @@ impl Menu {
         }
 
         heading(ui, "place/light", RIGHT, TOP, "Light");
-        self.slider(ui, text, Slider::Lamps);
+        self.slider(ui, text, if in_room { Slider::Lamps } else { Slider::Real });
         let y = UNDER + TO_BAR + STEPPER + GROUP;
         let about = "The movie lights the walls around you.";
         let high = switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
@@ -781,24 +894,41 @@ impl Menu {
     }
 
     fn screen(&self, ui: &mut Ui<'_>, text: &mut Text) {
-        for slider in [Slider::Screen, Slider::Distance, Slider::Curve, Slider::Seat, Slider::Depth] {
+        for slider in Slider::ALL.into_iter().filter(|slider| self.has(*slider)) {
             self.slider(ui, text, slider);
         }
         let theme = ui.theme;
-        let mut y = TOP;
-        let buttons = [
-            ("recentre", "Recenter", "Puts the screen straight ahead of you."),
-            ("lie", "Lying down", "Turns everything toward where you look."),
-            ("reset", "Reset", "Puts the screen and panel back."),
+        let pages = [
+            ("page:movie".to_owned(), "Movie screen", !self.panel),
+            ("page:panel".to_owned(), "App panel", self.panel),
         ];
-        for (item, words, about) in buttons {
+        chips(ui, text, "screen/pages", (RIGHT, TOP), &pages, true);
+        let style = TextStyle::new(SECONDARY, theme.text_secondary).lines(2);
+        let mut y = PAGE;
+        let button = |ui: &mut Ui<'_>, text: &mut Text, y: f32, item: &str, words: &str, about: &str| {
             let rect = Rect::new(RIGHT, y, COLUMN, TARGET);
-            let button = Button { ..sized(words, press_of(item)) };
-            ui.button(text, &format!("screen/{item}"), rect, None, button);
-            y += TARGET + 10.0;
-            let style = TextStyle::new(SECONDARY, theme.text_secondary).centered().lines(2);
-            y += ui.flow(text, &format!("screen/{item}/about"), (RIGHT + 8.0, y, COLUMN - 16.0), about, style) + GROUP;
-        }
+            ui.button(text, &format!("screen/{item}"), rect, None, sized(words, press_of(item)));
+            let under = (RIGHT + 8.0, rect.bottom() + 10.0, COLUMN - 16.0);
+            let high = ui.flow(text, &format!("screen/{item}/about"), under, about, style.centered());
+            under.1 + high + GROUP
+        };
+        y = button(ui, text, y, "recentre", "Recenter", "Puts everything in front of you.");
+        label(ui, "screen/posture", (RIGHT, y, COLUMN), "You are", style);
+        let postures = [
+            ("sitting", "Sitting", Posture::Sitting),
+            ("standing", "Standing", Posture::Standing),
+            ("lying", "Lying", Posture::Lying),
+        ];
+        let choices = postures.map(|(item, words, one)| (format!("posture:{item}"), words, self.prefs.posture == one));
+        chips(ui, text, "screen/postures", (RIGHT, y + 38.0), &choices, true);
+        y += 38.0 + TARGET + 10.0;
+        let about = match self.prefs.posture {
+            Posture::Sitting => "Rooms are as seen from a seat.",
+            Posture::Standing => "Rooms are lower, so you stand on their floor.",
+            Posture::Lying => "Everything turns to where you look, up or to the side.",
+        };
+        y += ui.flow(text, "screen/posture/about", (RIGHT, y, COLUMN), about, style) + GROUP;
+        button(ui, text, y, "reset", "Reset", "Puts the screen and panel back.");
     }
 
     fn picture(&self, ui: &mut Ui<'_>, text: &mut Text) {
@@ -864,19 +994,24 @@ impl Menu {
     }
 
     fn music(&self, ui: &mut Ui<'_>, text: &mut Text) {
-        let theme = ui.theme;
         heading(ui, "music/light", LEFT, TOP, "Visualizer");
         let about = "Soft light that moves with the music.";
         switch(ui, text, "around", (LEFT, UNDER), "Visualizer around me", about, self.prefs.around, true);
 
         heading(ui, "music/calm", RIGHT, TOP, "Flashing and movement");
+        self.calm_mode(ui, text, UNDER);
+    }
+
+    /// Calm mode's switch in the right column, and what it asks before it goes off. Returns where that ends.
+    fn calm_mode(&self, ui: &mut Ui<'_>, text: &mut Text, top: f32) -> f32 {
+        let theme = ui.theme;
         let about = "Gentler light and movement. Recommended.";
         let calm = self.prefs.calm;
-        let high = switch(ui, text, "calm", (RIGHT, UNDER), "Calm mode", about, calm, true);
+        let high = switch(ui, text, "calm", (RIGHT, top), "Calm mode", about, calm, true);
         if !self.asking {
-            return;
+            return top + high;
         }
-        let y = UNDER + high + APART;
+        let y = top + high + APART;
         let words = "Flashing pictures can harm people with photosensitive epilepsy.";
         let style = TextStyle::new(SECONDARY, theme.text).bold().lines(3);
         let height = text.measure(words, &style, COLUMN - 92.0).height;
@@ -897,6 +1032,7 @@ impl Menu {
         let rect = Rect::new(rect.x, rect.bottom() + APART, rect.w, rect.h);
         let button = Button { look: Look::Danger, ..sized("Turn calm mode off", press_of("calm-off")) };
         ui.button(text, "calm/off", rect, None, button);
+        card.bottom()
     }
 
     fn together(&self, ui: &mut Ui<'_>, text: &mut Text) {
@@ -950,27 +1086,32 @@ impl Menu {
     }
 
     fn comfort(&self, ui: &mut Ui<'_>, text: &mut Text) {
-        let theme = ui.theme;
-        let quiet = TextStyle::new(SECONDARY, theme.text_secondary);
-        heading(ui, "comfort/you", LEFT, TOP, "You");
-        label(ui, "comfort/hand", (LEFT, UNDER, COLUMN), "Main hand", quiet);
-        let left = self.prefs.left_handed;
-        let hands = [("hand:left".to_owned(), "Left", left), ("hand:right".to_owned(), "Right", !left)];
-        chips(ui, text, "comfort/hands", (LEFT, HANDS), &hands, true);
+        let quiet = TextStyle::new(SECONDARY, ui.theme.text_secondary);
+        let pages = [
+            ("page:comfort".to_owned(), "Comfort", !self.pointing),
+            ("page:pointing".to_owned(), "Hands and eyes", self.pointing),
+        ];
+        chips(ui, text, "comfort/pages", (LEFT, TOP), &pages, true);
+        if self.pointing {
+            return self.pointers(ui, text);
+        }
         self.slider(ui, text, Slider::Vignette);
         self.slider(ui, text, Slider::Text);
-        let about = if self.eyes {
-            "Look at something, then pinch. Uses your eyes."
-        } else {
-            "Turn your head to something, then pinch."
-        };
-        let y = HANDS + TARGET + GROUP + SLIDER + TO_BAR + STEPPER + GROUP;
-        switch(ui, text, "look", (LEFT, y), "Look to point", about, self.prefs.look_to_point, true);
+        let y = PAGE + SLIDER + TO_BAR + STEPPER + GROUP;
+        label(ui, "comfort/turn", (LEFT, y, COLUMN), "Turn with the thumbstick", quiet);
+        let mut turns = vec![("turns:0".to_owned(), "Off".to_owned(), self.prefs.turns == 0)];
+        turns.extend(TURNS.map(|by| (format!("turns:{by}"), format!("{by}°"), self.prefs.turns == by)));
+        let turns: Vec<_> = turns.iter().map(|(item, words, on)| (item.clone(), words.as_str(), *on)).collect();
+        chips(ui, text, "comfort/turns", (LEFT, y + 38.0), &turns, true);
+        let about = "Point at nothing and push it left or right: you turn in one step, with no sliding.";
+        let y = y + 38.0 + TARGET + 10.0;
+        ui.flow(text, "comfort/turn/about", (LEFT, y, COLUMN), about, quiet.lines(3));
 
-        heading(ui, "comfort/headset", RIGHT, TOP, "Headset");
-        let about = "A small buzz when you point.";
-        let high = switch(ui, text, "buzz", (RIGHT, UNDER), "Buzz in the hand", about, self.prefs.buzz, true);
-        let y = UNDER + high + GROUP;
+        let y = self.calm_mode(ui, text, TOP) + GROUP;
+        // The question has the room.
+        if self.asking {
+            return;
+        }
         label(ui, "comfort/rate", (RIGHT, y, COLUMN), "Pictures a second", quiet);
         let mut rates: Vec<(String, String, bool)> =
             vec![("rate:fastest".into(), "Fastest".into(), self.prefs.rate.is_none())];
@@ -989,6 +1130,39 @@ impl Menu {
                 true,
             );
         }
+    }
+
+    /// What points and chooses.
+    fn pointers(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let quiet = TextStyle::new(SECONDARY, ui.theme.text_secondary);
+        label(ui, "comfort/hand", (LEFT, PAGE, COLUMN), "Main hand", quiet);
+        let left = self.prefs.left_handed;
+        let hands = [("hand:left".to_owned(), "Left", left), ("hand:right".to_owned(), "Right", !left)];
+        chips(ui, text, "comfort/hands", (LEFT, PAGE + 38.0), &hands, true);
+        let y = PAGE + 38.0 + TARGET + 10.0;
+        let about = "Both hands can do everything, and either can hold the TV's remote.";
+        let y = y + ui.flow(text, "comfort/hand/about", (LEFT, y, COLUMN), about, quiet.lines(2)) + GROUP;
+        let about = "A small buzz when you point.";
+        switch(ui, text, "buzz", (LEFT, y), "Buzz in the hand", about, self.prefs.buzz, true);
+
+        let about = if self.eyes {
+            "Look at something, then pinch. Uses your eyes."
+        } else {
+            "Turn your head to something, then pinch."
+        };
+        let looks = self.prefs.look_to_point;
+        let y = TOP + switch(ui, text, "look", (RIGHT, TOP), "Look to point", about, looks, true) + GROUP;
+        label(ui, "comfort/dwell", (RIGHT, y, COLUMN), "Choose by looking alone, after", quiet);
+        let mut waits = vec![("dwell:0".to_owned(), "Off".to_owned(), !self.prefs.dwells())];
+        waits.extend(DWELLS.map(|long| {
+            (format!("dwell:{long}"), format!("{long} s"), self.prefs.dwells() && self.prefs.dwell == long)
+        }));
+        let waits: Vec<_> = waits.iter().map(|(item, words, on)| (item.clone(), words.as_str(), *on)).collect();
+        chips(ui, text, "comfort/dwells", (RIGHT, y + 38.0), &waits, true);
+        let about = "No hands needed. The row under the panel then has buttons to scroll. \
+                     Over a movie, look at its top edge for the controls.";
+        let y = y + 38.0 + TARGET + 10.0;
+        ui.flow(text, "comfort/dwell/about", (RIGHT, y, COLUMN), about, quiet.lines(4));
     }
 
     /// A slider: its name and value, a button at each end, and the bar between them.
@@ -1207,6 +1381,9 @@ mod tests {
         assert_eq!(menu.prefs, menu.prefs.clone().within());
         for slider in Slider::ALL {
             menu.tab = slider.place().0;
+            menu.panel = matches!(slider, Slider::Panel | Slider::Near | Slider::Height | Slider::Tilt);
+            menu.prefs.place = if slider == Slider::Real { Place::Real } else { Place::Room };
+            assert!(menu.has(slider), "{}", slider.name());
             let bar = slider.bar();
             for way in ["less", "more"] {
                 for _ in 0..50 {
@@ -1228,6 +1405,44 @@ mod tests {
         assert!(!menu.prefs.look_to_point);
         assert!(matches!(press(&mut menu, "look"), Some(Did::Prefs(prefs)) if prefs.look_to_point));
         assert!(matches!(press(&mut menu, "look"), Some(Did::Prefs(prefs)) if !prefs.look_to_point));
+    }
+
+    #[test]
+    fn choosing_by_looking_turns_looking_on() {
+        let mut menu = Menu::new(Prefs::default());
+        assert!(matches!(press(&mut menu, "dwell:1.5"), Some(Did::Prefs(prefs)) if prefs.dwells()));
+        press(&mut menu, "look");
+        assert!(!menu.prefs.dwells(), "without looking it does nothing");
+        press(&mut menu, "dwell:0.01");
+        assert!(!menu.prefs.dwells(), "too short to be meant");
+    }
+
+    #[test]
+    fn a_page_has_only_its_own_and_all_of_it_is_over_the_foot() {
+        let (theme, mut text) = (crate::plate::over_the_room(), Text::default());
+        let mut menu = Menu::new(Prefs { posture: Posture::Lying, ..Prefs::default() });
+        (menu.rates, menu.eyes) = (vec![72, 80, 90, 120], true);
+        for (tab, page) in [(Tab::Screen, false), (Tab::Screen, true), (Tab::Comfort, false), (Tab::Comfort, true)] {
+            (menu.tab, menu.panel, menu.pointing) = (tab, page, page);
+            for ask in [false, true] {
+                menu.asking = ask;
+                let scene = menu.scene(&theme, &mut text);
+                let mut ids = std::collections::HashSet::new();
+                assert!(scene.nodes.iter().all(|node| ids.insert(node.id)), "{tab:?} {page}: a name is there twice");
+                let low = scene.nodes.iter().filter(|node| node.rect.y < FOOT - 22.0).map(|node| node.rect.bottom());
+                let low = low.fold(0.0, f32::max);
+                assert!(low < FOOT - 22.0, "{tab:?} {page} {ask} goes down to {low}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_posture_again_brings_everything_in_front() {
+        let mut menu = Menu::new(Prefs::default());
+        assert!(
+            matches!(press(&mut menu, "posture:lying"), Some(Did::Prefs(prefs)) if prefs.posture == Posture::Lying)
+        );
+        assert_eq!(press(&mut menu, "posture:lying"), Some(Did::Recentre));
     }
 
     #[test]
