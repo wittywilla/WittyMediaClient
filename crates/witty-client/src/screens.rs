@@ -258,7 +258,8 @@ pub(crate) fn base(viewport: &Viewport) -> f32 {
     }
     let (wide, high) = viewport.size;
     // 18 in a window of 1440 by 900, 21.6 at 1920 by 1080.
-    (wide / 80.0).min(high / 50.0).clamp(16.0, 24.0) * viewport.comfort.text_scale
+    let least = if gazed(viewport) { 17.0 } else { 16.0 };
+    (wide / 80.0).min(high / 50.0).clamp(least, 24.0) * viewport.comfort.text_scale
 }
 
 /// The size of the text of the signing-in screens: [`base`]. A television is the same height in points whatever its
@@ -430,7 +431,8 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
             None,
             Paint::Text { text: said(field.label).into(), style: label },
         );
-        form.y += label_height + 4.0;
+        // Larger letters are read from further away, where the ring round the field stands further out.
+        form.y += label_height + (size - 16.0).max(4.0);
 
         let hidden = field.secrecy == Secrecy::Hidden;
         let shown = if hidden { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
@@ -708,10 +710,11 @@ pub fn who(
         // What kind of profile it is, on the edge of the picture; and the name to sign in with, when it's another one.
         if let Some(kind) = profile.kind {
             let style = TextStyle::new(size * 0.7, theme.on_accent).bold().centered();
-            let badge = Rect::new(disc.x + (avatar - size * 3.2) / 2.0, disc.bottom() - size * 0.9, size * 3.2, size * 1.2);
+            let across = (form.text.measure(kind, &style, avatar).width + size * 1.1).max(size * 3.2);
+            let badge = Rect::new(disc.x + (avatar - across) / 2.0, disc.bottom() - size * 1.15, across, size * 1.4);
             let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: badge.h / 2.0, border: None };
             form.scene.push(&format!("{key}/kind"), badge, None, paint);
-            let words = Rect::new(badge.x, badge.y + size * 0.12, badge.w, badge.h - size * 0.12);
+            let words = Rect::new(badge.x, badge.y + size * 0.22, badge.w, badge.h - size * 0.22);
             form.scene.push(&format!("{key}/kind/words"), words, None, Paint::Text { text: kind.into(), style });
         }
         if let Some(name) = profile.signs_in_as {
@@ -3193,6 +3196,39 @@ const fn heavier(mut style: TextStyle) -> TextStyle {
     style
 }
 
+// Kept by the thread that draws, as two journeys run side by side are two devices.
+thread_local! {
+    static LEAST: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// No words are smaller than this, in points: 24 on a television's screen 1080 high, read across a room, and what can
+/// be read in a window that eyes point at. 0 where a screen is held or sat at.
+pub(crate) fn least_letters(viewport: &Viewport) -> f32 {
+    if viewport.tv {
+        TV_TEXT * viewport.size.1 / 1296.0
+    } else if gazed(viewport) {
+        13.0
+    } else {
+        0.0
+    }
+}
+
+/// Whether what is pressed is looked at, as on Apple's headset, which asks for the most room of all.
+pub(crate) fn gazed(viewport: &Viewport) -> bool {
+    viewport.comfort.min_target >= 60.0
+}
+
+/// Says how small words may be before a screen is laid out, so that they are measured as large as they are drawn.
+pub(crate) fn drawn_for(viewport: &Viewport) {
+    LEAST.set(least_letters(viewport));
+}
+
+/// The style as large as it has to be. The names of keys stand in caps drawn to their size.
+pub(crate) fn large_enough(style: &TextStyle, least: f32) -> TextStyle {
+    let small = style.size < least && style.family != witty_scene::Family::Mono;
+    TextStyle { size: if small { least } else { style.size }, ..*style }
+}
+
 struct Heavier<'a> {
     text: &'a mut dyn TextMeasure,
     bold: bool,
@@ -3201,6 +3237,7 @@ struct Heavier<'a> {
 impl TextMeasure for Heavier<'_> {
     fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> TextSize {
         let style = if self.bold { heavier(*style) } else { *style };
+        let style = large_enough(&style, LEAST.get());
         self.text.measure(text, &style, max_width)
     }
 }

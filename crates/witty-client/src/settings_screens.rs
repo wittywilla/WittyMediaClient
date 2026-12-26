@@ -1825,7 +1825,8 @@ impl Laying<'_> {
             self.scroller,
             Paint::Text { text: label.into(), style },
         );
-        self.top += label_h + size * 0.25;
+        // The ring round a field on a television stands further out.
+        self.top += label_h + size * if self.tv { 0.5 } else { 0.25 };
         let focus = self.focus(None);
         let rect = Rect::new(0.0, self.top, self.width, size * 2.6);
         let count = value.chars().count();

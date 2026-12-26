@@ -13,7 +13,7 @@ use witty_client_api::types::{
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Typefaces, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
-use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
+use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, TextMeasure, TextStyle, Theme};
 use witty_screens::scene::Theme as PageTheme;
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
@@ -641,28 +641,32 @@ impl Film {
     }
 }
 
-/// Read across a room, no words are smaller than 24 on a screen 1080 high.
-pub(crate) fn readable(scene: &mut Scene, height: f32) {
-    let least = 29.0 * height / 1296.0;
+/// Makes the words that are too small for where they are read as large as [`screens::least_letters`] says. Words that
+/// had room for all of them get the room they need now; those that go on over lines, or are cut, keep to their place.
+pub(crate) fn readable(scene: &mut Scene, viewport: &Viewport, text: &mut dyn TextMeasure) {
+    let least = screens::least_letters(viewport);
     for node in &mut scene.nodes {
-        if let Paint::Text { style, .. } = &mut node.paint
-            && style.size < least
-            // The names of keys stand in caps drawn to their size.
-            && style.family != witty_scene::Family::Mono
-        {
-            let more = least - style.size;
-            style.size = least;
-            node.rect.y -= more * 0.6;
-            node.rect.h += more * 1.3;
-            // Words that filled their place need that much more of it across as well.
-            let wider = node.rect.w * more / (least - more);
-            match style.align {
-                witty_scene::Align::Center => node.rect.x -= wider / 2.0,
-                witty_scene::Align::Right => node.rect.x -= wider,
-                _ => {}
-            }
-            node.rect.w += wider;
+        let Paint::Text { text: words, style } = &mut node.paint else { continue };
+        let larger = screens::large_enough(style, least);
+        let more = larger.size - style.size;
+        if more <= 0.0 {
+            continue;
         }
+        let mut across = |style: &TextStyle| text.measure(words, style, 10_000.0).width;
+        let needs = across(&larger);
+        // Room for a second line was left for words that were measured this large: they go on there.
+        let goes_on = style.max_lines > 1 && node.rect.h >= least * 2.2;
+        let cramped = needs > node.rect.w && !goes_on && across(style) <= node.rect.w + 1.0;
+        let wider = if cramped { needs - node.rect.w } else { 0.0 };
+        *style = larger;
+        node.rect.y -= more * 0.6;
+        node.rect.h += more * 1.3;
+        match style.align {
+            witty_scene::Align::Center => node.rect.x -= wider / 2.0,
+            witty_scene::Align::Right => node.rect.x -= wider,
+            _ => {}
+        }
+        node.rect.w += wider;
     }
 }
 
@@ -4145,9 +4149,7 @@ impl App for Client {
         self.draw_frame(&mut scene, &viewport);
         self.draw_bell(&mut scene, &viewport);
         self.draw_notice(&mut scene, &viewport, text);
-        if viewport.tv {
-            readable(&mut scene, viewport.size.1);
-        }
+        readable(&mut scene, &viewport, text);
         scene
     }
 
@@ -4319,6 +4321,7 @@ impl App for Client {
         let viewport = &adjusted;
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
+        screens::drawn_for(viewport);
         self.browse();
         if std::mem::take(&mut self.letters_new) {
             match self.prefs.letters {
