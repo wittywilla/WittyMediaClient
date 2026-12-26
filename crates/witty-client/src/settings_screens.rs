@@ -450,9 +450,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
             laid.row(at, label, "", Some(*on), hint.as_deref());
             continue;
         }
-        // Buttons under a sentence belong to it, but don't touch it: the ring round one has room.
+        // Buttons under a sentence don't touch it: the ring round one has room. Choices stay close to their name.
         let after_words = at > 0 && matches!(show.items.get(at - 1), Some(Item::Text(..)));
-        if matches!(item, Item::Chips(_)) && after_words {
+        if after_words && matches!(item, Item::Chips(chips) if !chips.iter().all(|chip| chip.radio)) {
             laid.top += size * 0.4;
         }
         laid.item(at, item);
