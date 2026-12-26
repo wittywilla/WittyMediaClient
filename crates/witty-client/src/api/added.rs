@@ -3,7 +3,7 @@
 
 use bytes::Bytes;
 use witty_client_api::types::{
-    ArtKind, BrowseFilters, BrowseTitles, BrowseTitlesQuery, EditorResult, FieldRevert, FieldValue, GetBrowseFiltersQuery,
+    ArtKind, BrowseFilters, BrowseOrder, BrowseTitles, BrowseTitlesQuery, EditorResult, FieldRevert, FieldValue, GetBrowseFiltersQuery,
     GetMatchQueueQuery, GetWatchOffersQuery, Library, ListTitleArtworkQuery, MatchPreview, MatchPreviewInput, ModuleAction,
     ModuleActionOn, PreviewArtworkQuery, RefreshInput, Role, ScanMode, ScanOutcome, ScanRequest, TitleEdit, UndoInput,
 };
@@ -121,7 +121,7 @@ impl Api {
     pub fn pick(&self) -> Option<(Box<witty_client_api::types::Item>, Option<String>)> {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |now| now.subsec_nanos());
         let query = BrowseTitlesQuery {
-            sort: Some(witty_client_api::types::BrowseOrder::Shuffle),
+            sort: Some(BrowseOrder::Shuffle),
             limit: Some(1),
             titles: Some(BrowseTitles::Video),
             seed: i32::try_from(seed).ok(),
@@ -192,7 +192,7 @@ impl Api {
                 continue;
             }
             let Some(shown) = self.shown_from(&choice.url) else { continue };
-            choices.push(titles::Choice { in_use: choice.url == now, shown, from: choice.source_label, url: choice.url });
+            choices.push(titles::Choice { in_use: choice.selected || choice.url == now, shown, from: choice.source_label, url: choice.url });
         }
         let has = |kind: &str| editor.fields.iter().any(|field| field.name == kind);
         Ok(titles::Pictures {

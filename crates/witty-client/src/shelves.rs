@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use witty_client_api::types::{BrowseFilters, BrowseValue, LibraryKind};
-use witty_screens::{Document, Node, PropsExt};
+use witty_screens::{Document, Node};
 
 /// The parts of a library's address that are filters, which a saved view keeps.
 const KEYS: [&str; 23] = [

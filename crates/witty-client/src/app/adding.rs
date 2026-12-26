@@ -14,6 +14,8 @@ use crate::{front, shelves, titles};
 const KEPT_TITLES: usize = 8;
 /// The most of a value that is said in a menu.
 const SAID: usize = 60;
+/// The pictures the server takes.
+const PICTURE_KINDS: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 #[derive(Default)]
 pub(super) struct State {
@@ -86,7 +88,7 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         if let Some(about) = titles::about(document) {
             self.paging.adding.waiting.push(id);
-            self.work.start(move || {
+            self.aside(move || {
                 let more = api.title_more(&about);
                 came(Came::Title(about, Box::new(more)))
             });
@@ -94,8 +96,18 @@ impl Client {
             self.paging.adding.waiting.push(id);
             let kept = self.paging.adding.home.as_ref().is_some_and(|more| more.pick.is_some());
             let pick = front::has_shuffle(document) && !kept;
-            self.work.start(move || came(Came::Home(api.home_more(pick))));
+            self.aside(move || came(Came::Home(api.home_more(pick))));
         }
+    }
+
+    /// Does this on a thread of its own: it asks for one thing after another, and what is pressed meanwhile doesn't wait.
+    fn aside(&self, job: impl FnOnce() -> Done + Send + 'static) {
+        let (sender, waker) = (self.work.sender(), self.waker.clone());
+        std::thread::spawn(move || {
+            // The window may be gone by then.
+            _ = sender.send(job());
+            waker.wake();
+        });
     }
 
     /// Fills in what is known by now on the pages that wait for it.
@@ -242,7 +254,7 @@ impl Client {
     /// Has a picture chosen for a title, and uses it.
     fn upload_picture(&mut self, of: titles::Artwork, ask: &mut Ask) {
         let Some(api) = self.api.clone() else { return };
-        let accept = ["image/png", "image/jpeg", "image/gif", "image/webp"].map(str::to_owned);
+        let accept = PICTURE_KINDS.map(str::to_owned);
         if !crate::picker::takes(&accept) {
             return self.say("Pictures can't be chosen on this device. Do this from a phone or a computer.", true, ask);
         }
@@ -443,7 +455,16 @@ impl Client {
         let (id, started) = (top.id, top.changed);
         (top.flying, top.problem) = (true, None);
         self.work.start(move || {
-            let result = api.title_pictures(&of).map(|pictures| Box::new(titles::artwork_page(&of, &pictures, &like)));
+            let result = api.title_pictures(&of).map(|pictures| {
+                let mut page = titles::artwork_page(&of, &pictures, &like);
+                if !crate::picker::takes(&PICTURE_KINDS.map(str::to_owned)) {
+                    // A television has no files to choose from.
+                    for row in &mut page.root.children {
+                        row.children.retain(|node| node.id != "app-art-upload");
+                    }
+                }
+                Box::new(page)
+            });
             Done::Page { id, started, result, kept: false }
         });
         true

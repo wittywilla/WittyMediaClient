@@ -290,10 +290,54 @@ fn a_librarys_filters_and_its_files_are_seen_to_from_its_title() {
 #[test]
 fn home_says_that_files_are_being_read_and_lets_an_administrator_add_a_library() {
     mock_only!();
+    // Only what can be seen is drawn, so the window is large enough for all of Home.
+    let all = Viewport { size: (2600.0, 6000.0), ..DESKTOP };
     for (name, may) in [(NAME, true), (KIDS, false)] {
-        let (mut sam, _front) = at_home(name, DESKTOP, "classic", films);
+        let (mut sam, _front) = at_home(name, all, "classic", films);
         sam.until("the news", |scene| has(scene, "Still reading your files"));
         assert_eq!(has(&sam.scene, "Add a library"), may, "{name}");
         assert_eq!(has(&sam.scene, "Manage libraries"), may, "{name}");
+        if may {
+            // It is pressed, not only seen.
+            sam.press("Add a library");
+        }
     }
+}
+
+/// The same with pictures to choose from for the film.
+pub(super) fn pictured(method: &str, path: &str, body: &Value) -> Option<Value> {
+    let choice = |id: &str, from: &str| json!({"url": format!("/api/items/{id}/poster?w=480"), "source": "made", "sourceLabel": from, "selected": id == "103"});
+    match (method, path) {
+        ("GET", "/api/v2/meta/item/103") => Some(editor()),
+        ("GET", path) if path.starts_with("/api/v2/meta/item/103/artwork?") => {
+            Some(json!({"candidates": [choice("103", "Made here"), choice("104", "A source"), choice("105", "Another")], "warnings": []}))
+        }
+        ("PUT", "/api/v2/meta/item/103") => Some(json!({"batch": "b2", "editor": editor()})),
+        ("POST", "/api/v2/meta/undo") => Some(json!({"undone": 1})),
+        _ => films(method, path, body),
+    }
+}
+
+#[test]
+fn a_titles_picture_is_chosen_on_a_page_of_its_own_and_put_back() {
+    mock_only!();
+    let (mut sam, front) = at_home(NAME, DESKTOP, "classic", pictured);
+    go(&mut sam, "/item/103");
+    sam.until("the title", |scene| has(scene, "Adventure"));
+    sam.press("More");
+    sam.press("Artwork");
+    sam.until("the pictures", |scene| has(scene, "Artwork for Movie 3") && has(scene, "A source"));
+    assert!(has(&sam.scene, "In use"));
+    sam.press("A source");
+    sam.until("a way back", |scene| has(scene, "Undo"));
+    let sent = front.sent("PUT /api/v2/meta/item/103");
+    assert_eq!(sent, [json!({"fields": [{"name": "poster", "value": "/api/items/104/poster?w=480"}]})]);
+    sam.press("Undo");
+    sam.waits_for("it to be put back", |_| front.sent("POST /api/v2/meta/undo") == [json!({"batch": "b2"})]);
+    // Another kind of picture, and then the title again.
+    sam.until("the kinds", |scene| has(scene, "Backdrop"));
+    sam.press("Backdrop");
+    sam.waits_for("the backdrops", |_| !front.sent("GET /api/v2/meta/item/103/artwork?kind=backdrop").is_empty());
+    sam.back();
+    sam.until("the title", |scene| has(scene, "Watch later"));
 }
