@@ -89,7 +89,9 @@ if ($started.ExitCode) { throw "witty-media-vr.exe --version ended with $($start
 $short = Split-Path -Leaf (New-Object -ComObject Scripting.FileSystemObject).GetFolder($HOME).ShortPath
 $needles = @($HOME, $HOME.Replace('\', '/'))
 if ($short -like '*~*') { $needles += $short }
-if ($env:USERNAME.Length -ge 5 -and $env:USERNAME -ne 'runneradmin') { $needles += $env:USERNAME }
+# wittywilla is also the project's own public name, in its links and NOTICE: there only the folder gives the user away.
+if ($env:USERNAME -eq 'wittywilla') { $needles += "Users\$env:USERNAME", "Users/$env:USERNAME" }
+elseif ($env:USERNAME.Length -ge 5 -and $env:USERNAME -ne 'runneradmin') { $needles += $env:USERNAME }
 $latin = [Text.Encoding]::GetEncoding(28591)
 foreach ($file in Get-ChildItem $dist -File -Recurse) {
   $bytes = $latin.GetString([IO.File]::ReadAllBytes($file.FullName))
