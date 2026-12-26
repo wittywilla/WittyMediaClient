@@ -4,6 +4,8 @@
 //! They are the view host's own routes (the server's `api/client/modules.yaml` and `docs/plans/VIEW-HOST.md`): the
 //! list of views, a view's files, signed addresses, the person's storage and settings, and the module's routes.
 
+use std::time::Duration;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
@@ -155,14 +157,24 @@ fn encode_part(word: &str) -> String {
     encode(word).replace('/', "%2F")
 }
 
+fn read_views(bytes: &[u8]) -> Result<Vec<ModuleViews>, String> {
+    serde_json::from_slice::<ViewList>(bytes).map(|list| list.modules).map_err(|error| {
+        log::warn!("The views that can't be read: {error}");
+        "The server's answer can't be read. The server or this app may need an update.".to_owned()
+    })
+}
+
 impl Api {
     /// The views of every module that is on.
     pub fn list_views(&self) -> Result<Vec<ModuleViews>, String> {
         let bytes = self.read("/api/v2/views")?;
-        serde_json::from_slice::<ViewList>(&bytes).map(|list| list.modules).map_err(|error| {
-            log::warn!("The views that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
+        read_views(&bytes)
+    }
+
+    /// [`Api::list_views`] with a time limit.
+    pub fn list_views_within(&self, limit: Duration) -> Result<Vec<ModuleViews>, String> {
+        let bytes = self.within(limit, "GET", "/api/v2/views", None).map_err(|failed| failed.words)?;
+        read_views(&bytes)
     }
 
     /// A module's view, taken from the list: what it is called and how it is shown, and what it may call.

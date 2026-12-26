@@ -1,7 +1,7 @@
 //! The calls of the settings screens: your own account, the server's name, its network. They're here, away from the
 //! rest of the API, for what they have in common: the server may want the password again first.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
@@ -17,7 +17,8 @@ use crate::video::filters::Rules;
 /// How many times a restarted server is asked for, a second apart, before giving up on it.
 const WAIT_FOR_SERVER: u32 = 90;
 const LIMIT: Duration = Duration::from_secs(20);
-/// The settings wait for the modules' rows, so not for long.
+/// The settings show no row until they know who is asking and what the modules add, so not for long: this each for the
+/// account, and for everything about the modules together.
 const MENUS: Duration = Duration::from_secs(10);
 
 impl Api {
@@ -34,7 +35,7 @@ impl Api {
             Op::SetNoteChoices(choices) => self.set_note_choices(choices).map(|()| Answer::Done),
             Op::Notes(ask) => self.change_notes(ask).map(Answer::Notes),
             Op::Style(ask) => self.style(ask).map(Answer::Style),
-            Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
+            Op::Me => self.attempt_within(MENUS, async |client| client.get_me().await).map(Answer::Me),
             Op::Modules => Ok(Answer::Modules(self.modules_here())),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
             Op::StartTwoFactor => self.attempt(async |client| client.start_two_factor().await).map(Answer::Setup),
@@ -148,11 +149,13 @@ impl Api {
     /// The installed modules, with what each has for this person. Only administrators may list every module; everyone
     /// else learns of the ones that bring views or menu entries.
     fn modules_here(&self) -> Vec<ModuleHere> {
+        let until = Instant::now() + MENUS;
         let menus = self.module_menus();
-        let views = self.list_views().unwrap_or_default();
+        let views = self.list_views_within(until.saturating_duration_since(Instant::now())).unwrap_or_default();
         let mut here: Vec<ModuleHere> = Vec::new();
         if self.admin() {
-            let all = self.attempt_within(MENUS, async |client| client.list_modules().await);
+            let left = until.saturating_duration_since(Instant::now());
+            let all = self.attempt_within(left, async |client| client.list_modules().await);
             for module in all.map(|list| list.modules).unwrap_or_default() {
                 here.push(ModuleHere { id: module.id, name: module.name, summary: module.summary, ..ModuleHere::default() });
             }
@@ -172,7 +175,7 @@ impl Api {
                     .collect();
             }
             module.menus = menus.iter().filter(|entry| entry.module == module.id).cloned().collect();
-            module.sets = self.module_sets(&module.id);
+            module.sets = crate::settings_home::asks_sets(module, self.admin()) && self.module_sets(&module.id, until);
         }
         here.sort_by_key(|module| module.name.to_lowercase());
         here

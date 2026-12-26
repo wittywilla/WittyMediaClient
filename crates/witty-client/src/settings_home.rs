@@ -67,6 +67,20 @@ fn links(module: &ModuleHere, home: &Home<'_>) -> (Vec<(String, String)>, bool) 
     (out, commands)
 }
 
+/// Whether the server has to be asked if a module has something to set. It doesn't where the module has a row, and a
+/// way to its choices, without that: for an administrator a page or a command, for others a command.
+pub fn asks_sets(module: &ModuleHere, admin: bool) -> bool {
+    let view = |name: &String| ModuleEntryRun { view: Some(name.clone()), page: None, command: None };
+    let entry = module.menus.iter().any(|entry| {
+        entry.module == module.id
+            && entry.menu != ModuleMenuPlace::Add
+            && !matches!(entry.id.as_str(), "games" | "controllers")
+            && (admin || (!entry.admin && entry.menu != ModuleMenuPlace::Admin))
+            && (entry.run.command.is_some() || (admin && leads(&entry.module, &entry.run).is_some()))
+    });
+    !entry && !(admin && module.views.iter().any(|(name, _)| leads(&module.id, &view(name)).is_some()))
+}
+
 /// The module's page on the server: its settings, permissions, version, updates and removal.
 fn own_page(module: &ModuleHere) -> String {
     format!("/settings/modules/{}", crate::api::encode(&module.id))
@@ -577,6 +591,15 @@ mod tests {
                 assert!(!found.iter().any(|to| to == "/settings/modules"), "{role}: {found:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_module_with_a_row_anyway_is_not_asked_whether_it_has_something_to_set() {
+        let asked = |admin| {
+            here().iter().filter(|module| asks_sets(module, admin)).map(|module| module.id.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(asked(true), ["wittyarcade", "wittypads", "plain", "empty"]);
+        assert_eq!(asked(false).len(), here().len());
     }
 
     #[test]
