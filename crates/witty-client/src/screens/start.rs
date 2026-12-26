@@ -961,6 +961,8 @@ impl Page<'_> {
 /// and the other ways to one, in two columns where there is room. All of it scrolls, so a long list never pushes
 /// anything off the screen, and a short page stands in the middle.
 pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, list: &Servers<'_>) -> Scene {
+    // Not every television says how much of its edges it may cut off.
+    let viewport = &safe(viewport);
     let at = across(viewport);
     let size = at.size;
     let mut scene = Scene::new("Servers", viewport.size, theme);
@@ -1114,6 +1116,7 @@ pub fn sign_in(
     server: Option<face::At<'_>>,
     logs: bool,
 ) -> Scene {
+    let viewport = &safe(viewport);
     // In a headset typing is the slowest way in, so signing in with a phone comes first there, and nothing asks for a
     // link to be pasted. Its panel is wide and low: the two ways stand beside each other, so that the password and the
     // button under it are seen without scrolling.
