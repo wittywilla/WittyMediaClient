@@ -19,7 +19,7 @@ pub(super) struct Drag {
 impl Client {
     /// Starts arranging the page on screen. `false` when it can't be arranged.
     pub(super) fn customise(&mut self) -> bool {
-        if !matches!(self.screen, Screen::Page) {
+        if !matches!(self.screen, Screen::Page) || self.in_settings() {
             return false;
         }
         let admin = self.api.as_ref().is_some_and(Api::admin);
