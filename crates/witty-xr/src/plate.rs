@@ -297,7 +297,7 @@ pub fn label(words: &str, text: &mut Text) -> Scene {
 
 const HINT_WIDTH: f32 = 820.0;
 /// The column of what to do, beside what it does.
-const HINT_WHAT: f32 = 250.0;
+const HINT_WHAT: f32 = 276.0;
 const HINT_ROW: f32 = 92.0;
 /// Between a card's edge and what is on it.
 const HINT_EDGE: f32 = 40.0;
