@@ -94,9 +94,13 @@ public final class Views {
                 (android.app.NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
         android.app.Notification.Builder one;
         if (android.os.Build.VERSION.SDK_INT >= 26) {
+            // A download that is done belongs to the Downloads channel, so it can be switched off by itself.
+            boolean fetched = android.net.Uri.decode(link).endsWith("/downloads");
+            String id = fetched ? "n-downloads" : "news";
             all.createNotificationChannel(new android.app.NotificationChannel(
-                    "news", "What is new", android.app.NotificationManager.IMPORTANCE_DEFAULT));
-            one = new android.app.Notification.Builder(activity, "news");
+                    id, fetched ? "Downloads" : "What is new",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            one = new android.app.Notification.Builder(activity, id);
         } else {
             one = new android.app.Notification.Builder(activity);
         }
