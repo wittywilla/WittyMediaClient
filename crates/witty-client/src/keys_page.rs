@@ -1,25 +1,29 @@
 //! The "Keyboard shortcuts" page: every key, remote and controller press the app takes, in one place.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 
 use crate::settings::{Item, Tone};
 
-/// A phone or a television, and whether a keyboard has been typed on: neither has one unless it is attached.
-static SMALL: AtomicBool = AtomicBool::new(false);
-static TYPED: AtomicBool = AtomicBool::new(false);
+// Kept by the thread that draws, which is also the one that hears the keys: two windows in one process, as two journeys
+// run side by side are, must not move each other's rows between a look and a press.
+thread_local! {
+    /// A phone or a television, and whether a keyboard has been typed on: neither has one unless it is attached.
+    static SMALL: Cell<bool> = const { Cell::new(false) };
+    static TYPED: Cell<bool> = const { Cell::new(false) };
+}
 
 pub fn small(small: bool) {
-    SMALL.store(small, Ordering::Relaxed);
+    SMALL.set(small);
 }
 
 /// A keyboard's own key was pressed.
 pub fn typed() {
-    TYPED.store(true, Ordering::Relaxed);
+    TYPED.set(true);
 }
 
 /// Whether the list of keys is offered here.
 pub fn offered() -> bool {
-    !SMALL.load(Ordering::Relaxed) || TYPED.load(Ordering::Relaxed)
+    !SMALL.get() || TYPED.get()
 }
 use crate::video::shortcuts;
 
