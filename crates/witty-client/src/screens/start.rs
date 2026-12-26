@@ -925,8 +925,8 @@ impl Page<'_> {
         let (words, ink) = match &read {
             Some(read) => (read.words(), if works { accent_text(theme) } else { theme.danger }),
             None if !typed.trim().is_empty() => ("Not recognized yet.".to_owned(), theme.text_secondary),
-            // A phone or tablet takes no file dropped on it, and a finger can't drag one there.
-            None if crate::picker::FILES && !tv && !finger && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) => {
+            // A phone, tablet or headset takes no file dropped on it, and a finger can't drag one there.
+            None if crate::picker::FILES && !tv && !finger && !crate::host::in_headset() && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) => {
                 (DROPS.to_owned(), theme.text_secondary)
             }
             None => return bottom + size * 0.5,

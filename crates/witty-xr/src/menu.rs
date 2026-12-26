@@ -739,7 +739,7 @@ impl Menu {
         heading(ui, "place/light", RIGHT, TOP, "Light");
         self.slider(ui, text, if in_room { Slider::Lamps } else { Slider::Real });
         let y = UNDER + TO_BAR + STEPPER + GROUP;
-        let about = "The movie lights the walls, as in a real cinema.";
+        let about = "The movie lights the walls around you.";
         let high = switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
         if self.prefs.takes_tv() {
             let about = "A television set in this room, to cast to.";
@@ -807,11 +807,11 @@ impl Menu {
         let about = if calm {
             "Calm mode (under Music) keeps static and interference off."
         } else {
-            "Move the aerial's rods by hand to spoil the signal."
+            "Move the antenna's rods by hand to spoil the signal."
         };
         let style = TextStyle::new(SECONDARY, theme.text_secondary).lines(2);
         y += ui.flow(text, "tv/picture/about", (RIGHT, y, COLUMN), about, style) + 18.0;
-        let button = Button { ..sized("Reset the aerial", press_of("aerial")) };
+        let button = Button { ..sized("Reset the antenna", press_of("aerial")) };
         ui.button(text, "tv/aerial", Rect::new(RIGHT, y, COLUMN, TARGET), None, button);
     }
 
@@ -925,7 +925,7 @@ impl Menu {
             Posture::Lying => "Everything turns to where you look, up or to the side.",
         };
         y += ui.flow(text, "screen/posture/about", (RIGHT, y, COLUMN), about, style) + GROUP;
-        button(ui, text, y, "reset", "Reset", "Puts the screen and panel back as they started.");
+        button(ui, text, y, "reset", "Reset", "Puts the screen and panel back.");
     }
 
     fn picture(&self, ui: &mut Ui<'_>, text: &mut Text) {
@@ -993,7 +993,7 @@ impl Menu {
     fn music(&self, ui: &mut Ui<'_>, text: &mut Text) {
         let theme = ui.theme;
         heading(ui, "music/light", LEFT, TOP, "Visualizer");
-        let about = "Soft light moves with the music, all around you.";
+        let about = "Soft light that moves with the music.";
         switch(ui, text, "around", (LEFT, UNDER), "Visualizer around me", about, self.prefs.around, true);
 
         heading(ui, "music/calm", RIGHT, TOP, "Flashing and movement");
@@ -1140,7 +1140,7 @@ impl Menu {
         let y = PAGE + 38.0 + TARGET + 10.0;
         let about = "Both hands can do everything. The TV's remote is in the other one.";
         let y = y + ui.flow(text, "comfort/hand/about", (LEFT, y, COLUMN), about, quiet.lines(2)) + GROUP;
-        let about = "A small buzz when you point at something.";
+        let about = "A small buzz when you point.";
         switch(ui, text, "buzz", (LEFT, y), "Buzz in the hand", about, self.prefs.buzz, true);
 
         let about = if self.eyes {
@@ -1324,7 +1324,7 @@ fn picture_of(ui: &mut Ui<'_>, key: &str, at: Rect, scenery: Scenery, works: boo
                 (38.0, 10.0, 2.0, 2.0, 1.0, [220, 226, 255]),
                 (21.0, 36.0, 2.0, 2.0, 1.0, [220, 226, 255]),
                 (60.0, 38.0, 2.0, 2.0, 1.0, [220, 226, 255]),
-                (6.0, 50.0, 64.0, 30.0, 15.0, [32, 62, 62]),
+                (6.0, 50.0, 64.0, 26.0, 13.0, [32, 62, 62]),
                 (0.0, 62.0, 76.0, 14.0, 0.0, [32, 62, 62]),
             ],
         ),
@@ -1341,7 +1341,7 @@ fn picture_of(ui: &mut Ui<'_>, key: &str, at: Rect, scenery: Scenery, works: boo
     };
     let seen = if works { 1.0 } else { 0.35 };
     let colour = |[r, g, b]: [u8; 3]| Rgba([r, g, b, 255]).with_opacity(seen);
-    ui.boxed(&format!("{key}/picture"), at, colour(ground), 12.0, None);
+    ui.boxed(&format!("{key}/picture"), at, colour(ground), 6.0, None);
     let k = at.w / 76.0;
     for (number, (x, y, w, h, round, rgb)) in pieces.into_iter().enumerate() {
         let rect = Rect::new(at.x + x * k, at.y + y * k, w * k, h * k);

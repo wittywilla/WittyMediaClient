@@ -72,7 +72,7 @@ pub fn scene(theme: &Theme, text: &mut Text, scrolls: bool) -> Scene {
                 Did::Recentre => CENTRE,
                 Did::Up => UP,
                 Did::Down => DOWN,
-                _ => outline::EYE,
+                _ => outline::HEADSET,
             };
             let button = Button { spoken, icon: Some(icon), radius: 34.0, ..Button::new("", action) };
             ui.button(text, name, rect, Some("bar"), button);

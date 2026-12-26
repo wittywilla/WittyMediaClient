@@ -445,10 +445,11 @@ fn purpose(field: &witty_shell::hosted::Field) -> Purpose {
     let says = |words: &[&str]| words.iter().any(|word| label.contains(word));
     if says(&["password", "passphrase"]) {
         Purpose::Password
+    } else if says(&["address", "server", "url", "link"]) {
+        // Before a code: a field that takes an address or a code needs the letters too.
+        Purpose::Address
     } else if says(&["pin", "code"]) && !says(&["typing", "encoder"]) {
         Purpose::Code
-    } else if says(&["address", "server", "url", "link"]) {
-        Purpose::Address
     } else if field.search {
         Purpose::Search
     } else {
@@ -2128,6 +2129,20 @@ impl Stage {
 mod tests {
     use super::*;
     use witty_client::host;
+
+    #[test]
+    fn a_field_for_an_address_or_a_code_has_the_letters() {
+        let field = |label: &str| witty_shell::hosted::Field {
+            id: witty_scene::NodeId::of("field"),
+            label: label.into(),
+            value: String::new(),
+            search: false,
+            plain: true,
+        };
+        assert_eq!(purpose(&field("Address, code or invite link")), Purpose::Address);
+        assert_eq!(purpose(&field("Pairing code")), Purpose::Code);
+        assert_eq!(purpose(&field("Password")), Purpose::Password);
+    }
 
     #[test]
     fn nothing_on_the_panel_is_small_to_read_or_to_press() {
