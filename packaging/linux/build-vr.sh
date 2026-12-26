@@ -7,8 +7,10 @@ set -euo pipefail
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
-FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" | tail -n 1)
+# FFmpeg writes the folder it was built from into itself: not one under the home folder.
+FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-/var/tmp/witty-build/ffmpeg}" | tail -n 1)
 export FFMPEG_DIR
+. packaging/private-paths.sh
 cargo build --release -p witty-xr --features built-in-loader
 built=${CARGO_TARGET_DIR:-target}/release
 . "$built/witty-version.env"
@@ -22,6 +24,7 @@ mkdir -p "$dist"
 cp "$built/witty-media-vr" "$dist/"
 bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" "$dist/witty-media-vr"
 cp LICENSE NOTICE "$dist/"
+no_private_paths "$dist"
 
 cat >"$dist/witty-media-vr.sh" <<'LAUNCH'
 #!/bin/sh
