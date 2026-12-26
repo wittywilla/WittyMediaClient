@@ -20,7 +20,7 @@ use crate::screens::{
 use crate::settings_screens::{self, Show};
 
 /// A size: its name, the window, pixels per point, and whether it is a television.
-const SIZES: [(&str, (f32, f32), f32, bool); 9] = [
+const SIZES: [(&str, (f32, f32), f32, bool); 12] = [
     ("phone", (393.0, 852.0), 2.0, false),
     ("tablet", (820.0, 1180.0), 1.0, false),
     ("desktop", (1440.0, 900.0), 1.0, false),
@@ -31,7 +31,23 @@ const SIZES: [(&str, (f32, f32), f32, bool); 9] = [
     // A headset's panel, and as narrow as it is under the player. Drawn only when asked for by name.
     ("headset", (947.0, 677.0), 2.0, false),
     ("headset-player", (710.0, 677.0), 2.0, false),
+    // The smallest phone, and a phone and a tablet on their side. Also drawn only when asked for by name.
+    ("phone-small", (375.0, 667.0), 2.0, false),
+    ("phone-side", (852.0, 393.0), 2.0, false),
+    ("tablet-side", (1180.0, 820.0), 1.0, false),
 ];
+
+/// What the system keeps for itself at the edges of a phone and a tablet: the clock, the camera and the home indicator.
+fn kept(size: &str) -> Insets {
+    let (top, side, bottom) = match size {
+        "phone" => (59.0, 0.0, 34.0),
+        "phone-small" => (20.0, 0.0, 0.0),
+        "phone-side" => (0.0, 59.0, 21.0),
+        "tablet" | "tablet-side" => (24.0, 0.0, 20.0),
+        _ => (0.0, 0.0, 0.0),
+    };
+    Insets { top, right: side, bottom, left: side }
+}
 
 fn listed(variable: &str) -> Option<Vec<String>> {
     let said = std::env::var(variable).ok().filter(|said| !said.is_empty())?;
@@ -1414,14 +1430,14 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
         let theme = witty_page::app_theme(&names);
         for (size, window, scale, tv) in SIZES.iter().filter(|size| wanted(sizes.as_ref(), size.0)) {
             let headset = size.starts_with("headset");
-            if headset && sizes.is_none() {
+            if sizes.is_none() && (headset || size.ends_with("-small") || size.ends_with("-side")) {
                 continue;
             }
             crate::host::HEADSET.store(headset, std::sync::atomic::Ordering::Relaxed);
             let viewport = Viewport {
                 size: *window,
                 scale: *scale,
-                insets: Insets::default(),
+                insets: kept(size),
                 tv: *tv,
                 comfort: Comfort::default(),
             };
