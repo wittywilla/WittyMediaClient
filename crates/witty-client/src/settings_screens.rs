@@ -448,6 +448,11 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
             laid.row(at, label, "", Some(*on), hint.as_deref());
             continue;
         }
+        // Buttons under a sentence belong to it, but don't touch it: the ring round one has room.
+        let after_words = at > 0 && matches!(show.items.get(at - 1), Some(Item::Text(..)));
+        if matches!(item, Item::Chips(_)) && after_words {
+            laid.top += size * 0.4;
+        }
         laid.item(at, item);
     }
     let lead_end = laid.marks.first().map_or(laid.scene.nodes.len(), |mark| mark.node);
