@@ -64,6 +64,12 @@ impl Sounds {
         }
     }
 
+    pub fn mute(&mut self, muted: bool) {
+        for player in [&mut self.music, &mut self.effect].into_iter().flatten() {
+            player.mute(muted);
+        }
+    }
+
     pub fn step(&mut self, by: f64) {
         if let Some(player) = &mut self.music {
             player.step(by);

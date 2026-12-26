@@ -139,6 +139,11 @@ impl Show {
         self.on.bdj.is_some()
     }
 
+    /// The clip whose stream is open.
+    pub fn clip(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
     pub fn has_popup(&self) -> bool {
         self.title().is_some() && self.menu().is_some_and(|menu| menu.popup && !menu.buttons.is_empty())
     }
@@ -203,6 +208,10 @@ impl Show {
     /// it's another stream: the same one carries on, and only its place or the highlight changes.
     pub fn take(&mut self, answer: Answer, status: &Status, now: Instant) -> Vec<Order> {
         let mut orders = Vec::new();
+        // An answer that was overtaken: what came after it is on the screen already.
+        if self.begun && answer.presentation.serial < self.on.serial {
+            return orders;
+        }
         let on = answer.presentation;
         let song = |music: &Option<Stream>| music.as_ref().map(|music| music.url.clone());
         // A song goes on while its address is the same, whatever its token.
@@ -272,7 +281,9 @@ impl Show {
             }
         }
         orders.extend(self.held(on.pause));
-        if let Some(media) = on.media.as_ref().filter(|media| !media.is_clip() && media.still_sec >= 0.0) {
+        // A disc's programs keep their own time.
+        let still = on.media.as_ref().filter(|_| on.bdj.is_none());
+        if let Some(media) = still.filter(|media| !media.is_clip() && media.still_sec >= 0.0) {
             self.still = Some(now + seconds(media.still_sec).max(SHORTEST_STILL));
         }
         if on.timer_sec > 0.0 {
