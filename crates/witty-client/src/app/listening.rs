@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use witty_client_api::types::RepeatMode;
+use witty_client_api::types::{QueueSummary, RepeatMode};
 use witty_sound::{BANDS, Parts, Sound};
 
 use super::*;
@@ -13,11 +13,13 @@ use crate::engine::State as Going;
 use crate::api::extras::Beside;
 use crate::api::music::{Claimed, Known};
 use crate::music::karaoke::{self, Levels};
+use crate::music::looks::{Backing, Chosen, Layout, Looks, Whose};
 use crate::music::lyrics::{self, FURTHEST, Lyrics, Match, NUDGE, Tapping};
 use crate::music::sleep::{self, Sleep};
 use crate::music::sound::{self as tone, Level};
 use crate::music::voice;
-use crate::screens::music::{self as drawn, Behind, Chip, Following, Item, Kind as Look, Listening, Middle, Pressed};
+use crate::screens::music::{self as drawn, Behind, Chip, Following, Item, Kind as Look, Listening, Middle, Pressed, Singer, Tile};
+use crate::prefs::ArtLook;
 use crate::spectrum::Style;
 use crate::system::conditions::{self, Conditions as _};
 
@@ -82,6 +84,8 @@ struct Kept {
     style: Style,
     /// One of the built-in styles was picked: only then does it move behind the cover.
     own: bool,
+    /// Where things stand and what is behind them; the cover's look of every song is in the app's preferences.
+    looks: Looks,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -94,11 +98,15 @@ struct Levelled {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Panel {
     Queue,
+    /// What can be done with an entry of the queue.
+    Entry(usize),
+    /// The queues of this person's other devices.
+    Elsewhere,
     Sleep,
     Speed,
     Sound,
     Equalizer,
-    Backdrop,
+    Look,
     Chapters,
     More,
     Mix,
@@ -139,9 +147,27 @@ enum Do {
     Knob(Knob),
     Field(usize),
     Entry(usize),
+    /// An entry of the queue goes so many places, or right after the one that plays, or away.
+    Move(usize, i32),
+    Next(usize),
+    Remove(usize),
+    /// The queue of another device goes on here.
+    Take(String),
+    Whose(Whose),
+    Art(ArtLook),
+    Layout(Layout),
+    Backing(Backing),
+    Reflection,
+    /// Another look, whichever, or the one it came with.
+    Surprise,
+    Plainly,
+    /// The song or the album has no look of its own any more.
+    NoOwn(Whose),
+    Mute,
+    /// Back to the page, with the player as a round button in its corner.
+    Small,
+    Stop,
     Seek(f64),
-    Shuffle,
-    Repeat,
     ClearComing,
     StopAll,
     MakeList(bool),
@@ -165,8 +191,7 @@ enum Do {
     /// Moving artwork on or off.
     Moving,
     Way(usize),
-    Sing,
-    Guide,
+    Singer(Singer),
     MixReset,
     VoicePreset(usize),
     Like,
@@ -297,6 +322,10 @@ pub(super) struct State {
     ahead: Option<Ahead>,
     heard: Option<Heard>,
     lists: Reply<Vec<(String, String)>>,
+    /// What the other devices play: their ids, their names and the title.
+    elsewhere: Reply<Vec<(String, String, String)>>,
+    /// Whose look the look panel changes.
+    whose: Whose,
     said: Option<(String, Instant)>,
     look: Option<Instant>,
     slide: Option<Slide>,
@@ -322,6 +351,7 @@ pub(super) enum Arrived {
     Claimed(Result<Claimed, String>),
     Again { item: String, at: f64, named: Named, result: Result<Box<Playback>, String> },
     Lists(Result<Vec<(String, String)>, String>),
+    Elsewhere(Result<Vec<(String, String, String)>, String>),
     Liked(String, bool, Result<(), String>),
     /// An album's songs, all liked or all no longer.
     LikedAll(Vec<String>, bool, Result<(), String>),
@@ -390,6 +420,8 @@ impl State {
             ahead: None,
             heard: None,
             lists: Reply::No,
+            elsewhere: Reply::No,
+            whose: Whose::Every,
             said: None,
             look: None,
             place: None,
@@ -620,12 +652,15 @@ impl Client {
 
     /// What the bar over a page has on a wide window, for music that plays from the queue.
     pub(super) fn hear_bar_extras(&self) -> Option<screens::BarExtras> {
-        let film = self.film.as_ref().filter(|film| film.audio_only && !self.listening.spoken())?;
+        let film = self.film.as_ref().filter(|film| film.audio_only)?;
         let queue = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item))?;
         let known = self.listening.about.known.as_ref().filter(|_| self.listening.about.item == film.item);
         let clock = screens::clock(film.status.position);
         let all = film.status.duration.or(film.duration);
+        let lyrics = matches!(&self.listening.about.lyrics, Reply::Here(lyrics) if !lyrics.lines.is_empty() || !lyrics.plain.is_empty());
         Some(screens::BarExtras {
+            song: !self.listening.spoken(),
+            lyrics: lyrics && !self.listening.spoken(),
             shuffle: queue.shuffle,
             repeat: queue::repeat_words(queue.repeat),
             liked: known.map(|known| known.liked),
@@ -1189,6 +1224,7 @@ impl Client {
                 self.hear_clip_fetch();
             }
             Arrived::Lists(result) => self.listening.lists = answered(result),
+            Arrived::Elsewhere(result) => self.listening.elsewhere = answered(result),
             Arrived::Liked(item, liked, result) => {
                 let bad = result.is_err();
                 if let Some(known) = self.listening.about.known.as_mut().filter(|_| bad && item == now) {
@@ -1421,7 +1457,7 @@ impl Client {
     /// How far the record is out of its sleeve now. It comes out when a song starts or the sleeve is first shown, and
     /// goes back in when playback stops; while it moves, the next picture is asked for.
     fn hear_slide(&mut self, viewport: &Viewport) -> f32 {
-        let sleeve = self.listening.face == Face::Cover && self.prefs.art.unwrap_or_default() == crate::prefs::ArtLook::Sleeve;
+        let sleeve = self.listening.face == Face::Cover && self.hear_look().0 == ArtLook::Sleeve;
         let Some(film) = self.film.as_ref().filter(|_| sleeve) else {
             self.listening.slide = None;
             return 0.0;
@@ -1455,7 +1491,7 @@ impl Client {
         let state = &self.listening;
         state.face == Face::Cover
             && state.panels.is_empty()
-            && screens::sleeve::turns(self.prefs.art.unwrap_or_default())
+            && screens::sleeve::turns(self.hear_look().0)
             && self.viewport.as_ref().is_some_and(|viewport| !viewport.comfort.reduce_motion)
     }
 
@@ -1533,7 +1569,28 @@ impl Client {
             self.listening.panels.push(panel);
         }
         match panel {
-            Panel::Backdrop => self.hear_conditions(),
+            Panel::Look => {
+                self.hear_conditions();
+                // It opens at the closest look there is.
+                let looks = &self.listening.kept.looks;
+                self.listening.whose = [Whose::Song, Whose::Album]
+                    .into_iter()
+                    .find(|whose| looks.of(&self.hear_whose(*whose)).is_some())
+                    .unwrap_or_default();
+            }
+            Panel::Elsewhere => {
+                if let Some(api) = self.api.clone() {
+                    self.listening.elsewhere = Reply::Asked;
+                    self.work.start(move || {
+                        let named = |queue: QueueSummary| {
+                            let title = queue.current.map(|current| current.title).unwrap_or_default();
+                            (queue.session_id, queue.device_name, title)
+                        };
+                        let queues = api.queues().map(|all| all.into_iter().map(named).collect());
+                        Done::Listening(Box::new(Arrived::Elsewhere(queues)))
+                    });
+                }
+            }
             Panel::Playlists => {
                 if let Some(api) = self.api.clone() {
                     self.listening.lists = Reply::Asked;
@@ -1722,6 +1779,12 @@ impl Client {
                 ask.refresh();
                 return true;
             }
+            Action::App(screens::BAR_LYRICS) => {
+                self.act(Action::App(screens::BAR_OPEN), ask);
+                self.hear_face(Face::Lyrics, ask);
+                ask.refresh();
+                return true;
+            }
             Action::App(name @ (screens::BAR_QUEUE | screens::BAR_MORE)) => {
                 let panel = if *name == screens::BAR_QUEUE { Panel::Queue } else { Panel::More };
                 self.act(Action::App(screens::BAR_OPEN), ask);
@@ -1744,19 +1807,32 @@ impl Client {
             drawn::COLLAPSE => drop(self.back()),
             drawn::FULL => drop(self.player_command(Command::Fullscreen, ask)),
             drawn::FACE_ART => self.hear_face(Face::Cover, ask),
-            drawn::FACE_LYRICS => self.hear_face(Face::Lyrics, ask),
-            drawn::FACE_KARAOKE => self.hear_face(Face::Karaoke, ask),
+            // Pressed again, each gives the cover back.
+            drawn::FACE_LYRICS | drawn::FACE_KARAOKE => {
+                let face = if *name == drawn::FACE_LYRICS { Face::Lyrics } else { Face::Karaoke };
+                self.hear_face(if self.listening.face == face { Face::Cover } else { face }, ask);
+            }
+            drawn::VISUAL => {
+                let on = self.listening.kept.backdrop == Backdrop::Visualizer && self.hear_moves();
+                self.hear_do(Do::Behind(if on { Backdrop::Cover } else { Backdrop::Visualizer }), ask);
+            }
+            drawn::SOONER => self.hear_nudge(-1, ask),
+            drawn::ON_TIME => self.hear_nudge(0, ask),
+            drawn::LATER => self.hear_nudge(1, ask),
+            drawn::SINGER_OFF => self.hear_do(Do::Singer(Singer::Off), ask),
+            drawn::SINGER_GUIDE => self.hear_do(Do::Singer(Singer::Guide), ask),
+            drawn::SINGER_ON => self.hear_do(Do::Singer(Singer::On), ask),
+            drawn::PANEL_ACT => self.hear_do(Do::ClearComing, ask),
             drawn::LIKE => self.hear_do(Do::Like, ask),
-            drawn::SING => self.hear_do(Do::Sing, ask),
-            drawn::QUEUE => self.hear_open(Panel::Queue),
+            drawn::QUEUE => self.hear_toggle(Panel::Queue),
             drawn::EXTRAS => self.hear_open(Panel::Extras),
             drawn::SLEEP => self.hear_open(Panel::Sleep),
             drawn::SPEED => self.hear_open(Panel::Speed),
             drawn::SOUND => self.hear_open(Panel::Sound),
             screens::HUSH => drop(self.player_command(Command::Mute, ask)),
-            drawn::BACKDROP => self.hear_open(Panel::Backdrop),
+            drawn::LOOK => self.hear_toggle(Panel::Look),
             drawn::CHAPTERS => self.hear_open(Panel::Chapters),
-            drawn::MORE => self.hear_open(Panel::More),
+            drawn::MORE => self.hear_toggle(Panel::More),
             drawn::MIX => self.hear_open(Panel::Mix),
             drawn::CHAPTER_BACK | drawn::CHAPTER_ON => self.hear_chapter(*name == drawn::CHAPTER_ON, ask),
             drawn::PANEL_CLOSE => drop(self.hear_back()),
@@ -1785,16 +1861,12 @@ impl Client {
                         let by = if matches!(pressed, Pressed::Plus(_)) { 1 } else { -1 };
                         match does(at) {
                             Do::Knob(knob) => self.hear_turn(knob, by, ask),
-                            Do::Entry(entry) => {
-                                let button = if by < 0 { EntryButton::Up } else { EntryButton::Down };
-                                self.entry_pressed(button, entry, ask);
-                            }
                             _ => {}
                         }
                     }
-                    Pressed::Drop(at) => {
+                    Pressed::Rest(at) => {
                         if let Do::Entry(entry) = does(at) {
-                            self.entry_pressed(EntryButton::Remove, entry, ask);
+                            self.hear_open(Panel::Entry(entry));
                         }
                     }
                 }
@@ -1926,12 +1998,92 @@ impl Client {
                 _ => {}
             },
             Do::Entry(at) => self.entry_pressed(EntryButton::Play, at, ask),
+            Do::Move(at, by) => {
+                state.panels.pop();
+                self.entry_pressed(if by < 0 { EntryButton::Up } else { EntryButton::Down }, at, ask);
+            }
+            Do::Remove(at) => {
+                state.panels.pop();
+                self.entry_pressed(EntryButton::Remove, at, ask);
+            }
+            Do::Next(at) => {
+                state.panels.pop();
+                let Some(queue) = &self.queue else { return };
+                let (Some(entry), Some(now)) = (queue.items.get(at), queue::current_index(queue)) else { return };
+                // Taken out from before the one that plays, it leaves a place there.
+                let index = if at < now { now } else { now + 1 };
+                ask.announce(format!("{} comes next", queue::line(entry)));
+                let entry = entry.entry_id.clone();
+                self.edit_queue(Edit::Move { entry, index }, Then::Nothing);
+            }
+            Do::Take(from) => {
+                state.panels.clear();
+                self.edit_queue(Edit::Take { from }, Then::Play { resume: true });
+            }
+            Do::Whose(whose) => state.whose = whose,
+            Do::Art(art) => {
+                self.hear_dress(Chosen { art: Some(art), ..Chosen::default() }, ask);
+                ask.announce(art.name());
+            }
+            Do::Layout(layout) => {
+                self.hear_dress(Chosen { layout: Some(layout), ..Chosen::default() }, ask);
+                ask.announce(layout.name());
+            }
+            Do::Backing(backing) => {
+                self.hear_dress(Chosen { backing: Some(backing), ..Chosen::default() }, ask);
+                self.hear_do(Do::Behind(Backdrop::Cover), ask);
+                ask.announce(backing.name());
+            }
+            Do::Reflection => {
+                let reflection = Some(!self.hear_look().3);
+                self.hear_dress(Chosen { reflection, ..Chosen::default() }, ask);
+            }
+            Do::Surprise => {
+                let (art, layout, backing, _) = self.hear_look();
+                // Never what is there already.
+                let by = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |all| all.subsec_nanos() as usize / 1000);
+                fn other<T: Copy + PartialEq>(all: &[T], now: T, by: usize) -> Option<T> {
+                    let rest: Vec<T> = all.iter().copied().filter(|one| *one != now).collect();
+                    rest.get(by % rest.len().max(1)).copied()
+                }
+                self.hear_dress(Chosen {
+                    art: other(&ArtLook::ALL, art, by),
+                    layout: other(&Layout::ALL, layout, by / 11),
+                    backing: other(&Backing::ALL, backing, by / 53),
+                    reflection: None,
+                }, ask);
+                let now = self.hear_look();
+                ask.announce(format!("{}, {}, {}", now.0.name(), now.1.name(), now.2.name()));
+            }
+            Do::Plainly => {
+                self.hear_dress(Chosen {
+                    art: Some(ArtLook::default()),
+                    layout: Some(Layout::default()),
+                    backing: Some(Backing::default()),
+                    reflection: Some(true),
+                }, ask);
+                ask.announce("Reset to default");
+            }
+            Do::NoOwn(whose) => {
+                let id = self.hear_whose(whose);
+                self.listening.kept.looks.set(&id, None);
+                self.listening.whose = Whose::Every;
+                self.hear_keep();
+            }
+            Do::Mute => drop(self.player_command(Command::Mute, ask)),
+            Do::Small => {
+                state.panels.clear();
+                self.back();
+                self.act(Action::App(screens::BAR_COLLAPSE), ask);
+            }
+            Do::Stop => {
+                state.panels.clear();
+                self.act(Action::App(BAR_STOP), ask);
+            }
             Do::Seek(to) => {
                 self.seek_seconds(to);
                 self.listening.panels.clear();
             }
-            Do::Shuffle => self.act(Action::App(SHUFFLE), ask),
-            Do::Repeat => self.act(Action::App(REPEAT), ask),
             Do::ClearComing => {
                 if let Some(queue) = &self.queue
                     && let Some(at) = queue::current_index(queue)
@@ -2061,20 +2213,27 @@ impl Client {
                     });
                 }
             }
-            Do::Sing => {
-                state.levels.sing = !state.levels.sing;
+            Do::Singer(singer) => {
+                // With separate parts the voice has a level of its own; without them this device takes it out of the sound.
                 if matches!(state.about.karaoke, Reply::Here(ref status) if status.is_ready()) {
-                    if !state.levels.sing && state.levels.voice < 0.05 {
-                        state.levels.voice = 1.0;
+                    state.levels.sing = singer == Singer::Off;
+                    match singer {
+                        Singer::Off => {}
+                        Singer::Guide => state.levels.voice = karaoke::GUIDE,
+                        Singer::On => state.levels.voice = 1.0,
                     }
                 } else {
-                    state.about.cut = if state.about.cut > 0.0 { 0.0 } else { 1.0 };
+                    state.about.cut = match singer {
+                        Singer::Off => 1.0,
+                        Singer::Guide => 1.0 - karaoke::GUIDE,
+                        Singer::On => 0.0,
+                    };
                 }
-                ask.announce(if state.levels.sing { "You sing" } else { "With the singer" });
-                self.hear_apply();
-            }
-            Do::Guide => {
-                state.levels.toggle_guide();
+                ask.announce(match singer {
+                    Singer::Off => "Voice off: you sing",
+                    Singer::Guide => "Voice quiet, as a guide",
+                    Singer::On => "Voice on",
+                });
                 self.hear_settled();
             }
             Do::MixReset => {
@@ -2194,6 +2353,65 @@ impl Client {
         }
     }
 
+    /// What plays looks like this: its cover, where things stand, what is behind them, and whether it is reflected.
+    fn hear_look(&self) -> (ArtLook, Layout, Backing, bool) {
+        let about = &self.listening.about;
+        let album = about.known.as_ref().and_then(|known| known.album.as_ref()).map(|(id, _)| id.as_str());
+        let seen = self.listening.kept.looks.seen(&about.item, album);
+        (
+            seen.art.or(self.prefs.art).unwrap_or_default(),
+            seen.layout.unwrap_or_default(),
+            seen.backing.unwrap_or_default(),
+            seen.reflection.unwrap_or(true),
+        )
+    }
+
+    /// The id a look of this song's or this album's own is kept by; nothing for every song's.
+    fn hear_whose(&self, whose: Whose) -> String {
+        let about = &self.listening.about;
+        match whose {
+            Whose::Every => String::new(),
+            Whose::Song => about.item.clone(),
+            Whose::Album => {
+                let album = about.known.as_ref().and_then(|known| known.album.as_ref());
+                album.map(|(id, _)| id.clone()).unwrap_or_default()
+            }
+        }
+    }
+
+    /// Changes what was chosen of the look, for every song or for those that the look panel is at.
+    fn hear_dress(&mut self, change: Chosen, ask: &mut Ask) {
+        let id = self.hear_whose(self.listening.whose);
+        let looks = &mut self.listening.kept.looks;
+        if id.is_empty() {
+            looks.every = Chosen { art: None, ..change }.over(looks.every);
+            if let Some(art) = change.art {
+                // One choice for the player and the settings.
+                self.keep_prefs(crate::prefs::Prefs { art: Some(art), ..self.prefs.clone() }, ask);
+            }
+        } else {
+            let own = change.over(looks.of(&id).unwrap_or_default());
+            looks.set(&id, Some(own));
+        }
+        self.hear_keep();
+        self.listening.look = Some(Instant::now());
+    }
+
+    /// Whether something that moves is what stands behind the player now.
+    fn hear_moves(&self) -> bool {
+        self.show.is_some() || self.listening.kept.own
+    }
+
+    /// Opens a panel from its own button, or puts it away when it is the one that is open.
+    fn hear_toggle(&mut self, panel: Panel) {
+        if self.listening.panels.first() == Some(&panel) {
+            self.listening.panels.clear();
+        } else {
+            self.listening.panels.clear();
+            self.hear_open(panel);
+        }
+    }
+
     /// A sound setting was changed: it is heard and kept. What was to follow is made ready again with it.
     fn hear_settled(&mut self) {
         self.hear_apply();
@@ -2295,9 +2513,28 @@ impl Client {
                 }
                 "Equalizer"
             }
-            Panel::Backdrop => {
-                self.hear_backdrop_lines(out);
-                "Behind the player"
+            Panel::Look => {
+                self.hear_look_lines(out);
+                "Look"
+            }
+            Panel::Entry(at) => {
+                self.hear_entry_lines(at, out);
+                "Queue"
+            }
+            Panel::Elsewhere => {
+                match &state.elsewhere {
+                    Reply::Here(all) if all.is_empty() => {
+                        add(out, Look::Words, "No other device has a queue.", Do::Nothing);
+                    }
+                    Reply::Here(all) => {
+                        for (id, device, title) in all {
+                            with(out, Look::Button, device.clone(), title.clone(), Do::Take(id.clone()));
+                        }
+                    }
+                    Reply::Failed(why) => add(out, Look::Words, why.clone(), Do::Nothing),
+                    _ => add(out, Look::Words, "Loading…", Do::Nothing),
+                }
+                "Carry on from another device"
             }
             Panel::Chapters => {
                 let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
@@ -2444,38 +2681,137 @@ impl Client {
             return;
         };
         let now = queue::current_index(queue).unwrap_or(0);
-        let coming = queue.items.len().saturating_sub(now + 1);
-        let mut words = if coming == 0 { "Nothing comes after this one".to_owned() } else { format!("{coming} to come") };
-        // How long it all still takes, where every length is known.
-        let here = self.film.as_ref().and_then(|film| {
-            let all = film.status.duration.or(film.duration)?;
-            Some((all - film.status.position).max(0.0))
-        });
-        if let Some(left) = here.and_then(|here| queue::left(queue, here)) {
-            words = format!("{words}, {} left", crate::music::spoken(left));
-        }
-        add(out, Look::Words, words, Do::Nothing);
         if let Some(note) = &self.queue_note {
             add(out, Look::Words, note.clone(), Do::Nothing);
         }
-        add(out, Look::Switch(queue.shuffle), "Shuffle", Do::Shuffle);
-        let repeat = match queue.repeat {
-            RepeatMode::All => "The whole queue",
-            RepeatMode::One => "This one",
-            _ => "Off",
-        };
-        with(out, Look::Button, "Repeat", repeat, Do::Repeat);
-        for (at, entry) in queue.items.iter().enumerate() {
-            let look = Look::Entry { now: at == now, up: at > 0, down: at + 1 < queue.items.len() };
-            let mut line = Item::new(look, entry.title.clone());
+        let entry = |out: &mut Lines, at: usize| {
+            let Some(entry) = queue.items.get(at) else { return };
+            let mut line = Item::new(Look::Entry { now: at == now }, entry.title.clone());
             line.detail = entry.subtitle.clone().filter(|sub| !sub.is_empty());
+            line.long = (entry.runtime_ms > 0).then(|| screens::clock(entry.runtime_ms as f64 / 1000.0));
+            line.picture = entry.picture.as_deref().and_then(|id| self.api.as_ref()?.picture_url(id));
             out.push((line, Do::Entry(at)));
+        };
+        add(out, Look::Heading, "Now playing", Do::Nothing);
+        entry(out, now);
+        let coming = queue.items.len().saturating_sub(now + 1);
+        if coming == 0 {
+            add(out, Look::Words, "Nothing comes after this one.", Do::Nothing);
+        } else {
+            let mut words = format!("{coming} to come");
+            if let Some(long) = queue::left(queue, 0.0) {
+                words = format!("{words} · {}", screens::clock(long));
+            }
+            with(out, Look::Heading, "Next up", words, Do::Nothing);
+            for at in now + 1..queue.items.len() {
+                entry(out, at);
+            }
         }
-        if coming > 0 {
-            add(out, Look::Button, "Clear what's to come", Do::ClearComing);
+        if now > 0 {
+            let words = if now == 1 { "1 song".to_owned() } else { format!("{now} songs") };
+            with(out, Look::Heading, "Earlier in the queue", words, Do::Nothing);
+            for at in 0..now {
+                entry(out, at);
+            }
         }
+        add(out, Look::Button, "Carry on from another device", Do::Open(Panel::Elsewhere));
         add(out, Look::Button, "Save the queue as a playlist", Do::Open(Panel::SaveQueue));
         add(out, Look::Button, "Stop and clear the queue", Do::StopAll);
+    }
+
+    /// What can be done with one entry of the queue.
+    fn hear_entry_lines(&self, at: usize, out: &mut Lines) {
+        let Some((queue, entry)) = self.queue.as_ref().and_then(|queue| Some((queue, queue.items.get(at)?))) else {
+            return add(out, Look::Words, "It is not in the queue any more.", Do::Nothing);
+        };
+        with(out, Look::Heading, entry.title.clone(), entry.subtitle.clone().unwrap_or_default(), Do::Nothing);
+        let now = queue::current_index(queue);
+        if now.is_some_and(|now| at != now && at != now + 1) {
+            add(out, Look::Button, "Play next", Do::Next(at));
+        }
+        if at > 0 {
+            add(out, Look::Button, "Move up", Do::Move(at, -1));
+        }
+        if at + 1 < queue.items.len() {
+            add(out, Look::Button, "Move down", Do::Move(at, 1));
+        }
+        add(out, Look::Button, "Remove from the queue", Do::Remove(at));
+    }
+
+    /// The cover, the layout and what is behind them, each as small pictures to choose from.
+    fn hear_look_lines(&self, out: &mut Lines) {
+        let state = &self.listening;
+        let about = &state.about;
+        let whose = state.whose;
+        let looks = &state.kept.looks;
+        let album = self.hear_whose(Whose::Album);
+        if !about.item.is_empty() {
+            add(out, Look::Part(Some(whose == Whose::Every)), "Every song", Do::Whose(Whose::Every));
+            if !album.is_empty() {
+                add(out, Look::Part(Some(whose == Whose::Album)), "This album", Do::Whose(Whose::Album));
+            }
+            add(out, Look::Part(Some(whose == Whose::Song)), "This song", Do::Whose(Whose::Song));
+            // A closer look than the one that is changed hides what is changed.
+            let hides = if whose != Whose::Song && looks.of(&about.item).is_some() {
+                Some((Whose::Song, "This song has a look of its own."))
+            } else if whose == Whose::Every && looks.of(&album).is_some() {
+                Some((Whose::Album, "This album has a look of its own."))
+            } else {
+                None
+            };
+            if let Some((closer, words)) = hides {
+                add(out, Look::Words, words, Do::Nothing);
+                add(out, Look::Button, "Remove it", Do::NoOwn(closer));
+            }
+        }
+        add(out, Look::Part(None), "Surprise me", Do::Surprise);
+        add(out, Look::Part(None), "Reset to default", Do::Plainly);
+
+        let (art, layout, backing, reflection) = self.hear_look();
+        let cover = self.hear_cover();
+        let tile = |out: &mut Lines, tile: Tile, on: bool, name: &str, does: Do| {
+            let mut item = Item::new(Look::Tile(on), name);
+            (item.tile, item.picture) = (Some(tile), cover.clone());
+            out.push((item, does));
+        };
+        add(out, Look::Heading, "Cover", Do::Nothing);
+        for one in ArtLook::ALL {
+            tile(out, Tile::Art(one), art == one, one.name(), Do::Art(one));
+        }
+        add(out, Look::Switch(reflection), "Reflection", Do::Reflection);
+        add(out, Look::Heading, "Layout", Do::Nothing);
+        for one in Layout::ALL {
+            tile(out, Tile::Layout(one), layout == one, one.name(), Do::Layout(one));
+        }
+        add(out, Look::Heading, "Background", Do::Nothing);
+        let moves = state.kept.backdrop == Backdrop::Visualizer && self.hear_moves();
+        for one in Backing::ALL {
+            tile(out, Tile::Backing(one), !moves && backing == one, one.name(), Do::Backing(one));
+        }
+        if self.pack.is_none() {
+            for style in Style::ALL {
+                let on = moves && state.kept.style == style;
+                tile(out, Tile::Moving, on, style.words(), Do::Own(style));
+            }
+        } else {
+            tile(out, Tile::Moving, moves, "Visualizer", Do::Behind(Backdrop::Visualizer));
+            if moves {
+                add(out, Look::Button, "Show only the visualizer", Do::Alone);
+            }
+        }
+        match self.hear_clip_not() {
+            Some(why) => add(out, Look::Words, format!("Moving artwork. {why}."), Do::Nothing),
+            None => add(out, Look::Switch(!state.kept.still), "Moving artwork, where a song has it", Do::Moving),
+        }
+        if whose != Whose::Every && looks.of(&self.hear_whose(whose)).is_some() {
+            add(out, Look::Button, "Use the look of every song", Do::NoOwn(whose));
+        }
+    }
+
+    /// The address of the cover of what plays.
+    fn hear_cover(&self) -> Option<String> {
+        let known = self.listening.about.known.as_ref().and_then(|known| known.cover.clone());
+        known.or_else(|| self.api.as_ref()?.picture_url(self.film.as_ref()?.picture.as_deref()?))
     }
 
     fn hear_sound_lines(&self, out: &mut Lines) {
@@ -2502,30 +2838,31 @@ impl Client {
         add(out, Look::Switch(sound.crossfade_albums), "Also within an album", Do::FadeAlbums);
     }
 
-    fn hear_backdrop_lines(&self, out: &mut Lines) {
-        let now = self.listening.kept.backdrop;
-        add(out, Look::Choice(now == Backdrop::Cover), "Album art", Do::Behind(Backdrop::Cover));
-        match self.hear_clip_not() {
-            Some(why) => with(out, Look::Words, format!("Moving artwork. {why}."), "", Do::Nothing),
-            None => add(out, Look::Switch(!self.listening.kept.still), "Moving artwork, where a song has it", Do::Moving),
-        }
-        if self.pack.is_none() {
-            for style in Style::ALL {
-                let on = now == Backdrop::Visualizer && self.listening.kept.style == style;
-                add(out, Look::Choice(on), style.words(), Do::Own(style));
-            }
-            return;
-        }
-        add(out, Look::Choice(now == Backdrop::Visualizer), "Visualizer", Do::Behind(Backdrop::Visualizer));
-        if now == Backdrop::Visualizer {
-            add(out, Look::Button, "Show only the visualizer", Do::Alone);
-        }
-    }
-
     fn hear_more_lines(&self, out: &mut Lines) {
         let known = self.listening.about.known.as_ref();
         let spoken = self.listening.spoken();
         add(out, Look::Button, "Start over", Do::Seek(0.0));
+        if self.hear_chapters().len() > 1 {
+            add(out, Look::Button, "Chapters", Do::Open(Panel::Chapters));
+        }
+        let film = self.film.as_ref();
+        let speed = film.map_or(1.0, |film| film.speed);
+        let sleep = film.filter(|_| self.listening.sleep != Sleep::Off).map_or("Off".to_owned(), |film| {
+            let left = self.listening.sleep.left(film.status.position, film.status.duration.or(film.duration), speed);
+            self.listening.sleep.words(left, spoken)
+        });
+        with(out, Look::Button, "Sleep timer", sleep, Do::Open(Panel::Sleep));
+        with(out, Look::Button, "Speed", screens::speed_words(speed), Do::Open(Panel::Speed));
+        add(out, Look::Button, "Sound settings", Do::Open(Panel::Sound));
+        add(out, Look::Switch(film.is_some_and(|film| film.hushed)), "Mute", Do::Mute);
+        if !spoken {
+            with(out, Look::Button, "Look", self.hear_look().0.name(), Do::Open(Panel::Look));
+        }
+        let files = self.listening.about.beside.len();
+        if files > 0 {
+            let words = if files == 1 { "1 file".to_owned() } else { format!("{files} files") };
+            with(out, Look::Button, "Read", words, Do::Open(Panel::Extras));
+        }
         if let Some(known) = known {
             let to = |id: &str| Do::Go(format!("/item/{id}"));
             if let Some((id, name)) = &known.album {
@@ -2569,6 +2906,8 @@ impl Client {
             }
         }
         add(out, Look::Button, "Full screen", Do::Fullscreen);
+        add(out, Look::Button, "Make the player small", Do::Small);
+        add(out, Look::Button, "Stop and close the player", Do::Stop);
     }
 
     fn hear_mix_lines(&self, out: &mut Lines) {
@@ -2590,8 +2929,6 @@ impl Client {
             }
         }
         if ready && !broken {
-            add(out, Look::Switch(levels.sing), "Sing: the voice is off", Do::Sing);
-            add(out, Look::Switch(levels.guided()), "Keep the singer quietly, as a guide", Do::Guide);
             let voice = if levels.sing { 0.0 } else { levels.voice };
             for (label, value, knob) in [
                 ("Voice", voice, Knob::Voice),
@@ -2616,6 +2953,8 @@ impl Client {
             self.hear_offset_line(out, lyrics);
         }
         add(out, Look::Button, "Reset every level", Do::MixReset);
+        add(out, Look::Button, "Lyrics", Do::Open(Panel::Words));
+        with(out, Look::Button, "Look", self.hear_look().2.name(), Do::Open(Panel::Look));
     }
 
     fn hear_offset_line(&self, out: &mut Lines, lyrics: &Lyrics) {
@@ -2692,30 +3031,22 @@ impl Client {
     fn hear_chips(&self, viewport: &Viewport) -> Vec<Chip> {
         let state = &self.listening;
         let spoken = state.spoken();
-        let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on, count: None };
+        let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on };
         let mut chips = Vec::new();
         if self.film.as_ref().and_then(|film| film.view.trouble.as_ref()).is_some_and(|trouble| !trouble.trying) {
             chips.push(chip(screens::TRY_AGAIN, "Try again", None));
         }
+        let open = |panel| state.panels.first() == Some(&panel);
         if !spoken {
-            chips.push(chip(drawn::FACE_ART, "Cover", Some(state.face == Face::Cover)));
             chips.push(chip(drawn::FACE_LYRICS, "Lyrics", Some(state.face == Face::Lyrics)));
             chips.push(chip(drawn::FACE_KARAOKE, "Karaoke", Some(state.face == Face::Karaoke)));
+            chips.push(chip(drawn::LOOK, "Look", Some(open(Panel::Look))));
+            let moves = state.kept.backdrop == Backdrop::Visualizer && self.hear_moves();
+            chips.push(chip(drawn::VISUAL, "Visualizer", Some(moves)));
         }
         let timed = matches!(&state.about.lyrics, Reply::Here(lyrics) if lyrics.synced && !lyrics.lines.is_empty());
         if state.face == Face::Lyrics && timed {
             chips.push(chip(drawn::READ, "Whole text", Some(state.kept.read)));
-        }
-        if state.face == Face::Karaoke {
-            if timed {
-                chips.push(chip(drawn::LINE_BACK, "Previous line", None));
-                chips.push(chip(drawn::LINE_ON, "Next line", None));
-            }
-            let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
-            let on = if ready { state.levels.sing } else { state.about.cut > 0.0 };
-            let spoken = Some("Sing: take the singer out, or put them back".to_owned());
-            chips.push(Chip { name: drawn::SING, words: "Sing".into(), spoken, on: Some(on), count: None });
-            chips.push(chip(drawn::MIX, "Mix", None));
         }
         if let Some(known) = state.about.known.as_ref().filter(|_| !spoken) {
             let (words, said) =
@@ -2725,42 +3056,34 @@ impl Client {
                 words: words.into(),
                 spoken: Some(said.into()),
                 on: Some(known.liked),
-                count: None,
             });
         }
-        let files = state.about.beside.len();
-        if !spoken && files > 0 {
-            let said = if files == 1 { "Read: 1 file".to_owned() } else { format!("Read: {files} files") };
-            chips.push(Chip { name: drawn::EXTRAS, words: "Read".into(), spoken: Some(said), on: None, count: Some(files) });
-        }
-        if self.hear_chapters().len() > 1 {
-            if spoken {
+        if spoken {
+            if self.hear_chapters().len() > 1 {
                 chips.push(chip(drawn::CHAPTER_BACK, "Chapter back", None));
                 chips.push(chip(drawn::CHAPTER_ON, "Next chapter", None));
+                chips.push(chip(drawn::CHAPTERS, "Chapters", None));
             }
-            chips.push(chip(drawn::CHAPTERS, "Chapters", None));
+            let film = self.film.as_ref();
+            let speed = film.map_or(1.0, |film| film.speed);
+            let sleep = match (state.sleep, film) {
+                (Sleep::Off, _) | (_, None) => "Sleep".to_owned(),
+                (sleep, Some(film)) => {
+                    let left = sleep.left(film.status.position, film.status.duration.or(film.duration), speed);
+                    format!("Sleep: {}", sleep.words(left, spoken))
+                }
+            };
+            chips.push(chip(drawn::SLEEP, &sleep, Some(state.sleep != Sleep::Off)));
+            let words = if (speed - 1.0).abs() < 0.01 { "Speed".to_owned() } else { screens::speed_words(speed) };
+            chips.push(chip(drawn::SPEED, &words, None));
         }
-        chips.push(chip(drawn::QUEUE, "Queue", None));
-        let film = self.film.as_ref();
-        let speed = film.map_or(1.0, |film| film.speed);
-        let sleep = match (state.sleep, film) {
-            (Sleep::Off, _) | (_, None) => "Sleep".to_owned(),
-            (sleep, Some(film)) => {
-                let left = sleep.left(film.status.position, film.status.duration.or(film.duration), speed);
-                format!("Sleep: {}", sleep.words(left, spoken))
-            }
-        };
-        chips.push(chip(drawn::SLEEP, &sleep, Some(state.sleep != Sleep::Off)));
-        let words = if (speed - 1.0).abs() < 0.01 { "Speed".to_owned() } else { screens::speed_words(speed) };
-        chips.push(chip(drawn::SPEED, &words, None));
-        chips.push(chip(drawn::SOUND, "Sound", None));
+        chips.push(chip(drawn::QUEUE, "Queue", Some(open(Panel::Queue))));
         // On a TV and on a small window the system owns how loud it is.
         if !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0 {
             let hushed = self.film.as_ref().is_some_and(|film| film.hushed);
             chips.push(chip(screens::HUSH, "Mute", Some(hushed)));
         }
-        chips.push(chip(drawn::BACKDROP, "Background", None));
-        chips.push(chip(drawn::MORE, "More", None));
+        chips.push(chip(drawn::MORE, "More", Some(open(Panel::More))));
         chips
     }
 
@@ -2809,8 +3132,24 @@ impl Client {
         };
         let position = film.status.position;
         let duration = film.status.duration.or(film.duration);
-        let small = || film.picture.as_deref().and_then(|id| self.api.as_ref()?.picture_url(id));
-        let cover = state.about.known.as_ref().and_then(|known| known.cover.clone()).or_else(small);
+        let cover = self.hear_cover();
+        let (art, layout, backing, reflection) = self.hear_look();
+        let singer = (state.face == Face::Karaoke).then(|| {
+            let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
+            let voice = match ready {
+                true if state.levels.sing => 0.0,
+                true => state.levels.voice,
+                false => 1.0 - state.about.cut,
+            };
+            if voice < 0.05 { Singer::Off } else if voice < 0.6 { Singer::Guide } else { Singer::On }
+        });
+        let offset = match (state.face, &state.about.lyrics) {
+            (Face::Lyrics, Reply::Here(lyrics)) if lyrics.synced && !lyrics.instrumental && !lyrics.lines.is_empty() => {
+                Some(lyrics::offset_words(lyrics.offset_ms))
+            }
+            _ => None,
+        };
+        let loud = !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0;
         let slot = self.show.as_ref().map(|_| visualizer::SLOT.to_owned());
         let behind = match (state.moving.as_ref().is_some_and(|moving| moving.plays), &slot) {
             (true, _) => Behind::Video,
@@ -2859,7 +3198,13 @@ impl Client {
             title: if film.title.is_empty() { "Playing" } else { &film.title },
             line: film.subtitle.as_deref(),
             cover: cover.as_deref(),
-            art: self.prefs.art.unwrap_or_default(),
+            art,
+            layout,
+            backing,
+            reflection,
+            volume: loud.then(|| state.volume() as f32),
+            singer,
+            offset,
             rtl: super::space(viewport, 0).right_to_left,
             turn: hear_turn(viewport, position),
             out,
@@ -2882,6 +3227,9 @@ impl Client {
             panel: panel.map(|panel| drawn::Panel {
                 title: heading,
                 inner: state.panels.len() > 1,
+                act: (panel == Panel::Queue
+                    && queue.is_some_and(|queue| queue::steps(queue).next && queue::current_index(queue).is_some_and(|at| at + 1 < queue.items.len())))
+                .then_some(("Clear", "Clear what's to come")),
                 items: &items,
                 scrolled: state.panel_at,
                 first: (panel == Panel::Tap).then_some(0),

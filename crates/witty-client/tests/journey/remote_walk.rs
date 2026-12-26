@@ -202,7 +202,9 @@ impl Remote {
     /// The arrows bring focus to what these words are of, among what they get to from here.
     fn goes_to(&mut self, label: &str) -> NodeId {
         let all = self.reachable();
-        let found = all.iter().copied().find(|id| self.label(Some(*id)).starts_with(label));
+        // What is called just that comes before what only begins with it.
+        let exact = all.iter().copied().find(|id| self.label(Some(*id)) == label);
+        let found = exact.or_else(|| all.iter().copied().find(|id| self.label(Some(*id)).starts_with(label)));
         let id = found.unwrap_or_else(|| {
             panic!("no {label} among {:?}", all.iter().map(|id| self.label(Some(*id))).collect::<Vec<_>>())
         });

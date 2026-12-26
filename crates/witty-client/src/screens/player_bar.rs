@@ -1,6 +1,6 @@
 //! The video player's controls on a wide window, the same layout as the web's: Back and the title at the top, the
-//! timeline over the full width, and under it one row (time and sound; the transport; Subtitles, Audio, Up next and
-//! More). Every button is round and drawn, and everything else is under More.
+//! timeline over the full width, and under it one row (time and sound; the transport; the pickers with their words, More
+//! and Full screen). A television has the same with round, drawn buttons. Everything else is under More.
 
 use std::borrow::Cow;
 
@@ -22,6 +22,11 @@ pub(super) const MORE: &str = "M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z";
 pub(super) const FULL_ICON: &str = "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z";
 pub(super) const WINDOW_ICON: &str = "M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z";
 pub(super) const MINI_ICON: &str = "M3 5h18v14H3zM5 7v10h14V7zM12 12h6v4h-6z";
+pub(super) const SCENES: &str = "M3 5h2v14H3zM7 5h2v14H7zM11 5h10v14H11z";
+pub(super) const REMOTE: &str = "M15 2H9a3 3 0 0 0-3 3v14a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3zM12 5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0-5zM9.5 13h1.5v1.5H9.5zM13 13h1.5v1.5H13zM9.5 16h1.5v1.5H9.5zM13 16h1.5v1.5H13z";
+pub(super) const DEVICES: &str = "M4 6h18V4H4a2 2 0 0 0-2 2v11H0v3h14v-3H4zM23 8h-6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1zM22 17h-4v-7h4z";
+pub(super) const RETURN: &str = "M12.5 8A9.6 9.6 0 0 0 6 10.6L2 7v9h9l-3.6-3.6a7.5 7.5 0 0 1 12.2 3.6l2.4-0.8A10 10 0 0 0 12.5 8z";
+const PEOPLE: &str = "M16 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM8 13c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zM16 13l-0.9 0.1A4.4 4.4 0 0 1 17 16.5V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z";
 pub(super) const LIST: &str = "M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM16 14v7l5-3.5z";
 
 /// The unit (the web's rem) this layout takes, where it fits: phones and small windows have their own.
@@ -52,7 +57,7 @@ pub(super) struct Control<'a> {
 
 impl<'a> Control<'a> {
     pub(super) fn chip(key: &'static str, icon: Option<&'static str>, words: Option<&str>, spoken: &'a str, u: f32) -> Self {
-        let letters = words.map_or(0.0, |words| words.chars().count() as f32 * u * 0.54);
+        let letters = words.map_or(0.0, |words| set_wide(words, u * 0.875) * 1.12);
         let pictured = if icon.is_some() { u * 1.125 } else { 0.0 };
         let between = if icon.is_some() && words.is_some() { u * 0.25 } else { 0.0 };
         let least = if words.is_some() && icon.is_none() { u * 3.0 } else { u * 2.35 };
@@ -100,6 +105,19 @@ impl<'a> Control<'a> {
             scene.push(&format!("{}/label", self.key), inside, None, Paint::Text { text: words, style });
         }
     }
+}
+
+/// How wide words are in the app's letters, where nothing is there to measure them: closer than by their number alone.
+fn set_wide(words: &str, points: f32) -> f32 {
+    let one = |letter: char| match letter {
+        'i' | 'j' | 'l' | 'I' | '.' | ',' | '\'' | '·' | ':' | ' ' => 0.29,
+        'f' | 't' | 'r' | '(' | ')' | '-' | '/' => 0.39,
+        'm' | 'w' | 'M' | 'W' | '…' | '×' => 0.88,
+        'A'..='Z' => 0.7,
+        letter if letter > '\u{2e80}' => 1.0,
+        _ => 0.61,
+    };
+    words.chars().map(one).sum::<f32>() * points
 }
 
 pub(super) fn row_width(row: &[Control<'_>], gap: f32) -> f32 {
@@ -175,6 +193,9 @@ fn ends(playing: &Playing<'_>) -> Vec<Key> {
     if film && view.audio {
         end.push(Key::icon(playing::OPEN_AUDIO, AUDIO, "Choose the sound track"));
     }
+    if film && view.scenes {
+        end.push(Key::icon(playing::OPEN_SCENES, SCENES, "Chapters"));
+    }
     if playing.steps.is_some() && !view.no_queue {
         end.push(Key::icon(UP_NEXT, LIST, "Up next"));
     }
@@ -196,48 +217,133 @@ fn slides(viewport: &Viewport) -> bool {
     !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0
 }
 
-/// What goes first when the row is too narrow, on a tablet held upright or a small window. All of it is under More too.
-const SPARED: [&str; 3] = [UP_NEXT, playing::OPEN_AUDIO, playing::OPEN_SUBTITLES];
-
-/// Play's and the others' sides: 64 and 48, and more where the text is large.
-fn sides(u: f32) -> (f32, f32) {
-    ((u * 4.0).max(64.0), (u * 3.0).max(48.0))
+/// What the row gives up, one step after the other, when it has no room. What leaves it is under More too.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Spared {
+    Nothing,
+    RemoteWord,
+    Slider,
+    Words,
+    Total,
+    Remote,
+    Chapters,
+    Speed,
+    Quality,
+    Subtitles,
+    Audio,
+    Jumps,
+    Time,
 }
 
-fn wide(keys: &[Key], u: f32, gap: f32) -> f32 {
-    let (main, side) = sides(u);
-    let across = |key: &Key| if key.key == PLAY_PAUSE { main } else { side };
-    keys.iter().map(across).sum::<f32>() + gap * keys.len().saturating_sub(1) as f32
-}
+const SPARED: [Spared; 13] = [
+    Spared::Nothing,
+    Spared::RemoteWord,
+    Spared::Slider,
+    Spared::Words,
+    Spared::Total,
+    Spared::Remote,
+    Spared::Chapters,
+    Spared::Speed,
+    Spared::Quality,
+    Spared::Subtitles,
+    Spared::Audio,
+    Spared::Jumps,
+    Spared::Time,
+];
 
-/// What the row holds, in the room there is: the slider goes first, then the gaps narrow, then pickers.
+/// The row under the timeline, in the room there is.
 struct Row {
+    time: String,
     slider: bool,
-    gap: f32,
-    ends: Vec<Key>,
+    middle: Vec<Control<'static>>,
+    ends: Vec<Control<'static>>,
 }
 
-fn fitted(viewport: &Viewport, playing: &Playing<'_>, u: f32, left: f32, right: f32) -> Row {
-    let (_, side) = sides(u);
-    let time = elapsed(playing).chars().count() as f32 * u * 0.5;
-    let full = if playing.view.can_full { side } else { 0.0 };
-    let mut row = Row { slider: slides(viewport), gap: u, ends: ends(playing) };
-    let mut spared = SPARED.into_iter();
-    loop {
-        let slider = if row.slider { u * 7.0 } else { 0.0 };
-        let used = time + side + slider + wide(&transport(playing), u, row.gap) + wide(&row.ends, u, row.gap);
-        if used + full + row.gap * 2.0 + u * 2.0 <= right - left {
-            return row;
+const GAP: f32 = 0.5;
+const NEXT_EPISODE: &str = "player/next-episode";
+
+impl Row {
+    fn new(viewport: &Viewport, playing: &Playing<'_>, u: f32, gone: Spared) -> Self {
+        let view = &playing.view;
+        let left = |step| gone < step;
+        let time = match (left(Spared::Time), left(Spared::Total)) {
+            (true, true) => elapsed(playing),
+            (true, false) => clock(playing.position),
+            _ => String::new(),
+        };
+        let steps = playing.steps.filter(|_| left(Spared::Jumps));
+        let step = |key, words: String, spoken: String| Control {
+            spoken: spoken.into(),
+            ..Control::chip(key, None, Some(&words), "", u)
+        };
+        let mut middle = Vec::new();
+        if steps.is_some() {
+            middle.push(Control::chip(PREVIOUS, Some(PREV), None, "Previous", u));
         }
-        if row.slider {
-            row.slider = false;
-        } else if row.gap > u * 0.5 {
-            row.gap = u * 0.5;
-        } else if let Some(key) = spared.next() {
-            row.ends.retain(|one| one.key != key);
-        } else {
-            return row;
+        middle.push(step(REWIND, format!("−{}", playing.back), format!("Back {} seconds", playing.back)));
+        let (mark, word) = if playing.paused { (PLAY, "Play") } else { (PAUSE, "Pause") };
+        middle.push(Control { on: true, wide: u * 3.0, ..Control::icon(PLAY_PAUSE, mark, word, u) });
+        middle.push(step(FORWARD, format!("+{}", playing.forward), format!("Forward {} seconds", playing.forward)));
+        if let Some(steps) = steps {
+            middle.push(Control { off: !steps.next, ..Control::chip(NEXT, Some(SKIP_ON), None, "Next", u) });
         }
+        let named = |words| left(Spared::Words).then_some(words);
+        let mut ends = Vec::new();
+        if view.audio && left(Spared::Audio) {
+            ends.push(Control::chip(playing::OPEN_AUDIO, Some(AUDIO), named("Audio"), "Choose the sound track", u));
+        }
+        if view.subtitles && left(Spared::Subtitles) {
+            ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), named("Subtitles"), "Choose subtitles", u));
+        }
+        if view.served && left(Spared::Quality) {
+            let words = if view.quality.is_empty() { "Auto" } else { view.quality };
+            let spoken = format!("Quality: {words}");
+            ends.push(step(playing::OPEN_QUALITY, words.to_owned(), spoken));
+        }
+        if left(Spared::Speed) {
+            let words = format!("{}×", if view.speed > 0.0 { view.speed } else { 1.0 });
+            let spoken = format!("Speed: {words}");
+            ends.push(step(playing::OPEN_SPEED, words, spoken));
+        }
+        if view.scenes && left(Spared::Chapters) {
+            ends.push(Control::chip(playing::OPEN_SCENES, Some(SCENES), named("Chapters"), "Chapters", u));
+        }
+        if view.can_remote && left(Spared::Remote) {
+            let words = Some("WittyRemote").filter(|_| left(Spared::RemoteWord));
+            let on = view.pad.is_some() || view.remote;
+            ends.push(Control { on, ..Control::chip(REMOTE_OPEN, Some(REMOTE), words, "Remote on the screen", u) });
+        }
+        ends.push(Control::chip(player_sheet::OPTIONS, Some(MORE), None, "More: speed, quality, chapters and more", u));
+        if view.can_full {
+            let (mark, spoken) =
+                if view.full { (WINDOW_ICON, "Leave the full screen") } else { (FULL_ICON, "Full screen") };
+            ends.push(Control::icon(playing::FULL, mark, spoken, u));
+        }
+        Self { time, slider: slides(viewport) && left(Spared::Slider), middle, ends }
+    }
+
+    fn time_wide(&self, u: f32) -> f32 {
+        self.time.chars().count() as f32 * u * 0.5
+    }
+
+    /// The time, mute and the slider.
+    fn start_wide(&self, u: f32) -> f32 {
+        let time = if self.time.is_empty() { 0.0 } else { self.time_wide(u) + u * GAP };
+        time + u * 2.5 + if self.slider { u * 7.5 } else { 0.0 }
+    }
+
+    /// The first in which everything has its place, with the transport in the middle while nothing has been given up.
+    fn fitted(viewport: &Viewport, playing: &Playing<'_>, u: f32, room: f32) -> Self {
+        let mut row = Self::new(viewport, playing, u, Spared::Nothing);
+        for gone in SPARED {
+            row = Self::new(viewport, playing, u, gone);
+            let (start, end) = (row.start_wide(u), row_width(&row.ends, u * GAP));
+            let sides = if gone == Spared::Nothing { start.max(end) * 2.0 } else { start + end };
+            if sides + row_width(&row.middle, u * GAP) + u * 2.0 <= room {
+                break;
+            }
+        }
+        row
     }
 }
 
@@ -250,21 +356,23 @@ fn across(viewport: &Viewport, u: f32) -> (f32, f32) {
 
 /// The middle of the row under the timeline.
 fn row_middle(viewport: &Viewport, u: f32) -> f32 {
-    viewport.size.1 - viewport.insets.bottom - u * 0.75 - sides(u).0 / 2.0
+    viewport.size.1 - viewport.insets.bottom - u * 0.75 - u * 1.5
 }
 
-/// Where More stands, over which the quality menu opens.
+/// Where the size chip stands, over which its menu opens; where it had no room, More.
 pub(super) fn quality_chip(viewport: &Viewport, playing: &Playing<'_>) -> Option<Rect> {
     // A television's bar has none: its sizes are a page of the settings.
     if viewport.tv {
         return None;
     }
     let u = unit(viewport, base(viewport))?;
-    let (_, right) = across(viewport, u);
-    let (_, side) = sides(u);
-    let row = fitted(viewport, playing, u, across(viewport, u).0, right);
-    let end = if playing.view.can_full { right - side - row.gap } else { right };
-    Some(Rect::new(end - side, row_middle(viewport, u) - side / 2.0, side, side))
+    let (left, right) = across(viewport, u);
+    let row = Row::fitted(viewport, playing, u, right - left);
+    let named = |key| row.ends.iter().position(|control| control.key == key);
+    let at = named(playing::OPEN_QUALITY).or_else(|| named(player_sheet::OPTIONS))?;
+    let x = right - row_width(&row.ends[at..], u * GAP);
+    let tall = u * 2.35;
+    Some(Rect::new(x, row_middle(viewport, u) - tall / 2.0, row.ends[at].wide, tall))
 }
 
 pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, playing: &Playing<'_>) {
@@ -276,7 +384,6 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let inset = viewport.insets;
     let view = &playing.view;
     let (left, right) = across(viewport, u);
-    let (main_side, side) = sides(u);
     let first = scene.nodes.len();
 
     let shade = Rect::new(0.0, height - inset.bottom - u * 12.0, width, inset.bottom + u * 12.0);
@@ -286,62 +393,48 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let paint = Paint::Box { fill: Fill::Vertical(black(180), black(0)), radius: 0.0, border: None };
     scene.push("shade/top", top_shade, None, paint);
 
-    // The top line: back and the title.
-    let top = inset.top + u * 0.75;
-    let back = Rect::new(left, top, side, side);
-    Key::icon("player/back", BACK, "Back").draw(scene, theme, back, u, 1, "player/top");
-    // Back returns through the frame, not through a key of the app's.
-    if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("player/back")) {
-        node.action = Some(Action::Back);
-    }
-    title(scene, u, Rect::new(back.right() + u, top, (right - back.right() - u).max(0.0), side), playing);
+    top_line(scene, theme, u, Rect::new(left, inset.top + u * 0.75, right - left, u * 3.0), playing);
 
-    // The row: the time and mute, the transport in the middle, the pickers at the far end.
+    // The row: the time and the sound, the transport in the middle, the pickers at the far end.
     let row = row_middle(viewport, u);
-    let fit = fitted(viewport, playing, u, left, right);
-    let gap = fit.gap;
-
-    let elapsed = elapsed(playing);
-    let time_w = elapsed.chars().count() as f32 * u * 0.5;
-    let paint = Paint::Text { text: elapsed.clone(), style: TextStyle::new(u * 0.875, WHITE) };
-    scene.push("time", Rect::new(left, row - u * 0.57, time_w, u * 1.15), None, paint).access =
-        Some(Access::new(Role::Text, elapsed));
+    let fit = Row::fitted(viewport, playing, u, right - left);
+    let gap = u * GAP;
+    let mut left_end = left;
+    if !fit.time.is_empty() {
+        let time_w = fit.time_wide(u);
+        let paint = Paint::Text { text: fit.time.clone(), style: TextStyle::new(u * 0.875, WHITE) };
+        scene.push("time", Rect::new(left, row - u * 0.57, time_w, u * 1.15), None, paint).access =
+            Some(Access::new(Role::Text, elapsed(playing)));
+        left_end += time_w + gap;
+    }
     let (mark, spoken) =
         if view.hushed { (MUTED, "Turn the sound on") } else { (SOUND, "Turn the sound off") };
-    let hush = Rect::new(left + time_w + u * 0.5, row - side / 2.0, side, side);
-    Key::icon(playing::HUSH, mark, spoken).draw(scene, theme, hush, u, 4, "player/row");
-    let mut left_end = hush.right();
+    let hush = Control { order: 20, ..Control::icon(playing::HUSH, mark, spoken, u) };
+    let hush_w = hush.wide;
+    hush.draw(scene, theme, u, left_end, row, "player/row");
+    left_end += hush_w;
     if fit.slider {
         let track = Rect::new(left_end + u * 0.75, row - u * 0.1, u * 6.0, u * 0.2);
-        volume(scene, theme, u, track, view);
+        volume(scene, theme, u, track, if view.hushed { 0.0 } else { view.volume }, 21);
         left_end = track.right() + u * 0.4;
     }
-
-    let mut end = fit.ends;
-    if view.can_full {
-        let (mark, spoken) =
-            if view.full { (WINDOW_ICON, "Leave the full screen") } else { (FULL_ICON, "Full screen") };
-        end.push(Key::icon(playing::FULL, mark, spoken));
-    }
-    let middle = transport(playing);
-    let middle_w = wide(&middle, u, gap);
-    let ends_start = right - wide(&end, u, gap);
+    let ends_start = right - row_width(&fit.ends, gap);
+    let middle_w = row_width(&fit.middle, gap);
     // In the middle of the window, unless one side needs the room.
     let start = ((width - middle_w) / 2.0).min(ends_start - gap - middle_w).max(left_end + gap);
-    let mut order = 5;
-    for (mut x, keys) in [(start, middle), (ends_start, end)] {
-        for key in keys {
-            let across = if key.key == PLAY_PAUSE { main_side } else { side };
-            let rect = Rect::new(x, row - across / 2.0, across, across);
-            key.draw(scene, theme, rect, u, order, "player/row");
-            x += across + gap;
+    let mut order = 22;
+    for (mut x, controls) in [(start, fit.middle), (ends_start, fit.ends)] {
+        for control in controls {
+            let wide = control.wide;
+            Control { order, ..control }.draw(scene, theme, u, x, row, "player/row");
+            x += wide + gap;
             order += 1;
         }
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
     if !view.no_bar {
-        let track = Rect::new(left, row - main_side / 2.0 - u, right - left, u * 0.25);
+        let track = Rect::new(left, row - u * 2.6, right - left, u * 0.25);
         timeline(scene, theme, u, track, playing);
     }
     // As the web does: the whole bar, its timeline too, runs the other way.
@@ -360,6 +453,72 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
                 style.align = Align::Right;
             }
         }
+    }
+}
+
+/// The top line: Back and the title, and at the far side what the web has there. Where the title would have too little
+/// room the buttons go without their words, and then the least needed of them go: More has them all.
+fn top_line(scene: &mut Scene, theme: &Theme, u: f32, line: Rect, playing: &Playing<'_>) {
+    let view = &playing.view;
+    let gap = u * GAP;
+    let middle = line.y + line.h / 2.0;
+    let back = Control { order: 1, ..Control::icon("player/back", BACK, "Back", u) };
+    let from = line.x + back.wide + gap;
+    back.draw(scene, theme, u, line.x, middle, "player/top");
+    // Back returns through the frame, not through a key of the app's.
+    if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("player/back")) {
+        node.action = Some(Action::Back);
+    }
+    let party = match view.party {
+        Some(members) if members > 0 => format!("Party · {members}"),
+        _ => "Party".to_owned(),
+    };
+    let buttons = |worded: bool| {
+        let named = |words| worded.then_some(words);
+        let mut out = Vec::new();
+        if view.said {
+            out.push(Control::chip(playing::SAID, Some(RETURN), named("What did they say?"), "What did they say?", u));
+        }
+        if let Some(members) = view.party {
+            let spoken = match members {
+                0 => "Watch party".to_owned(),
+                1 => "Watch party, 1 person is in it".to_owned(),
+                _ => format!("Watch party, {members} people are in it"),
+            };
+            let chip = Control::chip(video::PARTY_OPEN, Some(PEOPLE), named(party.as_str()), "", u);
+            out.push(Control { spoken: spoken.into(), on: members > 0, ..chip });
+        }
+        if view.elsewhere {
+            out.push(Control::chip(video::PLAY_ON, Some(DEVICES), named("Play on…"), "Play on another device", u));
+        }
+        if view.next_episode && playing.steps.is_some_and(|steps| steps.next) {
+            out.push(Control::chip(NEXT_EPISODE, Some(SKIP_ON), named("Next episode"), "Next episode", u));
+        }
+        out.push(Control::chip(MINI, Some(MINI_ICON), named("Mini"), "Mini: keep playing in the corner", u));
+        out
+    };
+    let least = u * 14.0;
+    let room = line.right() - from - gap;
+    let mut far = buttons(true);
+    if room - row_width(&far, gap) < least {
+        far = buttons(false);
+    }
+    while far.len() > 1 && room - row_width(&far, gap) < least {
+        far.remove(0);
+    }
+    let start = line.right() - row_width(&far, gap);
+    title(scene, u, Rect::new(from, line.y, (start - gap - from).max(0.0), line.h), playing);
+    let mut x = start;
+    for (at, control) in far.into_iter().enumerate() {
+        let (key, wide) = (control.key, control.wide);
+        Control { order: 3 + at as u32, ..control }.draw(scene, theme, u, x, middle, "player/top");
+        // The transport has a Next of its own, so this one has another name and does the same.
+        if key == NEXT_EPISODE
+            && let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(NEXT_EPISODE))
+        {
+            node.action = Some(Action::App(NEXT));
+        }
+        x += wide + gap;
     }
 }
 
@@ -422,8 +581,8 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
 }
 
 /// A thin track with a round knob. It is one stop, which left and right step.
-fn volume(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, view: &View<'_>) {
-    let level = if view.hushed { 0.0 } else { view.volume.clamp(0.0, 1.0) };
+pub(super) fn volume(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, level: f32, order: u32) {
+    let level = level.clamp(0.0, 1.0);
     let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 2.0, border: None };
     scene.push("volume/track", track, None, line(WHITE.with_opacity(0.35)));
     if level > 0.0 {
@@ -436,7 +595,7 @@ fn volume(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, view: &View<'_>
     let hit = Rect::new(track.x - knob / 2.0, track.y + (track.h - tall) / 2.0, track.w + knob, tall);
     let percent = (level * 100.0).round();
     let node = scene.push(playing::VOLUME, hit, None, Paint::None);
-    node.focus = Some(Focus { order: 4, group: None });
+    node.focus = Some(Focus { order, group: None });
     node.action = Some(Action::App(playing::VOLUME));
     let range = Range::new(0.0, 100.0, f64::from(percent));
     node.access = Some(Access::new(Role::Slider, "Volume").value(format!("{percent}%")).range(range));
@@ -521,21 +680,37 @@ fn card(scene: &mut Scene, u: f32, track: Rect, aim: Aim<'_>, duration: f64) {
     }
 }
 
-/// The title and what it is from, at the left beside Back.
-fn title(scene: &mut Scene, u: f32, area: Rect, playing: &Playing<'_>) {
-    // The year (or what else it is from) and how it plays, in one line.
+/// The title at the left beside Back, and under it the year and how it plays, which opens How this is playing.
+pub(super) fn title(scene: &mut Scene, u: f32, area: Rect, playing: &Playing<'_>) {
     let method = playing.view.method.filter(|_| !playing.music);
-    let under: Vec<&str> = playing.subtitle.into_iter().chain(method).collect();
-    let spoken = [&[playing.title], under.as_slice()].concat().join(", ");
+    let spoken: Vec<&str> = [playing.title].into_iter().chain(playing.subtitle).chain(method).collect();
+    let under = playing.subtitle.is_some() || method.is_some();
     let (title_h, sub_h) = (u * 1.4, u * 1.05);
-    let top = area.y + (area.h - title_h - if under.is_empty() { 0.0 } else { sub_h }).max(0.0) / 2.0;
+    let top = area.y + (area.h - title_h - if under { sub_h } else { 0.0 }).max(0.0) / 2.0;
     let style = TextStyle::new(u, WHITE).bold();
     let paint = Paint::Text { text: playing.title.to_owned(), style };
     scene.push("title", Rect::new(area.x, top, area.w, title_h), None, paint).access =
-        Some(Access::new(Role::Heading, spoken));
-    if !under.is_empty() {
-        let style = TextStyle::new(u * 0.75, WHITE.with_opacity(0.78));
-        let rect = Rect::new(area.x, top + title_h, area.w, sub_h);
-        scene.push("title/sub", rect, None, Paint::Text { text: under.join(" · "), style });
+        Some(Access::new(Role::Heading, spoken.join(", ")));
+    let points = u * 0.75;
+    let style = TextStyle::new(points, WHITE.with_opacity(0.78));
+    let mut line = Rect::new(area.x, top + title_h, area.w, sub_h);
+    if let Some(subtitle) = playing.subtitle {
+        let text = if method.is_some() { format!("{subtitle} · ") } else { subtitle.to_owned() };
+        // How it plays keeps its place behind a long name.
+        let kept = method.map_or(0.0, |method| set_wide(method, points) * 1.05);
+        let wide = if method.is_some() { (set_wide(&text, points) * 1.05).min(line.w - kept) } else { line.w };
+        scene.push("title/sub", Rect { w: wide.max(0.0), ..line }, None, Paint::Text { text, style });
+        line = Rect::new(line.x + wide, line.y, (line.w - wide).max(0.0), line.h);
     }
+    let Some(method) = method else { return };
+    let wide = (set_wide(method, points) * 1.05).min(line.w);
+    let tall = u * 1.75;
+    let hit = Rect::new(line.x, line.y + (line.h - tall) / 2.0, wide, tall);
+    let node = scene.push(playing::OPEN_INFO, hit, None, Paint::None);
+    node.focus = Some(Focus { order: 2, group: Some("player/top".to_owned()) });
+    node.action = Some(Action::App(playing::OPEN_INFO));
+    node.access = Some(Access::new(Role::Button, format!("How this is playing: {method}")));
+    scene.push("title/how", Rect { w: wide, ..line }, None, Paint::Text { text: method.to_owned(), style });
+    let rule = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.45)), radius: 0.0, border: None };
+    scene.push("title/how/rule", Rect::new(line.x, line.bottom() - 1.0, wide, 1.0), None, rule);
 }

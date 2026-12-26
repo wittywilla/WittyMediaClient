@@ -91,6 +91,7 @@ mod photos;
 mod readers;
 mod playing;
 mod access;
+mod adding;
 mod around;
 mod saver;
 mod searching;
@@ -146,7 +147,7 @@ const RETRY_PAGE: Duration = Duration::from_secs(15);
 /// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
 const KEPT: usize = 8;
 /// The command a page has for arranging it, which only this app can do.
-const CUSTOMISE_OP: &str = "customise";
+pub(crate) const CUSTOMISE_OP: &str = "customise";
 /// How long what a command said stays over the page.
 const TOAST: Duration = Duration::from_secs(5);
 use worlds::SETTLE;
@@ -1722,6 +1723,9 @@ impl Client {
     fn pull(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let form = form_for(&viewport);
+        if self.trail.last().is_some_and(|top| !top.flying) && self.pull_artwork() {
+            return;
+        }
         let Some(top) = self.trail.last_mut().filter(|top| !top.flying && !top.is_search()) else { return };
         let asked = (form, form == FormFactor::Phone && viewport.size.0 > viewport.size.1);
         if top.page.is_some() && top.form != Some(asked) {
@@ -1762,6 +1766,14 @@ impl Client {
                 }
                 if can_keep && !from_here {
                     downloads::add_download_button(&mut document);
+                }
+                if !from_here {
+                    if let Some(library) = crate::shelves::library(&document).map(str::to_owned) {
+                        let here = api.library_here(&library, form == FormFactor::Desktop);
+                        crate::shelves::arrange(&mut document, &here, &target.query);
+                    }
+                    crate::titles::arrange(&mut document, api.may());
+                    crate::front::arrange(&mut document, api.admin());
                 }
                 document
             });
@@ -1900,7 +1912,7 @@ impl Client {
             self.open_settings(module, page);
             return;
         }
-        if router::resolve(&self.routes, to).is_none() {
+        if router::resolve(&self.routes, to).is_none() && crate::titles::artwork(to).is_none() {
             if self.server_route(to) {
                 return;
             }
@@ -2872,12 +2884,18 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
-        let of = url.strip_prefix(crate::screens::music::MIRROR);
-        let mirrored = of.is_some();
-        let asked = logo_for(of.unwrap_or(&url), light(self.theme.background));
+        // Some pictures are made from another one, whose address follows what is made of it.
+        use crate::screens::music::{GLOW, MIRROR, SOFT};
+        type Made = fn(&[u8], u32, u32) -> Option<Arc<Pixmap>>;
+        let made: [(&str, Made); 3] =
+            [(MIRROR, decode_reflection), (SOFT, crate::artwork::decode_soft), (GLOW, crate::artwork::decode_glow)];
+        let (of, decode) = made
+            .into_iter()
+            .find_map(|(prefix, make)| Some((url.strip_prefix(prefix)?, make)))
+            .unwrap_or((url.as_str(), decode as Made));
+        let asked = logo_for(of, light(self.theme.background));
         self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
-            let decode = if mirrored { decode_reflection } else { decode };
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -3779,6 +3797,9 @@ impl Client {
                             self.toast = Some((words, false, Instant::now() + TOAST));
                         }
                         self.ask_artist_lookup(id, &document);
+                        if !kept {
+                            self.ask_more(id, &document);
+                        }
                         self.arrived.push((id, document));
                     }
                     Err(problem) if entry.page.is_none() => {
@@ -4456,6 +4477,7 @@ impl App for Client {
                 page.fill(items, text);
             }
         }
+        self.add_more();
         self.live_before(text);
         self.tv_prepare(viewport);
         if let Some(card) = self.withheld_scene(viewport, before, text) {
@@ -4760,14 +4782,17 @@ impl App for Client {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
                     if carries_on {
                         // An offer nobody asked for never lies over the page: the page ends where it begins.
-                        let room = screens::bar_room(viewport, true) + here.insets.bottom;
+                        let room = screens::bar_room(viewport, true, false) + here.insets.bottom;
                         here.size.1 -= room;
                         here.insets.bottom = 0.0;
                         // Given back to the scene below, as the headset's is.
                         cut += room;
                     } else {
                         here.insets.bottom +=
-                            if folded { screens::folded_room(viewport) } else { screens::bar_room(viewport, false) };
+                            if folded { screens::folded_room(viewport) } else {
+                                let music = bar.as_ref().is_some_and(|bar| bar.extras.is_some());
+                                screens::bar_room(viewport, false, music)
+                            };
                     }
                 }
                 if cast_here {
@@ -5754,6 +5779,11 @@ impl Client {
             }
             Action::Navigate(to) => self.go(&to),
             Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
+            // The app's own, from a button of a page: never the server's to do.
+            Action::Command { op, item, confirm, .. } if op.starts_with("app.") => {
+                let action = witty_screens::Action { confirm, ..witty_screens::Action::command(op, item) };
+                self.run(witty_page::Deed { action, ..Default::default() }, ask);
+            }
             Action::Command { op, item, .. } if op == witty_page::OVERVIEW || op == witty_page::PAUSE => {
                 if let Some(page) = self.page_mut() {
                     if op == witty_page::PAUSE { page.toggle_pause(&item) } else { page.toggle_overview(&item) }

@@ -3,6 +3,7 @@
 //! `screens/music.rs`, and `app/listening.rs` puts them together.
 
 pub mod karaoke;
+pub mod looks;
 pub mod lyrics;
 pub mod sleep;
 pub mod sound;

@@ -2245,6 +2245,8 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     }
     // Nothing of it went to the server, in an address or in a body, and the server has no value for it.
     let everything = format!("{:?} {:?} {:?}", sam.server().seen(), sam.server().sent(), sam.server().bodies());
+    // Home asks for any title with "browse", which has "rows" in it.
+    let everything = everything.replace("/api/v2/browse?", "");
     for word in ["screenTint", "d81b60", "rows", "\"rows\""] {
         assert!(!everything.contains(word), "{word} reached the server: {everything}");
     }
@@ -2343,11 +2345,14 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
     // Back leaves the player for the page, and the music goes on in the bar over it: there the show isn't drawn.
     assert!(sam.app.event(Event::Back, &mut Ask::default()));
     sam.until("Home again", home);
-    sam.until("the bar", |scene| words(scene).contains(&"Stop"));
+    let bar = |scene: &Scene| words(scene).iter().any(|words| words.starts_with("Open Now playing"));
+    sam.until("the bar", bar);
     assert!(!visualizer(&sam.scene));
-    // And when it is stopped, nothing is left running.
-    sam.press("Stop");
-    sam.until("no bar", |scene| !words(scene).contains(&"Stop"));
+    // And when it is stopped, which a narrow window has under More, nothing is left running.
+    sam.app.act(Action::App("bar/more"), &mut Ask::default());
+    sam.look();
+    sam.press("Stop and close the player");
+    sam.until("no bar", |scene| home(scene) && !bar(scene));
     sam.app.wake(&mut Ask::default());
     sam.goes_quiet("something still ticks after the music stopped");
     assert!(!visualizer(&sam.scene));
@@ -3232,34 +3237,37 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     plays_songs(&mut sam, 1);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     sam.press("Queue");
-    // The current row is marked, every row has its buttons, and the ends have the right ones disabled.
+    // The current row is marked, and what else can be done with a row is behind its own button.
     assert!(!words(&sam.scene).contains(&"Nothing plays after this."));
     let said = |scene: &Scene, label: &str| {
         scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label == label).cloned()
     };
     assert!(said(&sam.scene, "Song 1-2, Made-up Band").is_some_and(|row| row.selected));
     assert!(said(&sam.scene, "Song 1-1, Made-up Band").is_some_and(|row| !row.selected));
-    assert!(said(&sam.scene, "Move Song 1-1 up").unwrap().disabled);
-    assert!(said(&sam.scene, "Move Song 1-3 down").unwrap().disabled);
-    assert_eq!(said(&sam.scene, "Repeat").and_then(|repeat| repeat.value).as_deref(), Some("Off"));
     all_reachable(&sam.scene);
+    // The ends have only the way that there is.
+    sam.press("More for Song 1-3");
+    assert!(said(&sam.scene, "Move up").is_some() && said(&sam.scene, "Move down").is_none());
+    all_reachable(&sam.scene);
+    sam.press("Back");
 
     // Moving down, then removing, then the repeat words.
-    sam.press("Move Song 1-1 down");
+    sam.press("More for Song 1-1");
+    assert!(said(&sam.scene, "Move up").is_none());
+    sam.press("Move down");
     queue_is(&mut sam, "moved", &["Song 1-2", "Song 1-1", "Song 1-3"], "Song 1-2");
-    sam.until("the new order", |scene| {
-        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1 up")
-    });
-    sam.press("Remove Song 1-3");
+    sam.press("More for Song 1-3");
+    sam.press("Remove from the queue");
     queue_is(&mut sam, "removed", &["Song 1-2", "Song 1-1"], "Song 1-2");
-    sam.press("Repeat");
+    // Which is among the player's own buttons, under the list.
+    sam.press("Close");
+    sam.press("Repeat: off");
     sam.waits_for("repeat all", |sam| sam.server().queue(NAME)["repeat"] == "all");
-    sam.until("the words", |scene| {
-        said(scene, "Repeat").and_then(|repeat| repeat.value).as_deref() == Some("The whole queue")
-    });
-    sam.press("Repeat");
+    sam.until("the words", |scene| said(scene, "Repeat: all").is_some());
+    sam.press("Repeat: all");
     sam.waits_for("repeat one", |sam| sam.server().queue(NAME)["repeat"] == "one");
     // Pressing a row jumps to it, and plays it.
+    sam.press("Queue");
     sam.press("Song 1-1, Made-up Band");
     queue_is(&mut sam, "jumped", &["Song 1-2", "Song 1-1"], "Song 1-1");
     sam.waits_for("it plays", |sam| opened(sam) == 2);
@@ -3334,8 +3342,9 @@ fn a_stale_queue_is_redrawn_and_the_edit_goes_again_when_it_still_applies() {
     sam.press("Queue");
     // Another screen of this sign-in changed the queue; its event hasn't been heard yet when this one edits.
     sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
+    sam.press("More for Song 1-3");
     sam.server().add_from_elsewhere(NAME, "song-4-1", false);
-    sam.press("Remove Song 1-3");
+    sam.press("Remove from the queue");
     queue_is(&mut sam, "removed on the fresh queue", &["Song 1-1", "Song 1-2", "Song 4-1"], "Song 1-1");
     // The redrawn list has the other screen's title too.
     sam.until("the new title", |scene| {
@@ -3351,11 +3360,12 @@ fn an_edit_of_an_entry_that_is_gone_says_so() {
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
     sam.press("Queue");
+    sam.press("More for Song 1-3");
     // The other screen removes the entry this one is about to move.
     let queue = sam.server().queue(NAME);
     let gone = queue["items"][2]["entryId"].as_str().unwrap().to_owned();
     sam.server().remove_from_elsewhere(NAME, &gone);
-    sam.press("Move Song 1-3 up");
+    sam.press("Move up");
     sam.until("the note", |scene| words(scene).iter().any(|text| text.contains("changed")));
     assert_eq!(kept(&sam).0, ["Song 1-1", "Song 1-2"]);
 }
@@ -4040,6 +4050,8 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
 mod search_journeys;
 #[path = "journey/filter_journeys.rs"]
 mod filter_journeys;
+#[path = "journey/page_journeys.rs"]
+mod page_journeys;
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;
 
@@ -4107,7 +4119,7 @@ fn a_page_opened_from_the_settings_stays_inside_them() {
     go(&mut sam, "native:settings");
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
     sam.settles();
-    sam.press("Libraries");
+    sam.press("Metadata and artwork");
     sam.until("the page, with no menu", |scene| words(scene).contains(&"Back to home") && !has_frame(scene));
     // What it leads to is inside too, even a place of the menu's that can be arranged.
     go(&mut sam, "/");

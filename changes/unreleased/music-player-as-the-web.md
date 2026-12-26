@@ -1,0 +1,3 @@
+### Changed
+
+- The music player looks and works as the one on the web does: the cover over a soft copy of itself, one row of buttons, and volume, queue, like and more at the top. Choose the cover's look, the layout and the background from small pictures, for every song, one album or one song. Lyrics stand beside the cover on a wide window. Karaoke has a screen of its own. The queue shows covers and lengths, stands beside the player where there is room, and can carry on from another device. The bar over a page has the cover, the names and Like on the left, the buttons over the line in the middle, and one row on a phone.

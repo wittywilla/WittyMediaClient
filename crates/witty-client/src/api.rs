@@ -49,6 +49,8 @@ mod modroutes;
 mod notes;
 mod ops;
 mod party;
+mod added;
+pub use added::PICTURE;
 mod drawn;
 pub mod extras;
 pub mod pages;

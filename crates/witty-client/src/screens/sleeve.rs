@@ -1,5 +1,6 @@
 //! The looks a song's cover can be shown in, chosen on this device: plain, round, on a record, as a disc, or as the
 //! sleeve of a record that stands half out of its right side (the left where the language reads right to left), or
+//! as a snapshot with a white edge, leaning, or drifting up and down, or
 //! as a cassette whose reels fill as the song goes on, or on a record player whose arm moves in with the song. A record turns by the phase it is given, so whoever gives none, or one that stays, shows a still picture.
 
 use super::*;
@@ -41,7 +42,7 @@ fn circle(fill: Rgba, side: f32, edge: bool) -> Paint {
 
 /// Whether the look has a record that turns.
 pub fn turns(look: ArtLook) -> bool {
-    matches!(look, ArtLook::Sleeve | ArtLook::Record | ArtLook::Cassette | ArtLook::Player)
+    matches!(look, ArtLook::Sleeve | ArtLook::Record | ArtLook::Cassette | ArtLook::Player | ArtLook::Drift)
 }
 
 /// Two glints across from each other on the grooves, `turn` of the way round from the top: what is seen to move.
@@ -169,6 +170,16 @@ fn stack(scene: &mut Scene, theme: &Theme, art: Rect, cover: Option<&str>, said:
     }
 }
 
+/// Leans the last `nodes` of the scene about the middle of `art`, in degrees clockwise.
+fn lean(scene: &mut Scene, art: Rect, tilt: f32, nodes: usize) {
+    let about = (art.x + art.w / 2.0, art.y + art.h / 2.0);
+    scene.turns.push(witty_scene::Turn { about, tilt, ..witty_scene::Turn::default() });
+    let turn = Some(scene.turns.len() - 1);
+    for node in scene.nodes.iter_mut().rev().take(nodes) {
+        node.look.turn = turn;
+    }
+}
+
 /// Draws the cover into `art` in the look chosen; the picture is `wide(look)` times as wide as `art`, so the one who
 /// places it leaves that room. `said` is what a screen reader hears for it.
 pub fn draw(
@@ -209,6 +220,25 @@ pub fn draw(
         ArtLook::Cassette => cassette(scene, theme, art, cover, said, turn, through),
         ArtLook::Player => player(scene, theme, art, cover, said, (rtl, turn, through, paused)),
         ArtLook::Stack => stack(scene, theme, art, cover, said, rtl),
+        ArtLook::Snapshot => {
+            // White paper in every theme, with more of it under the picture.
+            let paper = Rect::new(art.x + side * 0.05, art.y, side * 0.9, side);
+            let edge = Paint::Box { fill: Fill::Solid(WHITE), radius: side * 0.012, border: None };
+            scene.push("hear/cover", paper, None, edge).access = said;
+            let within = Rect::new(paper.x + side * 0.055, paper.y + side * 0.055, side * 0.79, side * 0.79);
+            scene.push("hear/snapshot", within, None, picture(theme, cover, 0.0));
+            lean(scene, art, if rtl { 3.0 } else { -3.0 }, 2);
+        }
+        ArtLook::Float => {
+            let at = middle(art, side * 0.88);
+            scene.push("hear/cover", at, None, picture(theme, cover, side * CORNER)).access = said;
+            lean(scene, art, if rtl { -5.0 } else { 5.0 }, 1);
+        }
+        ArtLook::Drift => {
+            let small = middle(art, side * 0.92);
+            let at = Rect { y: small.y + side * 0.035 * (turn * std::f32::consts::TAU).sin(), ..small };
+            scene.push("hear/cover", at, None, picture(theme, cover, side * CORNER)).access = said;
+        }
         ArtLook::Disc => {
             scene.push("hear/cover", art, None, picture(theme, cover, side / 2.0)).access = said;
             let ring = side * (DISC_HOLE + 0.1);

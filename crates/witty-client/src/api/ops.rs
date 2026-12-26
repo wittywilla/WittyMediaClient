@@ -5,10 +5,12 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
+    LibraryKind, MainChoice, NfoChoice, ReadOnlyChoice, ScanRequest, WatchChoice,
     Confirmation, PasswordChange, PortChange, RecoveryCodes, RecoveryCodesRequest, ResetLookQuery, TwoFactorCode,
 };
 
 use super::{Api, Failed};
+use crate::libraries;
 use crate::looks::Appearance;
 use crate::ops::{Answer, Op, Refused, Why};
 use crate::settings_home::ModuleHere;
@@ -35,6 +37,7 @@ impl Api {
             Op::SetNoteChoices(choices) => self.set_note_choices(choices).map(|()| Answer::Done),
             Op::Notes(ask) => self.change_notes(ask).map(Answer::Notes),
             Op::Style(ask) => self.style(ask).map(Answer::Style),
+            Op::Library(ask) => self.shelves(ask).map(Answer::Library),
             Op::Me => self.attempt_within(MENUS, async |client| client.get_me().await).map(Answer::Me),
             Op::Modules => Ok(Answer::Modules(self.modules_here())),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
@@ -142,6 +145,65 @@ impl Api {
 
 impl Api {
     /// The entries modules add to the menus. No answer, or one that can't be read, adds none.
+    fn shelves(&self, ask: &libraries::Ask) -> Result<libraries::Told, Failed> {
+        match ask {
+            libraries::Ask::List => self
+                .attempt(async |client| client.list_libraries().await)
+                .map(|list| libraries::Told::List(list.libraries)),
+            libraries::Ask::Folders { path, hidden } => {
+                let query = libraries::query(path, *hidden);
+                self.attempt(async |client| client.list_folder(&query).await)
+                    .map(|listing| libraries::Told::Folders(Box::new(listing)))
+            }
+            libraries::Ask::Make(want) => self.make_library(want),
+        }
+    }
+
+    /// Makes the library, sets what was chosen, and starts reading it. Once it is made, what fails after is told beside
+    /// it and not instead of it, so that nobody makes it twice.
+    fn make_library(&self, want: &libraries::Want) -> Result<libraries::Told, Failed> {
+        let library = match &want.into {
+            Some(into) => {
+                let list = self.attempt(async |client| client.list_libraries().await)?;
+                let name = list.libraries.into_iter().find(|library| library.id == *into).map(|library| library.name);
+                let body = libraries::joining(want, name.unwrap_or_else(|| want.name.clone()));
+                self.attempt(async |client| client.add_library_folders(&body).await)?
+            }
+            None => {
+                let body = libraries::input(want);
+                self.attempt(async |client| client.create_library(&body).await)?
+            }
+        };
+        let id = library.id.clone();
+        let mut wrong = None;
+        if want.into.is_none() {
+            // Read-only comes before the first scan, so nothing is written there in between.
+            if want.read_only {
+                let body = ReadOnlyChoice { read_only: true };
+                wrong = self.attempt(async |client| client.set_library_read_only(&id, &body).await).err();
+            }
+            if wrong.is_none() && !want.folders.is_empty() {
+                let body = WatchChoice { watch: want.watch };
+                wrong = self.attempt(async |client| client.set_library_watch(&id, &body).await).err();
+            }
+            if wrong.is_none() && !want.nfo {
+                let body = NfoChoice { r#use: false };
+                wrong = self.attempt(async |client| client.set_library_nfo(&id, &body).await).err();
+            }
+            if wrong.is_none() && want.kind == LibraryKind::Commercials && !want.keep_out {
+                let body = MainChoice { show: true };
+                wrong = self.attempt(async |client| client.set_library_main(&id, &body).await).err();
+            }
+        }
+        // A folder that was to be read-only and couldn't be made so is not read.
+        if wrong.is_none() && !want.folders.is_empty() {
+            let body = ScanRequest { mode: None };
+            wrong = self.attempt(async |client| client.start_scan(&id, &body).await).err();
+        }
+        let wrong = wrong.map(|failed| format!("The library is there, but: {}", failed.words));
+        Ok(libraries::Told::Made(Box::new(library), wrong))
+    }
+
     fn module_menus(&self) -> Vec<witty_client_api::types::ModuleMenu> {
         self.attempt_within(MENUS, async |client| client.list_module_menus().await).map(|list| list.menus).unwrap_or_default()
     }

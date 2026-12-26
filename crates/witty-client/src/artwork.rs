@@ -208,6 +208,55 @@ pub fn decode_reflection(bytes: &[u8], width: u32, height: u32) -> Option<Arc<Pi
     Pictures::from_rgba(rgba.width(), rgba.height(), &rgba)
 }
 
+/// How large a side the soft pictures behind the music player have: they are stretched over the window.
+const SOFT: u32 = 256;
+
+fn small_copy(bytes: &[u8], side: u32) -> Option<image::DynamicImage> {
+    if is_svg(bytes) {
+        return None;
+    }
+    let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(LARGEST);
+    limits.max_image_height = Some(LARGEST);
+    if cfg!(vega) {
+        limits.max_alloc = Some(128 * 1024 * 1024);
+    }
+    reader.limits(limits);
+    Some(reader.decode().ok()?.resize_to_fill(side, side, image::imageops::FilterType::Triangle))
+}
+
+/// The cover, small and soft, to stand behind everything. Its size is its own, not the window's.
+pub fn decode_soft(bytes: &[u8], _width: u32, _height: u32) -> Option<Arc<Pixmap>> {
+    let soft = small_copy(bytes, 48)?.blur(2.6);
+    let rgba = soft.resize(SOFT, SOFT, image::imageops::FilterType::CatmullRom).blur(4.0).into_rgba8();
+    Pictures::from_rgba(rgba.width(), rgba.height(), &rgba)
+}
+
+/// The cover's own colour as a light from above in the dark.
+pub fn decode_glow(bytes: &[u8], _width: u32, _height: u32) -> Option<Arc<Pixmap>> {
+    let one = small_copy(bytes, 16)?.into_rgb8();
+    // The strong colours say more of a cover than its greys.
+    let (mut sum, mut all) = ([0.0_f32; 3], 0.0_f32);
+    for pixel in one.pixels() {
+        let [r, g, b] = pixel.0.map(f32::from);
+        let weight = 8.0 + r.max(g).max(b) - r.min(g).min(b);
+        for (sum, part) in sum.iter_mut().zip([r, g, b]) {
+            *sum += part * weight;
+        }
+        all += weight;
+    }
+    let colour = sum.map(|part| part / all.max(1.0));
+    let side = SOFT as f32;
+    let glow = image::RgbaImage::from_fn(SOFT, SOFT, |x, y| {
+        let (x, y) = (x as f32 / side - 0.5, y as f32 / side - 0.25);
+        let near = (1.0 - (x * x + y * y).sqrt() / 0.85).clamp(0.0, 1.0);
+        let [r, g, b] = colour.map(|part| (part * near * near * 0.85 + 8.0).min(255.0) as u8);
+        image::Rgba([r, g, b, 255])
+    });
+    Pictures::from_rgba(SOFT, SOFT, &glow)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +338,9 @@ mod tests {
         let under = decode_reflection(&png, 100, 16).unwrap();
         assert_eq!((under.width(), under.height()), (100, 16));
         assert!(decode_reflection(b"not a picture", 100, 16).is_none());
+        for soft in [decode_soft, decode_glow] {
+            assert_eq!(soft(&png, 1440, 900).map(|picture| u32::from(picture.width())), Some(SOFT));
+            assert!(soft(b"not a picture", 100, 16).is_none());
+        }
     }
 }
