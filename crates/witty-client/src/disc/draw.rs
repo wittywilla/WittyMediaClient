@@ -37,6 +37,9 @@ pub const SKIP_INSERT: &str = "disc/insert/skip";
 pub const OPEN: &str = "disc/open";
 pub const STOP: &str = "disc/stop";
 pub const PANEL_CLOSE: &str = "disc/panel/close";
+/// Passes a Java disc's opening clip, with the disc's own key.
+pub const PASS: &str = "disc/pass";
+pub const HUSH: &str = "disc/hush";
 
 /// The order things are reached in: the menu's buttons first, by their place, then the controls from the top.
 const TOP: u32 = 1000;
@@ -241,6 +244,116 @@ pub struct Controls<'a> {
     pub hint: &'static str,
     /// The remote's keys, when it is a strip above or below the timeline.
     pub bar: Option<(bool, Vec<Press>)>,
+}
+
+/// What stands over a disc's Java menu, whose picture is the disc's: nothing at its foot, and each thing on a dark ground
+/// of its own, as the picture under it can be any colour.
+pub struct OverMenu<'a> {
+    pub heading: &'a str,
+    pub line: &'a str,
+    /// What stands along the top after Back and the name, and whether all that is up.
+    pub top: Vec<Press>,
+    pub up: bool,
+    /// The menu hasn't come yet, in these words, and what can be done meanwhile.
+    pub starting: Option<&'static str>,
+    pub meanwhile: Vec<Press>,
+    /// The disc's arrows and OK for a pointer or a finger: up, left, OK, right and down. They show with the controls, or
+    /// always where they stand beside the picture.
+    pub pad: Option<[Press; 5]>,
+}
+
+/// Draws that, over a disc's `picture`.
+pub fn over_menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, picture: Rect, shown: &OverMenu<'_>) {
+    let size = base(viewport);
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let (left, right) = (size * 2.0 + inset.left, width - size * 2.0 - inset.right);
+    let (tall, gap) = (size * 2.8, size * 0.8);
+    let ground = || Paint::Box { fill: Fill::Solid(black(170)), radius: size * 0.6, border: None };
+
+    let top = size * 1.4 + inset.top;
+    let back = Press::new(BACK, "Back", "Back");
+    let name_x = left + back.wide(size) + gap;
+    let across: f32 = shown.top.iter().map(|press| press.wide(size) + gap).sum();
+    let beside = right - name_x - across > size * 12.0;
+    if shown.up {
+        draw(scene, theme, size, &back, Rect::new(left, top, back.wide(size), tall), TOP, "disc/top", false);
+        let room = if beside { right - across } else { right } - name_x;
+        let long = shown.heading.chars().count().max(shown.line.chars().count());
+        let name = Rect::new(name_x, top, (long as f32 * size * 0.64 + size * 1.6).min(room), tall);
+        scene.push("disc/name", name, None, ground());
+        let inside = Rect::new(name.x + size * 0.8, name.y + size * 0.15, name.w - size * 1.6, size * 1.4);
+        let style = TextStyle::new(size * 1.05, WHITE).bold();
+        let paint = Paint::Text { text: shown.heading.to_owned(), style };
+        scene.push("disc/heading", inside, None, paint).access = Some(Access::new(Role::Heading, shown.heading));
+        let under = Rect::new(inside.x, inside.y + size * 1.4, inside.w, size * 1.1);
+        let paint = Paint::Text { text: shown.line.to_owned(), style: TextStyle::new(size * 0.8, WHITE) };
+        scene.push("disc/line", under, None, paint).access = Some(Access::new(Role::Text, shown.line));
+        let y = if beside { top } else { top + tall + gap };
+        let mut x = right - across + gap;
+        for (at, press) in shown.top.iter().enumerate() {
+            let rect = Rect::new(x, y, press.wide(size), tall);
+            draw(scene, theme, size, press, rect, TOP + 1 + at as u32, "disc/top", false);
+            x += rect.w + gap;
+        }
+    }
+
+    // It stays where it is when the top is put away, so nothing moves under a finger.
+    let mut lowest = top + (tall + gap) * if beside { 1.0 } else { 2.0 };
+    if shown.starting.is_some() || !shown.meanwhile.is_empty() {
+        let pad = size * 0.6;
+        let words = shown.starting.map_or(0.0, |words| words.chars().count() as f32 * size * 0.56 + size);
+        let buttons: f32 = shown.meanwhile.iter().map(|press| press.wide(size) + gap).sum::<f32>() - gap;
+        let buttons = buttons.max(0.0);
+        let one_line = words + buttons + pad * 2.0 <= right - left;
+        let (wide, high) = if one_line { (words + buttons, tall) } else { (words.max(buttons), tall * 2.0) };
+        let card = Rect::new(right - wide - pad * 2.0, lowest, wide + pad * 2.0, high + pad * 2.0);
+        scene.push("disc/starting", card, None, ground());
+        if let Some(said) = shown.starting {
+            let rect =
+                Rect::new(card.x + pad + size * 0.4, card.y + pad + (tall - size * 1.3) / 2.0, words, size * 1.3);
+            let paint = Paint::Text { text: said.to_owned(), style: TextStyle::new(size, WHITE) };
+            scene.push("disc/starting/words", rect, None, paint).access = Some(Access::new(Role::Status, said));
+        }
+        let mut x = card.right() - pad - buttons;
+        for (at, press) in shown.meanwhile.iter().enumerate() {
+            let rect = Rect::new(x, card.bottom() - pad - tall, press.wide(size), tall);
+            draw(scene, theme, size, press, rect, TOP + 60 + at as u32, "disc/starting", true);
+            x += rect.w + gap;
+        }
+        lowest = card.bottom() + gap;
+    }
+
+    let Some(keys) = &shown.pad else { return };
+    // No smaller than a finger needs, wherever it is.
+    let key = tall.max(48.0);
+    let (beside_picture, place) = pad_place(viewport, picture, key * 3.0, size, lowest);
+    if !shown.up && !beside_picture {
+        return;
+    }
+    for (press, (column, row)) in keys.iter().zip([(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (2.0, 1.0), (1.0, 2.0)]) {
+        let rect = Rect::new(place.x + column * key, place.y + row * key, key - 2.0, key - 2.0);
+        // No stop for the keyboard, whose arrows are the disc's already.
+        let (fill, color) = (black(170), WHITE);
+        let (action, focus) = (Action::App(press.key), None);
+        let (words, spoken) = (press.words.as_str(), press.spoken.as_str());
+        pill(scene, size, Pill { off: false, key: press.key, words, spoken, rect, action, fill, color, focus });
+    }
+}
+
+/// Where the disc's arrows stand: under the picture where the window has room there, as a phone held upright does, and at
+/// its right edge otherwise. Also says whether that is beside the picture.
+fn pad_place(viewport: &Viewport, picture: Rect, side: f32, size: f32, lowest: f32) -> (bool, Rect) {
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let foot = height - inset.bottom;
+    let below = foot - picture.bottom();
+    if below >= side + size * 2.0 {
+        let y = picture.bottom() + (below - side) / 2.0;
+        return (true, Rect::new((width - side) / 2.0, y, side, side));
+    }
+    let y = ((height - side) / 2.0).max(lowest).min(foot - side - size * 0.5);
+    (false, Rect::new(width - inset.right - size - side, y, side, side))
 }
 
 /// Draws them, and says where the lowest part of the picture they leave free ends.
@@ -709,6 +822,36 @@ mod tests {
             inside(&scene);
             for key in [BACK, FLAT, "seek"] {
                 assert!(scene.node(NodeId::of(key)).is_some_and(|node| node.focus.is_some()), "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_stands_over_a_java_menu_stays_inside_the_window_and_apart() {
+        for size in [(1920.0, 1080.0), (1280.0, 720.0), (393.0, 852.0), (852.0, 393.0), (820.0, 1180.0)] {
+            let viewport = viewport(size);
+            let picture = super::super::plan::picture_rect(size, "16:9", false);
+            let mut scene = Scene::new("Disc", viewport.size, &Theme::default());
+            let key = |at: usize| Press::new(names()[at], "↑", "Up");
+            let shown = OverMenu {
+                heading: "A made-up film with a rather long name",
+                line: "Disc menu",
+                top: vec![Press::new(HUSH, "Mute", "Mute"), Press::new(FULLSCREEN, "Full screen", "Full screen")],
+                up: true,
+                starting: Some("Starting the disc's menu…"),
+                meanwhile: vec![Press::new(PASS, "Skip", "Skip"), Press::new(FILM, "Play movie", "Play movie")],
+                pad: Some([key(0), key(1), key(2), key(3), key(4)]),
+            };
+            over_menu(&mut scene, &viewport, &Theme::default(), picture, &shown);
+            inside(&scene);
+            let presses: Vec<_> = scene.nodes.iter().filter(|node| node.action.is_some()).collect();
+            assert_eq!(presses.len(), 10);
+            for (at, one) in presses.iter().enumerate() {
+                for other in &presses[at + 1..] {
+                    let (a, b) = (one.rect, other.rect);
+                    let apart = a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
+                    assert!(apart, "{:?} lies on {:?} at {size:?}", one.access, other.access);
+                }
             }
         }
     }
