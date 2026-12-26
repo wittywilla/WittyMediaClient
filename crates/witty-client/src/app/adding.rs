@@ -319,7 +319,7 @@ impl Client {
     /// One of these from a menu or a button. `false`: it is something else's.
     pub(super) fn adds(&mut self, op: &str, item: &str, ask: &mut Ask) -> bool {
         // On a page a television only shows, nothing is changed.
-        let changes = op.starts_with("app.title.") || op.starts_with("app.art.") || op.starts_with("app.scan") || op == "app.module";
+        let changes = op.starts_with("app.title.") || op.starts_with("app.art.") || op.starts_with("app.scan") || matches!(op, "app.module" | "app.episodes.usual");
         if changes && op != "app.art.kind" && self.shown_only() {
             let note = self.tv_note();
             self.say(note, true, ask);
@@ -367,6 +367,13 @@ impl Client {
                 self.work.start(move || Done::Paged(Box::new(Arrived::Changed(api.scan(&library, full)))));
             }
             "app.module" => self.module_command(item),
+            "app.episodes.usual" => {
+                let (Some(api), show) = (self.api.clone(), item.to_owned()) else { return true };
+                self.work.start(move || {
+                    let done = api.usual_layout(&show).map(|()| "The show is listed as the others are".to_owned());
+                    Done::Paged(Box::new(Arrived::Changed(done)))
+                });
+            }
             op if op.starts_with("app.season") => self.season(op, item, ask),
             "app.title.refresh" => {
                 let (Some(api), Some((target, id))) = (self.api.clone(), item.split_once('/')) else { return true };

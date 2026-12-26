@@ -104,6 +104,11 @@ impl Api {
         more
     }
 
+    /// Lists a show's episodes as the server lists the others.
+    pub fn usual_layout(&self, show: &str) -> Result<(), String> {
+        self.call(async |client| client.reset_show_episode_layout(show).await)
+    }
+
     /// The rest of what Home says. `pick`: a title is wanted for who can't decide.
     pub fn home_more(&self, pick: bool) -> front::More {
         let scanning = |library: &Library| {
