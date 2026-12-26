@@ -760,7 +760,7 @@ impl Laying<'_> {
         let under = lines * high + (lines - 1.0) * size * 0.5 + pad * 0.7;
         // With no room for the names beside the picture, as with very large text on a phone, they stand under it.
         let name_style = TextStyle::new(size * 1.2, self.theme.text).bold().lines(1);
-        let style_under = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
+        let style_under = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
         let longest = wide(self.text, label, &name_style).max(wide(self.text, value, &style_under));
         let over = !beside && longest > self.width - side - pad * 3.0;
         let lower = if over { size * 3.5 } else { 0.0 };
