@@ -19,6 +19,31 @@ out=$target_dir/android
 rm -rf "$out"
 mkdir -p "$out/apk"
 
+# No finished file built on a person's computer may hold its folders or its user's name. (CI's runner is nobody's, and
+# keeps FFmpeg cached in its home folder.) The compilers write them as /home, and
+# FFmpeg, which keeps the folder it was configured for, is built outside the home folder.
+toolchain=${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}
+case ${CI:-}:$toolchain in :"$HOME"/*) toolchain=/var/tmp/witty-ffmpeg-android ;; esac
+# FFmpeg also keeps the compiler's path: an NDK in the home folder is given to it through a link outside.
+ffmpeg_ndk=$ndk
+case ${CI:-}:$ndk in :"$HOME"/*) ffmpeg_ndk=/var/tmp/witty-ndk-$(basename "$ndk") && ln -sfn "$ndk" "$ffmpeg_ndk" ;; esac
+remap=
+for dir in "$HOME" "${CARGO_HOME:-$HOME/.cargo}" "$PWD"; do remap="$remap --remap-path-prefix=$dir=/home"; done
+map="-ffile-prefix-map=$HOME=/home -ffile-prefix-map=$PWD=/home"
+# private <folder>: stops the build if a file in it names one of those. A user name that is part of the app's own name
+# is looked for only as a folder.
+private() {
+	local user want=(-e "$HOME") hits
+	[ -z "${CI:-}" ] || return 0
+	user=$(id -un)
+	case wittymediaclient_witty-client in
+	*"$user"*) want+=(-e "/Users/$user" -e "/home/$user/") ;;
+	*) want+=(-e "$user") ;;
+	esac
+	hits=$(LC_ALL=C grep -r -a -l -F "${want[@]}" "$1" || true)
+	[ -z "$hits" ] || { printf 'These hold a private path:\n%s\n' "$hits" >&2; exit 1; }
+}
+
 [ $# -gt 0 ] || set -- arm64-v8a armeabi-v7a x86_64
 for abi in "$@"; do
 	case $abi in
@@ -29,10 +54,11 @@ for abi in "$@"; do
 	esac
 	name=${target//-/_}
 	linker=CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_LINKER
-	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target" | tail -n 1)
+	ffmpeg=$(ANDROID_NDK_HOME=$ffmpeg_ndk bash scripts/ffmpeg.sh "$toolchain" "$target" | tail -n 1)
 	# The library, and (for the emulator's check) the program that plays a clip with no window.
 	env "CC_$name=$bin/$clang" "AR_$name=$bin/llvm-ar" "$linker=$bin/$clang" FFMPEG_DIR="$ffmpeg" \
-		SYSROOT="$(dirname "$bin")/sysroot" RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384,--pack-dyn-relocs=android,--icf=safe" \
+		SYSROOT="$(dirname "$bin")/sysroot" RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384,--pack-dyn-relocs=android,--icf=safe$remap" \
+		"CFLAGS_$name=$map" "CXXFLAGS_$name=$map" \
 		cargo build --release --target "$target" --lib --bin witty-client -p witty-client
 	mkdir -p "$out/apk/lib/$abi" "$out/$abi"
 	cp "$target_dir/$target/release/libwitty_client.so" "$ffmpeg"/lib/lib*.so "$out/apk/lib/$abi/"
@@ -88,8 +114,13 @@ package() {
 	fi
 	rm -f "$out/$1.apk.idsig"
 	rm "$out/part.apk"
+	rm -rf "$out/unpacked"
+	unzip -q "$out/$1.apk" -d "$out/unpacked"
+	private "$out/unpacked"
+	rm -rf "$out/unpacked"
 	ls -lh "$out/$1.apk"
 }
+for abi in "$@"; do private "$out/$abi"; done
 package WittyMediaClient lib
 if [ $# -gt 1 ]; then
 	for abi in "$@"; do package "WittyMediaClient-$abi" "lib/$abi"; done
