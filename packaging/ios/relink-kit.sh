@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # The relink kit of an iPhone, iPad or Apple TV build, which has FFmpeg linked in (it is LGPL): the app as a static
 # library without FFmpeg, a three-line main, and the command that links them with an FFmpeg of one's own.
 #
@@ -16,6 +16,7 @@ case $target in
 *) export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-16.0}" ;;
 esac
 target_dir=${CARGO_TARGET_DIR:-target}
+. packaging/private-paths.sh
 out="$target_dir/$target/release/relink-kit"
 rm -rf "$out"
 mkdir -p "$out"
@@ -58,5 +59,6 @@ WittyMediaClient for $target has FFmpeg (LGPL-2.1 or later) linked into it. This
 an FFmpeg you changed: run ./link.sh <your FFmpeg> (a static build for $target). The app's source is GPL-3.0 and
 at https://github.com/wittywilla/WittyMediaClient; FFmpeg's at https://ffmpeg.org.
 TXT
+no_private_paths "$out"
 tar -czf "$target_dir/$target/release/relink-kit.tar.gz" -C "$target_dir/$target/release" relink-kit
 echo "$target_dir/$target/release/relink-kit.tar.gz"
