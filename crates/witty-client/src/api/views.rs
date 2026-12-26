@@ -31,6 +31,8 @@ pub struct ViewList {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct ModuleViews {
     pub module: String,
+    #[serde(default)]
+    pub name: String,
     /// The bridge version its views speak.
     #[serde(default)]
     pub api: String,

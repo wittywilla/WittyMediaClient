@@ -75,6 +75,8 @@ pub enum Page {
     Notes,
     /// Signing out on every device.
     Everywhere,
+    /// One module's own pages, by its id's place among the modules.
+    Module(usize),
     /// What the server is doing.
     Activity,
     /// The parts the pages are built from, for whoever draws the app.
@@ -89,6 +91,7 @@ impl Page {
         match self {
             Self::Home => "Settings",
             Self::Activity => "Activity",
+            Self::Module(_) => "Module",
             Self::Gallery => "App screens",
             Self::Password => "Password",
             Self::TwoFactor => "Two-step sign-in",
@@ -839,8 +842,8 @@ pub struct View {
     pub doing: Arc<crate::activity::Kept>,
     /// What the server has of what not every server has.
     pub features: crate::features::Features,
-    /// The entries modules add to the menus.
-    modules: Vec<witty_client_api::types::ModuleMenu>,
+    /// The installed modules, and what each has for this person.
+    modules: Vec<settings_home::ModuleHere>,
     gallery: usize,
     /// What has focus, for Back to come to it again.
     pub focused: Option<NodeId>,
@@ -1202,6 +1205,7 @@ impl View {
             }
             Page::Everywhere => self.everywhere_page(),
             Page::Activity => self.doing.items(),
+            Page::Module(at) => self.module_page(at, cx),
             Page::Gallery => crate::design::items(self.gallery),
             Page::Keys => crate::keys_page::items(),
             Page::About => about_page(cx),
@@ -1213,7 +1217,15 @@ impl View {
         acts_of(&self.items(cx))
     }
 
+    fn module_page(&self, at: usize, cx: &Context<'_>) -> Vec<Item> {
+        self.at_home(cx, |home| settings_home::module_items(home, at))
+    }
+
     fn home(&self, cx: &Context<'_>) -> Vec<Item> {
+        self.at_home(cx, |home| settings_home::items(home, cx))
+    }
+
+    fn at_home<T>(&self, cx: &Context<'_>, work: impl FnOnce(&settings_home::Home<'_>) -> T) -> T {
         let home = settings_home::Home {
             account: self.account.as_ref(),
             admin: self.admin,
@@ -1224,7 +1236,7 @@ impl View {
             find: self.texts.get(&Field::Find).map_or("", String::as_str),
             leaving: self.leaving_asked,
         };
-        settings_home::items(&home, cx)
+        work(&home)
     }
 
     /// Signing out everywhere: what it does, and the button.
@@ -2430,7 +2442,7 @@ impl View {
 
     /// Modules may have changed: their rows are asked for again.
     pub fn ask_module_menus(&mut self) -> Effect {
-        self.run(Op::ModuleMenus)
+        self.run(Op::Modules)
     }
 
     fn run(&mut self, op: Op) -> Effect {
@@ -2646,11 +2658,11 @@ impl View {
             (Op::Me, Answer::Me(account)) => {
                 self.people.me = Some(account.clone());
                 self.account = Some(account);
-                // What modules add to the menu, then what the account may do.
-                return self.run(Op::ModuleMenus);
+                // What the modules have here, then what the account may do.
+                return self.run(Op::Modules);
             }
-            (Op::ModuleMenus, Answer::ModuleMenus(menus)) => {
-                self.modules = menus;
+            (Op::Modules, Answer::Modules(modules)) => {
+                self.modules = modules;
                 return self.run(Op::People(people::Ask::Mine));
             }
             (Op::People(ask), Answer::People(told)) => {
