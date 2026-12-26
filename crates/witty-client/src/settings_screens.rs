@@ -181,11 +181,12 @@ fn shape(show: &Show<'_>) -> Shape {
 
 /// Two columns that are no wider together than a page of settings or of two cards is: 1080, and 1500 of a television's
 /// 1920. None where each would be under 22 sizes of text.
-fn pair(viewport: &Viewport, size: f32) -> Option<(usize, f32, f32, f32)> {
+/// `cards`: each column stands in a card of its own, which takes room round it.
+fn pair(viewport: &Viewport, size: f32, cards: bool) -> Option<(usize, f32, f32, f32)> {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     let widest = if viewport.tv { 1500.0 * viewport.size.0 / 1920.0 } else { (size * 54.0).max(1080.0) };
-    let gutter = size * 1.5;
-    let each = ((free - size * 2.5 - gutter) / 2.0).min((widest - gutter) / 2.0);
+    let (gutter, edges) = if cards { (size * 2.4, size * 3.4) } else { (size * 1.5, size * 2.5) };
+    let each = ((free - edges - gutter) / 2.0).min((widest - gutter) / 2.0);
     let left = viewport.insets.left + (free - each * 2.0 - gutter) / 2.0;
     (each >= size * 22.0).then_some((2, left, each, each + gutter))
 }
@@ -206,7 +207,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     // A page of several groups stands in two columns where the window has room for them.
     let groups = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
     let kind = shape(show);
-    let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size) };
+    let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size, kind == Shape::Cards) };
     let several = several.filter(|_| groups > 1 || kind == Shape::Home);
     // A grid of looks takes up to 1200 points; other pages of one column are as narrow as is comfortably read.
     let grid = show.items.iter().any(|item| matches!(item, Item::Cards(_)));
@@ -699,12 +700,13 @@ impl Laying<'_> {
 
     /// A card behind each column, from the node `from` on.
     fn behind(&mut self, from: usize, columns: usize, across: f32) {
-        let pad = self.size * 0.4;
+        let pad = self.size * 0.7;
+        // Side by side they are as tall as the tallest.
+        let foot = self.scene.nodes[from..].iter().map(|node| node.rect.bottom()).fold(0.0, f32::max);
         for column in (0..columns).rev() {
             let x = across * column as f32;
-            let inside = |node: &&witty_scene::Node| node.rect.x >= x - 1.0 && node.rect.x < x + self.width;
-            let foot = self.scene.nodes[from..].iter().filter(inside).map(|node| node.rect.bottom()).fold(0.0, f32::max);
-            if foot <= self.base {
+            let inside = |node: &witty_scene::Node| node.rect.x >= x - 1.0 && node.rect.x < x + self.width;
+            if !self.scene.nodes[from..].iter().any(inside) {
                 continue;
             }
             let rect = Rect::new(x - pad, self.base - pad, self.width + pad * 2.0, foot - self.base + pad * 2.0);
