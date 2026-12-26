@@ -576,18 +576,18 @@ fn results(draw: &mut Draw<'_>, found: &Found, problem: Option<&str>, width: f32
     y
 }
 
-/// A title's picture, or its name on a card where it has none.
+/// A title's picture, or its initial on a card where it has none (the name itself stands under the card).
 fn sleeve(draw: &mut Draw<'_>, key: &str, frame: Rect, (picture, title): (Option<&str>, &str), inside: Option<usize>) {
-    let (size, radius) = (draw.size, draw.size * 0.4);
+    let radius = draw.size * 0.4;
     let Some(url) = picture else {
         let paint = Paint::Box { fill: Fill::Solid(draw.theme.card), radius, border: Some((1.0, draw.theme.border)) };
         draw.scene.push(&format!("{key}/picture"), frame, inside, paint);
-        let style = TextStyle::new(size * 0.9, draw.theme.text_secondary).centered().lines(3);
-        let width = frame.w - size;
-        let height = draw.text.measure(title, &style, width).height.min(frame.h);
-        let middle = Rect::new(frame.x + size * 0.5, frame.y + (frame.h - height) / 2.0, width, height);
-        let words = Paint::Text { text: title.to_owned(), style };
-        draw.scene.push(&format!("{key}/name"), middle, inside, words);
+        let Some(initial) = title.chars().find(|c| c.is_alphanumeric()) else { return };
+        let initial: String = initial.to_uppercase().collect();
+        let style = TextStyle::new(frame.w.min(frame.h) * 0.3, draw.theme.text_secondary).bold().centered();
+        let height = draw.text.measure(&initial, &style, frame.w).height.min(frame.h);
+        let middle = Rect::new(frame.x, frame.y + (frame.h - height) / 2.0, frame.w, height);
+        draw.scene.push(&format!("{key}/name"), middle, inside, Paint::Text { text: initial, style });
         return;
     };
     let paint = Paint::Image { url: url.to_owned(), fill: true, radius, placeholder: draw.theme.card };

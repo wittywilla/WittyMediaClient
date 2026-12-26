@@ -1028,8 +1028,15 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     // The ways come first, level with the first server, so that the arrows reach across from it.
     right = page.stack(&mut scene, text, (&ways, true), (second, right, at.column)) + size * 0.5;
     right = page.note(&mut scene, text, AWAY_WORDS, Role::Text, (second, right, at.column));
+    let (mark, before) = (scene.nodes.len(), right);
     right = page.diagram(&mut scene, text, (second, right, at.column));
     right = page.promises(&mut scene, text, (second, right, at.column)) + size * 0.75;
+    // A remote scrolls only to what it can press, and nothing under this picture can be: on a television where it
+    // doesn't fit, it is left out rather than cut off. The words above say the same.
+    if viewport.tv && right + viewport.size.1 * 0.1 > area.h {
+        scene.nodes.truncate(mark);
+        right = before;
+    }
     if ways_first {
         right = then(&mut page, &mut scene, text, list, (second, right, at.column));
     }
