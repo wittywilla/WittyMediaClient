@@ -259,7 +259,9 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     if let Some(word) = stage {
         let style = TextStyle::new(size * 0.7, theme.text_secondary).bold().lines(1);
         let style = TextStyle { align: witty_scene::Align::Right, ..style };
-        let at = Rect::new(x + width - size * 7.0, word_at, size * 7.0, size * 0.9);
+        // Beside the way back it is as far from its edge of the window as that is from the other.
+        let end = if at_top { viewport.size.0 - viewport.insets.right - size * 1.45 } else { x + width };
+        let at = Rect::new(end - size * 7.0, word_at, size * 7.0, size * 0.9);
         let paint = Paint::Text { text: word.into(), style };
         scene.push("pref/stage", at, None, paint).access = Some(Access::new(Role::Text, word));
     }
