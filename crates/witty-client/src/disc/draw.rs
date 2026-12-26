@@ -353,7 +353,7 @@ fn pad_place(viewport: &Viewport, picture: Rect, side: f32, size: f32, lowest: f
         return (true, Rect::new((width - side) / 2.0, y, side, side));
     }
     let y = ((height - side) / 2.0).max(lowest).min(foot - side - size * 0.5);
-    (false, Rect::new(width - inset.right - size - side, y, side, side))
+    (false, Rect::new(width - inset.right - size * 2.0 - side, y, side, side))
 }
 
 /// Draws them, and says where the lowest part of the picture they leave free ends.
