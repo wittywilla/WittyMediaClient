@@ -59,8 +59,6 @@ pub const FINE_DENSITY: f32 = 35.0;
 pub const QUEST_DENSITY: f32 = 26.0;
 /// How bright what is behind the menu or the first card is left.
 const BEHIND: f32 = 0.4;
-/// How much larger to the eye the headset's menu is than its cards.
-const MENU_LARGER: f32 = 1.25;
 /// How wide the panel is while the app's player is on it, and how far under its foot the row of buttons stands, in
 /// degrees.
 const PLAYER_WIDE: f32 = 60.0;
@@ -754,7 +752,7 @@ impl Stage {
             let (w, h) = self.cards.size();
             let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (spot.turn, spot.rise) };
             // The menu is read from the seat, past a lit television: it is as large as the app's own window reads.
-            let large = if self.menu_open { (big * MENU_LARGER).min(1.35) } else { big };
+            let large = if self.menu_open { (big * menu::LARGER).min(1.35) } else { big };
             let wide = w * plate::DEGREES * large;
             all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
         }

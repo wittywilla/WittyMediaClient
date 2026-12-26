@@ -197,7 +197,7 @@ fn item_of(action: &Action) -> Option<&str> {
 /// What a screen reader calls a sign that it may not say by itself.
 fn spoken(sign: &str) -> &str {
     match sign {
-        "." => "Full stop",
+        "." => "Period",
         "," => "Comma",
         ":" => "Colon",
         ";" => "Semicolon",
@@ -207,8 +207,8 @@ fn spoken(sign: &str) -> &str {
         "_" => "Underscore",
         "'" => "Apostrophe",
         "\"" => "Quotation mark",
-        "(" => "Left bracket",
-        ")" => "Right bracket",
+        "(" => "Left parenthesis",
+        ")" => "Right parenthesis",
         other => other,
     }
 }

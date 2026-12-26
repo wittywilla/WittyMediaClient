@@ -1,14 +1,17 @@
 //! Every screen of `keyboard.rs`, `menu.rs` and `plate.rs` in every state, drawn to pictures with no headset:
-//! `cargo run -p witty-xr --example flat -- <folder>`.
+//! `cargo run -p witty-xr --example flat -- <folder>`. Each picture has the pixels it has to the eye on a Quest, 26 to a
+//! degree; a number after the folder is another headset's.
 
 use std::path::Path;
 
 use witty_paint::{Marks, Pictures, Text, Views, render};
 use witty_scene::{Action, NodeId, Rgba, Scene, Theme};
-use witty_xr::keyboard::{Keyboard, Purpose};
-use witty_xr::menu::{Menu, Person, Shape, Stereo, Tab, View};
+use witty_xr::bar;
+use witty_xr::keyboard::{self, Keyboard, Purpose};
+use witty_xr::menu::{self, Menu, Person, Shape, Stereo, Tab, View};
 use witty_xr::plate;
-use witty_xr::prefs::Prefs;
+use witty_xr::prefs::{PANEL_WIDE, Prefs};
+use witty_xr::rooms::Kind;
 
 fn colour(hex: &str) -> Rgba {
     Rgba::parse(hex).expect("a color")
@@ -34,22 +37,28 @@ fn themes() -> [(&'static str, Theme); 2] {
     ]
 }
 
+/// How much of the view a point of the row of buttons takes, in degrees: it is drawn as wide as a panel of 1400 is.
+const BAR: f32 = PANEL_WIDE / 1400.0;
+
 struct Out<'a> {
     folder: &'a Path,
+    /// Pixels to a degree.
+    density: f32,
     text: Text,
 }
 
 impl Out<'_> {
-    fn draw(&mut self, name: &str, scene: &Scene, marks: Marks) {
-        let pixels = render(scene, 1.0, marks, &mut self.text, &Pictures::default(), None, &Views::default());
+    fn draw(&mut self, name: &str, scene: &Scene, degrees: f32, marks: Marks) {
+        let pixels =
+            render(scene, degrees * self.density, marks, &mut self.text, &Pictures::default(), None, &Views::default());
         let png = pixels.into_png().expect("a PNG");
         std::fs::write(self.folder.join(format!("{name}.png")), png).expect("a picture is written");
     }
 
     /// As it is when the thumbstick has just come to it.
-    fn shot(&mut self, name: &str, scene: &Scene) {
+    fn shot(&mut self, name: &str, scene: &Scene, degrees: f32) {
         let focused = scene.claim.or(scene.default_focus);
-        self.draw(name, scene, Marks { focused, ..Marks::default() });
+        self.draw(name, scene, degrees, Marks { focused, ..Marks::default() });
     }
 }
 
@@ -65,14 +74,17 @@ fn typing(language: &str, purpose: Purpose, label: &str, typed: &str, presses: &
 fn main() {
     let folder = std::path::PathBuf::from(std::env::args().nth(1).expect("a folder for the pictures"));
     std::fs::create_dir_all(&folder).expect("the folder for the pictures");
-    let mut out = Out { folder: &folder, text: Text::default() };
+    let density = std::env::args().nth(2).map_or(26.0, |said| said.parse().expect("pixels to a degree"));
+    let mut out = Out { folder: &folder, density, text: Text::default() };
     for (look, theme) in themes() {
         keyboards(&mut out, look, &theme);
         menus(&mut out, look, &theme);
         for (name, hands, left) in [("controllers", false, false), ("hands", true, false), ("hands-left", true, true)] {
             let scene = plate::first_steps(hands, left, &theme);
-            out.shot(&format!("{look}-first-{name}"), &scene);
+            out.shot(&format!("{look}-first-{name}"), &scene, plate::DEGREES);
         }
+        let scene = bar::scene(&theme, &mut out.text);
+        out.draw(&format!("{look}-bar"), &scene, BAR, Marks::default());
     }
     let plates = [
         ("plate", "Sam", [244, 120, 80], ""),
@@ -81,7 +93,7 @@ fn main() {
     ];
     for (name, who, colour, state) in plates {
         let scene = plate::name_plate(who, colour, state, &mut out.text);
-        out.draw(name, &scene, Marks::default());
+        out.draw(name, &scene, plate::NAME_DEGREES, Marks::default());
     }
     let rows = [
         ("Grip", "Hold it to carry the panel somewhere else."),
@@ -90,9 +102,9 @@ fn main() {
     ];
     for scrolls in [false, true] {
         let scene = witty_xr::bar::scene(&themes()[0].1, &mut out.text, scrolls);
-        out.draw(&format!("bar-{scrolls}"), &scene, Marks::default());
+        out.draw(&format!("bar-{scrolls}"), &scene, plate::DEGREES, Marks::default());
     }
-    out.draw("hint", &plate::hint(&rows), Marks::default());
+    out.draw("hint", &plate::hint(&rows), plate::DEGREES, Marks::default());
 }
 
 fn keyboards(out: &mut Out<'_>, look: &str, theme: &Theme) {
@@ -120,18 +132,18 @@ fn keyboards(out: &mut Out<'_>, look: &str, theme: &Theme) {
     ];
     for (name, keyboard) in shots {
         let scene = keyboard.scene(theme, &mut out.text);
-        out.shot(&format!("{look}-keyboard-{name}"), &scene);
+        out.shot(&format!("{look}-keyboard-{name}"), &scene, keyboard::DEGREES);
     }
     for (name, letter) in [("accents", "type:e"), ("accents-edge", "type:a"), ("accents-top", "type:0")] {
         let mut keyboard = typing("en", Purpose::Words, "Name", "Ren", &[]);
         keyboard.held(&Action::command("keyboard", letter)).expect("it has accents");
         let scene = keyboard.scene(theme, &mut out.text);
-        out.shot(&format!("{look}-keyboard-{name}"), &scene);
+        out.shot(&format!("{look}-keyboard-{name}"), &scene, keyboard::DEGREES);
     }
     let scene = typing("en", Purpose::Words, "Name", "Sam", &[]).scene(theme, &mut out.text);
     let marks =
         Marks { hovered: Some(NodeId::of("key/r1/2")), pressed: Some(NodeId::of("key/r2/6")), ..Marks::default() };
-    out.draw(&format!("{look}-keyboard-touched"), &scene, marks);
+    out.draw(&format!("{look}-keyboard-touched"), &scene, keyboard::DEGREES, marks);
 }
 
 fn menus(out: &mut Out<'_>, look: &str, theme: &Theme) {
@@ -144,12 +156,23 @@ fn menus(out: &mut Out<'_>, look: &str, theme: &Theme) {
     };
     let mut show = |name: &str, menu: &Menu| {
         let scene = menu.scene(theme, &mut out.text);
-        out.shot(&format!("{look}-menu-{name}"), &scene);
+        out.shot(&format!("{look}-menu-{name}"), &scene, plate::DEGREES * menu::LARGER);
     };
     for tab in Tab::ALL {
         let mut menu = base();
         menu.tab = tab;
+        if matches!(tab, Tab::Tv | Tab::Games) {
+            // Only where a television can stand.
+            (menu.prefs.room, menu.prefs.tv.stands) = (Kind::Living, true);
+        }
         show(&tab.words().to_lowercase(), &menu);
+        if tab == Tab::Games {
+            menu.prefs.console = Some("micro".into());
+            let titles = ["Star Tide", "Moth Racer", "Harbor Run", "Paper Knight", "Night Gardener", "Comet Post"];
+            menu.games.titles = titles.map(str::to_owned).to_vec();
+            menu.games.inside = Some(1);
+            show("games-listed", &menu);
+        }
     }
     for (name, tab, eyes) in [("panel", Tab::Screen, false), ("hands-eyes", Tab::Comfort, true)] {
         let mut menu = base();

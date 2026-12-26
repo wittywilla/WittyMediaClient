@@ -381,7 +381,7 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
 mod tests {
     use super::*;
     use crate::keyboard::{self, Keyboard, Purpose};
-    use crate::menu::{Menu, Person, Tab};
+    use crate::menu::{self, Menu, Person, Tab};
     use crate::prefs::Prefs;
 
     fn readable(scene: &Scene, degrees: f32) {
@@ -405,7 +405,7 @@ mod tests {
             menu.people = people;
             for tab in Tab::ALL {
                 menu.tab = tab;
-                readable(&menu.scene(&theme, &mut text), DEGREES);
+                readable(&menu.scene(&theme, &mut text), DEGREES * menu::LARGER);
             }
         }
         for purpose in [Purpose::Words, Purpose::Password, Purpose::Code, Purpose::Address] {
@@ -441,7 +441,7 @@ mod tests {
         (menu.rates, menu.real, menu.eyes) = (vec![72, 90, 120], true, true);
         for tab in Tab::ALL {
             menu.tab = tab;
-            sized(&menu.scene(&theme, &mut text), DEGREES);
+            sized(&menu.scene(&theme, &mut text), DEGREES * menu::LARGER);
         }
         for purpose in [Purpose::Words, Purpose::Password, Purpose::Code, Purpose::Address] {
             sized(&Keyboard::new("en", purpose, "Name").scene(&theme, &mut text), keyboard::DEGREES);
