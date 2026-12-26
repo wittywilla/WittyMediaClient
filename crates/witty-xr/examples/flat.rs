@@ -83,8 +83,10 @@ fn main() {
             let scene = plate::first_steps(hands, left, &theme);
             out.shot(&format!("{look}-first-{name}"), &scene, plate::DEGREES);
         }
-        let scene = bar::scene(&theme, &mut out.text);
-        out.draw(&format!("{look}-bar"), &scene, BAR, Marks::default());
+        for (name, scrolls) in [("bar", false), ("bar-scrolls", true)] {
+            let scene = bar::scene(&theme, &mut out.text, scrolls);
+            out.draw(&format!("{look}-{name}"), &scene, BAR, Marks::default());
+        }
     }
     let plates = [
         ("plate", "Sam", [244, 120, 80], ""),
@@ -100,10 +102,6 @@ fn main() {
         ("B or Y", "Goes back."),
         ("Look down", "Your own seat is below you, and the menu is beside it, a little to the right."),
     ];
-    for scrolls in [false, true] {
-        let scene = witty_xr::bar::scene(&themes()[0].1, &mut out.text, scrolls);
-        out.draw(&format!("bar-{scrolls}"), &scene, plate::DEGREES, Marks::default());
-    }
     out.draw("hint", &plate::hint(&rows), plate::DEGREES, Marks::default());
 }
 

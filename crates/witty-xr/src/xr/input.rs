@@ -432,17 +432,15 @@ mod tests {
     /// Whichever controller is held, and in whichever hand: back, and the menu by its button or by the stick held in.
     #[test]
     fn either_hand_reaches_everything() {
-        let exts = xr::ExtensionSet {
-            ext_hp_mixed_reality_controller: true,
-            ext_samsung_odyssey_controller: true,
-            fb_touch_controller_pro: true,
-            meta_touch_controller_plus: true,
-            htc_vive_cosmos_controller_interaction: true,
-            htc_vive_focus3_controller_interaction: true,
-            bd_controller_interaction: true,
-            bd_ultra_controller_interaction: true,
-            ..Default::default()
-        };
+        let mut exts = xr::ExtensionSet::default();
+        exts.ext_hp_mixed_reality_controller = true;
+        exts.ext_samsung_odyssey_controller = true;
+        exts.fb_touch_controller_pro = true;
+        exts.meta_touch_controller_plus = true;
+        exts.htc_vive_cosmos_controller_interaction = true;
+        exts.htc_vive_focus3_controller_interaction = true;
+        exts.bd_controller_interaction = true;
+        exts.bd_ultra_controller_interaction = true;
         let all = kinds(&exts);
         assert_eq!(all.len(), 14);
         for kind in all.iter().filter(|kind| kind.haptic) {
