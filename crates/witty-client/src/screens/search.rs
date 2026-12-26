@@ -333,9 +333,16 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
         }
         (words.chars().skip(skip).collect(), theme.text)
     };
-    let style = TextStyle::new(large, colour);
+    // The words of an empty field are smaller where the window is narrow, rather than cut.
+    let mut points = large;
+    if words.is_empty() {
+        let wide = draw.text.measure(&shown, &TextStyle::new(large, colour), ONE_LINE).width;
+        points = (large * (inside.w / wide.max(1.0)).min(1.0) * 0.99).max(size * 0.85);
+    }
+    let style = TextStyle::new(points, colour);
     let end = if words.is_empty() { 0.0 } else { draw.text.measure(&shown, &style, ONE_LINE).width.min(inside.w) };
-    draw.scene.push("search/field/words", inside, None, Paint::Text { text: shown, style });
+    let line = Rect { y: rect.y + (rect.h - points * 1.3) / 2.0, h: points * 1.3, ..inside };
+    draw.scene.push("search/field/words", line, None, Paint::Text { text: shown, style });
     let caret = Rect::new(inside.x + end + 1.0, inside.y, 2.0, inside.h);
     let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: 1.0, border: None };
     let node = draw.scene.push("search/field/caret", caret, None, paint);
