@@ -146,7 +146,7 @@ fn all(
         chosen: None,
         back: false,
         typed: "",
-        finger: viewport.size.0.min(viewport.size.1) < 850.0,
+        finger: viewport.insets != Insets::default(),
     };
     let playing = Playing {
         tv: false,
@@ -582,7 +582,7 @@ fn entering(
             secure: false,
             by_itself: true,
             busy: false,
-            can_show_logs: viewport.size.0.min(viewport.size.1) >= 850.0,
+            can_show_logs: viewport.insets == Insets::default(),
         }),
         copy: Some("Copy what happened"),
     };
@@ -1150,7 +1150,7 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         chosen: None,
         back: false,
         typed: "",
-        finger: false,
+        finger: viewport.insets != Insets::default(),
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }
