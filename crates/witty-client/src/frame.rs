@@ -9,7 +9,8 @@ use witty_scene::{Rgba, Wash};
 use witty_screens::{NameColour as Colour, NamePart, ServerName};
 
 /// The server's name in the parts the frame draws. WittyScreens draws a gradient letter by letter from
-/// left to right: one that runs the other way is given turned round. It has no picture for the badge: it gets the name's first letter then.
+/// left to right: one that runs the other way is given turned round. A badge that is a picture has no
+/// letters here: the picture is put in their place (`Chrome::set_logo`).
 pub fn server_name(info: &ServerInfo) -> ServerName {
     info.version.as_deref().map(version_tag).unwrap_or_default().clone_into(&mut TAG.lock().unwrap_or_else(PoisonError::into_inner));
     let colour = |colour: &NameColour| Colour {
@@ -31,7 +32,7 @@ pub fn server_name(info: &ServerInfo) -> ServerName {
         bold: part.bold.unwrap_or(false),
     };
     let mark = match info.mark.kind {
-        NameMarkKind::Image => String::new(),
+        NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
         _ => info.mark.shown.clone(),
     };
     ServerName { name: info.name.clone(), parts: info.name_parts.iter().map(part).collect(), mark }

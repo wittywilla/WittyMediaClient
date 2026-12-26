@@ -537,7 +537,8 @@ pub enum Item {
     /// Words to copy, one to a line, in a fixed-width face.
     Mono(Vec<String>),
     /// The server's name as the frame draws it.
-    Name(Box<ServerName>),
+    /// The preview of the server's name, and the picture its badge has when it isn't letters.
+    Name(Box<ServerName>, String),
     /// A screen, made small, and what it is of.
     Sample(Arc<Scene>, String),
     /// Choices with a picture each, side by side.
@@ -795,6 +796,8 @@ pub enum Settled {
 
 pub struct View {
     pub page: Page,
+    /// The picture of this server's badge among the pictures.
+    pub logo: String,
     trail: Vec<Page>,
     admin: bool,
     account: Option<Account>,
@@ -867,6 +870,7 @@ impl View {
             texts: BTreeMap::new(),
             confirming: None,
             leaving_asked: false,
+            logo: crate::artwork::MARK.to_owned(),
             naming: Naming::new(),
             networking: Networking::default(),
             household: None,
@@ -1356,7 +1360,7 @@ impl View {
         let picked = &self.naming.picked;
         let mut items = vec![
             Item::Heading("Preview".into()),
-            Item::Name(Box::new(draft.server_name())),
+            Item::Name(Box::new(draft.server_name()), self.logo.clone()),
             Item::Text(
                 "Every app draws it like this, in every look. Colors that follow the theme change with the theme; \
                  fixed colors stay as they are."

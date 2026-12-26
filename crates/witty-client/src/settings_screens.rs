@@ -988,7 +988,7 @@ impl Laying<'_> {
                 }
                 self.top += size * 1.1;
             }
-            Item::Name(server) => self.name(at, server),
+            Item::Name(server, logo) => self.name(at, server, logo),
             Item::Cards(cards) => self.cards(at, cards),
             Item::Sample(small, label) => {
                 // As wide as the page, unless that makes it taller than what can be seen at once.
@@ -1843,7 +1843,7 @@ impl Laying<'_> {
     }
 
     /// The server's name as the frame draws it: its badge, then the name run by run.
-    fn name(&mut self, at: usize, server: &ServerName) {
+    fn name(&mut self, at: usize, server: &ServerName, logo: &str) {
         let size = self.size;
         let names = self.names;
         let pad = size * 0.8;
@@ -1860,15 +1860,15 @@ impl Laying<'_> {
         let surface = rgba(names.role("Frame", "surface"));
         let paint = Paint::Box { fill: Fill::Solid(surface), radius: badge / 4.0, border: Some((1.0, border)) };
         self.scene.push(&format!("{key}/badge"), badge_rect, self.scroller, paint);
-        let mark = server.mark.clone();
-        let mark = if mark.is_empty() {
-            server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+        if server.mark.is_empty() {
+            let paint = Paint::Image { url: logo.to_owned(), fill: false, radius: badge / 4.0, placeholder: surface };
+            self.scene.push(&format!("{key}/mark"), badge_rect, self.scroller, paint);
         } else {
-            mark
-        };
-        let mark_style = TextStyle::new((badge * 0.5).round(), rgba(names.role("Frame", "brand"))).bold().centered();
-        let inside = Rect::new(badge_rect.x, badge_rect.y + (badge - badge * 0.62) / 2.0, badge, badge * 0.62);
-        self.scene.push(&format!("{key}/mark"), inside, self.scroller, Paint::Text { text: mark, style: mark_style });
+            let style = TextStyle::new((badge * 0.5).round(), rgba(names.role("Frame", "brand"))).bold().centered();
+            let inside = Rect::new(badge_rect.x, badge_rect.y + (badge - badge * 0.62) / 2.0, badge, badge * 0.62);
+            let paint = Paint::Text { text: server.mark.clone(), style };
+            self.scene.push(&format!("{key}/mark"), inside, self.scroller, paint);
+        }
         let mut left = pad + badge + pad;
         for (number, run) in brand::runs(server, names).into_iter().enumerate() {
             let mut style = TextStyle::new(size * 1.35, Rgba(run.colour));
@@ -1883,11 +1883,11 @@ impl Laying<'_> {
             left += w;
         }
         self.top += height + size * 0.5;
-        self.name_places(&key, server);
+        self.name_places(&key, server, logo);
     }
 
     /// Small pictures of where else the name is seen: the menus, the sign-in, and a light and a black theme.
-    fn name_places(&mut self, key: &str, server: &ServerName) {
+    fn name_places(&mut self, key: &str, server: &ServerName, logo: &str) {
         let size = self.size;
         let themed = |id: &str| witty_screens::themes::built_in(id).map(|theme| self.names.with(&theme.colours));
         let here = self.names.clone();
@@ -1910,7 +1910,7 @@ impl Laying<'_> {
             let y = self.top + (high + under + gap) * (at / across) as f32;
             let rect = Rect::new(x, y, wide, high);
             let key = format!("{key}/place/{at}");
-            self.name_place(&key, rect, place, server, theme);
+            self.name_place(&key, rect, place, (server, logo), theme);
             let style = TextStyle::new(size * 0.75, self.theme.text_secondary).centered().lines(1);
             let below = Rect::new(x, y + high + size * 0.15, wide, under);
             let paint = Paint::Text { text: tr(caption).into(), style };
@@ -1920,7 +1920,14 @@ impl Laying<'_> {
         self.top += (high + under + gap) * places.len().div_ceil(across) as f32;
     }
 
-    fn name_place(&mut self, key: &str, rect: Rect, place: Place, server: &ServerName, theme: &witty_screens::scene::Theme) {
+    fn name_place(
+        &mut self,
+        key: &str,
+        rect: Rect,
+        place: Place,
+        (server, logo): (&ServerName, &str),
+        theme: &witty_screens::scene::Theme,
+    ) {
         let size = self.size;
         let ground = rgba(theme.role("Frame", "background"));
         let surface = rgba(theme.role("Frame", "surface"));
@@ -1957,14 +1964,18 @@ impl Laying<'_> {
                     bar(&mut self.scene, at, rail.x + size * 0.45, y, size * 1.1, self.scroller);
                 }
                 // A rail has room for the badge only.
-                let mark = if server.mark.is_empty() {
-                    server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+                let key = format!("{key}/mark");
+                if server.mark.is_empty() {
+                    let side = size * 1.3;
+                    let at = Rect::new(rail.x + (rail.w - side) / 2.0, rail.y + size * 0.3, side, side);
+                    let paint = Paint::Image { url: logo.to_owned(), fill: false, radius: side / 4.0, placeholder: surface };
+                    self.scene.push(&key, at, self.scroller, paint);
                 } else {
-                    server.mark.clone()
-                };
-                let style = TextStyle::new(size * 0.8, rgba(theme.role("Frame", "brand"))).bold().centered().lines(1);
-                let at = Rect::new(rail.x, rail.y + size * 0.4, rail.w, size * 1.1);
-                self.scene.push(&format!("{key}/mark"), at, self.scroller, Paint::Text { text: mark, style });
+                    let style = TextStyle::new(size * 0.8, rgba(theme.role("Frame", "brand"))).bold().centered().lines(1);
+                    let at = Rect::new(rail.x, rail.y + size * 0.4, rail.w, size * 1.1);
+                    let paint = Paint::Text { text: server.mark.clone(), style };
+                    self.scene.push(&key, at, self.scroller, paint);
+                }
                 return;
             }
             Place::SignIn => {
