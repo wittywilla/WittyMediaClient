@@ -372,16 +372,17 @@ pub fn tile_picker(
             y += size * 1.3;
         }
         // The marks stand side by side under the words, each in its own outline.
-        let widths: Vec<f32> = one.marks.iter().map(|word| size * (1.2 + word.len() as f32 * 0.45)).collect();
+        let letters = (size * 0.7).max(least_letters(viewport));
+        let widths: Vec<f32> = one.marks.iter().map(|word| size * 1.2 + word.len() as f32 * letters * 0.64).collect();
         let space = size * 0.3;
         let all = widths.iter().sum::<f32>() + space * widths.len().saturating_sub(1) as f32;
         let mut x = rect.x + (rect.w - all) / 2.0;
         for (word, mark_w) in one.marks.iter().zip(widths) {
-            let around = Rect::new(x, y + size * 0.2, mark_w, size * 1.3);
+            let around = Rect::new(x, y + size * 0.2, mark_w, (letters * 1.5).max(size * 1.3));
             let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.3, border: Some((1.0, color)) };
             scene.push(&format!("{key}/{word}"), around, scroller, paint);
-            let inside = Rect::new(x, around.y + size * 0.15, mark_w, size);
-            let style = TextStyle::new(size * 0.7, color).bold().centered();
+            let inside = Rect::new(x, around.y + (around.h - letters * 1.3) / 2.0, mark_w, letters * 1.3);
+            let style = TextStyle::new(letters, color).bold().centered();
             words(scene, &format!("{key}/{word}/word"), inside, scroller, word, style);
             x += mark_w + space;
         }

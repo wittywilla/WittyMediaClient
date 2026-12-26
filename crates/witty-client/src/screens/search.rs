@@ -5,12 +5,12 @@
 use std::sync::OnceLock;
 
 use witty_scene::{
-    Access, Action, Align, Axis, Direction, EVERYTHING, Fill, Focus, Node, NodeId, Paint, Rect, Role, Scene, Scroller,
+    Access, Action, Align, Axis, Direction, EVERYTHING, Fill, Focus, Node, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextStyle, Theme, When,
 };
 use witty_shell::Viewport;
 
-use super::{Chip, base, chip, column, numbered, numbered_by, safe};
+use super::{Chip, back_on_top, base, chip, column, numbered, numbered_by, safe};
 use crate::search::{Found, Search, View, grouped};
 
 /// The scene's name, which is what is said when it opens.
@@ -203,7 +203,8 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
     let size = base(&viewport);
     let (x, width) = column(&viewport, f32::INFINITY);
     let mut draw = Draw { scene: Scene::new(TITLE, viewport.size, theme), theme, text, size, order: 0 };
-    let top = head(&mut draw, page.search, page.voice, (x, viewport.insets.top + size * 0.8, width));
+    let at = (x, viewport.insets.top + size * 0.8, width);
+    let top = head(&mut draw, page.search, page.voice, at, back_on_top(&viewport).then_some(page.rtl));
     let foot = viewport.size.1 - viewport.insets.bottom;
     let body = Rect::new(x, top, width, (foot - top).max(size * 6.0));
     // A television's keyboard is 560 wide and its results start 56 after it, counted on a screen 2304 wide.
@@ -220,10 +221,35 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
 }
 
 /// The way back, the title, the field and how the search stands. Says where the rest begins.
-fn head(draw: &mut Draw<'_>, search: &Search, voice: Option<bool>, (x, y, width): (f32, f32, f32)) -> f32 {
+/// `arrow`: the way back is words behind an arrow, as on every page but a television's, and whether it points right.
+fn head(
+    draw: &mut Draw<'_>,
+    search: &Search,
+    voice: Option<bool>,
+    (x, y, width): (f32, f32, f32),
+    arrow: Option<bool>,
+) -> f32 {
     let (size, gap, tall) = (draw.size, draw.size * 0.6, draw.size * 2.6);
     let back = draw.wide("Back");
-    draw.button("search/back", ("Back", "Back"), Rect::new(x, y, back, tall), TOP, None);
+    if let Some(right) = arrow {
+        // The arrow starts where the field under it does on a phone.
+        let rect = Rect::new((x - size * 0.7).max(0.0), y, size * 5.5, tall);
+        let focus = draw.focus(TOP);
+        let paint = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: tall / 2.0, border: None };
+        let node = draw.scene.push("search/back", rect, None, paint);
+        node.focus = Some(focus);
+        node.access = Some(Access::new(Role::Button, "Back"));
+        let side = size * 1.2;
+        let shape = if right { "M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z" } else { "M15.5 4L17 5.5L10.5 12L17 18.5L15.5 20l-8-8z" };
+        let place = Rect::new(rect.x + size * 0.7, y + (tall - side) / 2.0, side, side);
+        let paint = Paint::Icon { name: format!("outline:{shape}"), color: draw.theme.text };
+        draw.scene.push("search/back/arrow", place, None, paint);
+        let label = Rect::new(place.right() + size * 0.2, y + (tall - size * 1.3) / 2.0, size * 3.2, size * 1.3);
+        let paint = Paint::Text { text: "Back".into(), style: TextStyle::new(size, draw.theme.text).bold() };
+        draw.scene.push("search/back/label", label, None, paint);
+    } else {
+        draw.button("search/back", ("Back", "Back"), Rect::new(x, y, back, tall), TOP, None);
+    }
     if let Some(node) = draw.scene.nodes.iter_mut().find(|node| node.id == NodeId::of("search/back")) {
         node.action = Some(Action::Back);
     }
@@ -307,9 +333,18 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
         }
         (words.chars().skip(skip).collect(), theme.text)
     };
-    let style = TextStyle::new(large, colour);
+    // The words of an empty field are smaller where the window is narrow, rather than cut.
+    let mut points = large;
+    if words.is_empty() {
+        let wide = draw.text.measure(&shown, &TextStyle::new(large, colour), ONE_LINE).width;
+        if wide > inside.w {
+            points = (large * inside.w / wide * 0.98).max(size * 0.85);
+        }
+    }
+    let style = TextStyle::new(points, colour);
     let end = if words.is_empty() { 0.0 } else { draw.text.measure(&shown, &style, ONE_LINE).width.min(inside.w) };
-    draw.scene.push("search/field/words", inside, None, Paint::Text { text: shown, style });
+    let line = Rect { y: rect.y + (rect.h - points * 1.3) / 2.0, h: points * 1.3, ..inside };
+    draw.scene.push("search/field/words", line, None, Paint::Text { text: shown, style });
     let caret = Rect::new(inside.x + end + 1.0, inside.y, 2.0, inside.h);
     let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: 1.0, border: None };
     let node = draw.scene.push("search/field/caret", caret, None, paint);

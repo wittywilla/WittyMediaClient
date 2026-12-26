@@ -244,8 +244,14 @@ fn a_badge_of_its_own_is_chosen_and_kept() {
     mock_only!();
     let mut sam = signed_in_framed();
     open_page(&mut sam, "Name and logo", "Preview");
-    sam.press("Your own");
-    write(&mut sam, "One or two characters", "WM");
+    // The server's saved "letter" kind is the first choice, and nothing more is asked for it.
+    assert_eq!(chosen_of(&sam.scene, "WittyMediaServer logo"), Some(Checked::Yes));
+    assert!(!said(&sam, "Your own one or two characters"));
+    sam.press("Your own picture");
+    assert!(said(&sam, "Upload a picture") && !said(&sam, "Remove the picture"));
+    sam.press("Letters");
+    assert!(said(&sam, "Left empty, the initials are used"));
+    write(&mut sam, "Your own one or two characters", "WM");
     sam.press("Save");
     until_said(&mut sam, "Saved");
     sam.server().send("server");

@@ -11,6 +11,11 @@ use crate::space::Pose;
 const NEAR: f32 = 0.028;
 /// How far beyond the remote's edge a ray still means one of its keys, in metres.
 const EDGE: f32 = 0.02;
+/// How far beside a control a fingertip still means it, and between which heights over it, in metres.
+const BESIDE: f32 = 0.014;
+const OVER: (f32, f32) = (-0.025, 0.050);
+/// How far beside the remote where it lies a ray still means it, in radians: it is small, and may be across the room.
+const LYING: f32 = 0.030;
 
 /// A knob that works on the picture or the sound. Each rests at 0, as the set was built, and goes from -1 to 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +89,8 @@ pub enum Deed {
     Input,
     /// One of the aerial's rods.
     Rod(usize),
+    /// The remote as a whole: taken from where it lies, or out of the other hand.
+    Remote,
     /// The set itself: held it is carried, and a tap is a thump.
     Body,
 }
@@ -136,6 +143,9 @@ fn fixed(era: Era, targets: &mut Vec<Target>) {
     }
 }
 
+/// The middle of the lip with the name and the light, under the picture of today's set (`sets/today.rs`).
+const LIP: Vec3 = Vec3::new(0.0, 0.623, 0.069);
+
 /// All of a set that a hand can find.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Touch {
@@ -148,6 +158,15 @@ pub struct Touch {
     pub remote: (Vec3, Vec3),
     /// The picture's middle and half its size.
     pub screen: (Vec3, Vec2),
+    /// How far and where to each part slides.
+    ways: Vec<Vec3>,
+}
+
+/// Something a fingertip is at: what, and how high over its face the tip is, in metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Near {
+    pub target: Target,
+    pub over: f32,
 }
 
 /// The corners of a part of one of a set's levels.
@@ -219,7 +238,18 @@ impl Touch {
                 add("front keys", Some((4, 5)), Deed::Channel(1), press, "Channel up");
                 add("flap", None, Deed::Flap, press, "Little door");
             }
-            Era::Today => {}
+            // It has no key that moves: one touches the lip with its name.
+            Era::Today => {
+                let at = LIP;
+                targets.push(Target {
+                    part: 0,
+                    at,
+                    reach: 0.012,
+                    deed: Deed::Power,
+                    works: press,
+                    words: "Touch for power",
+                });
+            }
         }
         fixed(era, &mut targets);
         // The rings around the old knobs, at their upper edge.
@@ -254,12 +284,104 @@ impl Touch {
             body: (body.0.min(glass.0), body.1.max(glass.1)),
             remote: held,
             screen: ((glass.0 + glass.1) / 2.0, half.truncate()),
+            ways: parts.iter().map(|part| part.along * part.slides).collect(),
         }
+    }
+
+    /// A control where it is now: what slides is found where it was pushed to. `slid`: how far each part is moved.
+    pub fn now(&self, target: &Target, slid: &[f32]) -> Target {
+        let mut target = *target;
+        if target.works == Works::Slide {
+            target.at += self.ways[target.part] * slid.get(target.part).copied().unwrap_or(0.0);
+        }
+        target
+    }
+
+    /// Which control of the set a fingertip is at, seen from the set, which is `size` as large as it was built.
+    pub fn near_set(&self, tip: Vec3, size: f32, tips: Option<[Vec3; 2]>, slid: &[f32]) -> Option<Near> {
+        let mut best: Option<(f32, Near)> = None;
+        for target in &self.targets {
+            let target = self.now(target, slid);
+            let to = (tip - target.at) * size;
+            let over = if target.at.z < 0.0 { -to.z } else { to.z };
+            let beside = to.truncate().length() - target.reach * size;
+            let within = beside < BESIDE && over > OVER.0 && over < OVER.1;
+            if within && best.is_none_or(|(before, _)| beside < before) {
+                best = Some((beside, Near { target, over }));
+            }
+        }
+        if let Some((_, near)) = best {
+            return Some(near);
+        }
+        for (which, end) in tips.into_iter().flatten().enumerate() {
+            let foot = self.rods.as_ref()?[which].0;
+            let share = ((tip - foot).dot(end - foot) / (end - foot).length_squared().max(1e-6)).clamp(0.2, 1.0);
+            let at = foot.lerp(end, share);
+            let over = at.distance(tip) * size;
+            if over < 0.040 {
+                let words = "Aerial: hold and move";
+                let target = Target { part: 0, at, reach: 0.0, deed: Deed::Rod(which), works: Works::Press, words };
+                return Some(Near { target, over });
+            }
+        }
+        None
+    }
+
+    /// A hand is at the box itself, and not before its glass.
+    pub fn at_body(&self, tip: Vec3, size: f32) -> bool {
+        let (least, most) = self.body;
+        let by = Vec3::splat(0.05 / size);
+        let (middle, half) = self.screen;
+        let on = (tip - middle).truncate().abs();
+        let before_glass = tip.z > middle.z - 0.05 && on.x < half.x && on.y < half.y;
+        !before_glass && tip.cmpgt(least - by).all() && tip.cmplt(most + by).all()
+    }
+
+    /// Which key a fingertip is at, seen from the remote.
+    pub fn near_remote(&self, tip: Vec3) -> Option<Near> {
+        let near = self.keys.iter().map(|key| ((key.at - tip).truncate().length() - key.reach, key));
+        let (beside, key) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let over = tip.z - key.at.z;
+        (beside < BESIDE * 0.6 && over > OVER.0 && over < OVER.1).then_some(Near { target: *key, over })
+    }
+
+    /// Whether a ray means the remote as a whole, where it lies, seen from the remote; and how far along that is.
+    pub fn on_lying(&self, ray: &Pose, within: f32) -> Option<(Target, f32)> {
+        let (least, most) = self.remote;
+        let (half, wide) = ((most.y - least.y) / 2.0, (most.x - least.x) / 2.0);
+        let (beside, far) = (-2..=2)
+            .map(|k| {
+                let to = Vec3::Y * (half * 0.4 * k as f32) - ray.at;
+                (to.angle_between(ray.ahead()) - (wide / to.length().max(0.05)).atan(), to.length())
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let words = "Remote: pick it up";
+        let target = Target { part: 0, at: Vec3::ZERO, reach: half, deed: Deed::Remote, works: Works::Press, words };
+        (beside < within.max(LYING)).then_some((target, far))
+    }
+
+    /// Of a part that several keys are, how much belongs to this one: half its size each way. `None`: the part is this
+    /// key's own.
+    pub fn share(&self, target: &Target, remote: bool) -> Option<Vec2> {
+        let all = if remote { &self.keys } else { &self.targets };
+        let others = all.iter().filter(|one| one.part == target.part && one.at != target.at);
+        let mut half = Vec2::splat(0.012);
+        let mut any = false;
+        for other in others {
+            any = true;
+            let by = (other.at - target.at).truncate().abs() / 2.0;
+            if by.x > by.y {
+                half.x = half.x.min(by.x);
+            } else {
+                half.y = half.y.min(by.y);
+            }
+        }
+        any.then_some(half)
     }
 
     /// What of the set a ray means, seen from the set: the nearest small thing, or the set itself. `rods`: how the aerial's
     /// rods lean now, as their tips. Returns it with how far along the ray it is.
-    pub fn on_set(&self, ray: &Pose, tips: Option<[Vec3; 2]>) -> Option<(Target, f32)> {
+    pub fn on_set(&self, ray: &Pose, tips: Option<[Vec3; 2]>, slid: &[f32]) -> Option<(Target, f32)> {
         let ahead = ray.ahead();
         let mut best: Option<(f32, Target, f32)> = None;
         let mut offer = |beside: f32, target: Target, far: f32| {
@@ -270,9 +392,10 @@ impl Touch {
         // A control can't be reached through the set: the front ones from before it, the back ones from behind.
         {
             for target in self.targets.iter().filter(|target| (target.at.z < 0.0) == (ahead.z > 0.0)) {
+                let target = self.now(target, slid);
                 let to = target.at - ray.at;
                 let far = to.length();
-                offer(to.angle_between(ahead) - (target.reach / far.max(0.05)).atan(), *target, far);
+                offer(to.angle_between(ahead) - (target.reach / far.max(0.05)).atan(), target, far);
             }
         }
         for (which, tip) in tips.into_iter().flatten().enumerate() {
@@ -447,17 +570,23 @@ mod tests {
             let eye = Vec3::new(0.2, 1.1, 1.8);
             for target in &touch.targets {
                 let eye = if target.at.z < 0.0 { eye * Vec3::new(1.0, 1.0, -1.0) } else { eye };
-                let (found, far) = touch.on_set(&towards(eye, target.at), None).expect("something");
+                let (found, far) = touch.on_set(&towards(eye, target.at), None, &[]).expect("something");
                 assert_eq!((found.deed, found.words), (target.deed, target.words), "{era:?}");
                 assert!((far - eye.distance(target.at)).abs() < 0.01);
+                // A finger finds the same one, from just before it.
+                let before = target.at + Vec3::Z * 0.01 * if target.at.z < 0.0 { -1.0 } else { 1.0 };
+                let near = touch.near_set(before, 1.5, None, &[]).expect("a control at the finger");
+                assert_eq!((near.target.deed, near.target.words), (target.deed, target.words), "{era:?}");
+                assert!((near.over - 0.015).abs() < 1e-4);
             }
-            let power =
-                |all: &[Target]| all.iter().any(|one| matches!(one.deed, Deed::Power | Deed::VolumeOn));
-            assert!(power(&touch.targets) || era == Era::Today, "{era:?} can be switched on by hand");
+            let power = |all: &[Target]| all.iter().any(|one| matches!(one.deed, Deed::Power | Deed::VolumeOn));
+            assert!(power(&touch.targets), "{era:?} can be switched on by hand");
             assert!(power(&touch.keys) && touch.keys.iter().any(|key| key.words == "Channel up"), "{era:?}");
             for key in &touch.keys {
                 let (found, _) = touch.on_remote(&towards(Vec3::new(0.03, -0.1, 0.35), key.at)).expect("a key");
                 assert_eq!(found.words, key.words, "{era:?}");
+                let near = touch.near_remote(key.at + Vec3::Z * 0.01).expect("a key at the finger");
+                assert_eq!(near.target.words, key.words, "{era:?}");
                 let (least, most) = touch.remote;
                 assert!(key.at.cmpge(least).all() && key.at.cmple(most + 1e-4).all(), "{era:?} {}", key.words);
             }
@@ -469,16 +598,16 @@ mod tests {
         let set = Set::load(Era::Fifties).expect("a set in the program");
         let touch = Touch::of(Era::Fifties, &set);
         let eye = Vec3::new(0.0, 1.1, 2.0);
-        let glass = touch.on_set(&towards(eye, touch.screen.0), None).expect("the glass").0;
+        let glass = touch.on_set(&towards(eye, touch.screen.0), None, &[]).expect("the glass").0;
         assert_eq!(glass.deed, Deed::Ok);
         let side = Vec3::new(touch.body.1.x, 0.6, 0.0);
-        let body = touch.on_set(&towards(Vec3::new(2.0, 0.8, 0.1), side), None).expect("its side").0;
+        let body = touch.on_set(&towards(Vec3::new(2.0, 0.8, 0.1), side), None, &[]).expect("its side").0;
         assert_eq!(body.deed, Deed::Body);
         let rods = touch.rods.expect("an aerial");
         let (foot, tip) = rods[1];
         let on = foot.lerp(tip, 0.8);
-        let rod = touch.on_set(&towards(eye, on), Some([rods[0].1, tip])).expect("a rod").0;
+        let rod = touch.on_set(&towards(eye, on), Some([rods[0].1, tip]), &[]).expect("a rod").0;
         assert_eq!(rod.deed, Deed::Rod(1));
-        assert_eq!(touch.on_set(&towards(eye, Vec3::new(3.0, 1.0, 0.0)), None), None);
+        assert_eq!(touch.on_set(&towards(eye, Vec3::new(3.0, 1.0, 0.0)), None, &[]), None);
     }
 }
