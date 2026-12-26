@@ -856,6 +856,218 @@ fn a_discs_programs_draw_take_the_keys_and_pointer_and_hold_and_move_the_film() 
     sam.until("the movie", |sam| sam.shows("The movie."));
 }
 
+/// A Java disc's opening clip: no pointer, nothing drawn, and Next passes it.
+fn opening(serial: i64) -> Value {
+    let mut java = java(serial);
+    java["presentation"]["media"] = json!({"type": "clip", "token": "java", "durationSec": 20});
+    java["presentation"]["bdj"] = json!({"skip": "next"});
+    java["info"]["mainTitle"] = json!(1);
+    java
+}
+
+fn keys(sam: &Person) -> Vec<String> {
+    sam.acts("key").iter().filter_map(|act| Some(act["key"].as_str()?.to_owned())).collect()
+}
+
+#[test]
+fn a_java_menu_that_is_starting_says_so_and_has_the_keys_from_the_first_moment() {
+    let mut sam = Person::new();
+    sam.inserts(opening(1));
+    sam.until("starting", |sam| sam.shows("Starting the disc's menu"));
+    assert!(sam.focused().starts_with("Disc's own programs"));
+    for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+        sam.arrow(direction);
+    }
+    sam.enter();
+    for key in [NamedKey::Red, NamedKey::Green, NamedKey::Yellow, NamedKey::Blue, NamedKey::ContextMenu] {
+        sam.key(Key::Named(key));
+    }
+    sam.typed('7');
+    sam.heard("key", 11);
+    let all = ["up", "down", "left", "right", "enter", "red", "green", "yellow", "blue", "menu", "digit7"];
+    assert_eq!(keys(&sam), all);
+    // The window asks first what can be done with what has focus, and then sends the Menu key as it is.
+    let focus = sam.focus.unwrap();
+    assert!(!sam.event(Event::Context(focus)));
+
+    sam.mock.disc_answers("title 1", film(2));
+    sam.press("Play movie");
+    assert_eq!(sam.heard("title", 1)["ttn"], 1);
+    sam.until("the movie", |sam| sam.shows("Pause"));
+    assert!(!sam.shows("Starting the disc's menu"));
+}
+
+#[test]
+fn only_the_way_out_the_sound_and_the_full_screen_stand_over_a_java_menu() {
+    let mut sam = Person::new();
+    sam.inserts(opening(1));
+    sam.mock.disc_did(json!({"change": 3, "frame": true}));
+    sam.until("the menu's picture", |sam| sam.pictures().iter().any(|url| url.ends_with("/bdj/frame?c=3")));
+    sam.wakes();
+    sam.does(|app, ask| app.stirred(ask));
+    for there in ["Back", "Turn the sound off", "Full screen", "Disc menu"] {
+        assert!(sam.shows(there), "{there} among {:?}", sam.words());
+    }
+    for not in ["Play movie", "Title menu", "Viewing settings", "Show the remote", "Resume", "Starting", "Skip"] {
+        assert!(!sam.shows(not), "{not} among {:?}", sam.words());
+    }
+    assert!(sam.said.iter().any(|said| said == "Disc menu"), "{:?}", sam.said);
+    let heading = |node: &witty_scene::Node| node.access.as_ref().is_some_and(|access| access.role == Role::Heading);
+    let name = sam.scene.nodes.iter().find(|node| heading(node)).and_then(|node| node.access.clone()).unwrap();
+    assert!(!name.label.contains('_') && name.label != "MADE UP", "{}", name.label);
+    sam.press("Turn the sound off");
+    sam.until("no sound", |sam| sam.shows("Turn the sound on"));
+    // From the top, down goes back to the disc.
+    sam.focuses(NodeId::of("disc/hush"));
+    sam.arrow(Direction::Down);
+    assert!(sam.focused().starts_with("Disc's own programs"));
+    assert!(keys(&sam).is_empty());
+    sam.arrow(Direction::Down);
+    sam.heard("key", 1);
+    sam.press("Back");
+    sam.until("the corner", |sam| sam.shows("Playing in the corner"));
+    assert_eq!(keys(&sam), ["down"], "the button leaves at once");
+    sam.press("Stop");
+    sam.until("closed", |sam| sam.mock.disc_closed() == 1);
+}
+
+#[test]
+fn a_finger_has_arrows_and_ok_where_the_disc_takes_no_pointer() {
+    let mut sam = Person::at((393.0, 852.0));
+    sam.inserts(opening(1));
+    sam.until("starting", |sam| sam.shows("Starting the disc's menu"));
+    // Held upright, a phone has room for them under the picture, so they are always there.
+    std::thread::sleep(Duration::from_millis(4200));
+    sam.wakes();
+    assert!(!sam.shows("Full screen"));
+    let picture = sam.picture();
+    for key in ["Up", "Left", "OK", "Right", "Down"] {
+        let rect = sam.node(key).unwrap_or_else(|| panic!("no {key}")).rect;
+        assert!(rect.y > picture.bottom() && rect.w >= 44.0 && rect.h >= 44.0, "{key} at {rect:?}");
+        sam.press(key);
+    }
+    sam.heard("key", 5);
+    assert_eq!(keys(&sam), ["up", "left", "enter", "right", "down"]);
+
+    // On its side they come with a tap on the picture, which is no key of the disc's.
+    let mut sam = Person::at((852.0, 393.0));
+    sam.inserts(opening(1));
+    sam.until("starting", |sam| sam.shows("Starting the disc's menu"));
+    std::thread::sleep(Duration::from_millis(4200));
+    sam.wakes();
+    assert!(!sam.shows("OK"));
+    let picture = NodeId::of("disc/picture");
+    assert!(sam.does(|app, ask| app.pointed(picture, 300.0, 200.0, ask)));
+    assert!(sam.shows("OK") && keys(&sam).is_empty());
+
+    // Where it takes a pointer, the picture itself is what is pressed.
+    let mut sam = Person::at((393.0, 852.0));
+    sam.inserts(java(1));
+    sam.until("the programs", |sam| sam.shows("Disc's own programs"));
+    assert!(!sam.shows("OK"));
+}
+
+#[test]
+fn skip_sends_the_discs_own_key_once_and_says_when_it_did_nothing() {
+    let mut sam = Person::new();
+    sam.inserts(opening(1));
+    sam.until("skip", |sam| sam.shows("Skip"));
+    sam.press("Skip");
+    assert_eq!(sam.heard("key", 1)["key"], "next");
+    assert!(!sam.shows("Skip"));
+    sam.until("that it did nothing", |sam| sam.shows("The disc doesn't skip this part."));
+
+    let mut sam = Person::new();
+    sam.inserts(opening(1));
+    sam.until("skip", |sam| sam.shows("Skip"));
+    sam.typed('n');
+    assert_eq!(sam.heard("key", 1)["key"], "next");
+}
+
+#[test]
+fn back_goes_to_a_java_disc_and_a_second_one_leaves_a_disc_that_does_nothing_with_it() {
+    let mut sam = Person::new();
+    sam.view.tv = true;
+    sam.look();
+    sam.inserts(opening(1));
+    sam.until("starting", |sam| sam.shows("Starting the disc's menu"));
+    sam.event(Event::Back);
+    assert_eq!(sam.heard("key", 1)["key"], "menu");
+    sam.until("what to do", |sam| sam.shows("Press Back again to leave the disc."));
+    assert_eq!(sam.mock.disc_closed(), 0);
+    sam.event(Event::Back);
+    sam.until("closed", |sam| sam.mock.disc_closed() == 1);
+    assert_eq!(keys(&sam), ["menu"]);
+
+    // One that answers with another picture stays.
+    let mut sam = Person::new();
+    sam.inserts(opening(1));
+    sam.until("starting", |sam| sam.shows("Starting the disc's menu"));
+    sam.key(Key::Named(NamedKey::Backspace));
+    sam.heard("key", 1);
+    sam.mock.disc_did(json!({"change": 3, "frame": true}));
+    sam.until("its answer", |sam| !sam.pictures().is_empty());
+    std::thread::sleep(Duration::from_millis(1000));
+    sam.wakes();
+    assert!(!sam.shows("Press Back again") && sam.mock.disc_closed() == 0);
+}
+
+#[test]
+fn a_televisions_remote_reaches_skip_and_the_film_before_the_menu_is_there_and_only_the_disc_after() {
+    let mut sam = Person::new();
+    sam.view.tv = true;
+    sam.look();
+    sam.inserts(opening(1));
+    sam.until("skip", |sam| sam.focused() == "Skip");
+    assert!(sam.scene.ring.is_some());
+    sam.arrow(Direction::Right);
+    assert_eq!(sam.focused(), "Play movie");
+    sam.arrow(Direction::Left);
+    assert_eq!(sam.focused(), "Skip");
+    sam.arrow(Direction::Down);
+    assert_eq!(sam.heard("key", 1)["key"], "down", "what leads to neither is the disc's");
+    assert!(!sam.shows("Full screen") && !sam.shows("OK"));
+    sam.mock.disc_did(json!({"change": 3, "frame": true}));
+    sam.until("the menu", |sam| !sam.pictures().is_empty());
+    sam.until("the disc's keys", |sam| sam.focused().starts_with("Disc's own programs"));
+    assert!(sam.scene.ring.is_none());
+    sam.arrow(Direction::Right);
+    assert_eq!(sam.heard("key", 2)["key"], "right");
+    // The disc's remote, for a television whose own has no colours.
+    sam.key(Key::Named(NamedKey::Info));
+    sam.wakes();
+    assert_eq!(sam.focused(), "OK");
+    sam.arrow(Direction::Left);
+    assert_eq!(sam.focused(), "Left");
+}
+
+#[test]
+fn back_in_a_menu_goes_to_the_menu_above_it_and_out_from_the_first() {
+    let mut sam = Person::new();
+    sam.inserts(menu(1));
+    sam.until("the menu", |sam| sam.shows("Menu option 1 of 3"));
+    let mut above = menu(2);
+    above["presentation"]["menu"]["art"] = json!(9);
+    sam.mock.disc_answers("key return", above);
+    sam.event(Event::Back);
+    sam.until("the one above", |sam| sam.pictures().iter().any(|url| url.contains("/art/9/")));
+    assert!(!sam.shows("Playing in the corner"));
+    sam.event(Event::Back);
+    sam.until("the corner", |sam| sam.shows("Playing in the corner"));
+    assert_eq!(sam.acts("key").len(), 2);
+}
+
+#[test]
+fn a_server_that_is_busy_as_a_clip_begins_is_asked_again() {
+    let mut sam = Person::new();
+    sam.inserts(opening(1));
+    let opened = |sam: &Person| sam.player.told().iter().filter(|done| done.contains("/hls/java/")).count();
+    sam.until("the clip", |sam| opened(sam) == 1);
+    sam.player.at(0.0, State::Failed);
+    sam.until("another try", |sam| opened(sam) == 2);
+    assert!(!sam.shows("Try again"));
+}
+
 #[test]
 fn a_gallerys_song_plays_beside_its_pictures_and_goes_on_from_one_to_the_next() {
     let mut sam = Person::new();
@@ -931,6 +1143,9 @@ fn someone_who_chose_the_film_gets_it_without_the_menu() {
     assert!(sam.node("Drive sounds").is_some_and(|node| node.action.is_none()), "no animation, no sounds");
     sam.press("Close");
     sam.event(Event::Back);
+    // The disc has nothing above this menu.
+    sam.until("the corner", |sam| sam.shows("Playing in the corner"));
+    assert_eq!(sam.acts("key")[0]["key"], "return");
     sam.press("Stop");
     sam.mock.disc_answers("title 1", film(2));
     sam.goes("/play/disc/wittydvd/7");
