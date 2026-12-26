@@ -16,6 +16,8 @@ use crate::video::filters::Rules;
 /// How many times a restarted server is asked for, a second apart, before giving up on it.
 const WAIT_FOR_SERVER: u32 = 90;
 const LIMIT: Duration = Duration::from_secs(20);
+/// The settings wait for the modules' rows, so not for long.
+const MENUS: Duration = Duration::from_secs(10);
 
 impl Api {
     /// Does one thing the settings screens ask. A server that wants the password again says so, and nothing was done.
@@ -32,6 +34,10 @@ impl Api {
             Op::Notes(ask) => self.change_notes(ask).map(Answer::Notes),
             Op::Style(ask) => self.style(ask).map(Answer::Style),
             Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
+            // No answer, or one that can't be read, adds no rows.
+            Op::ModuleMenus => Ok(Answer::ModuleMenus(
+                self.attempt_within(MENUS, async |client| client.list_module_menus().await).map(|list| list.menus).unwrap_or_default(),
+            )),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
             Op::StartTwoFactor => self.attempt(async |client| client.start_two_factor().await).map(Answer::Setup),
             Op::TurnOnTwoFactor(code) => {
@@ -132,5 +138,43 @@ impl Api {
             }
         }
         Err("The server didn't come back in a minute and a half. Check that it is on, then sign in again.".into())
+    }
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    /// What a made-up server's answer about the modules' menus comes to.
+    fn menus(status: &str, body: &str) -> usize {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = Api::new(format!("http://{}", listener.local_addr().unwrap()));
+        let answer = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 2048];
+            let read = stream.read(&mut request).unwrap_or(0);
+            assert!(request[..read].starts_with(b"GET /api/v2/modules/menus "));
+            let _ = stream.write_all(answer.as_bytes());
+        });
+        match api.run(&Op::ModuleMenus) {
+            Ok(Answer::ModuleMenus(menus)) => menus.len(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_failed_or_malformed_answer_about_menus_adds_nothing() {
+        let good = r#"{"menus":[{"module":"madeup","menu":"account","id":"mine","label":"Mine","admin":false,"run":{"page":"madeup"}}]}"#;
+        assert_eq!(menus("200 OK", good), 1);
+        assert_eq!(menus("503 Busy", good), 0);
+        assert_eq!(menus("200 OK", "{\"menus\":[{\"module\":\"madeup\"}]}"), 0);
+        // Without word of who it is for, an entry is not taken to be for everybody.
+        assert_eq!(menus("200 OK", &good.replace("\"admin\":false,", "")), 0);
+        assert_eq!(menus("200 OK", "not an answer"), 0);
     }
 }

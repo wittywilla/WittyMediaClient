@@ -2018,6 +2018,7 @@ impl Client {
     fn settle(&mut self) {
         if let Some(settings) = self.settings_under() {
             self.screen = settings;
+            self.module_menus_again();
             return;
         }
         if self.photo_again() || self.gameworld_again() {
@@ -5478,6 +5479,7 @@ impl App for Client {
                         self.modules.module_changed(&module, false, api);
                     }
                     self.changed();
+                    self.module_menus_again();
                 }
                 Heard::ModuleSettings(module) => {
                     if let Some(api) = &self.api {

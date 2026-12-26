@@ -82,6 +82,14 @@ impl Client {
         self.effect(Effect::Run(op), &mut Ask::default());
     }
 
+    /// Asks again for the rows modules add, when the settings are on the screen.
+    pub(super) fn module_menus_again(&mut self) {
+        if let Screen::Preferences(view) = &mut self.screen {
+            let effect = view.ask_module_menus();
+            self.effect(effect, &mut Ask::default());
+        }
+    }
+
     /// What is kept on this device once its person was asked which look and theme they like.
     fn asked_key(&self) -> Option<String> {
         let api = self.api.as_ref()?;
