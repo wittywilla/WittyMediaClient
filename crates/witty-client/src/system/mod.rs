@@ -183,6 +183,12 @@ pub enum Heard {
     Paste,
     /// The device is on another network than it was.
     Network,
+    /// The system said whether notices are allowed: what the screen says of it is drawn again.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "ios", target_os = "visionos")),
+        allow(dead_code, reason = "only Apple's systems say it later")
+    )]
+    Notices,
 }
 
 /// What this system can do.
