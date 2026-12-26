@@ -838,7 +838,12 @@ mod tests {
         look.wait(1.0).expect("the page for an address");
         for _ in 0..40 {
             if look.stage.hosted.field().is_none() {
-                look.stage.hosted.key(witty_shell::Key::Named(witty_shell::NamedKey::Tab), None, false, Default::default());
+                look.stage.hosted.key(
+                    witty_shell::Key::Named(witty_shell::NamedKey::Tab),
+                    None,
+                    false,
+                    Default::default(),
+                );
             }
         }
         let typed = |look: &Looking| look.stage.hosted.field().map(|field| field.value.clone());
