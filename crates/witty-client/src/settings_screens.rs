@@ -151,7 +151,7 @@ fn lettering(viewport: &Viewport) -> f32 {
 }
 
 /// Smaller words than the body text, `part` of it; on a television none are smaller.
-fn small(tv: bool, size: f32, part: f32) -> f32 {
+fn lesser(tv: bool, size: f32, part: f32) -> f32 {
     if tv { size } else { size * part }
 }
 
