@@ -3910,7 +3910,7 @@ impl Client {
                     Ok(server) => {
                         // A badge that is a picture has a logo to keep, for the screens that come before the server.
                         if server.mark.is_empty() {
-                            self.fetch_logo();
+                            self.fetch_logo(server.picture != witty_screens::LOGO);
                         }
                         if let Some(at) = self.api.as_ref().map(|api| api.server().to_owned()) {
                             self.looks_like(&at, &server);
