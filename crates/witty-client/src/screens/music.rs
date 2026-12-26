@@ -632,12 +632,25 @@ pub fn scene(
             height - inset.top - inset.bottom - size * 2.0,
         )
     };
+    // A phone on its side has no height for the art or the words over the controls: they stand beside each other.
+    let low = !viewport.tv && !now.bare && visual.is_none() && free.h < size * 28.0 && free.w >= size * 36.0;
+    let low = low && matches!(now.behind, Behind::Cover | Behind::Video);
+    let (under, art) = (free.y + size * 3.4, free.w * 0.4);
+    let aside = art + size * 1.5;
+    let place = match low {
+        true => Rect::new(if now.rtl { free.x } else { free.x + aside }, free.y, free.w - aside, free.h),
+        false => free,
+    };
     let (foot, room) = if now.bare {
         (free.bottom(), free)
     } else {
         top(&mut scene, theme, size, free, now);
-        let foot = controls(&mut scene, theme, text, size, viewport.tv, free, now);
-        (foot, Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0)))
+        let foot = controls(&mut scene, theme, text, size, viewport.tv, place, now);
+        let room = match low {
+            true => Rect::new(if now.rtl { free.right() - art } else { free.x }, under, art, free.bottom() - under),
+            false => Rect::new(free.x, under, free.w, (foot - size - under).max(0.0)),
+        };
+        (foot, room)
     };
     match &now.middle {
         Middle::Cover => {
@@ -658,7 +671,7 @@ pub fn scene(
         Middle::Words(following) => lyrics(&mut scene, text, size, room, following),
     }
     if let Some(note) = now.note.filter(|_| !now.bare) {
-        let rect = Rect::new(free.x, foot - size * 2.2, free.w, size * 2.0);
+        let rect = Rect::new(place.x, foot - size * 2.2, place.w, size * 2.0);
         let style = TextStyle::new(size * 0.9, WHITE).centered().lines(2);
         scene.push("hear/note", rect, None, Paint::Text { text: note.to_owned(), style }).access =
             Some(Access::new(if note == MONO { Role::Text } else { Role::Status }, note));
