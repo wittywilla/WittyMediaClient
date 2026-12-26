@@ -68,6 +68,13 @@ impl Artwork {
         self.pictures.retain(|url| known.contains_key(url));
     }
 
+    /// Lets go of one picture: a server's logo that was taken away.
+    pub fn remove(&mut self, url: &str) {
+        self.known.remove(url);
+        let known = &self.known;
+        self.pictures.retain(|url| known.contains_key(url));
+    }
+
     /// Lets go of the logos, so that they are asked for again: the page turned light or dark.
     pub fn forget_logos(&mut self) {
         self.known.retain(|url, _| !url.contains("/logos/"));
