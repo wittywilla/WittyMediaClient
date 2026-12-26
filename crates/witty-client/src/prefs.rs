@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use witty_shell::{Comfort, MOST_TEXT};
 
@@ -53,7 +54,8 @@ pub struct Prefs {
 }
 
 /// The looks there are for a song's cover.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ArtLook {
     #[default]
     Sleeve,
@@ -64,10 +66,13 @@ pub enum ArtLook {
     Cassette,
     Player,
     Stack,
+    Snapshot,
+    Float,
+    Drift,
 }
 
 impl ArtLook {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::Sleeve,
         Self::Cover,
         Self::Round,
@@ -76,6 +81,9 @@ impl ArtLook {
         Self::Cassette,
         Self::Player,
         Self::Stack,
+        Self::Snapshot,
+        Self::Float,
+        Self::Drift,
     ];
 
     pub fn name(self) -> &'static str {
@@ -88,6 +96,9 @@ impl ArtLook {
             Self::Cassette => "Cassette",
             Self::Player => "Record player",
             Self::Stack => "Stack",
+            Self::Snapshot => "Snapshot",
+            Self::Float => "Float",
+            Self::Drift => "Drift",
         }
     }
 
@@ -101,6 +112,9 @@ impl ArtLook {
             Self::Cassette => "cassette",
             Self::Player => "player",
             Self::Stack => "stack",
+            Self::Snapshot => "snapshot",
+            Self::Float => "float",
+            Self::Drift => "drift",
         }
     }
 }

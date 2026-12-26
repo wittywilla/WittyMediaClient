@@ -6,7 +6,7 @@ use super::music::{
     BACK_SHAPE as TURN_BACK_SHAPE, FULL_SHAPE, MORE_SHAPE, ON_SHAPE as TURN_ON_SHAPE, PAUSE_SHAPE, PLAY_SHAPE,
     WINDOW_SHAPE, jump, round,
 };
-use super::player_bar::SUBS;
+use super::player_bar::REMOTE as REMOTE_SHAPE;
 use super::*;
 
 /// The arrow of the way back.
@@ -50,8 +50,23 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
         focus: focus(order, group),
     };
     round(scene, square("player/back", "Back", left, top, 1, "player/top"), BACK_SHAPE);
+    // At the far side what the web has there: What did they say?, other devices and the corner.
+    let view = &playing.view;
+    let mut start = right;
+    let far = [
+        (MINI, player_bar::MINI_ICON, "Mini: keep playing in the corner", 5, true),
+        (PLAY_ON, player_bar::DEVICES, "Play on another device", 4, view.elsewhere),
+        (playing::SAID, player_bar::RETURN, "What did they say?", 3, view.said),
+    ];
+    for (key, shape, spoken, order, there) in far {
+        if there {
+            start -= TOUCH;
+            round(scene, square(key, spoken, start, top, order, "player/top"), shape);
+            start -= gap * 0.6;
+        }
+    }
     let title_x = left + TOUCH + gap;
-    top_title(scene, size, Rect::new(title_x, top, (right - TOUCH - gap - title_x).max(0.0), TOUCH), playing);
+    player_bar::title(scene, size, Rect::new(title_x, top, (start - title_x).max(0.0), TOUCH), playing);
 
     // -10, play and +30, round, in the middle: the sides are for the double tap.
     let (step, big, apart) = (48.0, 72.0, 32.0);
@@ -61,9 +76,9 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     let (back, on) = (playing.back.to_string(), playing.forward.to_string());
     let (back_spoken, on_spoken) = (format!("Back {back} seconds"), format!("Forward {on} seconds"));
     let buttons = [
-        (REWIND, TURN_BACK_SHAPE, Some(back.as_str()), back_spoken.as_str(), play_x - apart - step, step, 4),
-        (PLAY_PAUSE, play_shape, None, play, play_x, big, 5),
-        (FORWARD, TURN_ON_SHAPE, Some(on.as_str()), on_spoken.as_str(), play_x + big + apart, step, 6),
+        (REWIND, TURN_BACK_SHAPE, Some(back.as_str()), back_spoken.as_str(), play_x - apart - step, step, 6),
+        (PLAY_PAUSE, play_shape, None, play, play_x, big, 7),
+        (FORWARD, TURN_ON_SHAPE, Some(on.as_str()), on_spoken.as_str(), play_x + big + apart, step, 8),
     ];
     for (key, shape, seconds, spoken, x, across, order) in buttons {
         let main = key == PLAY_PAUSE;
@@ -85,14 +100,14 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
-    // At the foot: the timeline, and under it the time at the start with Subtitles, Options and Full screen at the end.
+    // At the foot: the timeline, and under it the time at the start with the remote, Options and Full screen at the end.
     let foot = height - inset.bottom - size * 0.6 - TOUCH;
     let mut edge = right;
     let full = if playing.view.full { (WINDOW_SHAPE, "Leave the full screen") } else { (FULL_SHAPE, "Full screen") };
     let ends = [
-        (playing::FULL, full, 9, playing.view.can_full),
-        (OPTIONS, (MORE_SHAPE, "Options: audio, subtitles, quality and more"), 8, true),
-        (playing::OPEN_SUBTITLES, (SUBS, "Choose subtitles"), 7, !playing.music && playing.view.subtitles),
+        (playing::FULL, full, 11, playing.view.can_full),
+        (OPTIONS, (MORE_SHAPE, "Options: audio, subtitles, quality and more"), 10, true),
+        (REMOTE_OPEN, (REMOTE_SHAPE, "Remote on the screen"), 9, playing.view.can_remote),
     ];
     for (key, (shape, spoken), order, there) in ends {
         if !there {

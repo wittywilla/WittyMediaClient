@@ -10,6 +10,8 @@ use witty_screens::themes;
 use witty_shell::{Comfort, Viewport};
 
 use crate::screens::reaching;
+use crate::music::looks::{Backing, Layout};
+use crate::music::lyrics::{Line, Lyrics};
 use crate::people::avatar::Avatar;
 use crate::prefs::ArtLook;
 use crate::queue::Steps;
@@ -66,6 +68,8 @@ fn wanted(list: Option<&Vec<String>>, name: &str) -> bool {
 /// Made-up pictures in two colours, for a cover and for a frame of a film.
 fn pictures() -> Pictures {
     let mut pictures = Pictures::default();
+    // What the app makes of a cover to stand behind and under it.
+    let mut made = Vec::new();
     for (name, wide, high, from, to) in [
         ("cover", 512_u32, 512_u32, [214_u32, 120, 60], [70_u32, 40, 130]),
         ("frame", 640, 360, [190, 200, 210], [40, 90, 80]),
@@ -80,6 +84,18 @@ fn pictures() -> Pictures {
             }
         }
         pictures.insert(name, Pictures::from_rgba(wide, high, &rgba).expect("a made-up picture"));
+        if name == "cover" {
+            let picture = image::RgbaImage::from_raw(wide, high, rgba).expect("a made-up picture");
+            picture.write_to(&mut std::io::Cursor::new(&mut made), image::ImageFormat::Png).expect("a made-up file");
+        }
+    }
+    let under = (512.0 * music::REFLECTION) as u32;
+    for (prefix, picture) in [
+        (music::MIRROR, crate::artwork::decode_reflection(&made, 512, under)),
+        (music::SOFT, crate::artwork::decode_soft(&made, 0, 0)),
+        (music::GLOW, crate::artwork::decode_glow(&made, 0, 0)),
+    ] {
+        pictures.insert(format!("{prefix}cover"), picture.expect("made of a picture"));
     }
     pictures.insert(crate::artwork::MARK.to_owned(), crate::artwork::server_mark().expect("the server's logo"));
     pictures
@@ -742,6 +758,12 @@ fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
             subtitles: true,
             served: true,
             scenes: true,
+            said: true,
+            elsewhere: true,
+            can_remote: true,
+            party: Some(0),
+            next_episode: true,
+            method: Some("Original file"),
             quality: "Auto",
             speed: 1.0,
             volume: 0.7,
@@ -1193,19 +1215,18 @@ fn music_across_the_room(viewport: &Viewport, theme: &Theme, text: &mut Text) ->
     });
     let lyrics = Lyrics { synced: true, lines: lines.collect(), ..Lyrics::default() };
     let entry = |at: usize, title: &str| {
-        Item::new(Kind::Entry { now: at == 1, up: at > 0, down: at < 5 }, title).detail("Artist 1 · Album 1")
+        Item::new(Kind::Entry { now: at == 1 }, title).detail("Artist 1 · Album 1")
     };
     let queue = vec![
-        Item::new(Kind::Words, "4 to come, 17 minutes left"),
-        Item::new(Kind::Switch(false), "Shuffle"),
-        Item::new(Kind::Button, "Repeat").detail("The whole queue"),
-        entry(0, "Leave the Lantern"),
+        Item::new(Kind::Heading, "Now playing"),
         entry(1, "Song 1"),
+        Item::new(Kind::Heading, "Next up").detail("4 to come · 17:00"),
         entry(2, "A Song With a Rather Long Name That Goes On"),
         entry(3, "Breakwater"),
         entry(4, "The Winter Boats"),
         entry(5, "Slept"),
-        Item::new(Kind::Button, "Clear what's to come"),
+        Item::new(Kind::Heading, "Earlier in the queue").detail("1 song"),
+        entry(0, "Leave the Lantern"),
         Item::new(Kind::Button, "Save the queue as a playlist"),
         Item::new(Kind::Button, "Stop and clear the queue"),
     ];
@@ -1221,22 +1242,20 @@ fn music_across_the_room(viewport: &Viewport, theme: &Theme, text: &mut Text) ->
         Item::new(Kind::Switch(true), "No gaps"),
         Item::new(Kind::Off, "Crossfade").detail("Not with what plays this one"),
     ];
-    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None, count: None };
+    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: Some(false) };
     let chips = vec![
         chip(music::FACE_LYRICS, "Lyrics"),
         chip(music::FACE_KARAOKE, "Karaoke"),
         chip(music::LIKE, "Like"),
         chip(music::QUEUE, "Queue"),
-        chip(music::SLEEP, "Sleep"),
-        chip(music::SPEED, "Speed"),
-        chip(music::SOUND, "Sound"),
-        chip(music::BACKDROP, "Background"),
+        chip(music::LOOK, "Look"),
+        chip(music::VISUAL, "Visualizer"),
         chip(music::MORE, "More"),
     ];
     let words = |karaoke| {
         Middle::Words(Following { lyrics: &lyrics, ms: 74_000.0, karaoke, scrolled: None, read: false })
     };
-    let panel = |title, items| Panel { title, inner: false, items, scrolled: None, first: None };
+    let panel = |title, items| Panel { title, inner: false, act: None, items, scrolled: None, first: None };
     let ticks = [];
     [
         ("music-lyrics", words(false), None),
@@ -1252,6 +1271,12 @@ fn music_across_the_room(viewport: &Viewport, theme: &Theme, text: &mut Text) ->
             line: Some("Artist 1 · Album 1"),
             cover: Some("cover"),
             art: ArtLook::Cover,
+            layout: Layout::Classic,
+            backing: Backing::Blur,
+            reflection: true,
+            volume: None,
+            singer: (name == "music-karaoke").then_some(music::Singer::On),
+            offset: None,
             rtl: false,
             turn: 0.1,
             full: None,
@@ -1266,7 +1291,7 @@ fn music_across_the_room(viewport: &Viewport, theme: &Theme, text: &mut Text) ->
             chapter: None,
             spoken: false,
             shuffle: Some(false),
-            repeat: Some("Repeat: off"),
+            repeat: Some("off"),
             steps: Some(Steps { previous: true, next: true }),
             chips: &chips,
             note: None,
@@ -1350,6 +1375,12 @@ fn mixing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, S
                 line: Some("Artist 1 · Album 1"),
                 cover: Some("cover"),
                 art: ArtLook::ALL[0],
+                layout: Layout::Classic,
+                backing: Backing::Blur,
+                reflection: true,
+                volume: None,
+                singer: Some(music::Singer::Guide),
+                offset: None,
                 rtl: false,
                 turn: 0.1,
                 full: None,
@@ -1369,7 +1400,7 @@ fn mixing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, S
                 chips: &[],
                 note: None,
                 bare: false,
-                panel: Some(music::Panel { title: "Mix", inner: false, items: &items, scrolled: None, first: Some(3) }),
+                panel: Some(music::Panel { title: "Mix", inner: false, act: None, items: &items, scrolled: None, first: Some(3) }),
             };
             let scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
                 music::scene(viewport, theme, text, &now, None)
@@ -1567,61 +1598,131 @@ fn tv_case(id: &str) -> witty_screens::Document {
     witty_page::parse(&movies(&serde_json::to_vec(&page).expect("json"))).expect("a page")
 }
 
-/// Now playing, once for each look of the cover.
+/// Now playing: once for each look of the cover, in each layout, with the words, in karaoke, and with the panels.
 fn listening(viewport: &Viewport, theme: &Theme, text: &mut Text, rtl: bool) -> Vec<(String, Scene)> {
-    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None, count: None };
-    let mut chips = vec![
-        chip(music::FACE_LYRICS, "Lyrics"),
-        chip(music::SING, "Sing"),
-        chip(music::MIX, "Mix"),
-        chip(music::LIKE, "Like"),
-        chip(music::QUEUE, "Queue"),
-        chip(music::SLEEP, "Sleep"),
-        chip(music::SPEED, "Speed"),
-        chip(music::SOUND, "Sound"),
-    ];
+    use music::{Item, Kind, Middle, Panel, Tile};
+    let chip = |name, words: &str, on| music::Chip { name, words: words.into(), spoken: None, on };
     let big = !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0;
-    if big {
-        chips.push(chip(screens::HUSH, "Mute"));
-    }
-    chips.push(chip(music::BACKDROP, "Background"));
-    chips.push(chip(music::MORE, "More"));
+    let chips = |lyrics: bool| {
+        let mut chips = vec![
+            chip(music::FACE_LYRICS, "Lyrics", Some(lyrics)),
+            chip(music::FACE_KARAOKE, "Karaoke", Some(false)),
+            chip(music::LOOK, "Look", Some(false)),
+            chip(music::VISUAL, "Visualizer", Some(false)),
+            chip(music::LIKE, "Like", Some(true)),
+            chip(music::QUEUE, "Queue", Some(false)),
+            chip(music::MORE, "More", Some(false)),
+        ];
+        if lyrics {
+            chips.push(chip(music::READ, "Whole text", Some(false)));
+        }
+        if big {
+            chips.push(chip(screens::HUSH, "Mute", Some(false)));
+        }
+        chips
+    };
+    let (plain, reading) = (chips(false), chips(true));
     let ticks = [0.3, 0.6];
-    ArtLook::ALL
-        .into_iter()
-        .map(|art| {
-            let now = music::Listening {
-                title: "Song 1",
-                line: Some("Artist 1 · Album 1"),
-                cover: Some("cover"),
-                art,
-                rtl,
-                turn: 0.1,
-                full: big.then_some(false),
-                out: 1.0,
-                behind: music::Behind::Cover,
-                middle: music::Middle::Cover,
-                loading: false,
-                paused: false,
-                position: 74.0,
-                duration: Some(215.0),
-                ticks: &ticks,
-                chapter: None,
-                spoken: false,
-                shuffle: Some(false),
-                repeat: Some("Repeat: off"),
-                steps: Some(Steps { previous: true, next: true }),
-                chips: &chips,
-                note: None,
-                bare: false,
-                panel: None,
-            };
-            let scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
-                music::scene(viewport, theme, text, &now, None)
-            });
-            (format!("playing-{art:?}").to_lowercase(), scene)
-        })
-        .collect()
+    let now = || music::Listening {
+        title: "Song 1",
+        line: Some("Artist 1"),
+        cover: Some("cover"),
+        art: ArtLook::Cover,
+        layout: Layout::Classic,
+        backing: Backing::Blur,
+        reflection: true,
+        volume: big.then_some(0.7),
+        singer: None,
+        offset: None,
+        rtl,
+        turn: 0.1,
+        full: big.then_some(false),
+        out: 1.0,
+        behind: music::Behind::Cover,
+        middle: Middle::Cover,
+        loading: false,
+        paused: false,
+        position: 74.0,
+        duration: Some(215.0),
+        ticks: &ticks,
+        chapter: None,
+        spoken: false,
+        shuffle: Some(false),
+        repeat: Some("all"),
+        steps: Some(Steps { previous: true, next: true }),
+        chips: &plain,
+        note: None,
+        bare: false,
+        panel: None,
+    };
+    let mut drawn = Vec::new();
+    let mut draw = |name: String, now: &music::Listening<'_>| {
+        let scene =
+            screens::own(&viewport.comfort, theme, text, |theme, text| music::scene(viewport, theme, text, now, None));
+        drawn.push((format!("playing-{name}").to_lowercase(), scene));
+    };
+    for art in ArtLook::ALL {
+        draw(format!("{art:?}"), &music::Listening { art, ..now() });
+    }
+    for layout in Layout::ALL {
+        draw(format!("layout-{layout:?}"), &music::Listening { layout, ..now() });
+    }
+    for backing in Backing::ALL {
+        draw(format!("behind-{backing:?}"), &music::Listening { backing, ..now() });
+    }
+    let sung = [
+        "Somebody left the harbor light on", "And every window hums a different name", "We counted all the boats before the dawn",
+        "The tide came in and no one was to blame", "Hold on, hold on", "The morning keeps its promise to the bay",
+        "And you were only half a song away", "Somebody left the harbor light on", "So I am coming home",
+    ];
+    let line = |(at, words): (usize, &str)| {
+        let at_ms = (at as f64 + 9.0) * 6000.0;
+        Line { at_ms, end_ms: Some(at_ms + 5000.0), text: words.to_owned(), words: Vec::new() }
+    };
+    let lines = sung.into_iter().enumerate().map(line).collect();
+    let lyrics = Lyrics { synced: true, lines, ..Lyrics::default() };
+    let words = |karaoke, ms| {
+        Middle::Words(music::Following { lyrics: &lyrics, ms, karaoke, scrolled: None, read: false })
+    };
+    let offset = Some("Words on time".to_owned());
+    draw("lyrics".into(), &music::Listening { middle: words(false, 74_000.0), chips: &reading, offset, ..now() });
+    let note = Some("Quick version: the voice is turned down, not gone.");
+    let singer = Some(music::Singer::Off);
+    draw("karaoke".into(), &music::Listening { middle: words(true, 74_500.0), singer, note, ..now() });
+    let entry = |at: usize| {
+        let mut item = Item::new(Kind::Entry { now: at == 0 }, format!("Song {}", at + 1)).detail("Artist 1");
+        (item.picture, item.long) = (Some("cover".into()), Some(format!("3:{}", 10 + at)));
+        item
+    };
+    let mut queue = vec![Item::new(Kind::Heading, "Now playing"), entry(0)];
+    queue.push(Item::new(Kind::Heading, "Next up").detail("16 to come · 1:00:39"));
+    queue.extend((1..17).map(entry));
+    let act = Some(("Clear", "Clear what's to come"));
+    let panel = Some(Panel { title: "Queue", inner: false, act, items: &queue, scrolled: None, first: None });
+    draw("queue".into(), &music::Listening { panel, ..now() });
+    let mut looks = Vec::new();
+    for (at, words) in ["Every song", "This album", "This song"].into_iter().enumerate() {
+        looks.push(Item::new(Kind::Part(Some(at == 0)), words));
+    }
+    looks.extend(["Surprise me", "Reset to default"].map(|words| Item::new(Kind::Part(None), words)));
+    let tile = |tile, on, name: &str| {
+        let mut item = Item::new(Kind::Tile(on), name);
+        (item.tile, item.picture) = (Some(tile), Some("cover".to_owned()));
+        item
+    };
+    looks.push(Item::new(Kind::Heading, "Cover"));
+    looks.extend(ArtLook::ALL.map(|art| tile(Tile::Art(art), art == ArtLook::Cover, art.name())));
+    looks.push(Item::new(Kind::Switch(true), "Reflection"));
+    looks.push(Item::new(Kind::Heading, "Layout"));
+    looks.extend(Layout::ALL.map(|layout| tile(Tile::Layout(layout), layout == Layout::Classic, layout.name())));
+    looks.push(Item::new(Kind::Heading, "Background"));
+    looks.extend(Backing::ALL.map(|backing| tile(Tile::Backing(backing), backing == Backing::Blur, backing.name())));
+    looks.push(tile(Tile::Moving, false, "Visualizer"));
+    for (name, scrolled) in [("look", Some(0.0)), ("look-more", Some(5000.0))] {
+        let panel = Some(Panel { title: "Look", inner: false, act: None, items: &looks, scrolled, first: None });
+        draw(name.into(), &music::Listening { panel, ..now() });
+    }
+    drawn
 }
 
 /// The music bar over the foot of a page.
@@ -1640,6 +1741,8 @@ fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
         rtl,
         done: Some(0.35),
         extras: Some(screens::BarExtras {
+            song: true,
+            lyrics: true,
             shuffle: true,
             repeat: "all",
             liked: Some(true),

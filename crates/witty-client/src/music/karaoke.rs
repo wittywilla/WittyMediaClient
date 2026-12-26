@@ -132,19 +132,6 @@ impl Levels {
         let held = |level: f32| if level.is_finite() { level.clamp(0.0, 1.0) } else { 1.0 };
         Self { voice: held(self.voice), music: held(self.music), track: held(self.track), sing: true }
     }
-
-    pub fn guided(&self) -> bool {
-        !self.sing && self.voice > 0.0
-    }
-
-    /// Singing alone, or with the singer quiet behind.
-    pub fn toggle_guide(&mut self) {
-        if self.guided() {
-            self.sing = true;
-        } else {
-            (self.sing, self.voice) = (false, GUIDE);
-        }
-    }
 }
 
 /// Up or down by a twentieth.

@@ -166,6 +166,7 @@ pub const BAR_REPEAT: &str = "bar/repeat";
 pub const BAR_LIKE: &str = "bar/like";
 pub const BAR_QUEUE: &str = "bar/queue";
 pub const BAR_MORE: &str = "bar/more";
+pub const BAR_LYRICS: &str = "bar/lyrics";
 pub const BAR_COLLAPSE: &str = "bar/collapse";
 pub const BAR_EXPAND: &str = "bar/expand";
 pub const BAR_CONTINUE: &str = "bar/continue";
@@ -3899,6 +3900,10 @@ pub struct Bar<'a> {
 /// The bar's further parts, where there is room for them.
 #[derive(Clone)]
 pub struct BarExtras {
+    /// A song, and not a book or an episode: it can be shuffled and repeated.
+    pub song: bool,
+    /// It has words to show.
+    pub lyrics: bool,
     pub shuffle: bool,
     /// As [`crate::queue::repeat_words`] says it.
     pub repeat: &'static str,
@@ -3914,8 +3919,10 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
 }
 
 /// The room for it where it only offers to carry on from another device: a television has its button beside the words.
-pub fn bar_room(viewport: &Viewport, carries_on: bool) -> f32 {
-    if slim(viewport) && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
+/// Music on a narrow window has one row too.
+pub fn bar_room(viewport: &Viewport, carries_on: bool, music: bool) -> f32 {
+    let one = if slim(viewport) { carries_on } else { music };
+    if one { base(viewport) * 6.0 } else { bar_height(viewport) }
 }
 
 /// Wide enough for the offer to carry on to be one slim row, its buttons beside the words.
