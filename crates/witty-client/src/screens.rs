@@ -297,12 +297,10 @@ fn beside(viewport: &Viewport, by: f32) -> Viewport {
     at
 }
 
-/// What a server's page keeps free. A television's sides are 5% here, as on the app's own screens: the page's own margin
-/// is a little less. Above and below, the page and its line of keys keep their own.
+/// What a server's page keeps free. On a television it is the 5% of the app's own screens, whether or not its system says
+/// so: the page's own margins are a little less, and its line of keys goes down into them.
 pub(crate) fn page_insets(viewport: &Viewport) -> witty_scene::Insets {
-    let (safe, mut insets) = (safe(viewport).insets, viewport.insets);
-    (insets.left, insets.right) = (safe.left, safe.right);
-    insets
+    safe(viewport).insets
 }
 
 /// The part of a very wide window that what is read and pressed keeps to, in its middle: as wide as a 16:9 picture of the

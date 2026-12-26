@@ -1488,6 +1488,10 @@ fn tv_page(
 ) -> Scene {
     let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
+    // The made-up server's pages say nothing of the menu round them until a look is chosen.
+    if let Some(layout) = &mut document.layout {
+        layout.shell.clone_from(&menu.shell);
+    }
     let route = document.page.route.clone();
     crate::app::television::only_shown(&mut document, &route);
     crate::app::television::margins(&mut document, viewport);
