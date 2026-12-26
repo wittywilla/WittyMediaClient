@@ -27,6 +27,12 @@ $env:FFMPEG_DIR = $ff
 if (-not $env:LIBCLANG_PATH) { $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin' }
 # cargo writes its progress to stderr, which Windows PowerShell would take for a failure.
 $ErrorActionPreference = 'Continue'
+# Keeps this PC's folders, and the user name in them, out of the program. The later of two that match wins. The C
+# runtime flag is .cargo/config.toml's, which the variable would replace.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+$flags = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$HOME=/home",
+  "--remap-path-prefix=$cargoHome=/cargo", "--remap-path-prefix=$((Get-Location).Path)=/build")
+$env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 cargo build --locked --release -p witty-client
 if ($LASTEXITCODE) { throw 'The build failed.' }
 $ErrorActionPreference = 'Stop'
@@ -52,6 +58,20 @@ foreach ($file in Get-ChildItem $dist -Include *.exe, *.dll -Recurse) {
 }
 $started = Start-Process (Join-Path $dist 'witty-client.exe') --version -Wait -PassThru
 if ($started.ExitCode) { throw "witty-client.exe --version ended with $($started.ExitCode)" }
+# Nothing is packed while a file holds this PC's home folder or user name, in either text encoding.
+$needles = @($HOME, $HOME.Replace('\', '/'))
+# The user name only as a folder of a path: alone it can be the project's own public name too.
+$needles += "Users\$env:USERNAME\", "Users/$env:USERNAME/"
+$latin = [Text.Encoding]::GetEncoding(28591)
+foreach ($file in Get-ChildItem $dist -File -Recurse) {
+  $bytes = $latin.GetString([IO.File]::ReadAllBytes($file.FullName))
+  foreach ($needle in $needles) {
+    $wide = $latin.GetString([Text.Encoding]::Unicode.GetBytes($needle))
+    if ($bytes.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $bytes.Contains($wide)) {
+      throw "$($file.Name) holds this computer's home folder or user name; nothing is packed."
+    }
+  }
+}
 $zip = Join-Path $Out "wittymediaclient-$version-windows-x64.zip"
 Compress-Archive -Force -Path "$dist\*", LICENSE, NOTICE -DestinationPath $zip
 $setup = Join-Path $Out "wittymediaclient-$version-windows-x64-setup.exe"

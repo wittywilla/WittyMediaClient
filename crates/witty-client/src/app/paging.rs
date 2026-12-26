@@ -695,13 +695,14 @@ impl Client {
         let show = self.show_now().filter(|_| admin);
         let expands = self.menu.as_ref().and_then(|menu| menu.shell.as_ref()).is_some_and(menu_expands);
         let pinned = self.prefs.menu_open == Some(true);
+        let inside = self.in_settings();
         let Some(page) = self.page_mut() else { return };
         let mut entries = vec![entry("Ask for this page again", "refresh", "")];
         if let Some(grid) = games_grid(&page.document().root) {
             // Kept under the grid's own ID, as a grid's view as a list is.
             entries.push(entry("How games are shown", "app.games", grid));
         }
-        if page.document().personal.as_ref().is_some_and(|info| info.editable) {
+        if !inside && page.document().personal.as_ref().is_some_and(|info| info.editable) {
             entries.push(entry("Customize this page", CUSTOMISE_OP, ""));
         }
         if expands {

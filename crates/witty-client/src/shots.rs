@@ -60,6 +60,7 @@ fn pictures() -> Pictures {
         }
         pictures.insert(name, Pictures::from_rgba(wide, high, &rgba).expect("a made-up picture"));
     }
+    pictures.insert(crate::artwork::MARK.to_owned(), crate::artwork::server_mark().expect("the server's logo"));
     pictures
 }
 

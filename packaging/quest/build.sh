@@ -6,7 +6,8 @@
 #         WITTY_LIBS=<folder> takes the libraries of a `libs` run on another computer.
 #   all   both, the default.
 # Signed with a debug key only, like the phone build (packaging/android/build.sh): $WITTY_DEBUG_KEY, else Android's own,
-# made if it is missing. FFmpeg is kept in $WITTY_FFMPEG (default ~/.witty-ffmpeg).
+# made if it is missing. FFmpeg writes the folders it was built from into itself, so it and the way to the NDK are kept
+# outside the home folder: $WITTY_FFMPEG, by default under /Users/Shared/witty-build (/var/tmp/witty-build on Linux).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 step=${1:-all}
@@ -14,19 +15,26 @@ target=aarch64-linux-android
 target_dir=${CARGO_TARGET_DIR:-target}
 out=$target_dir/quest
 libs=${WITTY_LIBS:-$out/libs}
+neutral=/var/tmp/witty-build
+[ ! -d /Users/Shared ] || neutral=/Users/Shared/witty-build
+export RUSTFLAGS="${RUSTFLAGS-}"
+[ "$step" = apk ] || RUSTFLAGS="$RUSTFLAGS -Clink-arg=-Wl,-z,max-page-size=16384,--pack-dyn-relocs=android,--icf=safe"
+. packaging/private-paths.sh
 
 build_libs() {
 	local ndk=${ANDROID_NDK_HOME:-}
 	[ -n "$ndk" ] || ndk=$(ls -d "${ANDROID_HOME:?set ANDROID_NDK_HOME or ANDROID_HOME}"/ndk/* | sort -V | tail -1)
+	mkdir -p "$neutral"
+	ln -sfn "$ndk" "$neutral/ndk"
+	ndk=$neutral/ndk
 	local bin
 	bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin)
 	local clang=$bin/aarch64-linux-android32-clang name=${target//-/_} ffmpeg
-	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target" | tail -n 1)
+	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$neutral/ffmpeg}" "$target" | tail -n 1)
 	# NDK r30's headers refuse a target with no version, which is what bindgen gives clang by itself.
 	env "BINDGEN_EXTRA_CLANG_ARGS_$name=--target=aarch64-linux-android32" "CC_$name=$clang" "CXX_$name=$clang++" "AR_$name=$bin/llvm-ar" \
 		"CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_LINKER=$clang" \
 		FFMPEG_DIR="$ffmpeg" SYSROOT="$(dirname "$bin")/sysroot" \
-		RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384,--pack-dyn-relocs=android,--icf=safe" \
 		cargo build --release --target "$target" --lib -p witty-xr
 	rm -rf "$out/libs"
 	mkdir -p "$out/libs"
@@ -83,6 +91,7 @@ build_apk() {
 		"$work"/java/*.java $(find packaging/quest/java "$libs/java" "$work/gen" -name '*.java')
 	"$tools/d8" --min-api 32 --lib "$platform/android.jar" --output "$work/apk" $(find "$work/classes" -name '*.class')
 
+	no_private_paths "$work/apk"
 	# Libraries stored, not squeezed, so the system can run them straight from the file.
 	(cd "$work/apk" && zip -q -0 -r ../part.apk lib && zip -q ../part.apk classes.dex)
 	local apk=$out/WittyMediaClient-quest.apk

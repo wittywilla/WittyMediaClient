@@ -1,4 +1,4 @@
-//! How a server looks outside its own pages: its logo or the letters of its mark, and its name in the colours its owner
+//! How a server looks outside its own pages: its logo, or the letters its owner chose instead, and its name in the colours its owner
 //! gave it. The sign-in screens and the list of servers draw the same one.
 
 use witty_scene::{Access, Fill, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
@@ -17,12 +17,14 @@ pub struct Face {
     pub name: String,
     /// Where the kept logo is among the pictures (see `Client::showing`).
     pub logo: Option<String>,
+    /// The letters chosen for the badge; empty when it is a picture.
     mark: String,
     runs: Vec<Run>,
 }
 
 impl Face {
-    /// `look` is the name as the server sends it. A name given on this device has no colours, and keeps the mark.
+    /// `look` is the name as the server sends it. A name given on this device has no colours, and keeps the badge.
+    /// A server that hasn't said what it is like has the picture.
     pub fn new(
         name: String,
         look: Option<&ServerName>,
@@ -37,18 +39,16 @@ impl Face {
             .filter(|look| look.name.trim() == name)
             .map(|look| look.runs(theme).into_iter().map(|run| (run.text.to_owned(), own(run.colour), run.bold)).collect())
             .unwrap_or_else(|| vec![(name.clone(), None, true)]);
-        let mark = look
-            .map(|look| look.mark.trim())
-            .filter(|mark| !mark.is_empty())
-            .map_or_else(|| initials(&name), str::to_owned);
+        let mark = look.map(|look| look.mark.trim().to_owned()).unwrap_or_default();
         Self { name, logo, mark, runs }
     }
 
-    /// The logo, or the mark on the colour that the name gives.
+    /// The chosen letters on the colour that the name gives, or else the logo: the server's, or WittyMediaServer's.
     pub fn badge(&self, scene: &mut Scene, theme: &Theme, key: &str, at: Rect, scroller: Option<usize>) {
         let radius = at.w * 0.22;
-        if let Some(url) = &self.logo {
-            let paint = Paint::Image { url: url.clone(), fill: false, radius, placeholder: theme.border };
+        if self.mark.is_empty() {
+            let url = self.logo.clone().unwrap_or_else(|| crate::artwork::MARK.to_owned());
+            let paint = Paint::Image { url, fill: false, radius, placeholder: theme.border };
             scene.push(key, at, scroller, paint);
             return;
         }
@@ -184,12 +184,6 @@ fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
     text.measure(&format!("|{words}|"), style, 10_000.0).width - text.measure("||", style, 10_000.0).width
 }
 
-/// The first letters of the first two words.
-fn initials(name: &str) -> String {
-    let first = |word: &str| word.chars().find(|letter| letter.is_alphanumeric());
-    name.split_whitespace().filter_map(first).take(2).flat_map(char::to_uppercase).collect()
-}
-
 /// The server that is being signed in to, as a sign-in screen says it.
 #[derive(Clone, Copy)]
 pub struct At<'a> {
@@ -302,10 +296,26 @@ mod tests {
     }
 
     #[test]
-    fn a_name_without_a_mark_gives_one_or_two_letters() {
-        assert_eq!(initials("riverside home theater"), "RH");
-        assert_eq!(initials("den"), "D");
-        assert_eq!(initials("(the) 2nd"), "T2");
-        assert_eq!(initials("–"), "");
+    fn a_server_without_chosen_letters_has_a_logo() {
+        let theme = witty_screens::scene::Theme::default();
+        let badge = |face: &Face| {
+            let mut scene = Scene::new("badge", (100.0, 100.0), &Theme::default());
+            face.badge(&mut scene, &Theme::default(), "mark", Rect::new(0.0, 0.0, 40.0, 40.0), None);
+            scene.nodes.iter().find_map(|node| match &node.paint {
+                Paint::Image { url, .. } => Some(url.clone()),
+                Paint::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+        };
+        let built_in = Some(crate::artwork::MARK.to_owned());
+        // Not heard from yet, renamed, and one whose badge is a picture.
+        assert_eq!(badge(&Face::new("Den".into(), None, None, &theme)), built_in);
+        let picture = ServerName::plain("Den");
+        assert_eq!(badge(&Face::new("Upstairs".into(), Some(&picture), None, &theme)), built_in);
+        let own = Face::new("Den".into(), Some(&picture), Some("local:logo:den".into()), &theme);
+        assert_eq!(badge(&own).as_deref(), Some("local:logo:den"));
+        // Letters that were chosen stay, though a logo was kept from before.
+        let lettered = Face::new("Moon Den".into(), Some(&look()), Some("local:logo:den".into()), &theme);
+        assert_eq!(badge(&lettered).as_deref(), Some("MD"));
     }
 }

@@ -339,12 +339,20 @@ impl Client {
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();
+        self.visiting = true;
         self.go(route);
+        self.visiting = false;
         let opened = self.trail.len() > from || !matches!(self.screen, Screen::Page | Screen::Loading | Screen::Failed);
         if let (Screen::Preferences(mut view), true) = (screen, opened) {
             view.fresh = false;
             self.under = Some((from, view));
         }
+    }
+
+    /// The page on top was opened from the settings, so it is shown inside them: without the main menu, and not to be
+    /// arranged.
+    pub(super) fn in_settings(&self) -> bool {
+        self.under.as_ref().is_some_and(|(from, _)| self.trail.len() > *from)
     }
 
     /// The settings a page was opened from, once Back is where they were.
@@ -592,6 +600,7 @@ impl Client {
             wearing(self.menu.as_ref(), self.frame_form),
             (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server)), reach, canvas),
         );
+        view.logo = super::connecting::badge_picture(&self.artwork, self.api.as_ref().map(Api::server));
         let items = view.items(&cx);
         // On a computer the top menu stays, as the web keeps it: the page stands under it, with nothing at its foot to
         // close it.
@@ -618,6 +627,7 @@ impl Client {
             other => other,
         };
         let over = view.over();
+        let logo = view.logo.clone();
         let show = Show {
             title: view.page.title(),
             items: &items,
@@ -634,6 +644,7 @@ impl Client {
         });
         if let (Some(chrome), Some(around)) = (&mut self.chrome, &around) {
             chrome.show(around, false);
+            chrome.set_logo(Some(logo));
             chrome.paint(&mut scene, before, text);
         }
         // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
@@ -692,6 +703,7 @@ fn draw_sample(
     let mut scene = page.scene(&around, None, text);
     if let Some(chrome) = &mut chrome {
         chrome.show(&sample.document, false);
+        chrome.set_logo(Some(crate::artwork::MARK.to_owned()));
         chrome.paint(&mut scene, None, text);
     }
     scene

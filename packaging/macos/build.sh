@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."
 export MACOSX_DEPLOYMENT_TARGET=12.0
 FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" | tail -n 1)
 export FFMPEG_DIR
+. packaging/private-paths.sh
 cargo build --locked --release -p witty-client
 built=${CARGO_TARGET_DIR:-target}/release
 dist=$(mktemp -d)
@@ -21,4 +22,5 @@ for f in "$dist/witty-client" "$dist"/*.dylib; do
 	[ "${minos%%.*}" -le 12 ] || { echo "$f needs macOS $minos" >&2; exit 1; }
 done
 "$dist/witty-client" --version
+no_private_paths "$dist"
 bash packaging/macos/bundle.sh "$dist" "$out"
