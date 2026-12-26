@@ -1888,6 +1888,20 @@ mod tests {
     use witty_client::host;
 
     #[test]
+    fn a_field_for_an_address_or_a_code_has_the_letters() {
+        let field = |label: &str| witty_shell::hosted::Field {
+            id: witty_scene::NodeId::of("field"),
+            label: label.into(),
+            value: String::new(),
+            search: false,
+            plain: true,
+        };
+        assert_eq!(purpose(&field("Address, code or invite link")), Purpose::Address);
+        assert_eq!(purpose(&field("Pairing code")), Purpose::Code);
+        assert_eq!(purpose(&field("Password")), Purpose::Password);
+    }
+
+    #[test]
     fn nothing_on_the_panel_is_small_to_read_or_to_press() {
         let folder = std::env::temp_dir().join(format!("witty-xr-read-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder of its own");

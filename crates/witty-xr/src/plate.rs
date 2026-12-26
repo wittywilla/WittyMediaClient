@@ -312,7 +312,13 @@ fn explain(ui: &mut Ui<'_>, top: f32, rows: &[(&str, &str)]) {
     let mut measure = Text::default();
     for (at, (what, does)) in rows.iter().enumerate() {
         if at > 0 {
-            ui.boxed(&format!("hint/{at}/rule"), Rect::new(HINT_EDGE, y, HINT_WIDTH - HINT_EDGE * 2.0, 1.0), theme.border, 0.0, None);
+            ui.boxed(
+                &format!("hint/{at}/rule"),
+                Rect::new(HINT_EDGE, y, HINT_WIDTH - HINT_EDGE * 2.0, 1.0),
+                theme.border,
+                0.0,
+                None,
+            );
         }
         let strong = TextStyle::new(HINT_TEXT, theme.text).bold().lines(2);
         ui.line(&format!("hint/{at}/what"), Rect::new(HINT_EDGE, y, HINT_WHAT - 16.0, HINT_ROW), what, strong);
@@ -374,7 +380,13 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
     ui.words("hint/title", Rect::new(HINT_EDGE, 40.0, HINT_WIDTH - HINT_EDGE * 2.0, 46.8), title, style, Role::Heading);
     explain(&mut ui, top, &rows);
     let style = TextStyle::new(SECONDARY, theme.text_secondary).centered().lines(2);
-    ui.words("hint/other", Rect::new(HINT_EDGE, after, HINT_WIDTH - HINT_EDGE * 2.0, SECONDARY * 2.6), other, style, Role::Text);
+    ui.words(
+        "hint/other",
+        Rect::new(HINT_EDGE, after, HINT_WIDTH - HINT_EDGE * 2.0, SECONDARY * 2.6),
+        other,
+        style,
+        Role::Text,
+    );
     let rect = Rect::new((HINT_WIDTH - 260.0) / 2.0, foot, 260.0, TARGET);
     let button =
         Button { look: Look::Main, radius: 38.0, ..Button::new("Got it", Action::command("hint", UNDERSTOOD)) };

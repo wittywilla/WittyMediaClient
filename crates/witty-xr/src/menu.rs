@@ -626,7 +626,7 @@ impl Menu {
         heading(ui, "place/light", RIGHT, TOP, "Light");
         self.slider(ui, text, Slider::Lamps);
         let y = UNDER + TO_BAR + STEPPER + GROUP;
-        let about = "The movie lights the walls, as in a real cinema.";
+        let about = "The movie lights the walls around you.";
         let high = switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
         if self.prefs.takes_tv() {
             let about = "A television set in this room, to cast to.";
@@ -694,11 +694,11 @@ impl Menu {
         let about = if calm {
             "Calm mode (under Music) keeps static and interference off."
         } else {
-            "Move the aerial's rods by hand to spoil the signal."
+            "Move the antenna's rods by hand to spoil the signal."
         };
         let style = TextStyle::new(SECONDARY, theme.text_secondary).lines(2);
         y += ui.flow(text, "tv/picture/about", (RIGHT, y, COLUMN), about, style) + 18.0;
-        let button = Button { ..sized("Reset the aerial", press_of("aerial")) };
+        let button = Button { ..sized("Reset the antenna", press_of("aerial")) };
         ui.button(text, "tv/aerial", Rect::new(RIGHT, y, COLUMN, TARGET), None, button);
     }
 
@@ -786,7 +786,7 @@ impl Menu {
         let buttons = [
             ("recentre", "Recenter", "Puts the screen straight ahead of you."),
             ("lie", "Lying down", "Turns everything toward where you look."),
-            ("reset", "Reset", "Puts the screen and panel back as they started."),
+            ("reset", "Reset", "Puts the screen and panel back."),
         ];
         for (item, words, about) in buttons {
             let rect = Rect::new(RIGHT, y, COLUMN, TARGET);
@@ -863,7 +863,7 @@ impl Menu {
     fn music(&self, ui: &mut Ui<'_>, text: &mut Text) {
         let theme = ui.theme;
         heading(ui, "music/light", LEFT, TOP, "Visualizer");
-        let about = "Soft light moves with the music, all around you.";
+        let about = "Soft light that moves with the music.";
         switch(ui, text, "around", (LEFT, UNDER), "Visualizer around me", about, self.prefs.around, true);
 
         heading(ui, "music/calm", RIGHT, TOP, "Flashing and movement");
@@ -965,7 +965,7 @@ impl Menu {
         switch(ui, text, "look", (LEFT, y), "Look to point", about, self.prefs.look_to_point, true);
 
         heading(ui, "comfort/headset", RIGHT, TOP, "Headset");
-        let about = "A small buzz when you point at something.";
+        let about = "A small buzz when you point.";
         let high = switch(ui, text, "buzz", (RIGHT, UNDER), "Buzz in the hand", about, self.prefs.buzz, true);
         let y = UNDER + high + GROUP;
         label(ui, "comfort/rate", (RIGHT, y, COLUMN), "Pictures a second", quiet);
