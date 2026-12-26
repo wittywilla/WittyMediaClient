@@ -5238,6 +5238,7 @@ impl App for Client {
             if event == Event::Shown {
                 self.recheck_server();
                 self.party_shown();
+                crate::notes::system::look_again();
                 self.notes.look();
             }
         }
