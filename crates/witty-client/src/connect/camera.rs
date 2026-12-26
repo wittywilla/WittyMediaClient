@@ -27,10 +27,11 @@ pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
 }
 
 /// Whether scanning a code is worth offering: a television has no camera to point, and some systems give the app none,
-/// nor does a headset.
+/// nor does a headset: Apple's shows an app a drawn likeness of the person, not what stands before them.
 /// (The tests draw it wherever they run.)
 pub fn worth_offering(tv: bool) -> bool {
-    !tv && !crate::host::in_headset() && (cfg!(test) || HANDED_OVER.load(Ordering::Relaxed) || of_system().is_some())
+    let headset = crate::host::in_headset() || cfg!(target_os = "visionos");
+    !tv && !headset && (cfg!(test) || HANDED_OVER.load(Ordering::Relaxed) || of_system().is_some())
 }
 
 /// Set once something hands the app a camera of its own, as the journeys do: then there is one to scan with.

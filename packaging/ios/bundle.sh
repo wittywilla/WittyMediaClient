@@ -10,6 +10,7 @@ rm -rf "$out"
 mkdir -p "$out"
 cp "$target_dir/$target/release/witty-client" "$out/"
 cp packaging/ios/Info.plist "$out/"
+cp LICENSE NOTICE "$out/"
 # A Vision Pro's system has its own numbers.
 case $target in *visionos*) plutil -replace MinimumOSVersion -string 2.0 "$out/Info.plist" ;; esac
 case $target in
