@@ -192,7 +192,7 @@ impl Api {
                 continue;
             }
             let Some(shown) = self.shown_from(&choice.url) else { continue };
-            choices.push(titles::Choice { in_use: choice.url == now, shown, from: choice.source_label, url: choice.url });
+            choices.push(titles::Choice { in_use: choice.selected || choice.url == now, shown, from: choice.source_label, url: choice.url });
         }
         let has = |kind: &str| editor.fields.iter().any(|field| field.name == kind);
         Ok(titles::Pictures {

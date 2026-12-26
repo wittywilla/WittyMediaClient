@@ -14,6 +14,8 @@ use crate::{front, shelves, titles};
 const KEPT_TITLES: usize = 8;
 /// The most of a value that is said in a menu.
 const SAID: usize = 60;
+/// The pictures the server takes.
+const PICTURE_KINDS: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 #[derive(Default)]
 pub(super) struct State {
@@ -242,7 +244,7 @@ impl Client {
     /// Has a picture chosen for a title, and uses it.
     fn upload_picture(&mut self, of: titles::Artwork, ask: &mut Ask) {
         let Some(api) = self.api.clone() else { return };
-        let accept = ["image/png", "image/jpeg", "image/gif", "image/webp"].map(str::to_owned);
+        let accept = PICTURE_KINDS.map(str::to_owned);
         if !crate::picker::takes(&accept) {
             return self.say("Pictures can't be chosen on this device. Do this from a phone or a computer.", true, ask);
         }
@@ -443,7 +445,16 @@ impl Client {
         let (id, started) = (top.id, top.changed);
         (top.flying, top.problem) = (true, None);
         self.work.start(move || {
-            let result = api.title_pictures(&of).map(|pictures| Box::new(titles::artwork_page(&of, &pictures, &like)));
+            let result = api.title_pictures(&of).map(|pictures| {
+                let mut page = titles::artwork_page(&of, &pictures, &like);
+                if !crate::picker::takes(&PICTURE_KINDS.map(str::to_owned)) {
+                    // A television has no files to choose from.
+                    for row in &mut page.root.children {
+                        row.children.retain(|node| node.id != "app-art-upload");
+                    }
+                }
+                Box::new(page)
+            });
             Done::Page { id, started, result, kept: false }
         });
         true
