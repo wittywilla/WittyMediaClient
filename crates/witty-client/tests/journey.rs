@@ -4111,7 +4111,7 @@ fn a_page_opened_from_the_settings_stays_inside_them() {
     go(&mut sam, "native:settings");
     sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
     sam.settles();
-    sam.press("Libraries");
+    sam.press("All modules");
     sam.until("the page, with no menu", |scene| words(scene).contains(&"Back to home") && !has_frame(scene));
     // What it leads to is inside too, even a place of the menu's that can be arranged.
     go(&mut sam, "/");
