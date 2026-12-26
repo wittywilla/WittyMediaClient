@@ -380,7 +380,7 @@ impl Draft {
                 bold: part.look.bold,
             })
             .collect();
-        ServerName { name: self.name.clone(), parts, mark: self.mark.shown(&self.name) }
+        ServerName { name: self.name.clone(), parts, mark: self.mark.shown(&self.name), ..ServerName::default() }
     }
 
     /// The built-in themes, by name, in which some fixed colour is hard to read on the menu's background or the

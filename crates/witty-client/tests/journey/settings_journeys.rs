@@ -193,6 +193,8 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
         .collect();
     assert_eq!(preview.iter().map(|(letter, _)| *letter).collect::<String>(), "Moon");
     assert!(preview.windows(2).any(|pair| pair[0].1 != pair[1].1), "a rainbow has more than one colour");
+    // A badge that is a picture, and one this device can't draw.
+    sam.server().logo(Some((b"no picture".to_vec(), "none")));
     sam.press("Save");
     until_said(&mut sam, "Saved");
     assert!(sam.saw("PATCH /api/v2/settings"));
@@ -224,6 +226,17 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
     }
     // The frame cuts a long name short, so only the letters it drew are compared.
     assert_eq!(found(&sam.scene).unwrap(), preview[..3], "the frame draws what the preview showed");
+    // The renamed server's badge is the app's own logo, not a letter or an address that nothing answers.
+    let badges: Vec<&str> = sam
+        .scene
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.paint {
+            Paint::Image { url, .. } if url == "/icon.svg" || url == "local:logo:built-in" => Some(url.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(!badges.is_empty() && badges.iter().all(|url| *url == "local:logo:built-in"), "{badges:?}");
 }
 
 #[test]

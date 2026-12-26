@@ -11,6 +11,7 @@ use witty_client_api::types::{
 use super::{Api, Failed};
 use crate::looks::Appearance;
 use crate::ops::{Answer, Op, Refused, Why};
+use crate::settings_home::ModuleHere;
 use crate::video::filters::Rules;
 
 /// How many times a restarted server is asked for, a second apart, before giving up on it.
@@ -34,10 +35,7 @@ impl Api {
             Op::Notes(ask) => self.change_notes(ask).map(Answer::Notes),
             Op::Style(ask) => self.style(ask).map(Answer::Style),
             Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
-            // No answer, or one that can't be read, adds no rows.
-            Op::ModuleMenus => Ok(Answer::ModuleMenus(
-                self.attempt_within(MENUS, async |client| client.list_module_menus().await).map(|list| list.menus).unwrap_or_default(),
-            )),
+            Op::Modules => Ok(Answer::Modules(self.modules_here())),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
             Op::StartTwoFactor => self.attempt(async |client| client.start_two_factor().await).map(Answer::Setup),
             Op::TurnOnTwoFactor(code) => {
@@ -141,6 +139,46 @@ impl Api {
     }
 }
 
+impl Api {
+    /// The entries modules add to the menus. No answer, or one that can't be read, adds none.
+    fn module_menus(&self) -> Vec<witty_client_api::types::ModuleMenu> {
+        self.attempt_within(MENUS, async |client| client.list_module_menus().await).map(|list| list.menus).unwrap_or_default()
+    }
+
+    /// The installed modules, with what each has for this person. Only administrators may list every module; everyone
+    /// else learns of the ones that bring views or menu entries.
+    fn modules_here(&self) -> Vec<ModuleHere> {
+        let menus = self.module_menus();
+        let views = self.list_views().unwrap_or_default();
+        let mut here: Vec<ModuleHere> = Vec::new();
+        if self.admin() {
+            let all = self.attempt_within(MENUS, async |client| client.list_modules().await);
+            for module in all.map(|list| list.modules).unwrap_or_default() {
+                here.push(ModuleHere { id: module.id, name: module.name, summary: module.summary, ..ModuleHere::default() });
+            }
+        }
+        let named = views.iter().map(|of| (of.module.as_str(), of.name.as_str()));
+        for (id, name) in named.chain(menus.iter().map(|entry| (entry.module.as_str(), entry.label.as_str()))) {
+            if !here.iter().any(|module| module.id == id) {
+                let name = if name.is_empty() { id } else { name };
+                here.push(ModuleHere { id: id.to_owned(), name: name.to_owned(), ..ModuleHere::default() });
+            }
+        }
+        for module in &mut here {
+            if let Some(of) = views.iter().find(|of| of.module == module.id) {
+                let pages = of.views.iter().filter(|view| matches!(view.display.as_str(), "" | "page"));
+                module.views = pages
+                    .map(|view| (view.name.clone(), if view.title.is_empty() { view.name.clone() } else { view.title.clone() }))
+                    .collect();
+            }
+            module.menus = menus.iter().filter(|entry| entry.module == module.id).cloned().collect();
+            module.sets = self.module_sets(&module.id);
+        }
+        here.sort_by_key(|module| module.name.to_lowercase());
+        here
+    }
+}
+
 #[cfg(test)]
 mod menu_tests {
     use super::*;
@@ -161,10 +199,7 @@ mod menu_tests {
             assert!(request[..read].starts_with(b"GET /api/v2/modules/menus "));
             let _ = stream.write_all(answer.as_bytes());
         });
-        match api.run(&Op::ModuleMenus) {
-            Ok(Answer::ModuleMenus(menus)) => menus.len(),
-            other => panic!("{other:?}"),
-        }
+        api.module_menus().len()
     }
 
     #[test]
