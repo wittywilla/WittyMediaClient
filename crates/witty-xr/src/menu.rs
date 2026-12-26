@@ -1140,7 +1140,7 @@ impl Menu {
         let hands = [("hand:left".to_owned(), "Left", left), ("hand:right".to_owned(), "Right", !left)];
         chips(ui, text, "comfort/hands", (LEFT, PAGE + 38.0), &hands, true);
         let y = PAGE + 38.0 + TARGET + 10.0;
-        let about = "Both hands can do everything. The TV's remote is in the other one.";
+        let about = "Both hands can do everything, and either can hold the TV's remote.";
         let y = y + ui.flow(text, "comfort/hand/about", (LEFT, y, COLUMN), about, quiet.lines(2)) + GROUP;
         let about = "A small buzz when you point.";
         switch(ui, text, "buzz", (LEFT, y), "Buzz in the hand", about, self.prefs.buzz, true);
