@@ -1499,21 +1499,6 @@ fn faults(scene: &Scene) -> Vec<String> {
 }
 
 #[test]
-fn a_remote_reaches_everything_on_a_television() {
-    let names = witty_screens::scene::Theme::sample();
-    let theme = witty_page::app_theme(&names);
-    let size = (2304.0, 1296.0);
-    let viewport = Viewport { size, scale: 1.0, insets: TV_EDGES, tv: true, comfort: Comfort::default() };
-    screens::drawn_for(&viewport);
-    crate::keys_page::small(true);
-    let mut found = Vec::new();
-    for (name, scene) in television(&viewport, &theme, &names, &mut Text::default()) {
-        found.extend(faults(&scene).into_iter().map(|fault| format!("{name}: {fault}")));
-    }
-    assert!(found.is_empty(), "{}", found.join("\n"));
-}
-
-#[test]
 fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
     let folder = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from);
     let (chosen, sizes, some) = (listed("WITTY_THEMES"), listed("WITTY_SIZES"), listed("WITTY_SCREENS"));
@@ -1541,6 +1526,10 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
             let shown = if *tv { television(&viewport, &theme, &names, &mut text) } else { all(&viewport, &theme, &names, &mut text) };
             for (name, mut scene) in shown {
                 assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
+                if *tv {
+                    let faults = faults(&scene);
+                    assert!(faults.is_empty(), "{id} {name}: {}", faults.join("\n"));
+                }
                 let drawn = some.as_ref().is_none_or(|some| some.iter().any(|start| name.starts_with(start.as_str())));
                 if vision {
                     crate::app::readable(&mut scene, &viewport, &mut text);

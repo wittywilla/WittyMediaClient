@@ -654,7 +654,10 @@ pub(crate) fn readable(scene: &mut Scene, viewport: &Viewport, text: &mut dyn Te
         }
         let mut across = |style: &TextStyle| text.measure(words, style, 10_000.0).width;
         let needs = across(&larger);
-        let wider = if needs > node.rect.w && across(style) <= node.rect.w + 1.0 { needs - node.rect.w } else { 0.0 };
+        // Room for a second line was left for words that were measured this large: they go on there.
+        let goes_on = style.max_lines > 1 && node.rect.h >= least * 2.2;
+        let cramped = needs > node.rect.w && !goes_on && across(style) <= node.rect.w + 1.0;
+        let wider = if cramped { needs - node.rect.w } else { 0.0 };
         *style = larger;
         node.rect.y -= more * 0.6;
         node.rect.h += more * 1.3;
