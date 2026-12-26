@@ -894,6 +894,10 @@ pub struct Client {
     menu: Option<Menu>,
     server: ServerName,
     chrome: Option<Chrome>,
+    /// The menu, put aside while a page is shown inside the settings.
+    chrome_aside: Option<Chrome>,
+    /// The settings are opening one of their pages.
+    visiting: bool,
     /// The row the highlight is on, and what rows asked for as it came and went.
     highlight: Option<NodeId>,
     highlighted: Vec<Action>,
@@ -1154,6 +1158,8 @@ impl Client {
             menu: None,
             server: ServerName::default(),
             chrome: None,
+            chrome_aside: None,
+            visiting: false,
             highlight: None,
             highlighted: Vec::new(),
             settle_due: None,
@@ -1539,6 +1545,7 @@ impl Client {
         self.arrived.clear();
         self.items.clear();
         self.opening = None;
+        self.chrome_aside = None;
         (self.menu, self.chrome, self.frame_form, self.clock_due) = (None, None, None, None);
         self.stop_corner();
         self.in_frame = false;
@@ -1898,7 +1905,9 @@ impl Client {
         if self.opening.take().is_some() {
             self.trail.pop();
         }
-        if self.trail.last().is_some_and(|top| top.route == to) || self.to_tab(to) {
+        // A page of the settings, and what it leads to, opens over them and not as a place of the menu.
+        let inside = self.visiting || self.in_settings();
+        if !self.visiting && (self.trail.last().is_some_and(|top| top.route == to) || !inside && self.to_tab(to)) {
             return;
         }
         self.push(to);
@@ -4358,6 +4367,12 @@ impl App for Client {
         } else if let Some(chrome) = &mut self.chrome {
             chrome.set_look(&frame_space, &shown, text);
         }
+        // A page inside the settings has no main menu around it.
+        if self.in_settings() {
+            self.chrome_aside = self.chrome.take().or_else(|| self.chrome_aside.take());
+        } else if self.chrome.is_none() {
+            self.chrome = self.chrome_aside.take();
+        }
         for (id, mut document) in std::mem::take(&mut self.arrived) {
             if viewport.tv {
                 let route = self.trail.iter().find(|entry| entry.id == id).map_or("", |entry| entry.route.as_str());
@@ -4658,7 +4673,9 @@ impl App for Client {
                 let want = self.corner_want();
                 // Touch devices have no key or button that goes back where the eye is.
                 let touched = cfg!(any(target_os = "ios", target_os = "android")) || self.playing.finger;
-                let goes_back = touched && !viewport.tv && self.trail.len() > 1;
+                // A page inside the settings has no menu to leave it by, so it has the button too.
+                let inside = self.in_settings();
+                let goes_back = (touched || inside) && !viewport.tv && self.trail.len() > 1;
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
@@ -4726,7 +4743,11 @@ impl App for Client {
                     // With the line for what is on it, while something is.
                     here.insets.bottom += screens::cast::HIGH + if self.host.casting { 40.0 } else { 12.0 };
                 }
-                page.set_foot(Self::foot_of(page.document()));
+                let mut foot_buttons = Self::foot_of(page.document());
+                if inside {
+                    foot_buttons.retain(|(_, key)| *key != CUSTOMISE);
+                }
+                page.set_foot(foot_buttons);
                 // A page with no app bar over it would scroll under the status bar.
                 let bare = !viewport.tv && strip <= viewport.insets.top + 1.0;
                 let mut scene = page.scene(&here, before, text);

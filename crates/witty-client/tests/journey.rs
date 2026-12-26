@@ -4099,3 +4099,30 @@ fn one_eye_of_a_3d_film_is_asked_of_the_server() {
 }
 #[path = "journey/remote_walk.rs"]
 mod remote_walk;
+
+#[test]
+fn a_page_opened_from_the_settings_stays_inside_them() {
+    mock_only!();
+    let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    sam.settles();
+    sam.press("Libraries");
+    sam.until("the page, with no menu", |scene| words(scene).contains(&"Back to home") && !has_frame(scene));
+    // What it leads to is inside too, even a place of the menu's that can be arranged.
+    go(&mut sam, "/");
+    sam.until("the sub-page", |scene| on(scene, "home", "/"));
+    sam.settles();
+    assert!(!has_frame(&sam.scene));
+    assert!(sam.scene.node(NodeId::of("page/back")).is_some());
+    assert!(!words(&sam.scene).iter().any(|said| said.starts_with("Customize")));
+    sam.app.event(Event::Customise, &mut Ask::default());
+    sam.look();
+    assert_ne!(sam.scene.id, NodeId::of("Customize"));
+    sam.back();
+    sam.back();
+    sam.until("the settings again", |scene| words(scene).iter().any(|said| said.starts_with("Layout")));
+    // Out of the settings, the menu is there again.
+    sam.back();
+    sam.until("Home with its menu", |scene| on(scene, "home", "/") && has_frame(scene));
+}

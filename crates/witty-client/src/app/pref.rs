@@ -339,12 +339,20 @@ impl Client {
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();
+        self.visiting = true;
         self.go(route);
+        self.visiting = false;
         let opened = self.trail.len() > from || !matches!(self.screen, Screen::Page | Screen::Loading | Screen::Failed);
         if let (Screen::Preferences(mut view), true) = (screen, opened) {
             view.fresh = false;
             self.under = Some((from, view));
         }
+    }
+
+    /// The page on top was opened from the settings, so it is shown inside them: without the main menu, and not to be
+    /// arranged.
+    pub(super) fn in_settings(&self) -> bool {
+        self.under.as_ref().is_some_and(|(from, _)| self.trail.len() > *from)
     }
 
     /// The settings a page was opened from, once Back is where they were.
