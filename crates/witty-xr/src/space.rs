@@ -62,6 +62,27 @@ impl Pose {
         (-flat.x).atan2(-flat.z)
     }
 
+    /// Which way everything is turned for somebody whose head is like this: upright and towards where they look. Resting,
+    /// it is also turned up or down to that, and round to the side for a head on a pillow.
+    pub fn rest(&self, lying: bool) -> Quat {
+        let turn = Quat::from_rotation_y(self.heading());
+        if !lying {
+            return turn;
+        }
+        let turn = turn * Quat::from_rotation_x(self.pitch());
+        let left = turn.inverse() * self.turn;
+        let roll = (2.0 * left.z.atan2(left.w) + PI).rem_euclid(TAU) - PI;
+        // A head that is only a little aslant doesn't mean it.
+        if roll.abs() > 0.4 { (turn * Quat::from_rotation_z(roll)).normalize() } else { turn }
+    }
+
+    /// Where the seat goes, for a head seen from it, so that the person is turned this far to the left in the room and
+    /// their head stays where it is.
+    pub fn turned(&self, head: &Self, left: f32) -> Self {
+        let after = Self { at: head.at, turn: Quat::from_rotation_y(left) * head.turn };
+        self.then(head).then(&after.inverse())
+    }
+
     /// How far up it looks, in radians.
     pub fn pitch(&self) -> f32 {
         self.ahead().y.clamp(-1.0, 1.0).asin()
@@ -318,6 +339,34 @@ mod tests {
                 assert!((front.before - 0.05).abs() < 1e-3, "{front:?}");
             }
         }
+    }
+
+    #[test]
+    fn resting_turns_everything_to_the_head() {
+        let head = |x: f32, z: f32| {
+            let turn = Quat::from_rotation_y(0.7) * Quat::from_rotation_x(x) * Quat::from_rotation_z(z);
+            Pose::new(Vec3::Y, turn)
+        };
+        let sees = |head: Pose, lying| (head.turn.inverse() * head.rest(lying)).normalize();
+        // On one's back, on one's side, and both.
+        for (up, side) in [(1.2, 0.0), (0.0, 1.5), (0.3, -1.4)] {
+            assert!(sees(head(up, side), true).angle_between(Quat::IDENTITY) < 1e-2, "{up} {side}");
+        }
+        // A little aslant is level, and so is everyone who sits.
+        assert!((head(0.5, 0.2).rest(true) * Vec3::X).y.abs() < 1e-4);
+        assert!((head(0.9, 1.0).rest(false) * Vec3::Y).distance(Vec3::Y) < 1e-4);
+    }
+
+    #[test]
+    fn a_turn_goes_about_the_head() {
+        let seat = Pose::new(Vec3::new(0.4, 0.0, 1.0), Quat::from_rotation_y(0.3));
+        let head = Pose::new(Vec3::new(0.1, 1.2, -0.2), Quat::from_rotation_y(-0.2));
+        let after = seat.turned(&head, 0.5);
+        let world = seat.then(&head);
+        let now = after.inverse().then(&world);
+        assert!(now.at.distance(head.at) < 1e-4, "{now:?}");
+        assert!((now.heading() - (head.heading() + 0.5)).abs() < 1e-4, "{now:?}");
+        assert!((after.turn * Vec3::Y).distance(Vec3::Y) < 1e-4);
     }
 
     #[test]

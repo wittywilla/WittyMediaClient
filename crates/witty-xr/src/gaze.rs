@@ -1,6 +1,7 @@
 //! Look and pinch: the pointer is where the person looks, and a pinch (or A, or the trigger) chooses it. A pinch that is
 //! held moves the pointer by as much as the hand moves, so that it drags and scrolls as a hand's own ray does; the eyes
-//! are free meanwhile. Nothing is chosen by looking alone.
+//! are free meanwhile. Nothing is chosen by looking alone, unless the person asks for that: with [`Dwell`] what is looked
+//! at long enough is chosen, for whoever has no hand to pinch with.
 //!
 //! What the eyes look at is used for the frame it is in, and is never kept or written down.
 
@@ -76,6 +77,60 @@ impl Anchor {
     }
 }
 
+/// How long a look may stray off what it is on, as at its edge, before that counts.
+const STRAY: f32 = 0.12;
+/// How far the pointer has to go, in radians, before something else that came to be there is chosen too.
+const ELSEWHERE: f32 = 0.05;
+
+/// Looking at one thing for a while chooses it, once.
+#[derive(Clone, Copy, Debug)]
+pub struct Dwell<T> {
+    on: Option<T>,
+    /// How long it was looked at, and how long ago last.
+    been: f32,
+    off: f32,
+    /// Where the pointer was as something was chosen: until it goes elsewhere nothing more is.
+    chose: Option<Pose>,
+}
+
+impl<T> Default for Dwell<T> {
+    fn default() -> Self {
+        Self { on: None, been: 0.0, off: 0.0, chose: None }
+    }
+}
+
+impl<T: Copy + PartialEq> Dwell<T> {
+    /// Takes what is looked at and by which ray, and how long is long enough. Something that `again` can be chosen over
+    /// and over, as a key is. Gives how much of that time went by, from 0 to 1, and what is chosen now.
+    pub fn step(&mut self, on: Option<T>, ray: Pose, again: bool, long: f32, dt: f32) -> (f32, Option<T>) {
+        if self.chose.is_some_and(|from| from.ahead().angle_between(ray.ahead()) > ELSEWHERE) {
+            self.chose = None;
+        }
+        if on.is_none() || on != self.on {
+            self.off += dt;
+            if on.is_some() || self.off > STRAY {
+                (self.on, self.been, self.off) = (on, 0.0, 0.0);
+            }
+            // What it strayed from doesn't go on meanwhile.
+            if on.is_none() {
+                return (0.0, None);
+            }
+        } else {
+            self.off = 0.0;
+        }
+        if self.chose.is_some() && !again {
+            self.been = 0.0;
+            return (0.0, None);
+        }
+        self.been += dt;
+        if self.been < long {
+            return (self.been / long, None);
+        }
+        (self.been, self.chose) = (0.0, Some(ray));
+        (0.0, self.on)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use glam::Vec3;
@@ -141,6 +196,31 @@ mod tests {
         let moved = anchor.ray(Some(facing(-0.4, 0.3)));
         assert!(moved.ahead().distance(facing(0.4, -0.3).ahead()) < 1e-4);
         assert!(anchor.ray(None).ahead().distance(still.ahead()) < 1e-4);
+    }
+
+    /// Looks for a time, and gives what was chosen in it.
+    fn look(dwell: &mut Dwell<u8>, on: Option<u8>, ray: Pose, again: bool, seconds: f32) -> Vec<u8> {
+        (0..(seconds / DT) as usize).filter_map(|_| dwell.step(on, ray, again, 1.0, DT).1).collect()
+    }
+
+    #[test]
+    fn a_long_look_chooses_once() {
+        let (mut dwell, here) = (Dwell::default(), facing(0.0, 0.0));
+        assert_eq!(look(&mut dwell, Some(1), here, false, 0.9), []);
+        assert_eq!(look(&mut dwell, None, here, false, 0.05), [], "a stray at its edge");
+        assert_eq!(look(&mut dwell, Some(1), here, false, 0.2), [1]);
+        assert_eq!(look(&mut dwell, Some(1), here, false, 5.0), []);
+        // Something new under the same look, as on a page that just opened, isn't chosen by not moving.
+        assert_eq!(look(&mut dwell, Some(2), here, false, 5.0), []);
+        assert_eq!(look(&mut dwell, Some(2), facing(0.1, 0.0), false, 1.1), [2]);
+        look(&mut dwell, None, facing(0.4, 0.0), false, 0.5);
+        assert_eq!(look(&mut dwell, Some(2), facing(0.1, 0.0), false, 1.1), [2], "looked away and back");
+    }
+
+    #[test]
+    fn a_key_is_chosen_over_and_over() {
+        let mut dwell = Dwell::default();
+        assert_eq!(look(&mut dwell, Some(7), facing(0.0, 0.0), true, 3.2), [7, 7, 7]);
     }
 
     #[test]

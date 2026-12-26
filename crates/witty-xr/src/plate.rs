@@ -360,7 +360,7 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
     let top = 104.0;
     let after = top + rows.len() as f32 * HINT_ROW + 8.0;
     // For whom aiming a hand is hard: said here, as this is the one card everybody reads.
-    let other = "Rather look than aim? Turn on Look to point: headset menu, Comfort.";
+    let other = "Rather look than aim? Turn on Look to point: headset menu, Comfort, Hands and eyes.";
     let foot = after + SECONDARY * 2.6 + 16.0;
     let mut ui = Ui::new(title, (HINT_WIDTH, foot + TARGET + 8.0 + 24.0), theme);
     let style = TextStyle::new(36.0, theme.text).bold().centered();

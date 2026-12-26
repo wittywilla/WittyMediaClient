@@ -88,6 +88,10 @@ fn main() {
         ("B or Y", "Goes back."),
         ("Look down", "Your own seat is below you, and the menu is beside it, a little to the right."),
     ];
+    for scrolls in [false, true] {
+        let scene = witty_xr::bar::scene(&themes()[0].1, &mut out.text, scrolls);
+        out.draw(&format!("bar-{scrolls}"), &scene, Marks::default());
+    }
     out.draw("hint", &plate::hint(&rows), Marks::default());
 }
 
@@ -147,6 +151,23 @@ fn menus(out: &mut Out<'_>, look: &str, theme: &Theme) {
         menu.tab = tab;
         show(&tab.words().to_lowercase(), &menu);
     }
+    for (name, tab, eyes) in [("panel", Tab::Screen, false), ("hands-eyes", Tab::Comfort, true)] {
+        let mut menu = base();
+        (menu.tab, menu.panel, menu.pointing, menu.eyes) = (tab, true, true, eyes);
+        show(name, &menu);
+        menu.press(&Action::command("menu", "posture:lying"));
+        menu.press(&Action::command("menu", "dwell:1.5"));
+        menu.prefs.place = witty_xr::prefs::Place::Real;
+        show(&format!("{name}-picked"), &menu);
+    }
+    let mut menu = base();
+    menu.tab = Tab::Comfort;
+    menu.press(&Action::command("menu", "calm"));
+    show("comfort-asking", &menu);
+    let mut menu = base();
+    menu.prefs.place = witty_xr::prefs::Place::Real;
+    show("place-real", &menu);
+
     let mut menu = base();
     menu.real = false;
     show("place-no-real", &menu);

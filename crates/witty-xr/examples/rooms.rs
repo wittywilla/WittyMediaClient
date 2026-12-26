@@ -331,6 +331,7 @@ fn main() {
         behind,
         room: Mat4::IDENTITY,
         lamps: 0.35,
+        real: 1.0,
         glow: Glow::default(),
         surfaces: &[],
         layered: &[],

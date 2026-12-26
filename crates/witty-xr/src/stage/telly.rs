@@ -46,6 +46,11 @@ impl Stage {
         self.telly.floor = height.is_finite().then_some(height);
     }
 
+    /// How high something in the headset's own space is over the real floor.
+    pub(super) fn over_floor(&self, height: f32) -> Option<f32> {
+        self.telly.floor.map(|floor| height - floor)
+    }
+
     /// Where the drawn room's origin is, as the person sits. The real room is measured from the seat itself.
     pub(super) fn room_pose(&self) -> Pose {
         if self.behind == Behind::Real { Pose::IDENTITY } else { cinema::room(&self.prefs) }
