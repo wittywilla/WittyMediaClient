@@ -12,6 +12,8 @@
 #   out="$(bash scripts/ffmpeg.sh ~/.witty-ffmpeg aarch64-linux-android)"
 #   eval "$(echo "$out" | grep '^export ')"; export FFMPEG_DIR="$(echo "$out" | tail -n 1)"
 #
+# A toolchain folder of "neutral" is one in /Users/Shared, for the packing scripts.
+#
 # Linux and macOS need what WittyMediaPlayer's scripts/setup-toolchain-unix.sh lists (a C compiler, make, CMake, Ninja,
 # NASM, curl, xz); Windows runs it in MSYS2's MINGW64 shell (scripts/setup-toolchain.sh there installs its own tools).
 set -euo pipefail
@@ -21,6 +23,13 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REV="${WMP_REV:-$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")}"
 [ -n "$REV" ] || { echo "Cargo.toml pins no wmp-media commit." >&2; exit 1; }
 T="${1:-${WMP_TOOLCHAIN:-$HOME/.witty-ffmpeg}}"
+# FFmpeg writes the folder it is built in into its own libraries, so what is packed is built in one that names nobody
+# ("neutral", on a Mac). It is this account's alone: another's libraries are never linked.
+if [ "$T" = neutral ]; then
+  T="/Users/Shared/witty-ffmpeg-$(id -u)"
+  mkdir -p -m 700 "$T"
+  [ -O "$T" ] && [ ! -L "$T" ] || { echo "$T belongs to someone else: name another folder" >&2; exit 1; }
+fi
 mkdir -p "$T"
 T="$(cd "$T" && pwd)"
 SRC="$T/wmp-$REV"
