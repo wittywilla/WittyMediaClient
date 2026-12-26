@@ -265,7 +265,7 @@ pub struct OverMenu<'a> {
 /// Draws that, over a disc's `picture`.
 pub fn over_menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, picture: Rect, shown: &OverMenu<'_>) {
     let size = base(viewport);
-    let (width, height) = viewport.size;
+    let width = viewport.size.0;
     let inset = viewport.insets;
     let (left, right) = (size * 2.0 + inset.left, width - size * 2.0 - inset.right);
     let (tall, gap) = (size * 2.8, size * 0.8);

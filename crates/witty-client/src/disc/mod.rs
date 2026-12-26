@@ -321,6 +321,11 @@ fn wants(query: &route::Query, picked: &prefs::Picked, choices: &Choices) -> Wan
     }
 }
 
+/// Whether this is something on the remote on the screen.
+fn on_remote(id: NodeId) -> bool {
+    key_names().iter().copied().chain([draw::PAGE, draw::REMOTE]).any(|name| NodeId::of(name) == id)
+}
+
 /// Follows what a disc's programs do until the deck is left: the module answers when something changed. `clip` names the
 /// stream that is open. A poll names another clip only once and says nothing of where its stream is, so the session is
 /// asked, and asked again, until it has said.
@@ -906,7 +911,9 @@ impl Deck {
             if !failed {
                 self.again_at = None;
             }
-            if failed && !unplayable && !self.blank.seen && self.tries < BUSY.len() {
+            // It never began: its server didn't have it ready, as far as can be told.
+            let began = self.opened.as_ref().is_none_or(|(_, from)| self.status.position > from + 0.5);
+            if failed && !unplayable && !began && self.tries < BUSY.len() {
                 let at = *self.again_at.get_or_insert(now + BUSY[self.tries]);
                 self.loading.get_or_insert(now);
                 if at <= now
@@ -1172,7 +1179,10 @@ impl Deck {
     }
 
     fn remote_has_focus(&self) -> bool {
-        self.focused.is_some_and(|id| key_names().iter().any(|name| NodeId::of(name) == id))
+        // Over a Java menu nothing but the remote has the keys that turn it and put it away.
+        self.focused.is_some_and(|id| {
+            key_names().iter().any(|name| NodeId::of(name) == id) || self.java_menu() && on_remote(id)
+        })
     }
 
     /// One of its buttons was pressed. `false` for what isn't its own.
@@ -1768,7 +1778,12 @@ impl Deck {
             return None;
         }
         let there = |id: NodeId| scene.node(id).map(|node| node.id);
-        if self.java_menu() && !self.remote_has_focus() {
+        if self.java_menu() && on_remote(from) {
+            // The menu's picture is under all of it, and is no key of the remote's.
+            let near = witty_scene::spatial::nearest(scene, from, direction, false, |node| on_remote(node.id));
+            return near.or(Some(from));
+        }
+        if self.java_menu() {
             // From what stands along the top, up and down go back to the disc.
             let down = matches!(direction, Direction::Up | Direction::Down);
             return self
