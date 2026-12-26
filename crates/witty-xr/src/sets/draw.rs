@@ -38,6 +38,8 @@ struct Item {
     channel: Vec4,
     more: Vec4,
     shade: Vec4,
+    dip: Vec4,
+    dip_by: Vec4,
     parts: [Mat4; PARTS],
     skins: [Skin; SKINS],
 }
@@ -97,6 +99,19 @@ pub struct Standing {
     pub channel: Option<((u32, Option<u32>), f32)>,
     /// How dark the floor is under it: 0 where there is none.
     pub shade: f32,
+    /// One key of a part that has many, pressed down.
+    pub dip: Option<Dip>,
+}
+
+/// A key that is pressed down while the others of its part stay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dip {
+    pub part: usize,
+    /// Its middle, and half of what belongs to it each way.
+    pub at: Vec2,
+    pub half: Vec2,
+    /// How far it goes in.
+    pub by: f32,
 }
 
 /// What one eye took.
@@ -596,6 +611,8 @@ impl Sets {
                 }),
                 more: Vec4::new(one.bars, f32::from(u8::from(one.remote)), one.levels.x, one.levels.y),
                 shade: here.reach.extend(one.shade).extend(one.shade * light.dark),
+                dip: one.dip.map_or(Vec4::ZERO, |dip| Vec4::new(dip.at.x, dip.at.y, dip.half.x, dip.half.y)),
+                dip_by: one.dip.map_or(Vec4::ZERO, |dip| Vec4::new(dip.by, dip.part as f32, 0.0, 0.0)),
                 parts,
                 skins: here.skins,
             };

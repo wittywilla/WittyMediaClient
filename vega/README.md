@@ -35,6 +35,9 @@ app gives back what it draws with, and what plays stops at once.
 
     WITTY_FFMPEG=<folder> bash vega/build.sh armv7
 
+The package may not hold the building computer's home folder or user name: the build maps them away and looks inside
+the `.vpkg` at the end. Keep the FFmpeg folder outside the home folder, since FFmpeg records where it was built.
+
 **To look at it on a desk**: `bash vega/desk/build.sh`, then give the program commands (top of `desk/desk.c`).
 
 Not there: music that goes on when the app is out of sight, which on Vega needs a service of its own; the microphone, which

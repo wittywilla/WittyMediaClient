@@ -96,7 +96,7 @@ impl Default for Mark {
 
 impl Mark {
     /// What the badge shows when it holds letters, as the server works it out. Empty when it holds a picture: the
-    /// server's own logo, or else WittyMediaServer's. So it is for a kind a newer server says.
+    /// owner's, or WittyMediaServer's logo (the `letter` kind). So it is for a kind a newer server says.
     pub fn shown(&self, name: &str) -> String {
         match self.kind {
             NameMarkKind::Text => self.text.trim().to_owned(),
@@ -112,10 +112,8 @@ impl Mark {
                     if out.is_empty() { name.chars().find(|c| c.is_alphanumeric()).into_iter().collect() } else { out };
                 out.to_uppercase()
             }
-            NameMarkKind::Letter => {
-                name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default()
-            }
-            NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
+            // `letter` is the choice of WittyMediaServer's logo, as the web draws it.
+            NameMarkKind::Letter | NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
         }
     }
 
@@ -878,7 +876,7 @@ mod tests {
     #[test]
     fn the_badge_holds_a_letter_initials_or_the_owners_own() {
         let mark = |kind, text: &str| Mark { kind, text: text.into() };
-        assert_eq!(mark(NameMarkKind::Letter, "").shown("home cinema"), "H");
+        assert_eq!(mark(NameMarkKind::Letter, "").shown("home cinema"), "");
         assert_eq!(mark(NameMarkKind::Initials, "").shown("Kim's TV Room"), "KTR");
         assert_eq!(mark(NameMarkKind::Initials, "").shown("WideScreenHub"), "WSH");
         assert_eq!(mark(NameMarkKind::Text, " K ").shown("x"), "K");

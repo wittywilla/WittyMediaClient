@@ -176,6 +176,19 @@ impl Looking {
         self.wait(0.2)
     }
 
+    /// Until the set that was asked for stands there, lit.
+    fn stand(&mut self) -> Result<(), String> {
+        self.stage.tv_stand_in(640, 480, demo_frame().2, "7");
+        for _ in 0..600 {
+            self.take_nothing();
+            self.wait(0.1)?;
+            if self.stage.tv_ready() {
+                break;
+            }
+        }
+        self.wait(3.0)
+    }
+
     fn take_nothing(&mut self) {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
@@ -412,7 +425,7 @@ fn controls_and_world(look: &mut Looking) -> Result<(), String> {
     look.settle()?;
     look.take("world-home", false)?;
     let room = Kind::Living;
-    let mut see = |look: &mut Looking, name: &str, era: Era, deeds: &[Deed], behind: bool| -> Result<(), String> {
+    let see = |look: &mut Looking, name: &str, era: Era, deeds: &[Deed], behind: bool| -> Result<(), String> {
         look.prefs(|prefs| {
             (prefs.room, prefs.calm) = (room, true);
             (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, era, Reception::Clean);
@@ -464,6 +477,61 @@ fn controls_and_world(look: &mut Looking) -> Result<(), String> {
     see(look, "set-1950s-height", Era::Fifties, &[knob(Knob::Height, -3)], false)?;
     see(look, "set-1970s-tint", Era::Seventies, &[knob(Knob::Tint, -4)], false)?;
     see(look, "remote-1990s", Era::Nineties, &[], false)?;
+    Ok(())
+}
+
+/// Each set with its remote: close by in the hand, on the set where it was put down, and on what the room has.
+fn remotes(look: &mut Looking) -> Result<(), String> {
+    use crate::sets::Era;
+    use crate::tv::Reception;
+    look.stage.hide_panel(true);
+    for era in Era::ALL {
+        look.prefs(|prefs| {
+            (prefs.room, prefs.calm) = (Kind::Living, true);
+            (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, era, Reception::Clean);
+            (prefs.tv.remote, prefs.tv.rest) = (true, None);
+        });
+        look.input.hands = Default::default();
+        look.head = Pose::new(EYE, Quat::IDENTITY);
+        look.stand()?;
+        let name = era.file();
+        let spot = look.stage.prefs.tv.spot(crate::render::Behind::Room(Kind::Living));
+        let set = crate::cinema::room(&look.stage.prefs).then(&spot.pose(0.0));
+        let gaze = |eye: Vec3, to: Vec3| {
+            let to = to - eye;
+            let turn = Quat::from_rotation_y((-to.x).atan2(-to.z)) * Quat::from_rotation_x((to.y / to.length()).asin());
+            Pose::new(eye, turn)
+        };
+        // In the hand, looked at as who looks for a key.
+        let at = EYE + Vec3::new(-0.10, -0.30, -0.28);
+        look.input.hands = [Some(hand(true, at, at + Vec3::new(0.25, -0.05, -1.0))), None];
+        look.wait(0.5)?;
+        if let Some(pose) = look.stage.tv_remote() {
+            look.head = gaze(pose.at + Vec3::new(0.02, 0.17, 0.12), pose.at);
+            look.wait(0.3)?;
+            look.take(&format!("13-{name}-hand"), false)?;
+        }
+        // Put down where it lies when nobody chose a place, and pointed at.
+        look.prefs(|prefs| (prefs.tv.remote, prefs.tv.rest) = (false, None));
+        look.wait(1.0)?;
+        if let Some(pose) = look.stage.tv_remote() {
+            let from = EYE + Vec3::new(0.2, -0.3, -0.35);
+            look.input.hands = [None, Some(hand(false, from, pose.at))];
+            look.head = gaze(EYE.lerp(pose.at, 0.35) + Vec3::Y * 0.15, pose.at);
+            look.wait(0.5)?;
+            look.take(&format!("13-{name}-lies"), false)?;
+        }
+        // The set from close by, where its controls are read.
+        look.input.hands = Default::default();
+        let size = look.stage.prefs.tv.scale();
+        look.head = gaze(set.point(Vec3::new(0.15, 0.80, 1.0) * size), set.point(Vec3::new(0.02, 0.62, 0.1) * size));
+        look.stage.tv_stand_in(640, 480, demo_frame().2, "7");
+        look.wait(0.8)?;
+        look.take(&format!("13-{name}-near"), false)?;
+        look.prefs(|prefs| prefs.tv.stands = false);
+        look.wait(0.3)?;
+    }
+    look.stage.hide_panel(false);
     Ok(())
 }
 
@@ -617,6 +685,11 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         look.stage.back();
         return controls_and_world(&mut look);
     }
+    // Only the sets and their remotes. `WITTY_REMOTES` asks for them.
+    if std::env::var_os("WITTY_REMOTES").is_some() {
+        look.stage.back();
+        return remotes(&mut look);
+    }
     look.settle()?;
     look.take("01-first-steps", false)?;
     look.stage.back();
@@ -741,6 +814,97 @@ mod tests {
             }
             assert_eq!(look.stage.menu_is_open(), open);
         }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The set's buttons with nobody signed in and a field in focus, a key pressed by a finger alone, and the remote put down
+    /// and taken again. Skipped where there is no graphics card.
+    #[test]
+    fn the_sets_buttons_never_type_and_its_remote_can_be_put_down() {
+        use crate::sets::Era;
+        use crate::tv::Deed;
+        let folder = std::env::temp_dir().join(format!("witty-remote-{}", std::process::id()));
+        let Ok(mut look) = new_looking(&folder, crate::stage::QUEST_DENSITY) else {
+            eprintln!("No graphics card here: the remote was not tried.");
+            return;
+        };
+        look.stage.back();
+        look.prefs(|prefs| {
+            prefs.room = Kind::Living;
+            (prefs.tv.stands, prefs.tv.era) = (true, Era::Nineties);
+        });
+        look.stand().expect("a set that stands");
+        look.stage.choose();
+        look.wait(1.0).expect("the page for an address");
+        for _ in 0..40 {
+            if look.stage.hosted.field().is_none() {
+                look.stage.hosted.key(witty_shell::Key::Named(witty_shell::NamedKey::Tab), None, false, Default::default());
+            }
+        }
+        let typed = |look: &Looking| look.stage.hosted.field().map(|field| field.value.clone());
+        assert_eq!(typed(&look).as_deref(), Some(""), "a field for an address has the focus");
+        let step = |look: &mut Looking, seconds: f32| {
+            for _ in 0..(seconds / DT) as usize {
+                look.stage.step(&look.input, Some(look.head), DT);
+            }
+        };
+        // The left hand points at the glass and presses everything it has.
+        let glass = look.stage.tv_find(Deed::Power, false).expect("its power button") + Vec3::new(0.3, 0.35, 0.0);
+        let left = hand(true, Vec3::new(-0.25, 0.9, -0.3), glass);
+        look.input.hands = [Some(left.clone()), None];
+        step(&mut look, 0.3);
+        for button in 0..4 {
+            for down in [true, false] {
+                let mut one = left.clone();
+                match button {
+                    0 => one.menu = down,
+                    1 => one.first = down,
+                    2 => one.stick.x = if down { -1.0 } else { 0.0 },
+                    _ => one.stick.y = if down { 1.0 } else { 0.0 },
+                }
+                look.input.hands[0] = Some(one);
+                step(&mut look, 0.1);
+            }
+            if button == 0 {
+                assert!(look.stage.menu_is_open(), "with no channel on, the menu button is the headset's");
+                look.stage.back();
+            }
+        }
+        for deed in [Deed::Digit('5'), Deed::Guide, Deed::Info, Deed::Recent, Deed::Options, Deed::Ok] {
+            look.stage.tv_work(deed);
+        }
+        step(&mut look, 0.1);
+        assert_eq!(typed(&look).as_deref(), Some(""), "nothing was typed");
+        // A controller's front on the remote's power key, from above and off again: no trigger.
+        assert!(look.stage.tv_is_on());
+        let key = look.stage.tv_find(Deed::Power, true).expect("the remote's power key");
+        let up = look.stage.tv_remote().expect("the remote").turn * Vec3::Z;
+        for over in [0.030, 0.016, 0.004, 0.0, 0.016, 0.030] {
+            let at = key + up * over;
+            look.input.hands[1] = Some(hand(false, at, at + Vec3::NEG_Z));
+            step(&mut look, 0.4);
+        }
+        assert!(!look.stage.tv_is_on(), "the key turned it off, once");
+        // Low before the person and closed at nothing, the hand puts it down; pointed at, it comes back.
+        let down = Vec3::new(-0.25, 0.8, -0.3);
+        let mut low = hand(true, down, down + Vec3::new(-0.4, -0.4, 0.2));
+        look.input.hands = [Some(low.clone()), None];
+        step(&mut look, 0.4);
+        low.squeeze = 1.0;
+        look.input.hands[0] = Some(low.clone());
+        step(&mut look, 1.5);
+        assert!(!look.stage.prefs.tv.remote, "it was put down");
+        let lies = look.stage.tv_remote().expect("it lies somewhere");
+        assert!(lies.at.y < 0.8 && (lies.turn * Vec3::Z).y > 0.99, "{lies:?}");
+        let from = Vec3::new(0.25, 0.9, -0.3);
+        let mut right = hand(false, from, lies.at);
+        for squeeze in [0.0, 1.0, 0.0] {
+            right.select = squeeze;
+            look.input.hands = [None, Some(right.clone())];
+            step(&mut look, 0.5);
+        }
+        assert!(look.stage.prefs.tv.remote, "it was picked up");
+        assert!(look.stage.tv_remote().expect("in the hand").at.distance(from) < 0.12);
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
