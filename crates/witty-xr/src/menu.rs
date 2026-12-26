@@ -994,7 +994,6 @@ impl Menu {
     }
 
     fn music(&self, ui: &mut Ui<'_>, text: &mut Text) {
-        let theme = ui.theme;
         heading(ui, "music/light", LEFT, TOP, "Visualizer");
         let about = "Soft light that moves with the music.";
         switch(ui, text, "around", (LEFT, UNDER), "Visualizer around me", about, self.prefs.around, true);
