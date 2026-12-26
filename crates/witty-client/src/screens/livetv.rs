@@ -634,7 +634,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     let (small, title_size) = if viewport.tv { (size, height / 27.0) } else { (size * 0.9, size * 1.6) };
     let phone = width < 600.0;
     // A finger needs more to hit than a pointer.
-    let u = if phone { size.max(18.0) } else { size };
+    let u = if phone { size.max(19.0) } else { size };
     let edge = if viewport.tv { 0.0 } else { size };
     let (left, right) = (inset.left + edge, width - inset.right - edge);
     let room = right - left;

@@ -1,0 +1,2 @@
+- Phones: the live TV buttons are large enough to press easily.
+- Apple TV: the key strip no longer says Back twice.
