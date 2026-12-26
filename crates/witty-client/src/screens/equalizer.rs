@@ -83,7 +83,7 @@ fn button(scene: &mut Scene, theme: &Theme, size: f32, scroller: Option<usize>, 
 
 pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, view: &View, scrolled: Option<f32>) {
     let (width, height) = viewport.size;
-    let inset = viewport.insets;
+    let inset = safe(viewport).insets;
     let everything = Rect::new(0.0, 0.0, width, height);
     let node = scene.push("picture", everything, None, Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None });
     node.action = Some(Action::App(CLOSE));
