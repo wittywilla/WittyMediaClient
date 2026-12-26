@@ -7,21 +7,14 @@ use std::collections::BTreeSet;
 pub struct Features(Option<BTreeSet<String>>);
 
 /// The rows of the settings menu that stand for something a server may lack, and its name there.
-const ROWS: [(&str, &str); 14] = [
+const ROWS: [(&str, &str); 7] = [
     ("yourYear", "yourYear"),
     ("shareLinks", "shareLinks"),
-    ("gameSettings", "games"),
-    ("controllers", "games"),
-    ("gaming", "games"),
-    ("gamePcs", "gamePcs"),
     ("remoteControl", "remote"),
     ("watchParty", "watchParties"),
-    ("moduleSettings", "modules"),
-    ("moduleStore", "modules"),
-    ("liveTv", "liveTv"),
     ("libraryTranscoding", "libraryTranscoding"),
+    ("allModules", "modules"),
     ("remote", "remoteAccess"),
-    ("wittyRigs", "wittyRigs"),
 ];
 
 impl Features {
@@ -50,7 +43,7 @@ mod tests {
     #[test]
     fn a_server_that_says_nothing_has_everything_and_one_that_does_has_only_that() {
         assert!(Features::read(b"{}").has("games"));
-        let some = Features::read(br#"{"features": ["liveTv"]}"#);
-        assert!(some.has_row("liveTv") && !some.has_row("gaming") && some.has_row("password"));
+        let some = Features::read(br#"{"features": ["remote"]}"#);
+        assert!(some.has_row("remoteControl") && !some.has_row("watchParty") && some.has_row("password"));
     }
 }

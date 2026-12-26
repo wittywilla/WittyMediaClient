@@ -52,6 +52,18 @@ impl Api {
         self.call(async |client| client.get_module_settings(module, &query).await)
     }
 
+    /// Whether a module has anything for this person to set: their own, and for an administrator the server's too.
+    pub fn module_sets(&self, module: &str) -> bool {
+        let filled = |sheet: ModuleSettings| {
+            let properties = sheet.page.get("schema").and_then(|schema| schema["properties"].as_object());
+            let pages = sheet.page.get("pages").and_then(Value::as_array);
+            properties.is_some_and(|properties| !properties.is_empty())
+                || pages.into_iter().flatten().any(|page| page["notes"].as_array().is_some_and(|notes| !notes.is_empty()))
+        };
+        let scopes = [Some(ModuleSettingsScope::Person), self.admin().then_some(ModuleSettingsScope::Server)];
+        scopes.into_iter().flatten().any(|scope| self.module_sheet(module, scope).is_ok_and(filled))
+    }
+
     /// Keeps one value of the server's (`server`) or of this account's. A device's values are never sent.
     pub fn keep_setting(&self, module: &str, scope: &str, key: &str, value: &Value) -> Result<(), String> {
         let scope = if scope == "server" { ModuleSettingsScope::Server } else { ModuleSettingsScope::Person };

@@ -2,7 +2,7 @@
 //! this app has a screen for opens it. Any other opens the server's own page, so nothing is written twice; on a
 //! television, one that isn't offered there shows a code to scan instead.
 
-use witty_client_api::types::{Account, FormFactor, ModuleMenu, ModuleMenuPlace, Role};
+use witty_client_api::types::{Account, FormFactor, ModuleEntryRun, ModuleMenu, ModuleMenuPlace, Role};
 use witty_screens::{MenuRow, TvLevel, settings_menu, tv_level_of, tv_part_level};
 
 use crate::diagnostics;
@@ -16,8 +16,8 @@ pub struct Home<'a> {
     pub admin: bool,
     pub looks_after: bool,
     pub features: &'a crate::features::Features,
-    /// The entries modules add to the menus, as the server answered for this person.
-    pub modules: &'a [ModuleMenu],
+    /// The installed modules.
+    pub modules: &'a [ModuleHere],
     /// What this account may do.
     pub mine: &'a people::mine::Mine,
     /// What is typed in the search over the rows.
@@ -26,67 +26,139 @@ pub struct Home<'a> {
     pub leaving: bool,
 }
 
-/// The rows of the menu that are a module's: each is filled by the entry of this id, and isn't there otherwise.
-const MODULE_ROWS: [(&str, &str); 6] = [
-    ("liveTv", "channels"),
-    ("gaming", "gaming"),
-    ("gamePcs", "couch"),
-    ("gameSettings", "games"),
-    ("controllers", "controllers"),
-    ("wittyRigs", "wittyrigs"),
-];
+/// An installed module, as the server tells of it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModuleHere {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    /// Its views that are pages: name and title.
+    pub views: Vec<(String, String)>,
+    /// The menu entries it declares, as the server answered for this person.
+    pub menus: Vec<ModuleMenu>,
+    /// It has something for this person to set.
+    pub sets: bool,
+}
+
+/// A module's own pages for this person, by name and address, and whether it has commands besides. Someone who is no
+/// administrator has the account menu's, where they are not only an administrator's.
+fn links(module: &ModuleHere, home: &Home<'_>) -> (Vec<(String, String)>, bool) {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut commands = false;
+    for entry in &module.menus {
+        let games = matches!(entry.id.as_str(), "games" | "controllers") && !home.mine.may("games");
+        if entry.module != module.id || entry.menu == ModuleMenuPlace::Add || !theirs(entry, home) || games {
+            continue;
+        }
+        commands |= entry.run.command.is_some();
+        if let Some(to) = leads(&entry.module, &entry.run).filter(|to| !out.iter().any(|(_, there)| there == to)) {
+            out.push((entry.label.clone(), to));
+        }
+    }
+    // An administrator also has the pages no menu entry leads to.
+    if is_admin(home) {
+        for (view, title) in &module.views {
+            let run = ModuleEntryRun { view: Some(view.clone()), page: None, command: None };
+            if let Some(to) = leads(&module.id, &run).filter(|to| !out.iter().any(|(_, there)| there == to)) {
+                out.push((title.clone(), to));
+            }
+        }
+    }
+    (out, commands)
+}
+
+/// The module's page on the server: its settings, permissions, version, updates and removal.
+fn own_page(module: &ModuleHere) -> String {
+    format!("/settings/modules/{}", crate::api::encode(&module.id))
+}
+
+fn route_tile(label: &str, value: &str, to: String) -> Item {
+    Item::Tile(Tile {
+        icon: settings_icons::named("Plug"),
+        tint: "#7f46b8".into(),
+        label: label.into(),
+        value: value.into(),
+        press: Some(Press::Route(to)),
+        ..Tile::default()
+    })
+}
+
+/// The rows of the Modules group after "All modules": one for each module with something for this person. While
+/// searching, the pages that match are rows too.
+fn modules(wanted: &str, home: &Home<'_>) -> Vec<Item> {
+    let mut rows = Vec::new();
+    for (at, module) in home.modules.iter().enumerate() {
+        let (pages, commands) = links(module, home);
+        if pages.is_empty() && !commands && !module.sets {
+            continue;
+        }
+        if pages.is_empty() {
+            rows.push(route_tile(&module.name, &module.summary, own_page(module)));
+        } else {
+            rows.push(Item::Tile(Tile {
+                icon: settings_icons::named("Plug"),
+                tint: "#7f46b8".into(),
+                label: module.name.clone(),
+                value: module.summary.clone(),
+                press: Some(Press::Open(Page::Module(at))),
+                ..Tile::default()
+            }));
+        }
+        if !wanted.is_empty() {
+            let found = pages.into_iter().filter(|(label, _)| label.to_lowercase().contains(wanted));
+            rows.extend(found.map(|(label, to)| route_tile(&label, &module.name, to)));
+        }
+    }
+    rows
+}
+
+/// A module's own screen here: its pages, then what the server's page of it holds.
+pub fn module_items(home: &Home<'_>, at: usize) -> Vec<Item> {
+    let Some(module) = home.modules.get(at) else { return Vec::new() };
+    let mut items = vec![Item::Heading(module.name.clone())];
+    if !module.summary.is_empty() {
+        items.push(Item::Text(module.summary.clone(), Tone::Quiet));
+    }
+    let (pages, commands) = links(module, home);
+    items.extend(pages.into_iter().map(|(label, to)| route_tile(&label, "", to)));
+    if is_admin(home) {
+        items.push(route_tile("Settings, permissions and updates", "", own_page(module)));
+    } else if module.sets || commands {
+        items.push(route_tile("Your choices", "", own_page(module)));
+    }
+    items
+}
+
+fn is_admin(home: &Home<'_>) -> bool {
+    home.admin && home.account.is_some_and(|account| matches!(account.role, Role::Admin))
+}
 
 /// Whether an entry is this person's to see. The server sends each only their own; an administrator's is still left out
 /// unless the account is known to be one.
 fn theirs(entry: &ModuleMenu, home: &Home<'_>) -> bool {
-    let administrator = home.admin && home.account.is_some_and(|account| matches!(account.role, Role::Admin));
-    administrator || (!entry.admin && entry.menu != ModuleMenuPlace::Admin)
+    is_admin(home) || (!entry.admin && entry.menu != ModuleMenuPlace::Admin)
 }
 
 /// Where an entry leads: a module's view, or its server-drawn page, whose name starts with the module's so that no
 /// module can send someone to another's. Nothing for a command.
-fn leads(entry: &ModuleMenu) -> Option<String> {
+fn leads(module: &str, run: &ModuleEntryRun) -> Option<String> {
     let name = |name: &str| {
         (1..=64).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
     };
-    let module = entry.module.as_str();
     if !name(module) {
         return None;
     }
-    if let Some(view) = &entry.run.view {
+    if let Some(view) = &run.view {
         return name(view).then(|| format!("/views/{module}/{view}"));
     }
-    let page = entry.run.page.as_deref().filter(|page| name(page))?;
+    let page = run.page.as_deref().filter(|page| name(page))?;
     let own = page.strip_prefix(module).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'));
     own.then(|| format!("/page/{page}"))
-}
-
-/// The rows a group has for entries the menu has none for: the administrators' under Server, the others under Yours.
-fn added(group: &str, home: &Home<'_>) -> Vec<Item> {
-    let place = match group {
-        "server" => ModuleMenuPlace::Admin,
-        "yours" => ModuleMenuPlace::Account,
-        _ => return Vec::new(),
-    };
-    home.modules
-        .iter()
-        .filter(|entry| entry.menu == place && theirs(entry, home))
-        .filter(|entry| !MODULE_ROWS.iter().any(|(_, slot)| *slot == entry.id))
-        .filter_map(|entry| {
-            Some(Item::Tile(Tile {
-                icon: settings_icons::named("Plug"),
-                label: entry.label.clone(),
-                press: Some(Press::Route(leads(entry)?)),
-                ..Tile::default()
-            }))
-        })
-        .collect()
 }
 
 /// Whether every condition of a row holds. One this app doesn't know keeps the row out, as the menu has it.
 fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
     let adult = home.admin || home.account.is_some_and(|account| matches!(account.role, Role::Adult | Role::Admin));
-    let has = |start: &str| cx.destinations.iter().any(|(route, _)| route.starts_with(start));
     // Two rows whose conditions don't say that they can be turned off.
     let off = matches!(row.id.as_str(), "away" | "editLayout") && !home.mine.may(&row.id);
     !off && home.features.has_row(&row.id) && row.when.iter().all(|when| match when.as_str() {
@@ -95,8 +167,6 @@ fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
         "tv" => cx.form == FormFactor::Tv,
         "notTv" => cx.form != FormFactor::Tv,
         "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" | "fromAway" => true,
-        "moduleSettings" => adult,
-        "games" => home.admin || has("/games"),
         // Not among what the server tells: its own page says so when it is opened.
         "notOff:activity" => true,
         "notOff:syncplay" => home.mine.may("watchParties"),
@@ -316,20 +386,9 @@ pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
         let mut rows = Vec::new();
         for row in group.rows.iter().filter(|row| holds(row, home, cx)) {
             let own = own(row, home, cx);
-            // A module's row opens what its entry leads to.
-            let module = match MODULE_ROWS.iter().find(|(id, _)| *id == row.id) {
-                Some((_, slot)) => {
-                    let entry = home.modules.iter().find(|entry| entry.id == *slot && theirs(entry, home));
-                    let Some(to) = entry.and_then(leads) else { continue };
-                    Some(to)
-                }
-                None => None,
-            };
             if cx.form == FormFactor::Tv && !row.path.is_empty() && elsewhere(row) {
                 let label = own.as_ref().map_or(row.title.as_str(), |(label, ..)| label);
                 rows.push(tile(row, label, "On a computer".into(), card_press(row)));
-            } else if let Some(to) = module {
-                rows.push(tile(row, &row.title, String::new(), Press::Route(to)));
             } else if let Some((label, value, press)) = own {
                 rows.push(tile(row, label, value, press));
             } else if !row.path.is_empty() {
@@ -339,7 +398,9 @@ pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
         }
         // The pages the menu has no row for come after its rows.
         rows.append(&mut beside(&group.id, home, cx));
-        rows.append(&mut added(&group.id, home));
+        if group.id == "modules" {
+            rows.append(&mut modules(&wanted, home));
+        }
         if !wanted.is_empty() && !group.title.to_lowercase().contains(&wanted) {
             rows.retain(|item| matches!(item, Item::Tile(tile) if tile.label.to_lowercase().contains(&wanted)));
         }
@@ -374,7 +435,24 @@ mod tests {
         tiles_with(admin, role, form, &[])
     }
 
-    fn tiles_with(admin: bool, role: &str, form: FormFactor, modules: &[ModuleMenu]) -> Vec<Tile> {
+    fn tiles_with(admin: bool, role: &str, form: FormFactor, modules: &[ModuleHere]) -> Vec<Tile> {
+        of(admin, role, form, modules, |home, cx| items(home, cx))
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Tile(tile) => Some(tile),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Runs `work` with what a person of this role has in front of them.
+    fn of(
+        admin: bool,
+        role: &str,
+        form: FormFactor,
+        modules: &[ModuleHere],
+        work: impl FnOnce(&Home<'_>, &Context<'_>) -> Vec<Item>,
+    ) -> Vec<Item> {
         let account: Account = serde_json::from_value(serde_json::json!({
             "id": "1", "name": "sam", "role": role, "hasPassword": true, "twoFactor": false,
             "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
@@ -399,14 +477,8 @@ mod tests {
             reach: crate::servers::Reach::Unknown,
             unread: 0,
         };
-        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), modules, mine: &Default::default(), find: "", leaving: false };
-        items(&home, &cx)
-            .into_iter()
-            .filter_map(|item| match item {
-                Item::Tile(tile) => Some(tile),
-                _ => None,
-            })
-            .collect()
+        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), modules, mine: &people::mine::Mine::with_games(), find: "", leaving: false };
+        work(&home, &cx)
     }
 
     fn entry(module: &str, id: &str, menu: &str, admin: bool, run: (&str, &str)) -> ModuleMenu {
@@ -417,62 +489,94 @@ mod tests {
         .unwrap()
     }
 
-    fn entries() -> Vec<ModuleMenu> {
+    /// Modules with the entries that the menu's own rows once stood for, and some a person shouldn't get.
+    fn here() -> Vec<ModuleHere> {
+        let module = |id: &str, sets: bool, menus: Vec<ModuleMenu>| ModuleHere {
+            id: id.into(),
+            name: format!("Made {id}"),
+            menus,
+            sets,
+            ..ModuleHere::default()
+        };
+        let admin = |id: &str, slot: &str| {
+            module(id, false, vec![entry(id, slot, "admin", true, ("page", &format!("{id}-{slot}")))])
+        };
         vec![
-            entry("wittytuner", "channels", "admin", true, ("page", "wittytuner-channels")),
-            entry("madeup", "tools", "admin", false, ("page", "madeup-tools")),
-            entry("madeup", "secret", "account", true, ("page", "madeup")),
-            entry("madeup", "mine", "account", false, ("view", "home")),
-            entry("madeup", "other", "account", false, ("page", "another-page")),
-            entry("madeup", "hello", "account", false, ("command", "madeup:hello")),
-            entry("madeup", "plus", "add", false, ("page", "madeup-plus")),
-            entry("madeup", "couch", "admin", true, ("page", "madeup-couch")),
+            admin("wittytuner", "channels"),
+            admin("wittyplay", "gaming"),
+            admin("wittycouch", "couch"),
+            admin("wittyarcade", "games"),
+            admin("wittypads", "controllers"),
+            admin("wittyrigs", "wittyrigs"),
+            module(
+                "madeup",
+                false,
+                vec![
+                    entry("madeup", "mine", "account", false, ("view", "home")),
+                    entry("madeup", "other", "account", false, ("page", "another-page")),
+                    entry("madeup", "plus", "add", false, ("page", "madeup-plus")),
+                ],
+            ),
+            module("plain", true, Vec::new()),
+            module("empty", false, Vec::new()),
         ]
     }
 
-    fn routes(admin: bool, role: &str, modules: &[ModuleMenu]) -> Vec<(String, String)> {
-        tiles_with(admin, role, FormFactor::Desktop, modules)
-            .into_iter()
-            .filter_map(|tile| match tile.press {
-                Some(Press::Route(to)) if to.starts_with("/page/") || to.starts_with("/views/") => Some((tile.label, to)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_modules_entries_are_rows_that_open_its_pages() {
-        let found = routes(true, "admin", &entries());
-        let to = |to: &str| found.iter().filter(|(_, route)| route == to).count();
-        for route in ["/page/wittytuner-channels", "/page/madeup-tools", "/page/madeup", "/views/madeup/home", "/page/madeup-couch"] {
-            assert_eq!(to(route), 1, "{route}: {found:?}");
-        }
-        assert_eq!(found.len(), 5, "no command, no add entry, nobody else's page: {found:?}");
-        let labels: Vec<String> =
-            tiles_with(true, "admin", FormFactor::Desktop, &entries()).into_iter().map(|tile| tile.label).collect();
-        assert!(!labels.iter().any(|label| label == "Made channels" || label == "Made couch"), "they fill the menu's rows");
-    }
-
-    #[test]
-    fn only_an_administrator_gets_an_administrators_row() {
-        for (admin, role) in [(false, "adult"), (false, "kids"), (false, "guest"), (false, "admin"), (true, "adult"), (true, "newkind")] {
-            let found = routes(admin, role, &entries());
-            for route in ["/page/wittytuner-channels", "/page/madeup-tools", "/page/madeup", "/page/madeup-couch"] {
-                assert!(!found.iter().any(|(_, to)| to == route), "{admin} {role} {route}: {found:?}");
+    /// Every address reached from the first page, straight or by way of a module's own screen.
+    fn reached(admin: bool, role: &str) -> Vec<String> {
+        let here = here();
+        let mut out = Vec::new();
+        for tile in tiles_with(admin, role, FormFactor::Desktop, &here) {
+            match tile.press {
+                Some(Press::Route(to)) => out.push(to),
+                Some(Press::Open(Page::Module(at))) => {
+                    for item in of(admin, role, FormFactor::Desktop, &here, |home, _| module_items(home, at)) {
+                        if let Item::Tile(Tile { press: Some(Press::Route(to)), .. }) = item {
+                            out.push(to);
+                        }
+                    }
+                }
+                _ => {}
             }
-            assert!(found.iter().any(|(_, to)| to == "/views/madeup/home"), "{admin} {role}");
         }
+        out
     }
 
     #[test]
-    fn the_live_tv_row_is_there_only_with_the_tuners_entry() {
-        let labels = |modules: &[ModuleMenu]| -> usize {
-            tiles_with(true, "admin", FormFactor::Desktop, modules).len()
-        };
-        let tuner = [entry("wittytuner", "channels", "admin", true, ("page", "wittytuner-channels"))];
-        assert_eq!(labels(&tuner), labels(&[]) + 1);
-        assert_eq!(routes(true, "admin", &tuner).len(), 1);
-        assert!(routes(true, "admin", &[]).is_empty());
+    fn every_modules_pages_are_reached_from_the_modules_group() {
+        let found = reached(true, "admin");
+        for to in [
+            // All modules, where the channels modules follow are chosen.
+            "/settings/modules",
+            "/page/wittytuner-channels",
+            "/page/wittyplay-gaming",
+            "/page/wittycouch-couch",
+            "/page/wittyarcade-games",
+            "/page/wittypads-controllers",
+            "/page/wittyrigs-wittyrigs",
+            "/views/madeup/home",
+            "/settings/modules/wittytuner",
+            "/settings/modules/plain",
+        ] {
+            assert_eq!(found.iter().filter(|there| *there == to).count(), 1, "{to}: {found:?}");
+        }
+        assert!(!found.iter().any(|to| to.contains("another") || to.contains("plus") || to.contains("empty")), "{found:?}");
+    }
+
+    #[test]
+    fn only_an_administrator_gets_an_administrators_page() {
+        for (admin, role) in [(false, "adult"), (false, "kids"), (false, "guest"), (false, "admin"), (true, "adult"), (true, "newkind")] {
+            let found = reached(admin, role);
+            let modules: Vec<&String> = found
+                .iter()
+                .filter(|to| to.starts_with("/page/") || to.starts_with("/views/") || to.starts_with("/settings/modules"))
+                .filter(|to| *to != "/settings/modules")
+                .collect();
+            assert_eq!(modules, ["/views/madeup/home", "/settings/modules/plain"], "{admin} {role}");
+            if !admin {
+                assert!(!found.iter().any(|to| to == "/settings/modules"), "{role}: {found:?}");
+            }
+        }
     }
 
     #[test]
@@ -490,7 +594,7 @@ mod tests {
     #[test]
     fn a_child_sees_nothing_that_is_an_adults_or_an_administrators() {
         let rows = labels(false, "kids");
-        for hidden in ["Password", "Your devices", "Two-step sign-in", "People and parental limits", "Network", "Module store", "Reset", "Backup"] {
+        for hidden in ["Password", "Your devices", "Two-step sign-in", "People and parental limits", "Network", "All modules", "Reset", "Backup"] {
             assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
         for shown in ["Layout", "This device", "About and licenses"] {
@@ -509,7 +613,7 @@ mod tests {
     #[test]
     fn an_administrator_has_every_group_and_no_row_twice() {
         let mut rows = labels(true, "admin");
-        for shown in ["Password", "People and parental limits", "Network", "Module store", "Libraries", "Backup", "Help"] {
+        for shown in ["Password", "People and parental limits", "Network", "All modules", "Libraries", "Backup", "Help"] {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
         }
         let count = rows.len();

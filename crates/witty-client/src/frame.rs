@@ -35,7 +35,7 @@ pub fn server_name(info: &ServerInfo) -> ServerName {
         NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
         _ => info.mark.shown.clone(),
     };
-    ServerName { name: info.name.clone(), parts: info.name_parts.iter().map(part).collect(), mark }
+    ServerName { name: info.name.clone(), parts: info.name_parts.iter().map(part).collect(), mark, ..ServerName::default() }
 }
 
 /// The gradients that run at an angle WittyScreens can't draw letter by letter, by the colour that marks their text.
