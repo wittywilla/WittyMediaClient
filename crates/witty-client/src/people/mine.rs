@@ -58,6 +58,12 @@ impl Mine {
             .ok()
     }
 
+    /// As the server answers it for someone who has games.
+    #[cfg(test)]
+    pub(crate) fn with_games() -> Self {
+        Self { features: [("games".to_owned(), Value::Bool(true))].into(), ..Self::default() }
+    }
+
     pub fn may(&self, feature: &str) -> bool {
         self.features.get(feature).and_then(Value::as_bool) == Some(true)
     }

@@ -711,7 +711,7 @@ fn a_disc_plays_on_in_the_corner_of_every_page_and_comes_back_as_it_was() {
     assert!(place.w < 500.0 && place.x > 600.0, "{place:?}");
     assert!(sam.scene.nodes.iter().any(|node| node.paint == Paint::Video));
     sam.goes("/library/1");
-    sam.until("the library", |sam| sam.shows("Film 1") && sam.shows("Playing in the corner"));
+    sam.until("the library", |sam| sam.shows("Movie 1") && sam.shows("Playing in the corner"));
     assert!(sam.event(Event::PlayPause));
     assert_eq!(sam.player.told().last().map(String::as_str), Some("pause"));
     sam.press("Open the player");

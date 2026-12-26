@@ -1220,6 +1220,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     if let Some(chrome) = &mut chrome {
         document.page.route = "/".into();
         chrome.show(&document, false);
+        chrome.set_logo(Some(crate::artwork::MARK.to_owned()));
         chrome.paint(&mut scene, None, text);
         if let Some(stop) = chrome.stop_for("/notifications") {
             screens::notices::count(&mut scene, theme, stop, 3);
@@ -1313,6 +1314,7 @@ fn tv_page(
     let mut scene = page.scene(&around, None, text);
     if let Some(chrome) = &mut chrome {
         chrome.show(&document, false);
+        chrome.set_logo(Some(crate::artwork::MARK.to_owned()));
         chrome.paint(&mut scene, None, text);
     }
     scene
@@ -1493,6 +1495,7 @@ fn the_pages_put_beside_the_webs() {
     };
     add(&mut pictures, "frame", 1440, 900, 0);
     add(&mut pictures, "cover", 512, 512, 2);
+    pictures.insert(crate::artwork::MARK.to_owned(), crate::artwork::server_mark().expect("the server's logo"));
     let space = witty_page::Space { size: viewport.size, ..witty_page::Space::default() };
     let menu = movies(&witty_mock_server::menu("desktop", "lumen").expect("a menu"));
     let menu = witty_page::parse_menu(&menu).expect("a menu");
@@ -1514,6 +1517,7 @@ fn the_pages_put_beside_the_webs() {
         let mut shown = witty_page::Page::new(document.clone(), around.clone(), &names, &mut text);
         let mut scene = shown.scene(&around, None, &mut text);
         chrome.show(&document, false);
+        chrome.set_logo(Some(crate::artwork::MARK.to_owned()));
         chrome.paint(&mut scene, None, &mut text);
         let urls: Vec<(String, bool)> = scene
             .nodes

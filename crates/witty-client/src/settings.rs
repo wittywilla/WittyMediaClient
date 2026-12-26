@@ -75,6 +75,8 @@ pub enum Page {
     Notes,
     /// Signing out on every device.
     Everywhere,
+    /// One module's own pages, by its id's place among the modules.
+    Module(usize),
     /// What the server is doing.
     Activity,
     /// The parts the pages are built from, for whoever draws the app.
@@ -89,6 +91,7 @@ impl Page {
         match self {
             Self::Home => "Settings",
             Self::Activity => "Activity",
+            Self::Module(_) => "Module",
             Self::Gallery => "App screens",
             Self::Password => "Password",
             Self::TwoFactor => "Two-step sign-in",
@@ -839,8 +842,11 @@ pub struct View {
     pub doing: Arc<crate::activity::Kept>,
     /// What the server has of what not every server has.
     pub features: crate::features::Features,
-    /// The entries modules add to the menus.
-    modules: Vec<witty_client_api::types::ModuleMenu>,
+    /// The installed modules, and what each has for this person.
+    modules: Vec<settings_home::ModuleHere>,
+    /// The answers that decide which rows the first page has aren't all in. No row is shown until they are, so none
+    /// moves under a press.
+    gathering: bool,
     gallery: usize,
     /// What has focus, for Back to come to it again.
     pub focused: Option<NodeId>,
@@ -888,6 +894,7 @@ impl View {
             doing: Arc::default(),
             features: Default::default(),
             modules: Vec::new(),
+            gathering: true,
             gallery: 0,
             focused: None,
             places: Vec::new(),
@@ -900,7 +907,7 @@ impl View {
     /// One page with nothing read from a server, for the pictures of the screens.
     #[cfg(test)]
     pub(crate) fn sample(page: Page) -> Self {
-        Self { page, busy: 0, ..Self::open(true).0 }
+        Self { page, busy: 0, gathering: false, ..Self::open(true).0 }
     }
 
     /// The notifications with made-up news and choices, for the pictures of the screens.
@@ -1202,6 +1209,7 @@ impl View {
             }
             Page::Everywhere => self.everywhere_page(),
             Page::Activity => self.doing.items(),
+            Page::Module(at) => self.module_page(at, cx),
             Page::Gallery => crate::design::items(self.gallery),
             Page::Keys => crate::keys_page::items(),
             Page::About => about_page(cx),
@@ -1213,7 +1221,18 @@ impl View {
         acts_of(&self.items(cx))
     }
 
+    fn module_page(&self, at: usize, cx: &Context<'_>) -> Vec<Item> {
+        self.at_home(cx, |home| settings_home::module_items(home, at))
+    }
+
     fn home(&self, cx: &Context<'_>) -> Vec<Item> {
+        if self.gathering {
+            return Vec::new();
+        }
+        self.at_home(cx, |home| settings_home::items(home, cx))
+    }
+
+    fn at_home<T>(&self, cx: &Context<'_>, work: impl FnOnce(&settings_home::Home<'_>) -> T) -> T {
         let home = settings_home::Home {
             account: self.account.as_ref(),
             admin: self.admin,
@@ -1224,7 +1243,7 @@ impl View {
             find: self.texts.get(&Field::Find).map_or("", String::as_str),
             leaving: self.leaving_asked,
         };
-        settings_home::items(&home, cx)
+        work(&home)
     }
 
     /// Signing out everywhere: what it does, and the button.
@@ -2430,7 +2449,7 @@ impl View {
 
     /// Modules may have changed: their rows are asked for again.
     pub fn ask_module_menus(&mut self) -> Effect {
-        self.run(Op::ModuleMenus)
+        self.run(Op::Modules)
     }
 
     fn run(&mut self, op: Op) -> Effect {
@@ -2606,6 +2625,13 @@ impl View {
                 _ => {}
             }
         }
+        // The last of what the first page waits for: what the account may do, or no account at all.
+        let last = matches!(op, Op::People(people::Ask::Mine)) && self.account.is_some();
+        if self.gathering && (last || matches!(op, Op::Me) && result.is_err()) {
+            self.gathering = false;
+            // Focus goes to the rows now that there are some.
+            self.fresh |= self.page == Page::Home;
+        }
         let answer = match result {
             Ok(answer) => answer,
             Err(Refused::Confirm) => {
@@ -2646,11 +2672,11 @@ impl View {
             (Op::Me, Answer::Me(account)) => {
                 self.people.me = Some(account.clone());
                 self.account = Some(account);
-                // What modules add to the menu, then what the account may do.
-                return self.run(Op::ModuleMenus);
+                // What the modules have here, then what the account may do.
+                return self.run(Op::Modules);
             }
-            (Op::ModuleMenus, Answer::ModuleMenus(menus)) => {
-                self.modules = menus;
+            (Op::Modules, Answer::Modules(modules)) => {
+                self.modules = modules;
                 return self.run(Op::People(people::Ask::Mine));
             }
             (Op::People(ask), Answer::People(told)) => {
@@ -2892,6 +2918,24 @@ mod stop_tests {
 #[cfg(test)]
 mod pull_tests {
     use super::*;
+
+    #[test]
+    fn the_first_page_has_no_rows_until_what_decides_them_is_in_or_cannot_be_had() {
+        let account: Account = serde_json::from_value(serde_json::json!({
+            "id": "1", "name": "sam", "role": "admin", "hasPassword": true, "twoFactor": false,
+            "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
+        }))
+        .unwrap();
+        let (mut view, op) = View::open(true);
+        view.settled(Settled::Op(op, Ok(Answer::Me(account))));
+        view.settled(Settled::Op(Op::Modules, Ok(Answer::Modules(Vec::new()))));
+        assert!(view.gathering);
+        view.settled(Settled::Op(Op::People(people::Ask::Mine), Err(Refused::Words("No answer.".into()))));
+        assert!(!view.gathering);
+        let (mut view, op) = View::open(true);
+        view.settled(Settled::Op(op, Err(Refused::Words("No answer.".into()))));
+        assert!(!view.gathering);
+    }
 
     #[test]
     fn a_report_is_asked_for_again_by_a_pull_but_not_while_it_is_on_its_way() {
