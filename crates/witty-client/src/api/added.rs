@@ -3,7 +3,7 @@
 
 use bytes::Bytes;
 use witty_client_api::types::{
-    ArtKind, BrowseFilters, BrowseTitles, BrowseTitlesQuery, EditorResult, FieldRevert, FieldValue, GetBrowseFiltersQuery,
+    ArtKind, BrowseFilters, BrowseOrder, BrowseTitles, BrowseTitlesQuery, EditorResult, FieldRevert, FieldValue, GetBrowseFiltersQuery,
     GetMatchQueueQuery, GetWatchOffersQuery, Library, ListTitleArtworkQuery, MatchPreview, MatchPreviewInput, ModuleAction,
     ModuleActionOn, PreviewArtworkQuery, RefreshInput, Role, ScanMode, ScanOutcome, ScanRequest, TitleEdit, UndoInput,
 };
@@ -121,10 +121,10 @@ impl Api {
     pub fn pick(&self) -> Option<(Box<witty_client_api::types::Item>, Option<String>)> {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |now| now.subsec_nanos());
         let query = BrowseTitlesQuery {
-            sort: Some("shuffle".into()),
+            sort: Some(BrowseOrder::Shuffle),
             limit: Some(1),
             titles: Some(BrowseTitles::Video),
-            seed: Some(i64::from(seed)),
+            seed: i32::try_from(seed).ok(),
             ..BrowseTitlesQuery::default()
         };
         let page = self.call(async |client| client.browse_titles(&query).await).ok()?;
