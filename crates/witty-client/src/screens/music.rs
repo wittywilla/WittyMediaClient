@@ -632,12 +632,25 @@ pub fn scene(
             height - inset.top - inset.bottom - size * 2.0,
         )
     };
+    // A phone on its side has no height for the art or the words over the controls: they stand beside each other.
+    let low = !viewport.tv && !now.bare && visual.is_none() && free.h < size * 28.0 && free.w >= size * 36.0;
+    let low = low && matches!(now.behind, Behind::Cover | Behind::Video);
+    let (under, art) = (free.y + size * 3.4, free.w * 0.4);
+    let aside = art + size * 1.5;
+    let place = match low {
+        true => Rect::new(if now.rtl { free.x } else { free.x + aside }, free.y, free.w - aside, free.h),
+        false => free,
+    };
     let (foot, room) = if now.bare {
         (free.bottom(), free)
     } else {
         top(&mut scene, theme, size, free, now);
-        let foot = controls(&mut scene, theme, text, size, viewport.tv, free, now);
-        (foot, Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0)))
+        let foot = controls(&mut scene, theme, text, size, viewport.tv, place, now);
+        let room = match low {
+            true => Rect::new(if now.rtl { free.right() - art } else { free.x }, under, art, free.bottom() - under),
+            false => Rect::new(free.x, under, free.w, (foot - size - under).max(0.0)),
+        };
+        (foot, room)
     };
     match &now.middle {
         Middle::Cover => {
@@ -658,7 +671,7 @@ pub fn scene(
         Middle::Words(following) => lyrics(&mut scene, text, size, room, following),
     }
     if let Some(note) = now.note.filter(|_| !now.bare) {
-        let rect = Rect::new(free.x, foot - size * 2.2, free.w, size * 2.0);
+        let rect = Rect::new(place.x, foot - size * 2.2, place.w, size * 2.0);
         let style = TextStyle::new(size * 0.9, WHITE).centered().lines(2);
         scene.push("hear/note", rect, None, Paint::Text { text: note.to_owned(), style }).access =
             Some(Access::new(if note == MONO { Role::Text } else { Role::Status }, note));
@@ -1212,19 +1225,39 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
     node.action = Some(Action::App(PANEL_CLOSE));
     node.access = Some(Access::new(Role::Button, "Close"));
     let wide = (size * 28.0).min(width - inset.left - inset.right - size);
-    let card = Rect::new(
-        width - inset.right - size * 0.5 - wide,
-        inset.top + size * 0.5,
-        wide,
-        height - inset.top - inset.bottom - size,
-    );
+    let (tall, gap) = (size * 2.5, size * 0.4);
+    let area_w = wide - size * 2.0;
+    let heights: Vec<f32> = panel
+        .items
+        .iter()
+        .take(MOST)
+        .map(|item| match item.kind {
+            Kind::Heading => size * 2.2,
+            // As many lines as it would take, by the width of an ordinary letter.
+            Kind::Words => {
+                let letters = (area_w / (size * 0.9 * 0.5)).max(1.0);
+                let lines: f32 =
+                    item.label.lines().map(|line| (line.chars().count() as f32 / letters).ceil().max(1.0)).sum();
+                size * (lines * 1.3 + 0.5)
+            }
+            Kind::Picture => area_w.min(size * 16.0),
+            Kind::Level(_) => size * 4.4,
+            Kind::Field => size * 4.0,
+            Kind::Entry { .. } => size * 5.6,
+            _ if item.detail.as_ref().is_some_and(|detail| detail.chars().count() > 16) => size * 3.8,
+            _ => size * 2.7,
+        })
+        .collect();
+    let content: f32 = heights.iter().map(|high| high + gap).sum();
+    // As tall as what is in it, and no taller than the window.
+    let high = (content + tall + size * 2.3).min(height - inset.top - inset.bottom - size);
+    let card = Rect::new(width - inset.right - size * 0.5 - wide, inset.top + size * 0.5, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let node = scene.push(PANEL, card, None, paint);
     // Pressing the card itself does nothing, so that only what is outside it closes it.
     node.action = Some(Action::App(SHEET));
     node.access = Some(Access::new(Role::Group, panel.title));
     let inner = Rect::new(card.x + size, card.y + size * 0.8, card.w - size * 2.0, card.h - size * 1.6);
-    let tall = size * 2.5;
     let words = if panel.inner { "Back" } else { "Close" };
     let close = words_wide(words) * size;
     let style = TextStyle::new(size * 1.25, theme.text).bold();
@@ -1247,29 +1280,6 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
     pill(scene, size, button);
 
     let area = Rect::new(inner.x, inner.y + tall + size * 0.7, inner.w, inner.h - tall - size * 0.7);
-    let gap = size * 0.4;
-    let heights: Vec<f32> = panel
-        .items
-        .iter()
-        .take(MOST)
-        .map(|item| match item.kind {
-            Kind::Heading => size * 2.2,
-            // As many lines as it would take, by the width of an ordinary letter.
-            Kind::Words => {
-                let letters = (area.w / (size * 0.9 * 0.5)).max(1.0);
-                let lines: f32 =
-                    item.label.lines().map(|line| (line.chars().count() as f32 / letters).ceil().max(1.0)).sum();
-                size * (lines * 1.3 + 0.5)
-            }
-            Kind::Picture => area.w.min(size * 16.0),
-            Kind::Level(_) => size * 4.4,
-            Kind::Field => size * 4.0,
-            Kind::Entry { .. } => size * 5.6,
-            _ if item.detail.as_ref().is_some_and(|detail| detail.chars().count() > 16) => size * 3.8,
-            _ => size * 2.7,
-        })
-        .collect();
-    let content: f32 = heights.iter().map(|high| high + gap).sum();
     let mut top = 0.0;
     let tops: Vec<f32> = heights
         .iter()
