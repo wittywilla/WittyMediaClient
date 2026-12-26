@@ -945,6 +945,17 @@ impl Painter {
             if hand.held != Held::Nothing {
                 put(Step::Mark { own: true, group: plain }, [item; 2]);
             }
+            // A look that is about to choose: a light that closes in on the dot.
+            if hand.held == Held::Nothing && pressed > 0.0 && pressed < 1.0 && hand.far.is_some() {
+                let item = Item {
+                    a: end.extend(0.0075 + 0.024 * (1.0 - pressed)),
+                    b: Vec4::W,
+                    c: white.extend(0.15 + 0.35 * pressed),
+                    d: Vec4::Z * 0.010,
+                    ..Item::default()
+                };
+                put(Step::Mark { own: true, group: plain }, [item; 2]);
+            }
             if hand.far.is_some() {
                 let item = Item {
                     a: end.extend(0.0075 - 0.0018 * pressed),
@@ -975,8 +986,12 @@ impl Painter {
         }
         queue.write_buffer(&self.items, 0, &staged);
 
-        let clear =
-            if world.behind == Behind::Real && !targets.flat { wgpu::Color::TRANSPARENT } else { wgpu::Color::BLACK };
+        let clear = if world.behind == Behind::Real && !targets.flat {
+            // Black over the cameras' picture; what the runtime shows itself takes it away again.
+            wgpu::Color { a: f64::from(1.0 - world.real.clamp(0.0, 1.0)), ..wgpu::Color::TRANSPARENT }
+        } else {
+            wgpu::Color::BLACK
+        };
         if let Some(buffers) = &self.buffers {
             let mut cost = Cost::default();
             for (k, target) in targets.eyes.into_iter().enumerate() {

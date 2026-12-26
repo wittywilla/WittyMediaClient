@@ -10,6 +10,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ButtonSource, DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::icon::{Icon, RgbaIcon};
 use winit::keyboard::{Key as Pressed, ModifiersState, NamedKey as Named};
 use winit::window::{CursorGrabMode, Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Pictures, Text, Views};
@@ -148,6 +149,7 @@ impl ApplicationHandler for Taker {
         }
         let attributes = WindowAttributes::default()
             .with_title("WittyMediaClient: headset")
+            .with_window_icon(logo())
             .with_surface_size(LogicalSize::new(SIZE.0, SIZE.1));
         let made = event_loop.create_window(attributes).map_err(|error| error.to_string()).and_then(|window| {
             let window: Arc<dyn Window> = window.into();
@@ -248,6 +250,14 @@ impl ApplicationHandler for Taker {
             });
         }
     }
+}
+
+/// Our logo, for the window's corner and the list of windows.
+fn logo() -> Option<Icon> {
+    const LOGO: &[u8] = include_bytes!("../../../packaging/icons/128x128.png");
+    let picture = image::load_from_memory(LOGO).ok()?.into_rgba8();
+    let (wide, high) = picture.dimensions();
+    Some(RgbaIcon::new(picture.into_raw(), wide, high).ok()?.into())
 }
 
 /// Runs `work`, the headset's loop, on a thread of its own beside the window, which has to be on the first one. Where there

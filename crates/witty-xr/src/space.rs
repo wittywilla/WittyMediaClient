@@ -62,6 +62,27 @@ impl Pose {
         (-flat.x).atan2(-flat.z)
     }
 
+    /// Which way everything is turned for somebody whose head is like this: upright and towards where they look. Resting,
+    /// it is also turned up or down to that, and round to the side for a head on a pillow.
+    pub fn rest(&self, lying: bool) -> Quat {
+        let turn = Quat::from_rotation_y(self.heading());
+        if !lying {
+            return turn;
+        }
+        let turn = turn * Quat::from_rotation_x(self.pitch());
+        let left = turn.inverse() * self.turn;
+        let roll = (2.0 * left.z.atan2(left.w) + PI).rem_euclid(TAU) - PI;
+        // A head that is only a little aslant doesn't mean it.
+        if roll.abs() > 0.4 { (turn * Quat::from_rotation_z(roll)).normalize() } else { turn }
+    }
+
+    /// Where the seat goes, for a head seen from it, so that the person is turned this far to the left in the room and
+    /// their head stays where it is.
+    pub fn turned(&self, head: &Self, left: f32) -> Self {
+        let after = Self { at: head.at, turn: Quat::from_rotation_y(left) * head.turn };
+        self.then(head).then(&after.inverse())
+    }
+
     /// How far up it looks, in radians.
     pub fn pitch(&self) -> f32 {
         self.ahead().y.clamp(-1.0, 1.0).asin()
@@ -213,6 +234,43 @@ pub fn meet(ray: &Pose, pose: &Pose, shape: &Shape) -> Option<Met> {
     })
 }
 
+/// A fingertip near a surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Touch {
+    pub uv: Vec2,
+    /// How far in front of it the tip is, in metres. Below 0 it went through.
+    pub before: f32,
+    /// A ray that meets the surface just there, from a little in front of it.
+    pub ray: Pose,
+}
+
+/// Where a fingertip is on a surface placed at `pose`, however far in front of it or behind.
+pub fn touch(tip: Vec3, pose: &Pose, shape: &Shape) -> Option<Touch> {
+    let Shape::Panel { size, radius } = *shape else { return None };
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return None;
+    }
+    let at = pose.inverse().point(tip);
+    let (along, before, out) = if radius.is_finite() {
+        // From the upright axis it is bent about.
+        let (x, z) = (at.x, radius - at.z);
+        let from = x.hypot(z);
+        if from < 1e-4 {
+            return None;
+        }
+        (x.atan2(z) * radius, radius - from, Vec3::new(-x / from, 0.0, z / from))
+    } else {
+        (at.x, at.z, Vec3::Z)
+    };
+    let uv = Vec2::new(along / size.x + 0.5, 0.5 - at.y / size.y);
+    let on = (0.0..=1.0).contains(&uv.x) && (0.0..=1.0).contains(&uv.y);
+    on.then(|| {
+        let start = shape.point(uv.x, uv.y) + out * 0.03;
+        let ray = Pose::new(pose.point(start), pose.turn * Quat::from_rotation_arc(Vec3::NEG_Z, -out));
+        Touch { uv, before, ray }
+    })
+}
+
 /// What a surface is, so that its layer and texture are kept from one frame to the next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Which {
@@ -264,6 +322,51 @@ mod tests {
                 assert!((met.uv - Vec2::new(u, v)).length() < 1e-3, "{radius} {u} {v}: {met:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_fingertip_is_where_its_ray_meets() {
+        for radius in [f32::INFINITY, 1.4] {
+            let shape = Shape::Panel { size: Vec2::new(1.2, 0.8), radius };
+            let pose = Pose::new(Vec3::new(0.1, 1.0, -0.5), Quat::from_rotation_y(0.3) * Quat::from_rotation_x(-0.4));
+            for uv in [Vec2::new(0.5, 0.5), Vec2::new(0.05, 0.9), Vec2::new(0.95, 0.2)] {
+                let on = pose.point(shape.point(uv.x, uv.y));
+                let found = touch(on, &pose, &shape).unwrap();
+                assert!((found.uv - uv).length() < 1e-3 && found.before.abs() < 1e-3, "{radius} {uv}: {found:?}");
+                let met = meet(&found.ray, &pose, &shape).unwrap();
+                assert!((met.uv - uv).length() < 1e-3 && (met.far - 0.03).abs() < 1e-3, "{radius} {uv}: {met:?}");
+                let front = touch(on - found.ray.ahead() * 0.05, &pose, &shape).unwrap();
+                assert!((front.before - 0.05).abs() < 1e-3, "{front:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn resting_turns_everything_to_the_head() {
+        let head = |x: f32, z: f32| {
+            let turn = Quat::from_rotation_y(0.7) * Quat::from_rotation_x(x) * Quat::from_rotation_z(z);
+            Pose::new(Vec3::Y, turn)
+        };
+        let sees = |head: Pose, lying| (head.turn.inverse() * head.rest(lying)).normalize();
+        // On one's back, on one's side, and both.
+        for (up, side) in [(1.2, 0.0), (0.0, 1.5), (0.3, -1.4)] {
+            assert!(sees(head(up, side), true).angle_between(Quat::IDENTITY) < 1e-2, "{up} {side}");
+        }
+        // A little aslant is level, and so is everyone who sits.
+        assert!((head(0.5, 0.2).rest(true) * Vec3::X).y.abs() < 1e-4);
+        assert!((head(0.9, 1.0).rest(false) * Vec3::Y).distance(Vec3::Y) < 1e-4);
+    }
+
+    #[test]
+    fn a_turn_goes_about_the_head() {
+        let seat = Pose::new(Vec3::new(0.4, 0.0, 1.0), Quat::from_rotation_y(0.3));
+        let head = Pose::new(Vec3::new(0.1, 1.2, -0.2), Quat::from_rotation_y(-0.2));
+        let after = seat.turned(&head, 0.5);
+        let world = seat.then(&head);
+        let now = after.inverse().then(&world);
+        assert!(now.at.distance(head.at) < 1e-4, "{now:?}");
+        assert!((now.heading() - (head.heading() + 0.5)).abs() < 1e-4, "{now:?}");
+        assert!((after.turn * Vec3::Y).distance(Vec3::Y) < 1e-4);
     }
 
     #[test]
