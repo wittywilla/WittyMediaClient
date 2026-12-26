@@ -4,7 +4,7 @@
 
 use witty_client_api::types::{BrowseFilters, FieldChange, Item, MatchPreview, ModuleAction, SavedView, SavedViewChange};
 use witty_page::Deed;
-use witty_screens::{Action as Asked, PropsExt};
+use witty_screens::Action as Asked;
 
 use super::paging::{Arrived, entry};
 use super::*;
