@@ -281,6 +281,14 @@ pub(crate) fn safe(viewport: &Viewport) -> Viewport {
     safe
 }
 
+/// What a server's page keeps free. A television's sides are 5% here, as on the app's own screens: the page's own margin
+/// is a little less. Above and below, the page and its line of keys keep their own.
+pub(crate) fn page_insets(viewport: &Viewport) -> witty_scene::Insets {
+    let (safe, mut insets) = (safe(viewport).insets, viewport.insets);
+    (insets.left, insets.right) = (safe.left, safe.right);
+    insets
+}
+
 /// The part of a very wide window that what is read and pressed keeps to, in its middle: as wide as a 16:9 picture of the
 /// window's height. Only the picture itself and its shades go on to the edges.
 pub(crate) fn stage(viewport: &Viewport) -> Viewport {
@@ -724,7 +732,9 @@ pub fn who(
         }
     }
     let listed_high = profiles.len().min(MOST_ROWS) as f32 * size * 4.0;
-    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * 0.6;
+    // Clear of the last tile, whose ring stands outside it.
+    let apart = if viewport.tv { 1.2 } else { 0.6 };
+    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * apart;
     // Someone signed in moves between the profiles listed, and leaves by Cancel.
     let other = [
         (OTHER, "Use another account", false, !busy),
@@ -846,8 +856,11 @@ pub fn skeleton(viewport: &Viewport, theme: &Theme) -> Scene {
     scene.pulse = Some(Pulse { ms, from, to, after_ms });
     // Under high contrast a card is the colour of the page behind it: its edge's colour shows then.
     let fill = if theme.card == theme.background { theme.border } else { theme.card };
-    let (left, top) = (viewport.insets.left + size * 2.0, viewport.insets.top + size * 2.0);
-    let right = viewport.size.0 - viewport.insets.right - size * 2.0;
+    // On a television as far in as the server's pages, so that nothing jumps when they come.
+    let side = if viewport.tv { 0.0 } else { size * 2.0 };
+    let sides = page_insets(viewport);
+    let (left, top) = (sides.left + side, viewport.insets.top + size * 2.0);
+    let right = viewport.size.0 - sides.right - side;
     let foot = viewport.size.1 - viewport.insets.bottom;
     let (card, gap) = (size * 9.0, size);
     let columns = (((right - left + gap) / (card + gap)).ceil() as usize).max(1);

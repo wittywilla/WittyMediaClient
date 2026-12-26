@@ -289,7 +289,11 @@ pub const fn keyboard_hint(hand: Hand) -> Option<&'static str> {
 }
 
 /// Across a room quiet text is made stronger, and what shades a picture under words is made deeper.
+/// What has focus wears the ring it has on the server's pages: the colour of the words, not a thin line of the accent.
 pub fn at_a_distance(scene: &mut Scene, theme: &Theme) {
+    if scene.ring.is_some() {
+        scene.ring = Some(theme.text);
+    }
     let between = |from: Rgba, to: Rgba| {
         Rgba(std::array::from_fn(|at| ((u16::from(from.0[at]) + u16::from(to.0[at])) / 2) as u8))
     };
