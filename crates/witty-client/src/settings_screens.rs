@@ -377,6 +377,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         shape: viewport.size.1 / viewport.size.0.max(1.0),
         tv: viewport.tv,
         question: asks(show.items),
+        begun: matches!(kind, Shape::Home),
     };
     // What stands across the top, over the columns.
     let lead = match kind {
@@ -592,6 +593,8 @@ struct Laying<'a> {
     tv: bool,
     /// The page is one question, whose words stand in its middle.
     question: bool,
+    /// Something but what the page says first has been laid.
+    begun: bool,
 }
 
 impl Laying<'_> {
@@ -852,6 +855,7 @@ impl Laying<'_> {
 
     fn item(&mut self, at: usize, item: &Item) {
         let size = self.size;
+        self.begun |= !matches!(item, Item::Text(_, Tone::Quiet | Tone::Lead) | Item::Avatar(..));
         match item {
             Item::Heading(words) => {
                 let words = &capital(&tr(words));
@@ -883,8 +887,10 @@ impl Laying<'_> {
                     Tone::Good => self.theme.accent,
                 };
                 let style = TextStyle::new(size * 0.95, ink).lines(60);
-                // A short quiet line under a group's heading is centred with it.
-                let style = if matches!(tone, Tone::Quiet | Tone::Lead) { style.centered() } else { style };
+                // What a page says first stands in the middle, under its title. Further down everything starts at the
+                // left edge, the headings and the lines beside it too, and so do quiet words.
+                let middle = *tone == Tone::Lead || *tone == Tone::Quiet && (self.question || !self.begun);
+                let style = if middle { style.centered() } else { style };
                 let role = Role::Text;
                 self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + if *tone == Tone::Lead { size * 1.2 } else { size * 0.5 };
             }
