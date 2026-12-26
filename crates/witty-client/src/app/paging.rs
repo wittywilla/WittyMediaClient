@@ -25,12 +25,14 @@ const TRY_AT_MOST: Duration = Duration::from_secs(60);
 /// What pages keep in the app.
 #[derive(Default)]
 pub(super) struct State {
+    /// What the app adds to the pages itself.
+    pub(super) adding: adding::State,
     /// A finger pulls the page down: how far, and when it last moved.
     pulled: Option<(f32, Instant)>,
     /// The page that failed is asked for again then, and how long was waited last.
     again: Option<(Instant, Duration)>,
     /// The views someone saved, as they were last asked for.
-    views: Vec<SavedView>,
+    pub(super) views: Vec<SavedView>,
     /// A newer server is ready, which an administrator hasn't been told of here.
     newer: Option<Box<UpdateStatus>>,
     /// A server update waits for an administrator: "You" has a dot until it is installed.
@@ -60,6 +62,8 @@ pub(super) enum Arrived {
     /// A file of the server's was kept on this device.
     Kept(Result<PathBuf, String>),
     Views(Result<Vec<SavedView>, String>),
+    /// Something the app adds itself.
+    Added(Box<adding::Came>),
     /// Covers of a music library.
     Covers(covers::Came),
     /// What the server says of a newer version of itself.
@@ -165,7 +169,7 @@ impl Client {
     }
 
     /// The page's address changes, as by a filter: it is asked for again in its place.
-    fn query(&mut self, changes: &[(String, String)]) {
+    pub(super) fn query(&mut self, changes: &[(String, String)]) {
         if let Some(entry) = self.trail.iter_mut().rev().find(|entry| entry.page.is_some()) {
             entry.route = router::with_query(&entry.route, changes);
             entry.by_hand = true;
@@ -331,6 +335,7 @@ impl Client {
 
     pub(super) fn paged(&mut self, arrived: Arrived, ask: &mut Ask) {
         match arrived {
+            Arrived::Added(came) => self.added(*came, ask),
             Arrived::Covers(came) => self.covers_came(came),
             Arrived::Items { id, epoch, result: Ok(items), .. } => self.items.push((id, epoch, *items)),
             Arrived::Live { id, epoch, result: Ok(items) } => self.items.push((id, epoch, *items)),
@@ -681,7 +686,10 @@ impl Client {
             return foot;
         }
         if document.personal.as_ref().is_some_and(|info| info.editable) {
-            foot.push(("Customize", CUSTOMISE));
+            // A library has it in its title's row, where there is room.
+            if !crate::shelves::has_customise(document) {
+                foot.push(("Customize", CUSTOMISE));
+            }
         }
         if witty_page::framed(document) {
             foot.push(("More", MENU));
@@ -717,7 +725,7 @@ impl Client {
             entries.push(entry("My saved views", "app.views", ""));
             entries.push(entry("Save this view", "app.view.save", ""));
             if admin {
-                entries.push(entry("Scan this library for new files", "library.scan", library));
+                entries.push(entry("Scan this library for new files", "app.scan", library));
                 let action = witty_screens::Action::navigate(format!("/manage/library/{library}"));
                 entries.push(("Library settings".into(), Deed { action, ..Deed::default() }));
             }
@@ -775,7 +783,7 @@ impl Client {
     }
 
     /// One of the app's own things from a menu.
-    fn own(&mut self, op: &str, item: &str, ask: &mut Ask) {
+    pub(super) fn own(&mut self, op: &str, item: &str, ask: &mut Ask) {
         match op {
             "app.signOut" => self.ask_to_leave(leaving::Then::Out, ask),
             "app.stay" => {}
@@ -849,6 +857,7 @@ impl Client {
                 if self.library_now().is_some() {
                     entries.push(entry("Keep what this page is filtered by now", "app.view.refilter", item));
                 }
+                entries.push(entry("Show it for part of each year", "app.season", item));
                 if place > 0 {
                     entries.push(entry("Move it up", "app.view.up", item));
                 }
@@ -894,11 +903,12 @@ impl Client {
                     Done::Paged(Box::new(Arrived::Changed(done)))
                 });
             }
+            other if self.adds(other, item, ask) => {}
             other => log::error!("Nothing does {other}"),
         }
     }
 
-    fn change_view(&mut self, id: String, change: SavedViewChange, words: &'static str) {
+    pub(super) fn change_view(&mut self, id: String, change: SavedViewChange, words: &'static str) {
         let Some(api) = self.api.clone() else { return };
         self.work.start(move || {
             let done = api.change_view(&id, &change).map(|_| words.to_owned());
@@ -911,7 +921,7 @@ impl Client {
     }
 
     /// What the page on the screen is filtered and sorted by.
-    fn query_now(&self) -> Vec<(String, String)> {
+    pub(super) fn query_now(&self) -> Vec<(String, String)> {
         self.route_now().and_then(|route| router::resolve(&self.routes, route)).map(|target| target.query).unwrap_or_default()
     }
 
@@ -953,8 +963,8 @@ impl Client {
         let (Some(api), Some(library_id)) = (self.api.clone(), self.library_now()) else { return };
         let input = SavedViewInput { name, library_id, filter: filter_of(&self.query_now()), pinned: None, season_from: None, season_to: None };
         self.work.start(move || {
-            let done = api.save_view(&input).map(|view| format!("“{}” is saved", view.name));
-            Done::Paged(Box::new(Arrived::Changed(done)))
+            let saved = api.save_view(&input).map(Box::new);
+            Done::Paged(Box::new(Arrived::Added(Box::new(adding::Came::Saved(saved)))))
         });
     }
 }
@@ -991,6 +1001,6 @@ fn games_grid(node: &witty_screens::Node) -> Option<&str> {
     node.children.iter().find_map(games_grid)
 }
 
-fn entry(label: &str, op: &str, item: &str) -> (String, Deed) {
+pub(super) fn entry(label: &str, op: &str, item: &str) -> (String, Deed) {
     (label.to_owned(), Deed { action: witty_screens::Action::command(op, item), ..Deed::default() })
 }

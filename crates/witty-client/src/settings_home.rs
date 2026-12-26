@@ -155,7 +155,7 @@ fn theirs(entry: &ModuleMenu, home: &Home<'_>) -> bool {
 
 /// Where an entry leads: a module's view, or its server-drawn page, whose name starts with the module's so that no
 /// module can send someone to another's. Nothing for a command.
-fn leads(module: &str, run: &ModuleEntryRun) -> Option<String> {
+pub(crate) fn leads(module: &str, run: &ModuleEntryRun) -> Option<String> {
     let name = |name: &str| {
         (1..=64).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
     };
