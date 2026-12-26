@@ -269,7 +269,7 @@ pub const fn legend_of(hand: Hand) -> &'static [(&'static str, &'static str)] {
         Hand::Keyboard if cfg!(vega) => legend_of(Hand::Remote),
         Hand::Keyboard => &[("Enter", "Select"), ("Esc", "Back"), ("Hold Enter", "Options"), ("Ctrl K", "Search")],
         // Apple's remote has no key with OK on it.
-        Hand::Remote if cfg!(target_os = "tvos") => &[("Click", "Select"), ("Back", "Back"), ("Hold", "Options")],
+        Hand::Remote if cfg!(target_os = "tvos") => &[("Click", "Select"), ("‹", "Back"), ("Hold", "Options")],
         Hand::Remote => &[("OK", "Select"), ("Back", "Back"), ("Hold OK", "Options")],
         Hand::Pad(Pad::Letters | Pad::Crossed) => &[("A", "Select"), ("B", "Back"), ("X", "Options"), ("Y", "Search")],
         Hand::Pad(Pad::Shapes) => {

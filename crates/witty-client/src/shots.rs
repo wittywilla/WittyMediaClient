@@ -270,8 +270,13 @@ fn all(
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
     out.extend(listening(viewport, theme, text, false));
     out.extend(mixing(viewport, theme, text));
+    if viewport.tv {
+        out.extend(asked_of_a_film(viewport, theme, text));
+        out.extend(music_across_the_room(viewport, theme, text));
+    }
     out.push(("bell".into(), bell(viewport, theme, names, text)));
     if viewport.tv {
+        out.push(("page-guide".into(), guide_page(viewport, names, text)));
         out.push(("page-home".into(), tv_page(viewport, names, text, tv_document("home", ""))));
         out.push(("page-movie".into(), tv_page(viewport, names, text, tv_document("detail", "101"))));
         // The pages of titles as a server makes them, with all they can hold.
@@ -978,6 +983,8 @@ fn watching_live(
         let badges = if shown == Shown::Bare { Vec::new() } else { vec!["HD".into(), "English · 5.1".into(), "CC".into()] };
         let banner = Banner::of(&watch, Some(channel), badges);
         let heading = live::named(&channel.number, &channel.name);
+        let said = ["The lamp keeper counts the lights".to_owned(), "and finds one too many.".to_owned()];
+        let words: &[String] = if matches!(shown, Shown::Controls | Shown::Banner | Shown::Mini) { &said } else { &[] };
         let over = live::Over {
             tv: &tv,
             watch: &watch,
@@ -985,7 +992,7 @@ fn watching_live(
             heading: &heading,
             typed: if shown == Shown::Typing { "4" } else { "" },
             typed_name: if shown == Shown::Typing { "4.1 Lantern Movies" } else { "" },
-            captions: Captions::default(),
+            captions: Captions { words, ..Captions::default() },
             muted: false,
             fullscreen: false,
             last: true,
@@ -1126,6 +1133,151 @@ fn around_a_film(
     out.push(("card-menu".to_owned(), menu));
     let _ = names;
     out
+}
+
+/// What comes up over a film on a television that nobody asked for with the bar, and the remote on the screen.
+fn asked_of_a_film(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, Scene)> {
+    let mut out = Vec::new();
+    let words = ["The lamp keeper counts the lights".to_owned(), "and finds one too many.".to_owned()];
+    let card = |seconds| screens::NextCard { because: None, title: "Across the Valley", subtitle: Some("S4 E3"), seconds };
+    for (name, controls) in [("player-prompt", false), ("player-prompt-bar", true)] {
+        let mut playing = film(None, None);
+        (playing.controls, playing.paused) = (controls, !controls);
+        playing.captions = Captions { words: &words, ..Captions::default() };
+        (playing.view.prompt, playing.view.undo) = (Some("Skip intro"), Some("Skipped recap"));
+        playing.view.note = Some("Skipped a scene your filters leave out");
+        playing.next = Some(card(Some(12)));
+        out.push((name.to_owned(), player_one(viewport, theme, text, &playing)));
+    }
+    let offered = |item: u32, title: &str| crate::video::Offered {
+        item: item.to_string(),
+        title: title.into(),
+        line: Some("1994".into()),
+        picture: Some("frame".into()),
+    };
+    let next = vec![offered(1, "Harbor Lights"), offered(2, "Quiet Trains"), offered(3, "The Evening Garden"), offered(4, "Low Tide")];
+    let over = crate::video::Over { because: "Because you watched Movie 1".into(), next };
+    let mut ended = film(None, None);
+    ended.view.over = Some(&over);
+    out.push(("player-over".to_owned(), player_one(viewport, theme, text, &ended)));
+    for (name, strip) in [("player-pad", false), ("player-pad-strip", true)] {
+        let mut held = film(None, None);
+        held.view.pad = Some(crate::video::viewing::Pad { strip, ..Default::default() });
+        out.push((name.to_owned(), player_one(viewport, theme, text, &held)));
+    }
+    let mut disc = film(None, None);
+    disc.view.remote = true;
+    out.push(("player-disc-remote".to_owned(), player_one(viewport, theme, text, &disc)));
+    out
+}
+
+/// Now playing on a television with its panels, its words and its bar of buttons as the app has them there.
+fn music_across_the_room(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, Scene)> {
+    use crate::music::lyrics::{Line, Lyrics};
+    use music::{Following, Item, Kind, Middle, Panel};
+    let sung = [
+        "Leave the lantern in the window",
+        "Leave the kettle on the stove",
+        "I will find the harbor sleeping",
+        "I will come the way I know",
+        "Past the breakwater and the bell",
+        "Past the boats the winter kept",
+        "Every light that you left burning",
+        "Every hour that you slept",
+    ];
+    let lines = sung.iter().enumerate().map(|(at, words)| Line {
+        at_ms: at as f64 * 20_000.0,
+        end_ms: Some((at + 1) as f64 * 20_000.0),
+        text: (*words).to_owned(),
+        words: Vec::new(),
+    });
+    let lyrics = Lyrics { synced: true, lines: lines.collect(), ..Lyrics::default() };
+    let entry = |at: usize, title: &str| {
+        Item::new(Kind::Entry { now: at == 1, up: at > 0, down: at < 5 }, title).detail("Artist 1 · Album 1")
+    };
+    let queue = vec![
+        Item::new(Kind::Words, "4 to come, 17 minutes left"),
+        Item::new(Kind::Switch(false), "Shuffle"),
+        Item::new(Kind::Button, "Repeat").detail("The whole queue"),
+        entry(0, "Leave the Lantern"),
+        entry(1, "Song 1"),
+        entry(2, "A Song With a Rather Long Name That Goes On"),
+        entry(3, "Breakwater"),
+        entry(4, "The Winter Boats"),
+        entry(5, "Slept"),
+        Item::new(Kind::Button, "Clear what's to come"),
+        Item::new(Kind::Button, "Save the queue as a playlist"),
+        Item::new(Kind::Button, "Stop and clear the queue"),
+    ];
+    let sound = vec![
+        Item::new(Kind::Level(0.7), "Volume").detail("70%"),
+        Item::new(Kind::Button, "Equalizer").detail("Off"),
+        Item::new(Kind::Level(0.5), "Key, for this song").detail("As recorded"),
+        Item::new(Kind::Heading, "Volume leveling"),
+        Item::new(Kind::Choice(true), "Off"),
+        Item::new(Kind::Choice(false), "Each song"),
+        Item::new(Kind::Choice(false), "Each album"),
+        Item::new(Kind::Heading, "From one song to the next"),
+        Item::new(Kind::Switch(true), "No gaps"),
+        Item::new(Kind::Off, "Crossfade").detail("Not with what plays this one"),
+    ];
+    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None, count: None };
+    let chips = vec![
+        chip(music::FACE_LYRICS, "Lyrics"),
+        chip(music::FACE_KARAOKE, "Karaoke"),
+        chip(music::LIKE, "Like"),
+        chip(music::QUEUE, "Queue"),
+        chip(music::SLEEP, "Sleep"),
+        chip(music::SPEED, "Speed"),
+        chip(music::SOUND, "Sound"),
+        chip(music::BACKDROP, "Background"),
+        chip(music::MORE, "More"),
+    ];
+    let words = |karaoke| {
+        Middle::Words(Following { lyrics: &lyrics, ms: 74_000.0, karaoke, scrolled: None, read: false })
+    };
+    let panel = |title, items| Panel { title, inner: false, items, scrolled: None, first: None };
+    let ticks = [];
+    [
+        ("music-lyrics", words(false), None),
+        ("music-karaoke", words(true), None),
+        ("music-no-words", Middle::Note("No words were found for this song."), None),
+        ("music-queue", Middle::Cover, Some(panel("Queue", queue.as_slice()))),
+        ("music-sound", Middle::Cover, Some(panel("Sound", sound.as_slice()))),
+    ]
+    .into_iter()
+    .map(|(name, middle, panel)| {
+        let now = music::Listening {
+            title: "Song 1",
+            line: Some("Artist 1 · Album 1"),
+            cover: Some("cover"),
+            art: ArtLook::Cover,
+            rtl: false,
+            turn: 0.1,
+            full: None,
+            out: 1.0,
+            behind: music::Behind::Cover,
+            middle,
+            loading: false,
+            paused: false,
+            position: 74.0,
+            duration: Some(215.0),
+            ticks: &ticks,
+            chapter: None,
+            spoken: false,
+            shuffle: Some(false),
+            repeat: Some("Repeat: off"),
+            steps: Some(Steps { previous: true, next: true }),
+            chips: &chips,
+            note: None,
+            bare: false,
+            panel,
+        };
+        let scene =
+            screens::own(&viewport.comfort, theme, text, |theme, text| music::scene(viewport, theme, text, &now, None));
+        (name.to_owned(), scene)
+    })
+    .collect()
 }
 
 /// Servers used before: one at home, one away, one that is off, and one given a name on this device.
@@ -1336,6 +1488,10 @@ fn tv_page(
 ) -> Scene {
     let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
+    // The made-up server's pages say nothing of the menu round them until a look is chosen.
+    if let Some(layout) = &mut document.layout {
+        layout.shell.clone_from(&menu.shell);
+    }
     let route = document.page.route.clone();
     crate::app::television::only_shown(&mut document, &route);
     crate::app::television::margins(&mut document, viewport);
@@ -1344,6 +1500,52 @@ fn tv_page(
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
     let mut page = witty_page::Page::new(document.clone(), around.clone(), names, text);
     let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        chrome.show(&document, false);
+        chrome.set_logo(Some(crate::artwork::MARK.to_owned()));
+        chrome.paint(&mut scene, None, text);
+    }
+    scene
+}
+
+/// The full guide on a television: the made-up channels as a page of the server's.
+fn guide_page(viewport: &Viewport, names: &witty_screens::scene::Theme, text: &mut Text) -> Scene {
+    use serde_json::{Value, json};
+    let now = crate::livetv::seconds() as i64;
+    let start = now - now.rem_euclid(1800);
+    let mut order = 0;
+    let rows: Vec<Value> = channels(now)
+        .iter()
+        .cycle()
+        .take(21)
+        .enumerate()
+        .map(|(row, channel)| {
+            let slots: Vec<Value> = channel
+                .programmes
+                .iter()
+                .map(|one| {
+                    order += 1;
+                    let id = format!("s{row}-{}", one.start);
+                    json!({"type": "TimeSlot", "id": id, "focus": {"order": order},
+                        "props": {"title": one.title, "subtitle": one.sub, "description": one.desc, "rating": one.rating,
+                            "start": one.start, "end": one.end},
+                        "action": {"type": "navigate", "to": "/m/madeuptv/programme/1"}})
+                })
+                .collect();
+            let props = json!({"title": channel.name, "number": channel.number});
+            json!({"type": "TimeRow", "id": format!("c{row}"), "props": props, "children": slots})
+        })
+        .collect();
+    let mut page: Value = serde_json::from_slice(&witty_mock_server::page("home", "tv", "").expect("a page")).expect("JSON");
+    page["root"]["children"] = json!([{"type": "TimeGrid", "id": "guide",
+        "props": {"title": "Guide", "look": {"name": "modern"}, "start": start, "end": start + 7200, "now": now}, "children": rows}]);
+    let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
+    let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
+    let document = witty_page::parse(&serde_json::to_vec(&page).expect("JSON")).expect("a page");
+    let mut chrome = witty_page::Chrome::new(menu, witty_screens::ServerName::plain("Den"), &space, names, text);
+    let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
+    let mut shown = witty_page::Page::new(document.clone(), around.clone(), names, text);
+    let mut scene = shown.scene(&around, None, text);
     if let Some(chrome) = &mut chrome {
         chrome.show(&document, false);
         chrome.set_logo(Some(crate::artwork::MARK.to_owned()));

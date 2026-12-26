@@ -2396,6 +2396,8 @@ impl Client {
             && let Some(film) = &mut self.film
             && std::mem::take(&mut film.options)
         {
+            // The buttons may have been due to go meanwhile: the one that opened it is there to go back to.
+            film.show_controls();
             return true;
         }
         // From a page that the diagnostics opened, to them again.
@@ -4929,7 +4931,7 @@ impl App for Client {
                     let rtl = space(viewport, 0).right_to_left;
                     let x = if rtl { viewport.size.0 - here.insets.right - side - 8.0 } else { here.insets.left + 8.0 };
                     screens::page_back(&mut scene, &self.theme, (x, self.television.top + 8.0), side, rtl);
-                    ringed(&mut scene, NodeId::of(screens::PAGE_BACK), &self.theme);
+                    ringed(&mut scene, NodeId::of(screens::PAGE_BACK), &self.theme, viewport.tv);
                 }
                 self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
                 self.doing_button(&mut scene, viewport, foot + dock);
@@ -4938,7 +4940,7 @@ impl App for Client {
                 }
                 let added = self.bar_nodes.iter().copied().chain(["foot/legal", "foot/credits"].map(NodeId::of));
                 for id in added.collect::<Vec<_>>() {
-                    ringed(&mut scene, id, &self.theme);
+                    ringed(&mut scene, id, &self.theme, viewport.tv);
                 }
                 self.modules_corner(corner_at);
                 // What is open over the page is over the frame, too.
@@ -6056,12 +6058,12 @@ fn into_card(scene: &Scene, direction: Direction, from: NodeId, to: Option<NodeI
 }
 
 /// A ring round what the app adds over a page, which shows when it has focus: a page draws rings for its own only.
-fn ringed(scene: &mut Scene, id: NodeId, theme: &Theme) {
+fn ringed(scene: &mut Scene, id: NodeId, theme: &Theme, far: bool) {
     let Some(node) = scene.node(id) else { return };
     let Paint::Box { radius, .. } = node.paint else { return };
     let (rect, scroller) = (node.rect, node.scroller);
     // On a television it is the ring of the page's own stops: wider, further out and in the colour of the words.
-    let (out, line, ink) = if scene.far { (8.0, 4.0, theme.text) } else { (4.0, 3.0, theme.focus) };
+    let (out, line, ink) = if far { (8.0, 4.0, theme.text) } else { (4.0, 3.0, theme.focus) };
     let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
     let clear = Fill::Solid(witty_scene::Rgba([0; 4]));
     let paint = Paint::Box { fill: clear, radius: radius + out, border: Some((line, ink)) };
