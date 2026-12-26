@@ -36,7 +36,19 @@ which then has no picture and stands a little in front of the screen, at a depth
 a pinch of either hand (or A, or the trigger) chooses it; held, the pointer moves as the hand does, so keys, sliders,
 scrolling and carrying the panel work as with a hand's ray. The eyes where the headset follows them
 (`XR_EXT_eye_gaze_interaction`; Quest asks the person as it is turned on), else where the head faces, with a dot.
-Nothing is chosen by looking alone, and where someone looks is never kept or logged.
+Where someone looks is never kept or logged.
+
+**Looking alone.** For somebody with no hand to pinch with, "Choose by looking alone" (Comfort, Hands and eyes; off until
+chosen) presses what was looked at for 1, 1.5 or 2 seconds, once: something new that comes under the same look isn't pressed until
+the pointer has moved. Keys, the ends of sliders and the TV's channel and volume go on while the look stays. The row under
+the panel then has two buttons that scroll, and stays over a film while its controls are up; those come by looking at the
+film's top edge.
+
+**Either hand.** Both controllers do the same, whichever hand is the main one; the app's one pointer follows the hand that chose
+last, or the only one that points at the app. The headset's menu comes by the menu button, by a thumbstick held in, by
+the trigger or a pinch held on nothing, by the left palm and a pinch, or from the row under the panel. A bare finger can
+also poke what is within reach. `xr/input.rs` lists the controllers; a test holds that each hand of each reaches back and the
+menu.
 
 **Flashing.** `around.rs`. The visualizer's guard works on 8 × 5 parts of a *panel*; blown up to the whole view one part
 would be larger than the area that counts (a quarter of any 10° of sight). So its guarded picture stays on a panel of at
@@ -56,11 +68,14 @@ are files in `sets/`, with the soft shadows on them worked out ahead; what cover
 changing a shape write them again: `cargo run --release -p witty-xr --example tv -- --bake` (a test fails until you do).
 `--example tv -- <folder>` draws them to pictures. Nothing in the app puts one in a room yet.
 
-**Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
+**Comfort.** The person is never moved unless they ask: the thumbstick turns them in one step of 30° or 45° where that was
+chosen. The panel's size, distance, height and tilt are sliders under Screen, and carrying it by hand is kept too. Sitting,
+standing (the rooms' floor is then the real one) and lying down (everything turns to where they look, also to the side)
+are kept, and recentering follows them. The lamps dim a room, and the real one has its own brightness. 72 Hz or more; fades, no
 cuts between rooms; the view narrows a little while something is carried; a line of the smallest words is at least
 1.2° of sight high and a button 64 mm at a metre or more (one point of the panel is 65/44 mm, so a finger's least target on a
 phone is 65; `MM` in `stage.rs`), and words can be made larger. The panel is 1400 × 1000 mm at a metre (80° by 53°),
-room for the layout of a tablet or a computer; no step is put on every word, so titles stay calm. A lying person has the whole room turned towards where they look. A hand that is
+room for the layout of a tablet or a computer; no step is put on every word, so titles stay calm. A hand that is
 still for three seconds goes away over a film, with its ray.
 
 **Looking at it without a headset.** `witty-media-vr --look <folder>` draws what the eyes would see to pictures with
@@ -77,15 +92,21 @@ display has about 21.
 ## The Physical TV
 
 Menu, Place, "Physical TV" (or the TV tab, which also chooses the set and the remote). A set stands in the room and shows
-live TV through the app's own live screen, so changing channels is the cable box's code and nothing else. With the set on
-and the channel on the app's screen, or a hand pointing at the set: A OK, X info, left stick left or Y the small guide,
-right recent, up and down the channel, triggers pulled at nothing go back and on in time, B back, menu the channel's
-options while pointing at the set. Its knobs and the remote in the other hand work too; hold it to carry it, two hands
-resize it, a tap is a thump. Calm mode shows no static and no interference: a spoiled signal only dims the picture.
+live TV through the app's own live screen, so changing channels is the cable box's code and nothing else. While a hand
+points at the set with a channel on: A OK, X info, left stick left or Y the small guide, right recent, up and down the
+channel, B back, and the menu button the channel's options. With a film on, left and right go back and on in it. With
+nothing on, the controllers' buttons are the headset's as ever, and no key ever reaches the app's page. Hold the set to
+carry it, two hands resize it, a tap is a thump. Calm mode shows no static and no interference: a spoiled signal only dims
+the picture.
+
+Everything works from afar with a ray, and up close with a fingertip or a controller's front, which presses a key by going
+into it. The remote is in the hand that doesn't point. Close that hand at nothing and it is put down on what is under it:
+the set, the furniture or the floor (`tv/rest.rs`). Point at it and press to take it up again with either hand; pointing
+near it shows its name.
 
 Every knob does what it says: brightness, contrast, tone (bass or treble), focus and fine tuning on the 1950s set, color
 and tint on the 1970s one, and behind the old sets the repairman's holds, height and width. A knob is turned with the
-wrist or the stick, or pressed to step round. The 1970s remote's one key turns it on, then louder, then off; INPUT goes
+wrist or the stick, or pressed to step round, and stands where the channel, the volume or the color is. The 1970s remote's one key turns it on, then louder, then off; INPUT goes
 between the channels and the console's game.
 
 WittyPlay's world, where the server has it, shows on the window as it does on a television. A game started there takes the

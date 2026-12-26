@@ -3,7 +3,7 @@
 use witty_scene::{Direction, Rect};
 
 use super::route::Pick;
-use super::wire::{Act, Button, Info, Media, Menu, Presentation, Title, Track};
+use super::wire::{Act, Button, Info, Kind, Media, Menu, Presentation, Title, Track};
 
 /// The frame a disc's own programs draw on, and take a pointer on.
 pub const FRAME: (f32, f32) = (1920.0, 1080.0);
@@ -103,6 +103,50 @@ pub fn sub_window(at: f64) -> (u32, bool) {
 /// The title Play movie plays: the main one, which may be number 0, and the first when the disc doesn't say.
 pub fn film_title(main: Option<i64>) -> i64 {
     main.filter(|main| *main >= 0).unwrap_or(1)
+}
+
+/// How much of its picture a Java menu has to draw, of 1, before it counts as being up over a film.
+pub const DRAWN_SHARE: f64 = 0.005;
+
+/// How much of a picture is drawn, of 1, from its pixels: red, green, blue and alpha, a byte each.
+pub fn drawn_share(rgba: &[u8]) -> f64 {
+    let (pixels, _) = rgba.as_chunks::<4>();
+    let drawn = pixels.iter().filter(|pixel| pixel[3] > 8).count();
+    drawn as f64 / pixels.len().max(1) as f64
+}
+
+/// Whether a disc's Java menu is what the viewer is in: before the film, whenever its programs have drawn something (a
+/// pop-up menu over the film), and in a loop that isn't the film and allows neither pausing nor seeking.
+pub fn in_java_menu(on: &Presentation, main: Option<i64>, drawn: bool) -> bool {
+    if on.bdj.is_none() || on.kind == Kind::Stop {
+        return false;
+    }
+    let locked = |title: &Title, what: &str| title.locks.iter().any(|lock| lock == what);
+    let looped = |title: &Title| Some(title.ttn) != main && locked(title, "pause") && locked(title, "seek");
+    on.kind == Kind::Menu || drawn || on.title.as_ref().is_some_and(looped)
+}
+
+/// The disc's own key that Skip sends while one of a Java disc's clips plays, if its rules allow one. Not over a menu the
+/// disc has drawn, and not for a picture that loops: neither is an opening.
+pub fn skip_key(on: &Presentation, drawn: bool) -> Option<&str> {
+    let clip = on.media.as_ref().is_some_and(|media| media.is_clip() && !media.looping);
+    if drawn || on.kind != Kind::Menu || !clip {
+        return None;
+    }
+    on.bdj.as_ref()?.skip.as_deref().filter(|key| matches!(*key, "next" | "menu"))
+}
+
+/// A disc's label as a name: discs write THE_FILM where they mean The Film.
+pub fn label_name(label: &str) -> String {
+    let words: Vec<&str> = label.split(['_', ' ']).filter(|word| !word.is_empty()).collect();
+    if label.chars().any(char::is_lowercase) {
+        return words.join(" ");
+    }
+    let name = |word: &&str| {
+        let mut letters = word.chars();
+        letters.next().map(|first| first.to_string() + &letters.as_str().to_lowercase()).unwrap_or_default()
+    };
+    words.iter().map(name).collect::<Vec<_>>().join(" ")
 }
 
 /// What a title is called.
@@ -320,6 +364,52 @@ mod tests {
         assert_eq!(onward(&shown("none", false, 5.0, 0)), None, "it goes on by itself");
         let java = Presentation { bdj: Some(super::super::wire::Bdj::default()), ..shown("clip", false, 0.0, 0) };
         assert_eq!(onward(&java), None);
+    }
+
+    fn java(kind: Kind, skip: Option<&str>) -> Presentation {
+        let bdj = super::super::wire::Bdj { skip: skip.map(str::to_owned), ..Default::default() };
+        let media = Media { kind: "clip".into(), ..Media::default() };
+        Presentation { kind, bdj: Some(bdj), media: Some(media), ..Presentation::default() }
+    }
+
+    #[test]
+    fn a_java_menu_is_up_before_the_film_in_a_locked_loop_and_when_it_draws_over_the_film() {
+        let title = |ttn, locks: &[&str]| {
+            let locks = locks.iter().map(|lock| (*lock).to_owned()).collect();
+            Presentation { title: Some(Title { ttn, locks, ..Title::default() }), ..java(Kind::Title, None) }
+        };
+        assert!(in_java_menu(&java(Kind::Menu, None), Some(1), false));
+        assert!(!in_java_menu(&Presentation { bdj: None, ..java(Kind::Menu, None) }, Some(1), true));
+        assert!(in_java_menu(&title(20, &["seek", "pause"]), Some(1), false), "the menu's loop");
+        assert!(!in_java_menu(&title(20, &["seek"]), Some(1), false), "an extra that may be paused");
+        assert!(!in_java_menu(&title(1, &["seek", "pause"]), Some(1), false), "the film");
+        assert!(in_java_menu(&title(1, &[]), Some(1), true), "a pop-up over the film");
+        assert!(!in_java_menu(&java(Kind::Stop, None), Some(1), true));
+    }
+
+    #[test]
+    fn skip_sends_the_key_the_disc_allows_on_its_clips_only() {
+        assert_eq!(skip_key(&java(Kind::Menu, Some("next")), false), Some("next"));
+        assert_eq!(skip_key(&java(Kind::Menu, Some("menu")), false), Some("menu"));
+        assert_eq!(skip_key(&java(Kind::Menu, None), false), None, "the disc forbids both, or the module doesn't say");
+        assert_eq!(skip_key(&java(Kind::Menu, Some("next")), true), None, "the menu is drawn");
+        let looping = Some(Media { kind: "clip".into(), looping: true, ..Media::default() });
+        assert_eq!(skip_key(&Presentation { media: looping, ..java(Kind::Menu, Some("next")) }, false), None);
+        assert_eq!(skip_key(&Presentation { media: None, ..java(Kind::Menu, Some("next")) }, false), None);
+        assert_eq!(skip_key(&java(Kind::Title, Some("next")), false), None);
+    }
+
+    #[test]
+    fn how_much_of_a_menus_picture_is_drawn() {
+        let share = drawn_share(&[0, 0, 0, 0, 9, 9, 9, 255, 0, 0, 0, 8, 1, 1, 1, 9]);
+        assert!((share - 0.5).abs() < 1e-9 && drawn_share(&[]) < 1e-9);
+    }
+
+    #[test]
+    fn a_discs_label_reads_as_a_name() {
+        assert_eq!(label_name("OUR_HOME__FILM"), "Our Home Film");
+        assert_eq!(label_name("Our Home_Film"), "Our Home Film");
+        assert_eq!(label_name(""), "");
     }
 
     #[test]

@@ -115,7 +115,8 @@ impl Client {
         if let Some(newest) = newest.filter(|newest| Some(*newest) != told) {
             self.here.set(self.folder.as_deref(), SEEN, &key, newest.into());
         }
-        if !(self.shows.server && system::THERE) {
+        // Where the system was told not to show them, the app's own card does, where it has one.
+        if !(self.shows.server && system::THERE) || system::permission() == Some("denied") {
             self.cards.offer(&fresh);
             return;
         }
@@ -195,6 +196,12 @@ impl Client {
             over
         });
         scene.nodes.append(&mut over.nodes);
+        // A page of the server's draws rings round its own stops only.
+        if scene.ring.is_none() {
+            for button in notices::BUTTONS {
+                super::ringed(scene, NodeId::of(button), &self.theme);
+            }
+        }
     }
 
     /// Back closes the card first.
@@ -320,7 +327,10 @@ impl Client {
             // The page itself does these.
             _ => return,
         };
-        if now != Shows::default() && self.shows == Shows::default() {
+        let first = now != Shows::default() && self.shows == Shows::default();
+        let unanswered = (now.server && !self.shows.server || now.downloads && !self.shows.downloads)
+            && system::permission() == Some("notAsked");
+        if first || unanswered {
             system::ask();
         }
         self.shows = now;

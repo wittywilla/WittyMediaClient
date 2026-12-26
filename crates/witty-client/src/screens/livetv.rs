@@ -973,7 +973,12 @@ pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &
     let (row_text, soft_text, head_text) =
         if tv { (size * 1.2, size * 1.2, size * 1.03) } else { (size * 0.95, size * 0.9, size * 0.8) };
     let number_w = size * if tv { 4.4 } else { 3.6 };
-    let shares = if tv { [0.24, 0.44, 0.32, 0.0] } else { [0.2, 0.36, 0.23, 0.21] };
+    // So it is where four columns would cut most names short, as on a tablet held upright.
+    let shares = match () {
+        () if tv => [0.24, 0.44, 0.32, 0.0],
+        () if area.w < size * 60.0 => [0.27, 0.4, 0.33, 0.0],
+        () => [0.2, 0.36, 0.23, 0.21],
+    };
     let parts = shares.map(|part: f32| part * area.w);
     let columns =
         [(0.0, parts[0]), (parts[0], parts[1]), (parts[0] + parts[1], parts[2]), (area.w - parts[3], parts[3])];

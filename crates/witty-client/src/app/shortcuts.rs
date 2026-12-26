@@ -102,6 +102,17 @@ impl Client {
     }
 }
 
+/// Apple's keyboards go back with Command and [ or a full stop, and many an iPad's has no Escape. Elsewhere every key
+/// stays what it is.
+pub(super) fn back_of(event: Event) -> Event {
+    match event {
+        Event::Key { key: Key::Char('[' | '.'), ctrl: true, shift: false, alt: false } if cfg!(target_vendor = "apple") => {
+            Event::Back
+        }
+        event => event,
+    }
+}
+
 /// The lines of a result's menu, by what it is: a show is not played itself, and only what is watched is marked.
 fn lines(hit: &Hit) -> Vec<(String, Action)> {
     let item = hit.id.clone();
@@ -127,4 +138,31 @@ fn lines(hit: &Hit) -> Vec<(String, Action)> {
         lines.push(("Mark as not watched".to_owned(), command("watched.clear")));
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use witty_shell::App;
+
+    fn client() -> Client {
+        Client::new(&witty_shell::Waker::new(|| {}), Err("no movie plays in this test".into()), None)
+    }
+
+    #[test]
+    fn command_and_bracket_or_full_stop_go_back_on_apples_keyboards() {
+        for letter in ['[', '.'] {
+            let mut client = client();
+            client.keys_sheet = true;
+            client.event(Event::Key { key: Key::Char(letter), ctrl: true, shift: false, alt: false }, &mut Ask::default());
+            assert_eq!(client.keys_sheet, !cfg!(target_vendor = "apple"), "{letter}");
+        }
+    }
+
+    #[test]
+    fn menu_stays_in_the_app_while_a_part_of_the_first_page_shows() {
+        let mut client = client();
+        client.tv_part = Some(("Part".into(), "/part".into()));
+        assert!(client.goes_back());
+    }
 }

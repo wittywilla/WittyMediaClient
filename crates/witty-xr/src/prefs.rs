@@ -20,6 +20,27 @@ pub enum Place {
     Real,
 }
 
+/// How the person uses the headset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Posture {
+    #[default]
+    Sitting,
+    /// The rooms are lower, so that one stands on their floor.
+    Standing,
+    /// Everything is turned towards where they look: up, or to the side.
+    Lying,
+}
+
+/// How much higher the eyes are standing than on a seat, in metres, where the headset can't tell.
+const STANDS: f32 = 0.45;
+/// How far down and up the panel can be, in degrees.
+pub const HEIGHTS: (f32, f32) = (-55.0, 65.0);
+/// How long a look can take to choose, in seconds.
+pub const DWELLS: [f32; 3] = [1.0, 1.5, 2.0];
+/// How far one flick of the stick can turn the person, in degrees.
+pub const TURNS: [u32; 2] = [30, 45];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
@@ -41,6 +62,18 @@ pub struct Prefs {
     #[serde(rename = "panel_wide")]
     pub panel: f32,
     pub panel_distance: f32,
+    /// How high its middle is over the eyes, and how far its top tips towards the person, in degrees.
+    pub panel_height: f32,
+    pub panel_tilt: f32,
+    pub posture: Posture,
+    /// How much higher the eyes are than on a seat, as it was found while they stood.
+    pub stands: f32,
+    /// How much light the real room has, from 0 to 1.
+    pub real_light: f32,
+    /// How far a flick of the stick turns the person, in degrees. 0: it doesn't.
+    pub turns: u32,
+    /// How long a look takes to choose, in seconds. 0: looking alone chooses nothing.
+    pub dwell: f32,
     /// How far in front of the screen the subtitles and controls stand, in parts of the way to the person (0 to 0.5).
     pub words_depth: f32,
     /// The main hand is the left.
@@ -80,6 +113,14 @@ impl Default for Prefs {
             seat: 0,
             panel: PANEL_WIDE,
             panel_distance: 1.9,
+            // A little under the eyes, where a neck rests.
+            panel_height: -4.0,
+            panel_tilt: 0.0,
+            posture: Posture::Sitting,
+            stands: STANDS,
+            real_light: 1.0,
+            turns: 0,
+            dwell: 0.0,
             words_depth: 0.12,
             left_handed: false,
             vignette: 0.6,
@@ -103,6 +144,16 @@ impl Prefs {
     /// nothing else.
     pub fn takes_tv(&self) -> bool {
         self.place == Place::Real || self.room != Kind::Theatre
+    }
+
+    /// How much lower the room is than for somebody on a seat.
+    pub fn lower(&self) -> f32 {
+        if self.posture == Posture::Standing { self.stands } else { 0.0 }
+    }
+
+    /// Looking alone chooses.
+    pub fn dwells(&self) -> bool {
+        self.look_to_point && self.dwell > 0.0
     }
 
     /// What was kept, with every number inside what works.
@@ -133,10 +184,59 @@ impl Prefs {
         self.seat = self.seat.clamp(-2, 2);
         keep(&mut self.panel, 35.0, 100.0, usual.panel);
         keep(&mut self.panel_distance, 0.6, 5.0, usual.panel_distance);
+        keep(&mut self.panel_height, HEIGHTS.0, HEIGHTS.1, usual.panel_height);
+        keep(&mut self.panel_tilt, -30.0, 30.0, usual.panel_tilt);
+        keep(&mut self.stands, 0.0, 0.9, usual.stands);
+        // Never all dark: what stands in the way has to be seen.
+        keep(&mut self.real_light, 0.2, 1.0, usual.real_light);
+        if !TURNS.contains(&self.turns) {
+            self.turns = usual.turns;
+        }
+        if !DWELLS.contains(&self.dwell) {
+            self.dwell = usual.dwell;
+        }
         keep(&mut self.words_depth, 0.0, 0.5, usual.words_depth);
         keep(&mut self.vignette, 0.0, 1.0, usual.vignette);
         keep(&mut self.text, 0.8, 1.8, usual.text);
         self.tv = std::mem::take(&mut self.tv).within();
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_makes_it_comfortable_is_there_again() {
+        let folder = std::env::temp_dir().join(format!("witty-xr-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder of its own");
+        let prefs = Prefs {
+            panel: 60.0,
+            panel_distance: 1.2,
+            panel_height: 20.0,
+            panel_tilt: -10.0,
+            posture: Posture::Lying,
+            real_light: 0.5,
+            turns: 45,
+            look_to_point: true,
+            dwell: 1.5,
+            left_handed: true,
+            ..Prefs::default()
+        };
+        prefs.save(Some(&folder));
+        assert_eq!(Prefs::load(Some(&folder)), prefs);
+        // Numbers that make no sense, as in a file somebody wrote, are the usual ones.
+        std::fs::write(folder.join(FILE), r#"{"turns": 7, "dwell": 0.01, "real_light": 0, "panel_tilt": 900}"#)
+            .unwrap();
+        let kept = Prefs::load(Some(&folder));
+        assert_eq!((kept.turns, kept.dwell, kept.real_light, kept.panel_tilt), (0, 0.0, 0.2, 30.0));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn calm_comes_first_and_nothing_moves_by_itself() {
+        let prefs = Prefs::default();
+        assert!(prefs.calm && prefs.turns == 0 && !prefs.dwells());
     }
 }

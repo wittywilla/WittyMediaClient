@@ -106,7 +106,7 @@ impl Client {
         let said = deck.said(&status);
         let film = said.duration_sec.is_some();
         let now = Now {
-            title: deck.heading().to_owned(),
+            title: deck.heading(),
             line: deck.line(),
             duration: said.duration_sec,
             position: said.position_sec.unwrap_or(0.0),
@@ -163,6 +163,7 @@ impl Client {
         let party = std::mem::take(&mut deck.party);
         let (said, focus) = deck.told();
         let (leaving, fullscreen) = (deck.leaving, std::mem::take(&mut deck.fullscreen));
+        let (out, hush) = (std::mem::take(&mut deck.out), std::mem::take(&mut deck.hushes));
         if !deck.corner && !matches!(self.screen, Screen::Disc) {
             // Play in the corner was put back to the full player.
             self.screen = Screen::Disc;
@@ -177,8 +178,14 @@ impl Client {
             self.fullscreen = !self.fullscreen;
             ask.fullscreen(self.fullscreen);
         }
+        if hush {
+            self.hush(!self.disc_hushed);
+            ask.announce(if self.disc_hushed { "Sound off" } else { "Sound on" });
+        }
         if leaving {
             self.end_disc(false);
+        } else if out && matches!(self.screen, Screen::Disc) {
+            self.disc_leave();
         } else if elsewhere {
             let now = self.handed();
             self.open_remote(now);
@@ -193,7 +200,13 @@ impl Client {
             return false;
         }
         if name == disc::BACK {
-            return self.back();
+            // The button leaves the disc; the Back key goes one step.
+            if self.disc.as_ref().is_some_and(|deck| deck.covered()) {
+                return self.back();
+            }
+            self.disc_leave();
+            self.waker.wake();
+            return true;
         }
         if self.with_disc(|deck, hands, now| deck.act(name, hands, now)) != Some(true) {
             return false;
@@ -215,6 +228,13 @@ impl Client {
         };
         let pressed = key.map(|key| Event::Key { key: Key::Named(key), ctrl: false, shift: false, alt: false });
         let event = pressed.as_ref().unwrap_or(event);
+        let backspace = matches!(event, Event::Key { key: Key::Named(NamedKey::Backspace), ctrl: false, .. });
+        if backspace && matches!(self.screen, Screen::Disc) {
+            self.disc_back();
+            self.disc_asked(ask);
+            ask.refresh();
+            return true;
+        }
         let mine = matches!(self.screen, Screen::Disc) || matches!(event, Event::PlayPause) && self.disc_in_corner();
         if !mine || self.with_disc(|deck, hands, now| deck.event(event, hands, now)) != Some(true) {
             return false;
@@ -231,6 +251,11 @@ impl Client {
         if self.with_disc(|deck, hands, now| deck.back(hands, now)) == Some(true) {
             return self.waker.wake();
         }
+        self.disc_leave();
+    }
+
+    /// Out of the disc's screen, whatever is on it.
+    fn disc_leave(&mut self) {
         let stays = !self.tv && !self.trail.is_empty();
         match &mut self.disc {
             Some(deck) if stays && deck.plays_on() => {
@@ -238,6 +263,13 @@ impl Client {
                 self.settle();
             }
             _ => self.end_disc(false),
+        }
+    }
+
+    /// The mouse moved: over a disc's own menu it brings what stands along the top.
+    pub(super) fn disc_stirred(&mut self, ask: &mut Ask) {
+        if self.with_disc(|deck, hands, now| deck.stirred(hands, now)) == Some(true) {
+            ask.refresh();
         }
     }
 

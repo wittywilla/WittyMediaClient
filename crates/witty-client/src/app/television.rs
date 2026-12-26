@@ -47,6 +47,16 @@ pub fn made_for_tv() -> bool {
             || is("SteamGamepadUI", "1"))
 }
 
+/// A page made for a television keeps 5% of this one free at its sides: what stands in the margins and what is as wide as
+/// they leave, as the picture of a slideshow, go by the same line.
+pub fn margins(document: &mut Document, viewport: &Viewport) {
+    let least = screens::page_insets(viewport).left.round() as i64;
+    if let Some(layout) = document.layout.as_mut().filter(|layout| layout.safe_area.left > 0) {
+        layout.safe_area.left = layout.safe_area.left.max(least);
+        layout.safe_area.right = layout.safe_area.right.max(least);
+    }
+}
+
 /// Turns off what would change something on a page that is only shown. The note over it says so ([`Client::dressed`]).
 pub fn only_shown(document: &mut Document, route: &str) {
     fn quiet(node: &mut Node) {
@@ -77,6 +87,8 @@ pub fn only_shown(document: &mut Document, route: &str) {
 const LEGEND: Duration = Duration::from_secs(10);
 /// How much larger what has focus is on a television.
 const LIFT: f32 = 1.06;
+/// The same on the app's own screens, whose rows are wide: more would lay them over what stands beside them.
+pub(crate) const OWN_LIFT: f32 = 1.03;
 /// Whether this app has a menu of its own where Back has nowhere left to go. Apple TV goes to its own home there.
 const MENU: bool = !cfg!(target_os = "tvos");
 
@@ -739,7 +751,11 @@ impl Client {
             scene.far = true;
             television::at_a_distance(&mut scene, &self.theme);
             // Growing is movement, which some people ask to be spared.
-            scene.lift = if viewport.comfort.reduce_motion { 1.0 } else { LIFT };
+            scene.lift = match () {
+                () if viewport.comfort.reduce_motion => 1.0,
+                () if matches!(self.screen, Screen::Page) => LIFT,
+                () => OWN_LIFT,
+            };
         }
         let theme = screens::comfortable(&viewport.comfort, &self.theme);
         if self.television.lift > 0.0 && matches!(self.screen, Screen::Page) {

@@ -20,7 +20,7 @@ use crate::screens::{
 use crate::settings_screens::{self, Show};
 
 /// A size: its name, the window, pixels per point, and whether it is a television.
-const SIZES: [(&str, (f32, f32), f32, bool); 9] = [
+const SIZES: [(&str, (f32, f32), f32, bool); 13] = [
     ("phone", (393.0, 852.0), 2.0, false),
     ("tablet", (820.0, 1180.0), 1.0, false),
     ("desktop", (1440.0, 900.0), 1.0, false),
@@ -31,7 +31,28 @@ const SIZES: [(&str, (f32, f32), f32, bool); 9] = [
     // A headset's panel, and as narrow as it is under the player. Drawn only when asked for by name.
     ("headset", (947.0, 677.0), 2.0, false),
     ("headset-player", (710.0, 677.0), 2.0, false),
+    // The smallest phone, and a phone and a tablet on their side. Also drawn only when asked for by name.
+    ("phone-small", (375.0, 667.0), 2.0, false),
+    ("phone-side", (852.0, 393.0), 2.0, false),
+    ("tablet-side", (1180.0, 820.0), 1.0, false),
+    // The window visionOS opens an app in. Drawn only when asked for by name, as those are.
+    ("vision", (1280.0, 720.0), 1.0, false),
 ];
+
+/// What the system keeps for itself at the edges of a phone and a tablet: the clock, the camera and the home indicator.
+fn kept(size: &str) -> Insets {
+    let (top, side, bottom) = match size {
+        "phone" => (59.0, 0.0, 34.0),
+        "phone-small" => (20.0, 0.0, 0.0),
+        "phone-side" => (0.0, 59.0, 21.0),
+        "tablet" | "tablet-side" => (24.0, 0.0, 20.0),
+        _ => (0.0, 0.0, 0.0),
+    };
+    Insets { top, right: side, bottom, left: side }
+}
+
+/// What a television may cut off, as the shell gives it to the app.
+const TV_EDGES: Insets = Insets { top: 65.0, right: 115.0, bottom: 65.0, left: 115.0 };
 
 fn listed(variable: &str) -> Option<Vec<String>> {
     let said = std::env::var(variable).ok().filter(|said| !said.is_empty())?;
@@ -130,7 +151,7 @@ fn all(
         chosen: None,
         back: false,
         typed: "",
-        finger: false,
+        finger: viewport.insets != Insets::default(),
     };
     let playing = Playing {
         tv: false,
@@ -251,8 +272,18 @@ fn all(
     out.extend(mixing(viewport, theme, text));
     out.push(("bell".into(), bell(viewport, theme, names, text)));
     if viewport.tv {
-        out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
-        out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
+        out.push(("page-home".into(), tv_page(viewport, names, text, tv_document("home", ""))));
+        out.push(("page-movie".into(), tv_page(viewport, names, text, tv_document("detail", "101"))));
+        // The pages of titles as a server makes them, with all they can hold.
+        for (name, case) in [
+            ("page-film", "detail-film-tv"),
+            ("page-facts", "detail-film-facts-tv"),
+            ("page-show", "detail-show-tv"),
+            ("page-episode", "detail-episode-tv"),
+            ("page-person", "detail-person-tv"),
+        ] {
+            out.push((name.into(), tv_page(viewport, names, text, tv_case(case))));
+        }
         for (name, view) in [("home", ""), ("games", "games"), ("consoles", "consoles"), ("console-core", "n64"), ("console-bios", "ps1"), ("game", "game")] {
             out.push((format!("world-{name}"), game_world(viewport, theme, view)));
         }
@@ -566,7 +597,7 @@ fn entering(
             secure: false,
             by_itself: true,
             busy: false,
-            can_show_logs: true,
+            can_show_logs: viewport.insets == Insets::default(),
         }),
         copy: Some("Copy what happened"),
     };
@@ -1134,7 +1165,7 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         chosen: None,
         back: false,
         typed: "",
-        finger: false,
+        finger: viewport.insets != Insets::default(),
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }
@@ -1205,13 +1236,16 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     } else {
         "desktop"
     };
-    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
     let mut menu = witty_page::parse_menu(&witty_mock_server::menu(form, "lumen").expect("a menu")).expect("a menu");
     let entry = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "notifications", "kind": "native",
         "route": "/notifications", "placement": "end", "screen": "notifications"});
     menu.items.extend(serde_json::from_value(entry).ok());
     let mut document =
         witty_page::parse(&witty_mock_server::page("home", form, "").expect("a page")).expect("a page");
+    if viewport.tv {
+        crate::app::television::margins(&mut document, viewport);
+    }
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
@@ -1296,17 +1330,15 @@ fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
 
 fn tv_page(
     viewport: &Viewport,
-    _theme: &Theme,
     names: &witty_screens::scene::Theme,
     text: &mut Text,
-    kind: &str,
-    item: &str,
+    mut document: witty_screens::Document,
 ) -> Scene {
-    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
-    let mut document = witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref())).expect("a page");
     let route = document.page.route.clone();
     crate::app::television::only_shown(&mut document, &route);
+    crate::app::television::margins(&mut document, viewport);
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
@@ -1318,6 +1350,19 @@ fn tv_page(
         chrome.paint(&mut scene, None, text);
     }
     scene
+}
+
+/// A page of the made-up server, as it answers a television.
+fn tv_document(kind: &str, item: &str) -> witty_screens::Document {
+    witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref())).expect("a page")
+}
+
+/// A page the page maker is tested with, as a server would send it.
+fn tv_case(id: &str) -> witty_screens::Document {
+    let case = witty_screens_assets::case(id).expect("a case");
+    let case: witty_screens::canned::Case = serde_json::from_str(case).expect("a case that reads");
+    let page = case.input.run().expect("a page").document.expect("a page");
+    witty_page::parse(&movies(&serde_json::to_vec(&page).expect("json"))).expect("a page")
 }
 
 /// Now playing, once for each look of the cover.
@@ -1403,36 +1448,120 @@ fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
     scene
 }
 
+/// Whether the keys' strip stands at the foot of a screen of a television, which then ends above it.
+fn has_strip(name: &str) -> bool {
+    !["player", "page-", "world-", "live-", "playing", "music", "disc-", "video", "dim", "tvlook", "bell"].iter().any(|start| name.starts_with(start))
+}
+
+/// The screens as the app leaves them on a television with a remote in hand: above the keys' strip, larger, and with
+/// what has focus lifted.
+fn television(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+) -> Vec<(String, Scene)> {
+    use crate::screens::television as far;
+    let hand = witty_shell::Hand::Remote;
+    let mut roomy = *viewport;
+    roomy.insets.bottom = roomy.insets.bottom.max(far::legend_room(viewport, hand));
+    let with = all(&roomy, theme, names, text);
+    let without = all(viewport, theme, names, text);
+    let mut out = Vec::new();
+    for ((name, with), (_, without)) in with.into_iter().zip(without) {
+        let strip = has_strip(&name);
+        let mut scene = if strip { reaching::fits(&roomy, None, with) } else { without };
+        scene.far = true;
+        far::at_a_distance(&mut scene, theme);
+        scene.lift = if name.starts_with("page-") || name.starts_with("world-") { 1.06 } else { crate::app::television::OWN_LIFT };
+        if strip {
+            far::legend(&mut scene, viewport, theme, text, hand, false);
+        }
+        crate::app::readable(&mut scene, viewport, text);
+        out.push((name, scene));
+    }
+    out
+}
+
+/// What is wrong with a television's screen for someone holding a remote: a control no arrow leads to, and one that
+/// stands in the edge a television may cut off.
+fn faults(scene: &Scene) -> Vec<String> {
+    use witty_scene::{Direction, NodeId, step};
+    let mut faults = Vec::new();
+    let named = |id: NodeId| {
+        let node = scene.node(id).expect("a node");
+        let label = node.access.as_ref().map_or("", |access| access.label.as_str());
+        format!("{label:?} at {:.0},{:.0} {:.0}x{:.0}", node.rect.x, node.rect.y, node.rect.w, node.rect.h)
+    };
+    let mut seen: Vec<NodeId> = step(scene, None, Direction::Down).into_iter().collect();
+    let mut at = 0;
+    while at < seen.len() {
+        let mut shown = scene.clone();
+        shown.reveal(seen[at]);
+        for way in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+            if let Some(next) = step(&shown, Some(seen[at]), way).filter(|next| !seen.contains(next)) {
+                seen.push(next);
+            }
+        }
+        at += 1;
+    }
+    for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
+        if !seen.contains(&node.id) {
+            faults.push(format!("no arrow leads to {}", named(node.id)));
+        }
+        let mut shown = scene.clone();
+        shown.reveal(node.id);
+        let (place, _) = shown.on_screen(node);
+        // A bar may be easier to hit than it looks: what is hit reaches a little past what is seen.
+        let (side, end) = (TV_EDGES.left - 14.0, TV_EDGES.top - 14.0);
+        let whole = place.w >= scene.size.0 * 0.95;
+        if !whole && (place.x < side || place.right() > scene.size.0 - side || place.y < end || place.bottom() > scene.size.1 - end) {
+            faults.push(format!("in the edge that may be cut off: {}", named(node.id)));
+        }
+    }
+    faults
+}
+
 #[test]
 fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
     let folder = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from);
     let (chosen, sizes, some) = (listed("WITTY_THEMES"), listed("WITTY_SIZES"), listed("WITTY_SCREENS"));
     let mut text = Text::default();
-    let pictures = pictures();
+    let mut pictures = pictures();
     for id in themes::built_in_ids().filter(|id| wanted(chosen.as_ref(), id)) {
         let names = witty_screens::scene::Theme::named(id).expect("a built-in theme");
         let theme = witty_page::app_theme(&names);
         for (size, window, scale, tv) in SIZES.iter().filter(|size| wanted(sizes.as_ref(), size.0)) {
             let headset = size.starts_with("headset");
-            if headset && sizes.is_none() {
+            let vision = *size == "vision";
+            if sizes.is_none() && (headset || vision || size.ends_with("-small") || size.ends_with("-side")) {
                 continue;
             }
             crate::host::HEADSET.store(headset, std::sync::atomic::Ordering::Relaxed);
             let viewport = Viewport {
                 size: *window,
                 scale: *scale,
-                insets: Insets::default(),
+                insets: if *tv { TV_EDGES } else { kept(size) },
                 tv: *tv,
-                comfort: Comfort::default(),
+                comfort: Comfort { min_target: if vision { 60.0 } else if headset { 44.0 } else { 0.0 }, ..Comfort::default() },
             };
-            for (name, mut scene) in all(&viewport, &theme, &names, &mut text) {
+            screens::drawn_for(&viewport);
+            crate::keys_page::small(*tv);
+            let shown = if *tv { television(&viewport, &theme, &names, &mut text) } else { all(&viewport, &theme, &names, &mut text) };
+            for (name, mut scene) in shown {
                 assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
-                // As the app does last of all on a television.
                 if *tv {
-                    crate::app::readable(&mut scene, window.1);
+                    let faults = faults(&scene);
+                    assert!(faults.is_empty(), "{id} {name}: {}", faults.join("\n"));
                 }
                 let drawn = some.as_ref().is_none_or(|some| some.iter().any(|start| name.starts_with(start.as_str())));
+                if vision {
+                    crate::app::readable(&mut scene, &viewport, &mut text);
+                }
                 if let Some(folder) = folder.as_ref().filter(|_| drawn) {
+                    if name.starts_with("page-") || name == "bell" {
+                        illustrate(&scene, &mut pictures);
+                    }
                     write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
                 }
             }
@@ -1441,6 +1570,19 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
         if folder.is_none() {
             break;
         }
+    }
+}
+
+/// Gives each picture of a page something made up to show.
+fn illustrate(scene: &Scene, pictures: &mut Pictures) {
+    for node in &scene.nodes {
+        let Paint::Image { url, .. } = &node.paint else { continue };
+        if url == crate::artwork::MARK {
+            continue;
+        }
+        let (wide, high) = if node.rect.h > node.rect.w { (320, 480) } else { (640, 360) };
+        let turn = url.bytes().map(u32::from).sum::<u32>();
+        pictures.insert(url.clone(), Pictures::from_rgba(wide, high, &view_of(wide, high, turn)).expect("a made-up picture"));
     }
 }
 

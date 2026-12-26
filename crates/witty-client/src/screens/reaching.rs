@@ -393,7 +393,7 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             }
             form.y += size * 3.6;
             form.button(CANCEL, "Cancel", (theme.card, theme.text), true);
-            if let Some(words) = view.copy {
+            if let Some(words) = view.copy.filter(|_| !viewport.tv) {
                 form.button(COPY, words, (theme.card, theme.text), true);
             }
             form.scene.default_focus = Some(NodeId::of(CANCEL));
@@ -441,10 +441,11 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             let main = trouble.again.is_none() && !trouble.secure;
             list.push((CHANGE_SERVER, "Change server", main, true));
             list.push((CHECK, "Run a connection check", false, true));
-            if trouble.can_show_logs && !crate::host::in_headset() {
+            // A television opens no folder and has nowhere to paste.
+            if trouble.can_show_logs && !crate::host::in_headset() && !viewport.tv {
                 list.push((LOGS, "Open logs folder", false, true));
             }
-            if let Some(words) = view.copy {
+            if let Some(words) = view.copy.filter(|_| !viewport.tv) {
                 list.push((COPY, words, false, true));
             }
             buttons(&mut form, theme, &list);
@@ -735,9 +736,9 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         node.focus = Some(Focus { order: form.order, group: None });
         node.action = (!view.busy).then_some(Action::App(name));
         node.access = Some(Access::new(Role::Button, label.as_str()));
-        let words = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
-        let style =
-            TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
+        let points = if label.len() == 1 { size * 1.2 } else { size * 0.9 };
+        let words = Rect::new(rect.x, rect.y + (key_h - points * 1.25) / 2.0, rect.w, points * 1.25);
+        let style = TextStyle::new(points, theme.text).bold().centered();
         form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
     }
     form.y = last + key_h + size;
@@ -749,7 +750,7 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     if crate::connect::camera::worth_offering(viewport.tv) {
         list.push((SCAN, "Scan a QR code instead", false, !view.busy));
     }
-    if witty_shell::system::can_copy() {
+    if !viewport.tv && witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a code or link", false, !view.busy));
     }
     list.push((super::pairing::PASSWORD, "Use a password instead", false, true));
@@ -856,6 +857,7 @@ pub fn one_server(
     (several, old): (bool, &[(u64, usize)]),
 ) -> Scene {
     let mut form = form(viewport, theme, text, "One server", 28.0);
+    glow(&mut form.scene, theme);
     heading(&mut form, theme, name);
     if host != name {
         paragraph(&mut form, theme, "host", host);
@@ -881,6 +883,7 @@ pub fn one_server(
         form.button(key, words, (fill, if takes { theme.danger } else { ink }), works);
     }
     form.scene.default_focus = Some(NodeId::of(ONE_CONNECT));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 
@@ -1204,7 +1207,7 @@ pub fn scan(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     form.y += size * 1.2;
     problem(&mut form, theme, view.other);
     let mut list = vec![(ENTER_CODE, "Type the code instead", false, true)];
-    if witty_shell::system::can_copy() {
+    if !viewport.tv && witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a link", false, true));
     }
     list.push((CANCEL, "Cancel", false, true));

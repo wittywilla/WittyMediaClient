@@ -4,6 +4,7 @@
 //! What it shows is `glass.rs`, its aerial `aerial.rs`, what can be touched `touch.rs`, and where it stands `place.rs`.
 //! `stage.rs` gives it the hands and does what they came to; [`Tv::hand_over`] gives it to the painter.
 
+use std::f32::consts::{PI, TAU};
 use std::thread::JoinHandle;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -15,20 +16,24 @@ use crate::board::{Board, Kit};
 use crate::plate::{self, Ui};
 use crate::render::{Behind, Painter};
 use crate::rooms;
-use crate::sets::draw::{Light, Standing};
+use crate::sets::draw::{Dip, Light, Standing};
 use crate::sets::probe::Probe;
 use crate::sets::{self, Era, Set, level_at, parts};
 use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Pose, Shape, Which};
+use rest::{Heights, Top, Way};
+use touch::Near;
 
 mod aerial;
 mod glass;
 mod place;
+mod rest;
 mod touch;
 
 pub use aerial::Aerial;
 pub use glass::{Glass, Shown, Want, number};
 pub use place::Spot;
+pub use rest::Rest;
 pub use touch::{Deed, Knob, Target, Touch, Works};
 
 /// How large it can be made, of the size it was built in.
@@ -39,6 +44,11 @@ pub const USUAL_SIZE: f32 = 1.5;
 const USUAL_FUZZ: f32 = 0.24;
 /// How far a wrist turns for one click of a knob, in radians.
 const CLICK: f32 = 0.38;
+/// How high a fingertip has to be over a key before it can press it, and where it does, in metres.
+const ARMED: f32 = 0.010;
+const PRESSED: f32 = 0.002;
+/// How near to the remote a look with the hand has to pass for its name to show while it lies somewhere, in radians.
+const GLIMPSE: f32 = 0.30;
 /// How long the set is held before a tap becomes carrying it, in seconds, and how far a hand may stray meanwhile.
 const HELD: f32 = 0.30;
 const STRAY: f32 = 0.05;
@@ -115,11 +125,13 @@ pub struct Choice {
     pub era: Era,
     pub size: f32,
     pub reception: Reception,
-    /// The remote is in the hand that doesn't point.
+    /// The remote is in a hand: the one that doesn't point, unless it was taken with the other.
     pub remote: bool,
     /// Which set's remote it is. `None`: the one that belongs to the set.
     #[serde(with = "remote_words")]
     pub remote_style: Option<Era>,
+    /// Where it lies while no hand has it. `None`: on the set.
+    pub rest: Option<Rest>,
     /// How much colour there is.
     pub colour: f32,
     /// Where it was put in each room, and in the real one.
@@ -142,6 +154,7 @@ impl Default for Choice {
             reception: Reception::Static,
             remote: true,
             remote_style: None,
+            rest: None,
             colour: 1.0,
             spots: [None; 4],
         }
@@ -159,6 +172,7 @@ impl Choice {
         for spot in &mut self.spots {
             *spot = spot.filter(Spot::is_sound);
         }
+        self.rest = self.rest.filter(Rest::is_sound);
         self
     }
 
@@ -203,18 +217,61 @@ pub const fn years(era: Era) -> &'static str {
 pub struct Aim {
     pub target: Target,
     pub remote: bool,
-    /// How far along the ray.
+    /// How far along the ray. 0: the hand is at it.
     pub far: f32,
+}
+
+impl Aim {
+    /// The hand itself is at it, and no ray.
+    pub fn is_near(&self) -> bool {
+        self.far <= 0.0
+    }
+}
+
+/// How the set's knobs stand by what they work on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Real {
+    /// How loud it is, from 0 to 1.
+    pub loud: f32,
+    /// The channel that is on.
+    pub channel: Option<f32>,
 }
 
 /// What a hand has hold of.
 #[derive(Clone, Copy, Debug)]
 enum Grip {
-    Key { target: Target },
-    Turn { target: Target, roll: f32, clicks: i32, ever: bool },
-    Slide { target: Target, from: f32, clicks: i32 },
-    Rod { which: usize, was: Quat, from: Vec3, far: f32 },
-    Body { since: f32, ray: Pose, far: f32, off: Vec3, roll: f32, carries: bool, squeezed: bool },
+    Key {
+        target: Target,
+        remote: bool,
+    },
+    /// `start`: how the knob stood.
+    Turn {
+        target: Target,
+        roll: f32,
+        clicks: i32,
+        ever: bool,
+        start: f32,
+    },
+    Slide {
+        target: Target,
+        from: f32,
+        clicks: i32,
+    },
+    Rod {
+        which: usize,
+        was: Quat,
+        from: Vec3,
+        far: f32,
+    },
+    Body {
+        since: f32,
+        ray: Pose,
+        far: f32,
+        off: Vec3,
+        roll: f32,
+        carries: bool,
+        squeezed: bool,
+    },
 }
 
 /// What came of a hand on the set.
@@ -233,6 +290,7 @@ struct Loaded {
     /// Whose remote it is, and that set when it isn't this one.
     remote: (Era, Option<Set>),
     touch: Touch,
+    top: Top,
 }
 
 fn load(era: Era, remote: Era) -> Option<Box<Loaded>> {
@@ -243,7 +301,8 @@ fn load(era: Era, remote: Era) -> Option<Box<Loaded>> {
         let keys = Touch::of(remote, other);
         (touch.keys, touch.remote) = (keys.keys, keys.remote);
     }
-    Some(Box::new(Loaded { era, set, remote: (remote, other), touch }))
+    let top = Top::of(era, &set);
+    Some(Box::new(Loaded { era, set, remote: (remote, other), touch, top }))
 }
 
 /// The set, whether it is there or not.
@@ -271,6 +330,17 @@ pub struct Tv {
     /// A frame that stands in for a channel, for pictures drawn without a headset or a server.
     stand_in: Option<(u32, u32, Vec<u8>)>,
     grips: [Option<Grip>; 2],
+    /// A fingertip is far enough over a key to press it, and one that did holds it down.
+    armed: [bool; 2],
+    poked: [bool; 2],
+    /// The set's own shape, and the room's, to put the remote down on.
+    top: Option<Top>,
+    heights: Option<Heights>,
+    measuring: Option<JoinHandle<Heights>>,
+    /// The remote on its way, where it was drawn last as the room sees it, and what that went by.
+    way: Option<Way>,
+    lay: Option<(Pose, (bool, usize, Option<Rest>))>,
+    landed: bool,
     /// Where the knobs of picture and sound stand, from -1 to 1 (`Knob`).
     knobs: [f32; Knob::COUNT],
     /// Calm was asked for: a picture off its hold stands still.
@@ -311,6 +381,14 @@ impl Default for Tv {
             surrounded: false,
             stand_in: None,
             grips: [None; 2],
+            armed: [false; 2],
+            poked: [false; 2],
+            top: None,
+            heights: None,
+            measuring: None,
+            way: None,
+            lay: None,
+            landed: false,
             knobs: [0.0; Knob::COUNT],
             calm: false,
             flicked: [false; 2],
@@ -338,8 +416,12 @@ pub struct Room {
     pub origin: Pose,
     /// How high the real room's floor is from there.
     pub floor: f32,
-    /// The hand that holds the remote.
-    pub hand: Option<Pose>,
+    /// Where a remote in each hand is.
+    pub hands: [Option<Pose>; 2],
+    /// Where each hand touches: a first finger's tip, or a controller's front.
+    pub tips: [Option<Vec3>; 2],
+    /// Which hand has the remote, when one does.
+    pub holder: usize,
 }
 
 impl Room {
@@ -380,9 +462,47 @@ fn round(by: f32) -> f32 {
 }
 
 /// Where the remote lies in a hand: its keys up, and its end to where the hand points.
-fn in_hand(hand: &Pose) -> Pose {
-    let lies = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2 + 0.35);
-    hand.then(&Pose::new(Vec3::new(0.0, 0.025, -0.055), lies))
+pub fn in_hand(hand: &Pose) -> Pose {
+    hand.then(&Pose::new(Vec3::new(0.0, 0.025, -0.055), held_so()))
+}
+
+/// How it lies in a hand that points ahead.
+pub fn held_so() -> Quat {
+    Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2 + 0.35)
+}
+
+/// How a knob or slider of a set stands by what it works on: an angle, or how far along its way. `None`: it stays as it was
+/// left. The dials are printed on the sets (`sets/fifties.rs`, `sets/seventies.rs`): channel 2 is at the top.
+fn stands_at(era: Era, name: &str, knobs: &[f32; Knob::COUNT], colour: f32, real: &Real) -> Option<f32> {
+    let knob = |knob: Knob| knobs[knob as usize];
+    let along = |made: f32, part: f32| (-0.036 + 0.072 * part.clamp(0.0, 1.0) - made) / 0.05;
+    let vhf = real.channel.filter(|channel| *channel < 14.0).map(|channel| (channel.floor() - 2.0).max(0.0));
+    let turned = match (era, name) {
+        (Era::Fifties, "channel knob") => TAU * vhf? / 12.0,
+        (Era::Fifties, "volume knob") => (real.loud - 0.5) * 1.45 * PI,
+        (Era::Fifties, "fine tuning") => knob(Knob::FineTuning) * 2.0,
+        (Era::Fifties, "tone ring") => knob(Knob::Tone) * 2.0,
+        // Its last place is for the other dial, which has the channels from 14 on.
+        (Era::Seventies, "channel knob") => TAU * real.channel.map(|_| vhf.unwrap_or(12.0))? / 13.0,
+        (Era::Seventies, "UHF knob") => {
+            TAU * ((real.channel.filter(|channel| *channel >= 14.0)? - 14.0) * 6.0 / 11.0).min(35.0) / 36.0
+        }
+        (Era::Seventies, "volume slider") => return Some(along(-0.018, real.loud)),
+        (Era::Seventies, "color slider") => return Some(along(0.006, colour)),
+        (Era::Seventies, "tint slider") => return Some(along(0.014, (knob(Knob::Tint) + 1.0) / 2.0)),
+        _ => return None,
+    };
+    // To the right is more.
+    Some(-turned)
+}
+
+/// How many steps a slider has from one end to the other, which are 72 mm apart.
+fn steps_of(deed: Deed) -> f32 {
+    match deed {
+        Deed::Volume(_) => 20.0,
+        Deed::Knob(..) => 8.0,
+        _ => 10.0,
+    }
 }
 
 impl Tv {
@@ -457,6 +577,7 @@ impl Tv {
     /// The person or the room moved, so nothing is held any more.
     pub fn let_go(&mut self, hand: usize) {
         self.grips[hand] = None;
+        (self.armed[hand], self.poked[hand]) = (false, false);
     }
 
     pub fn holds(&self, hand: usize) -> bool {
@@ -479,21 +600,209 @@ impl Tv {
         Pose::new(ray.at / choice.scale(), ray.turn)
     }
 
-    /// What a hand points at, if that is nearer than `before`.
-    pub fn aim(&self, ray: &Pose, choice: &Choice, room: &Room, before: Option<f32>) -> Option<Aim> {
+    /// How the aerial's rods lean now, as their tips.
+    fn tips(&self, touch: &Touch) -> Option<[Vec3; 2]> {
+        let rods = touch.rods?;
+        Some([0, 1].map(|which| rods[which].0 + self.aerial.rod(which) * (rods[which].1 - rods[which].0)))
+    }
+
+    /// Half the remote's size on its back, and how thick it is under its middle.
+    fn remote_size(touch: &Touch) -> (Vec2, f32) {
+        let (least, most) = touch.remote;
+        (Vec2::new(most.x - least.x, most.y - least.y) / 2.0, -least.z)
+    }
+
+    /// Where the remote belongs now, as the person sits: in a hand, or where it lies. `None` while the hand that has it isn't
+    /// seen.
+    fn remote_home(&self, choice: &Choice, room: &Room) -> Option<Pose> {
+        let (era, touch) = self.here.as_ref()?;
+        if choice.remote {
+            return room.hands[room.holder];
+        }
+        let index = place::index(room.behind)?;
+        let (_, thick) = Self::remote_size(touch);
+        // One that lies on another set, or in another room, comes to lie on this set.
+        let rest = choice.rest.filter(|rest| rest.room == index && rest.on.is_none_or(|on| on == *era));
+        let rest = rest.or_else(|| self.on_set(*era, touch, (choice, room), index));
+        let rest = rest?;
+        let up = Vec3::Y * (thick + 0.001);
+        Some(match rest.on {
+            Some(_) => self
+                .pose(choice, room)
+                .then(&Pose::new(Vec3::from(rest.at) * choice.scale() + up, rest::flat(rest.turn))),
+            None => room.origin.then(&Pose::new(Vec3::from(rest.at) + up, rest::flat(rest.turn))),
+        })
+    }
+
+    /// Where it lies until somebody puts it somewhere: on the set's top, near its front and to the right, or on the floor
+    /// before a set that has no top.
+    fn on_set(&self, era: Era, touch: &Touch, (choice, room): (&Choice, &Room), index: usize) -> Option<Rest> {
+        let turn = rest::LIES;
+        if let Some(shelf) = self.top.as_ref().and_then(|top| top.shelf) {
+            return Some(Rest { on: Some(era), room: index, at: shelf.to_array(), turn });
+        }
+        let before = self.pose(choice, room).then(&Pose::new(Vec3::new(0.30, 0.05, 0.35), rest::flat(turn)));
+        let within = room.origin.inverse().then(&before);
+        let (half, _) = Self::remote_size(touch);
+        Some(self.on_room(&within, half, index, room))
+    }
+
+    /// On what the room has under a place that it sees so.
+    fn on_room(&self, within: &Pose, half: Vec2, index: usize, room: &Room) -> Rest {
+        let turn = rest::turn_of(within.turn);
+        let drawn = self.heights.as_ref().filter(|heights| room.behind == Behind::Room(heights.kind));
+        let high = drawn.and_then(|heights| heights.under(within.at, turn, half)).filter(|y| *y < within.at.y + 0.10);
+        let floor = if room.behind == Behind::Real { room.floor } else { 0.0 };
+        Rest { on: None, room: index, at: within.at.with_y(high.unwrap_or(floor)).to_array(), turn }
+    }
+
+    /// Where the remote is now, as the person sits.
+    pub fn remote_pose(&self, choice: &Choice, room: &Room) -> Option<Pose> {
+        let home = self.remote_home(choice, room)?;
+        Some(self.way.as_ref().map_or(home, |way| {
+            let back = room.origin.inverse();
+            room.origin.then(&way.at(&back.then(&home)))
+        }))
+    }
+
+    /// The remote's far end, that points at the set.
+    pub fn remote_end(&self, choice: &Choice, room: &Room) -> Option<Vec3> {
         let (_, touch) = self.here.as_ref()?;
-        let held = room.hand.filter(|_| choice.remote).and_then(|hand| {
-            let (target, far) = touch.on_remote(&in_hand(&hand).inverse().then(ray))?;
+        Some(self.remote_pose(choice, room)?.point(Vec3::new(0.0, touch.remote.1.y, 0.0)))
+    }
+
+    /// Where the control or key is that does this, as the person sits.
+    pub fn find(&self, deed: Deed, remote: bool, choice: &Choice, room: &Room) -> Option<Vec3> {
+        let (_, touch) = self.here.as_ref()?;
+        let one = if remote { &touch.keys } else { &touch.targets }.iter().find(|one| one.deed == deed)?;
+        if remote {
+            return Some(self.remote_pose(choice, room)?.point(one.at));
+        }
+        let at = touch.now(one, &self.turned);
+        Some(self.pose(choice, room).point(at.at * choice.scale()))
+    }
+
+    /// What is under the remote where a hand lets go of it.
+    pub fn put_down(&self, choice: &Choice, room: &Room) -> Option<Rest> {
+        let (era, touch) = self.here.as_ref()?;
+        let index = place::index(room.behind)?;
+        let held = self.remote_pose(choice, room)?;
+        let (half, _) = Self::remote_size(touch);
+        let set = self.pose(choice, room);
+        let size = choice.scale();
+        // On the set, when that is under it, and else on what the room has there.
+        let within = set.inverse().then(&held);
+        let turn = rest::turn_of(within.turn);
+        let from = within.at / size + Vec3::Y * 0.04;
+        if let Some(high) = self.top.as_ref().and_then(|top| top.under(from, turn, half / size)).filter(|y| *y > 0.03) {
+            return Some(Rest { on: Some(*era), room: index, at: from.with_y(high).to_array(), turn });
+        }
+        let within = room.origin.inverse().then(&held);
+        Some(self.on_room(&within, half, index, room))
+    }
+
+    /// The remote has come to lie somewhere since this was last asked.
+    pub fn take_landed(&mut self) -> bool {
+        std::mem::take(&mut self.landed)
+    }
+
+    /// Lets the remote go its way: whenever it belongs somewhere else than it did, it moves there from where it was.
+    pub fn follow(&mut self, choice: &Choice, room: &Room, dt: f32) {
+        if !choice.stands || self.here.is_none() {
+            (self.way, self.lay) = (None, None);
+            return;
+        }
+        let by = (choice.remote, if choice.remote { room.holder } else { 0 }, choice.rest);
+        let Some(home) = self.remote_home(choice, room) else { return };
+        let back = room.origin.inverse();
+        if let Some((was, before)) = self.lay
+            && before != by
+        {
+            let home = back.then(&home);
+            self.way = Some(if choice.remote { Way::to_hand(was) } else { Way::down(was, &home) });
+        }
+        if let Some(way) = &mut self.way {
+            let (there, fell) = way.step(dt);
+            if there {
+                (self.way, self.landed) = (None, fell);
+            }
+        }
+        self.lay = self.remote_pose(choice, room).map(|pose| (back.then(&pose), by));
+    }
+
+    /// What a hand is at, with no ray between: a key of the remote, or a control of the set.
+    fn near(&self, at: usize, choice: &Choice, room: &Room) -> Option<(Near, bool)> {
+        let (_, touch) = self.here.as_ref()?;
+        let tip = room.tips[at]?;
+        if !(choice.remote && at == room.holder)
+            && let Some(pose) = self.remote_pose(choice, room)
+            && let Some(near) = touch.near_remote(pose.inverse().point(tip))
+        {
+            return Some((near, true));
+        }
+        let size = choice.scale();
+        let within = self.pose(choice, room).inverse().point(tip) / size;
+        touch.near_set(within, size, self.tips(touch), &self.turned).map(|near| (near, false))
+    }
+
+    /// What a hand is at or points at, if that is nearer than `before`.
+    pub fn aim(&self, at: usize, ray: &Pose, choice: &Choice, room: &Room, before: Option<f32>) -> Option<Aim> {
+        let (_, touch) = self.here.as_ref()?;
+        if let Some((near, remote)) = self.near(at, choice, room) {
+            return Some(Aim { target: near.target, remote, far: 0.0 });
+        }
+        let has = choice.remote && at == room.holder;
+        let remote = self.remote_pose(choice, room).filter(|_| !has).and_then(|pose| {
+            let ray = pose.inverse().then(ray);
+            let (target, far) = if choice.remote { touch.on_remote(&ray) } else { touch.on_lying(&ray, 0.0) }?;
             Some(Aim { target, remote: true, far })
         });
-        let aim = held.or_else(|| {
-            let tips = touch.rods.map(|rods| {
-                [0, 1].map(|which| rods[which].0 + self.aerial.rod(which) * (rods[which].1 - rods[which].0))
-            });
-            let (target, far) = touch.on_set(&self.inside(ray, choice, room), tips)?;
+        let aim = remote.or_else(|| {
+            let within = self.inside(ray, choice, room);
+            let tip = room.tips[at].map(|tip| self.pose(choice, room).inverse().point(tip) / choice.scale());
+            if let Some(tip) = tip.filter(|tip| touch.at_body(*tip, choice.scale())) {
+                let words = "Hold to move, tap to thump";
+                let target = Target { part: 0, at: tip, reach: 0.0, deed: Deed::Body, works: Works::Press, words };
+                return Some(Aim { target, remote: false, far: 0.0 });
+            }
+            let (target, far) = touch.on_set(&within, self.tips(touch), &self.turned)?;
             Some(Aim { target, remote: false, far: far * choice.scale() })
         })?;
         before.is_none_or(|before| aim.far < before).then_some(aim)
+    }
+
+    /// Where the remote lies, when a hand points about there and at nothing else: so that it is found again.
+    fn glimpsed(&self, rays: &[Option<Pose>; 2], choice: &Choice, room: &Room) -> Option<Vec3> {
+        let (_, touch) = self.here.as_ref().filter(|_| !choice.remote)?;
+        let pose = self.remote_pose(choice, room)?;
+        let about = |ray: &Pose| touch.on_lying(&pose.inverse().then(ray), GLIMPSE).is_some();
+        rays.iter().flatten().any(about).then_some(pose.at)
+    }
+
+    /// A fingertip on a key presses it, with no pinch and no trigger. Returns what it came to as it goes down.
+    pub fn poke(&mut self, at: usize, choice: &Choice, room: &Room) -> Option<Aim> {
+        let near = self.near(at, choice, room).filter(|(near, _)| {
+            near.target.works == Works::Press && !matches!(near.target.deed, Deed::Rod(_) | Deed::Body | Deed::Remote)
+        });
+        let Some((near, remote)) = near else {
+            // Gone right through it is still on it, until it is back out.
+            self.armed[at] = false;
+            return None;
+        };
+        if near.over > ARMED {
+            self.armed[at] = true;
+        }
+        let down = self.armed[at] && near.over < PRESSED && self.grips[at].is_none();
+        if !down {
+            return None;
+        }
+        (self.armed[at], self.poked[at]) = (false, true);
+        Some(Aim { target: near.target, remote, far: 0.0 })
+    }
+
+    /// The fingertip that pressed a key has left it.
+    pub fn is_unpoked(&self, at: usize, choice: &Choice, room: &Room) -> bool {
+        self.poked[at] && self.near(at, choice, room).is_none_or(|(near, _)| near.over > ARMED)
     }
 
     /// A hand closed on what it aims at. `squeezed`: with its grip, which carries the set at once.
@@ -507,11 +816,20 @@ impl Tv {
     ) -> Came {
         let target = aim.target;
         let mut came = Came { buzz: 0.45, ..Came::default() };
+        self.armed[hand] = false;
+        // As a whole, out of the other hand or from where it lies.
+        if aim.remote && (squeezed || target.deed == Deed::Remote) {
+            came.deed = Some(Deed::Remote);
+            return came;
+        }
         let within = self.inside(ray, choice, room);
+        let tip = room.tips[hand].map(|tip| self.pose(choice, room).inverse().point(tip) / choice.scale());
+        // Where on the set the hand has it: at its fingertip, or as far along its ray.
+        let point = match tip.filter(|_| aim.is_near()) {
+            Some(tip) => tip,
+            None => within.at + within.ahead() * (aim.far / choice.scale()),
+        };
         let grip = if squeezed || target.deed == Deed::Body {
-            if squeezed && aim.remote {
-                return Came::default();
-            }
             let along = ray.at + ray.ahead() * aim.far;
             let off = self.pose(choice, room).at - along;
             Grip::Body { since: 0.0, ray: *ray, far: aim.far, off, roll: roll(ray), carries: squeezed, squeezed }
@@ -520,19 +838,20 @@ impl Tv {
                 (Deed::Rod(which), _) => {
                     let Some(rods) = self.here.as_ref().and_then(|(_, touch)| touch.rods) else { return came };
                     let far = aim.far / choice.scale();
-                    let from = within.at + within.ahead() * far - rods[which].0;
+                    let from = point - rods[which].0;
                     Grip::Rod { which, was: self.aerial.rod(which), from, far }
                 }
-                (_, Works::Turn) => Grip::Turn { target, roll: roll(ray), clicks: 0, ever: false },
-                (_, Works::Slide) => {
-                    Grip::Slide { target, from: (within.at + within.ahead() * (aim.far / choice.scale())).x, clicks: 0 }
+                (_, Works::Turn) => {
+                    let start = self.turned.get(target.part).copied().unwrap_or(0.0);
+                    Grip::Turn { target, roll: roll(ray), clicks: 0, ever: false, start }
                 }
+                (_, Works::Slide) => Grip::Slide { target, from: point.x, clicks: 0 },
                 (deed, Works::Press) => {
                     came.deed = Some(deed);
                     if deed == Deed::Flap {
                         self.flap = !self.flap;
                     }
-                    Grip::Key { target }
+                    Grip::Key { target, remote: aim.remote }
                 }
             }
         };
@@ -553,20 +872,21 @@ impl Tv {
         let mut came = Came::default();
         let within = self.inside(ray, choice, room);
         let origin = room.origin.inverse();
+        let tip = room.tips[hand].map(|tip| self.pose(choice, room).inverse().point(tip) / choice.scale());
         let Some(grip) = &mut self.grips[hand] else { return came };
         match grip {
             Grip::Key { .. } => {}
-            Grip::Turn { target, roll: from, clicks, ever } => {
+            Grip::Turn { target, roll: from, clicks, ever, start } => {
                 let turned = round(*from - roll(ray));
                 let now = (turned / CLICK).round() as i32;
-                // Part 0 is the case itself, with knobs too small to be seen turning.
-                if let Some(part) = self.turned.get_mut(target.part).filter(|_| target.part > 0) {
-                    *part = -turned;
-                }
                 if let Some(by) = flick(&mut self.flicked[hand], stick.x) {
-                    *ever = true;
+                    (*ever, *start) = (true, *start - by as f32 * CLICK);
                     came.buzz = 0.5;
                     came.deed = Some(worked(target.deed, by));
+                }
+                // Part 0 is the case itself, with knobs too small to be seen turning.
+                if let Some(part) = self.turned.get_mut(target.part).filter(|_| target.part > 0) {
+                    *part = *start - turned;
                 }
                 if now != *clicks {
                     let by = (now - *clicks).signum();
@@ -586,12 +906,11 @@ impl Tv {
                     }
                 }
                 let along = within.at + within.ahead() * ((target.at.z - within.at.z) / within.ahead().z.min(-0.05));
-                let by = along.x - *from;
-                let travel = self.here.as_ref().map_or(0.05, |(era, _)| parts(*era)[target.part].slides.max(0.01));
-                if let Some(part) = self.turned.get_mut(target.part) {
-                    *part = (by / travel).clamp(-0.7, 0.7);
-                }
-                let now = (by / travel * 10.0).round() as i32;
+                // A hand that is at it takes it along itself.
+                let at_it = tip.filter(|tip| (tip.z - target.at.z).abs() < 0.08);
+                let by = at_it.map_or(along.x, |tip| tip.x) - *from;
+                // The slider itself goes where what it works on says (`stands_at`).
+                let now = (by / 0.072 * steps_of(target.deed)).round() as i32;
                 if now != *clicks {
                     let step = (now - *clicks).signum();
                     *clicks += step;
@@ -606,7 +925,10 @@ impl Tv {
             }
             Grip::Rod { which, was, from, far } => {
                 let Some(rods) = self.here.as_ref().and_then(|(_, touch)| touch.rods) else { return came };
-                let to = within.at + within.ahead() * *far - rods[*which].0;
+                let to = match tip.filter(|_| *far <= 0.0) {
+                    Some(tip) => tip,
+                    None => within.at + within.ahead() * *far,
+                } - rods[*which].0;
                 let before = self.aerial.loss();
                 self.aerial.lean(*which, *was, *from, to);
                 // It rustles in the hand as the picture goes.
@@ -622,7 +944,7 @@ impl Tv {
                 if !*carries {
                     return came;
                 }
-                if stick.y.abs() > 0.2 {
+                if stick.y.abs() > 0.2 && *far > 0.0 {
                     let by = (stick.y * 1.4 * dt).exp();
                     (*far, *off) = ((*far * by).clamp(0.4, 7.0), *off * by);
                 }
@@ -649,6 +971,7 @@ impl Tv {
     /// Let go. A tap on the box is a thump, and a knob that wasn't turned was pressed.
     pub fn release(&mut self, hand: usize) -> Came {
         let mut came = Came::default();
+        self.poked[hand] = false;
         match self.grips[hand].take() {
             Some(Grip::Turn { target, ever: false, .. }) => came.deed = Some(target.deed),
             Some(Grip::Body { carries: false, .. }) => {
@@ -673,10 +996,11 @@ impl Tv {
     }
 
     /// Lets time go by. `picture`: a channel has a picture to show.
-    pub fn step(&mut self, choice: &Choice, picture: bool, calm: bool, dt: f32) {
+    pub fn step(&mut self, choice: &Choice, real: &Real, picture: bool, calm: bool, dt: f32) {
         self.time = (self.time + dt).rem_euclid(3600.0);
         self.shaken = (self.shaken - dt).max(0.0);
         self.aerial.step(dt);
+        self.settle(choice, real, dt);
         if let Some((_, since)) = &mut self.said {
             *since += dt;
         }
@@ -733,6 +1057,23 @@ impl Tv {
         }
     }
 
+    /// Every knob that no hand turns goes to where what it works on says: the dial to the channel, a slider to how loud it is.
+    fn settle(&mut self, choice: &Choice, real: &Real, dt: f32) {
+        let Some((era, _)) = &self.here else { return };
+        let share = 1.0 - (-dt * 14.0).exp();
+        for (at, part) in parts(*era).iter().enumerate() {
+            let turning = |grip: &Grip| matches!(grip, Grip::Turn { target, .. } if target.part == at);
+            if self.grips.iter().flatten().any(turning) {
+                continue;
+            }
+            let Some(to) = stands_at(*era, part.name, &self.knobs, choice.colour, real) else { continue };
+            let Some(turned) = self.turned.get_mut(at) else { continue };
+            // The dials go round and round, by the shorter way.
+            let round_ = matches!(part.name, "channel knob" | "UHF knob");
+            *turned += if round_ { round(to - *turned) } else { to - *turned } * share;
+        }
+    }
+
     /// The encoder of [`Tv::draw`] and [`Tv::draw_tag`] was handed in.
     pub fn sent(&mut self) {
         self.tag.sent();
@@ -745,6 +1086,15 @@ impl Tv {
     fn look_around(&mut self, choice: &Choice, behind: Behind, lamps: f32) {
         if self.probing.as_ref().is_some_and(JoinHandle::is_finished) {
             self.probe = self.probing.take().and_then(|done| done.join().ok());
+        }
+        if self.measuring.as_ref().is_some_and(JoinHandle::is_finished) {
+            self.heights = self.measuring.take().and_then(|done| done.join().ok());
+        }
+        if let Behind::Room(kind) = behind
+            && self.measuring.is_none()
+            && self.heights.as_ref().is_none_or(|heights| heights.kind != kind)
+        {
+            self.measuring = Some(std::thread::spawn(move || Heights::of(kind)));
         }
         let spot = choice.spot(behind);
         let at = Vec3::new(spot.x, place::floor(behind, &spot), spot.z);
@@ -877,25 +1227,35 @@ impl Tv {
         &mut self,
         kit: &mut Kit<'_>,
         text: &mut Text,
-        aim: Option<(&Aim, Vec3)>,
+        (aim, rays): (Option<&Aim>, &[Option<Pose>; 2]),
         choice: &Choice,
         room: &Room,
         large: f32,
     ) -> Result<(), String> {
         self.large = large.clamp(1.0, 1.5);
-        let found =
-            aim.map(|(aim, _)| aim).filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
-        let Some(aim) = found else {
+        let found = aim.filter(|aim| !matches!(aim.target.deed, Deed::Body | Deed::Ok) || aim.remote);
+        let named = match found {
+            Some(aim) if aim.remote => {
+                let Some(pose) = self.remote_pose(choice, room) else { return Ok(()) };
+                let whole = aim.target.deed == Deed::Remote;
+                let at = if whole {
+                    pose.at + Vec3::Y * 0.07
+                } else {
+                    pose.point(aim.target.at + Vec3::new(0.0, 0.030, 0.035))
+                };
+                Some((aim.target.words, at))
+            }
+            Some(aim) => {
+                let over = aim.target.at + Vec3::Y * (aim.target.reach + 0.05);
+                Some((aim.target.words, self.pose(choice, room).point(over * choice.scale())))
+            }
+            None if aim.is_some() => None,
+            None => self.glimpsed(rays, choice, room).map(|at| ("Remote", at + Vec3::Y * 0.07)),
+        };
+        let Some((words, at)) = named else {
             self.tagged = None;
             return Ok(());
         };
-        let at = if aim.remote {
-            let Some(hand) = room.hand else { return Ok(()) };
-            in_hand(&hand).point(aim.target.at + Vec3::new(0.0, 0.030, 0.035))
-        } else {
-            self.pose(choice, room).point((aim.target.at + Vec3::Y * (aim.target.reach + 0.05)) * choice.scale())
-        };
-        let words = aim.target.words;
         if self.tagged.is_none_or(|(before, _)| before != words) {
             self.tag.show(plate::label(words, text));
         }
@@ -920,9 +1280,9 @@ impl Tv {
             };
         }
         for grip in self.grips.iter().flatten() {
-            if let Grip::Key { target, .. } = grip {
+            if let Grip::Key { target, remote: false } = grip {
                 let what = &all[target.part];
-                if what.slides > 0.0 {
+                if what.slides > 0.0 && touch.share(target, false).is_none() {
                     out[target.part] = Mat4::from_translation(what.along * what.slides);
                 }
             }
@@ -937,6 +1297,31 @@ impl Tv {
                 {
                     out[part] = about(rods[which].0, self.aerial.rod(which));
                 }
+            }
+        }
+        out
+    }
+
+    /// A key that is held down and is one of several in its part: only it goes down, and not the others.
+    fn dip(&self, era: Era, touch: &Touch, of_remote: bool) -> Option<Dip> {
+        self.grips.iter().flatten().find_map(|grip| {
+            let Grip::Key { target, remote } = grip else { return None };
+            let half = touch.share(target, *remote).filter(|_| *remote == of_remote)?;
+            let by = parts(era)[target.part].slides;
+            Some(Dip { part: target.part, at: target.at.truncate(), half, by })
+        })
+    }
+
+    /// How each part of the remote is moved now: only its own keys move.
+    fn remote_moves(&self, touch: &Touch) -> Vec<Mat4> {
+        let all = parts(self.held_remote);
+        let mut out = vec![Mat4::IDENTITY; all.len()];
+        for grip in self.grips.iter().flatten() {
+            if let Grip::Key { target, remote: true } = grip
+                && touch.share(target, true).is_none()
+            {
+                let what = &all[target.part];
+                out[target.part] = Mat4::from_translation(what.along * what.slides);
             }
         }
         out
@@ -963,6 +1348,7 @@ impl Tv {
             (self.given, self.held_remote) = (Some((set, remote)), fresh.remote.0);
             self.wide = fresh.set.vertices.iter().map(|vertex| vertex.at[0].abs()).fold(0.0, f32::max);
             self.here = Some((fresh.era, fresh.touch));
+            self.top = Some(fresh.top);
         }
         if let Some(probe) = self.probe.take() {
             painter.sets(device, queue).surround(device, queue, &probe);
@@ -990,7 +1376,9 @@ impl Tv {
         let back = room.origin.inverse();
         let shown = self.glass.shown();
         // A thump: a small shake that dies away at once.
-        let shake = if self.still { 0.0 } else { 0.012 } * (self.shaken / SHAKES).powi(2) * ((SHAKES - self.shaken) * 55.0).sin();
+        let shake = if self.still { 0.0 } else { 0.012 }
+            * (self.shaken / SHAKES).powi(2)
+            * ((SHAKES - self.shaken) * 55.0).sin();
         let place = spot.matrix(floor, choice.scale()) * Mat4::from_rotation_z(shake);
         let moved = self.moves(*era, touch);
         let grey = if era.tube_is_grey() { 1.0 } else { 1.0 - choice.colour };
@@ -1013,17 +1401,17 @@ impl Tv {
             levels: Vec2::new(self.knob(Knob::Brightness) * 0.6, self.knob(Knob::Contrast) * 0.5),
             channel: self.glass.number(),
             shade: 1.0,
+            dip: self.dip(*era, touch, false),
         };
         let mut standing = vec![screen];
-        if let Some(hand) = room.hand.filter(|_| choice.remote) {
-            let place = back.then(&in_hand(&hand)).matrix();
-            // Another set's remote has parts of its own, which stay as they were made.
-            let moved = if remote == set { standing[0].moved.clone() } else { Vec::new() };
+        if let Some(pose) = self.remote_pose(choice, room) {
+            let place = back.then(&pose).matrix();
             standing.push(Standing {
                 set: remote,
                 remote: true,
                 place,
-                moved,
+                moved: self.remote_moves(touch),
+                dip: self.dip(self.held_remote, touch, true),
                 shine: Vec3::ZERO,
                 picture: None,
                 on: 0.0,
@@ -1035,7 +1423,10 @@ impl Tv {
         }
         let light = Light { time: self.time, ..place::light(room.behind, at, choice.scale(), lamps) };
         painter.stand(Some((light, standing)));
-        let tag = self.tagged.zip(self.tag.sheet()).map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size, self.large));
+        let tag = self
+            .tagged
+            .zip(self.tag.sheet())
+            .map(|((_, at), sheet)| (at, sheet.view().clone(), sheet.size, self.large));
         painter.tag(tag);
     }
 }
@@ -1125,11 +1516,25 @@ pub fn thump() -> Vec<f32> {
         .collect()
 }
 
+/// The remote put down on something: a small dry knock.
+pub fn knock() -> Vec<f32> {
+    let rate = sets::sound::RATE as f32;
+    (0..(rate * 0.09) as usize)
+        .map(|k| {
+            let t = k as f32 / rate;
+            let case = (std::f32::consts::TAU * 340.0 * t).sin() * (-t * 90.0).exp();
+            let click = (std::f32::consts::TAU * 1250.0 * t).sin() * (-t * 260.0).exp() * 0.4;
+            (case + click) * (t * 1500.0).min(1.0) * 0.12
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const DT: f32 = 1.0 / 72.0;
+    const REAL: Real = Real { loud: 0.5, channel: Some(7.0) };
 
     /// A set that is there, without a card to draw it.
     fn standing(era: Era) -> (Tv, Choice, Room) {
@@ -1139,7 +1544,18 @@ mod tests {
             Tv { here: Some((era, touch)), held_remote: era, turned: vec![0.0; parts(era).len()], ..Tv::default() };
         // The tests reach for its knobs in its own measures.
         let choice = Choice { stands: true, era, size: 1.0, ..Choice::default() };
-        (tv, choice, Room { behind: Behind::Real, origin: Pose::IDENTITY, floor: 0.0, hand: None })
+        (
+            tv,
+            choice,
+            Room {
+                behind: Behind::Real,
+                origin: Pose::IDENTITY,
+                floor: 0.0,
+                hands: [None; 2],
+                tips: [None; 2],
+                holder: 0,
+            },
+        )
     }
 
     fn towards(from: Vec3, to: Vec3) -> Pose {
@@ -1152,7 +1568,7 @@ mod tests {
         let knob = tv.here.as_ref().unwrap().1.targets[0];
         let at = choice.spot(room.behind).pose(0.0).point(knob.at);
         let ray = towards(Vec3::new(0.0, 1.0, 0.0), at);
-        let aim = tv.aim(&ray, &choice, &room, None).expect("the knob");
+        let aim = tv.aim(1, &ray, &choice, &room, None).expect("the knob");
         assert_eq!(aim.target.deed, Deed::Channel(1));
         assert_eq!(tv.press(1, &ray, &aim, false, (&choice, &room)).deed, None);
         assert_eq!(tv.release(1).deed, Some(Deed::Channel(1)), "a press");
@@ -1169,7 +1585,7 @@ mod tests {
         let from = Vec3::new(1.5, 1.0, -1.0);
         let side = Vec3::new(tv.here.as_ref().unwrap().1.body.1.x, 0.75, -2.0);
         let ray = towards(from, side);
-        let aim = tv.aim(&ray, &choice, &room, None).expect("its side");
+        let aim = tv.aim(1, &ray, &choice, &room, None).expect("its side");
         assert_eq!(aim.target.deed, Deed::Body);
         tv.press(1, &ray, &aim, false, (&choice, &room));
         assert_eq!(tv.release(1).deed, Some(Deed::Body));
@@ -1189,14 +1605,14 @@ mod tests {
         let (mut tv, mut choice, room) = standing(Era::Seventies);
         choice.reception = Reception::Clean;
         tv.switch(true);
-        let run = |tv: &mut Tv, choice: &Choice| (0..500).for_each(|_| tv.step(choice, true, false, DT));
+        let run = |tv: &mut Tv, choice: &Choice| (0..500).for_each(|_| tv.step(choice, &REAL, true, false, DT));
         run(&mut tv, &choice);
         assert!(tv.shown().film > 0.99 && tv.shown().snow < 0.01);
         let rods = tv.here.as_ref().unwrap().1.rods.unwrap();
         let home = choice.spot(room.behind).pose(0.0);
         for (which, to) in [(0, Vec3::new(0.6, 1.0, 0.0)), (1, Vec3::new(-0.6, 1.0, 0.0))] {
             let ray = towards(Vec3::new(0.0, 1.2, 0.0), home.point(rods[which].0.lerp(rods[which].1, 0.9)));
-            let aim = tv.aim(&ray, &choice, &room, None).expect("a rod");
+            let aim = tv.aim(1, &ray, &choice, &room, None).expect("a rod");
             assert_eq!(aim.target.deed, Deed::Rod(which));
             tv.press(1, &ray, &aim, false, (&choice, &room));
             tv.held(1, &towards(ray.at, home.point(to)), Vec2::ZERO, false, (&mut choice, &room), DT);
@@ -1213,12 +1629,12 @@ mod tests {
     fn the_remote_is_worked_in_the_other_hand() {
         let (tv, choice, mut room) = standing(Era::Nineties);
         let hand = Pose::new(Vec3::new(-0.2, 0.9, -0.35), Quat::IDENTITY);
-        room.hand = Some(hand);
+        room.hands[0] = Some(in_hand(&hand));
         let key = tv.here.as_ref().unwrap().1.keys.iter().find(|key| key.deed == Deed::Mute).copied().unwrap();
         let ray = towards(Vec3::new(0.1, 1.2, -0.05), in_hand(&hand).point(key.at));
-        let aim = tv.aim(&ray, &choice, &room, None).expect("a key");
+        let aim = tv.aim(1, &ray, &choice, &room, None).expect("a key");
         assert!(aim.remote && aim.target.deed == Deed::Mute);
-        assert_eq!(tv.aim(&ray, &choice, &room, Some(0.05)), None, "what is before it comes first");
+        assert_eq!(tv.aim(1, &ray, &choice, &room, Some(0.05)), None, "what is before it comes first");
     }
 
     #[test]
@@ -1233,8 +1649,9 @@ mod tests {
 
     #[test]
     fn a_thump_is_short_and_soft() {
-        let sound = thump();
-        assert!(sound.iter().all(|x| x.abs() < sets::sound::LOUDEST));
-        assert!(sound.last().unwrap().abs() < 0.01 && sound[0] == 0.0);
+        for sound in [thump(), knock()] {
+            assert!(sound.iter().all(|x| x.abs() < sets::sound::LOUDEST));
+            assert!(sound.last().unwrap().abs() < 0.01 && sound[0] == 0.0);
+        }
     }
 }
