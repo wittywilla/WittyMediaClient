@@ -726,7 +726,8 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
             action: Action::App(key),
             fill: black(150),
             color: WHITE,
-            focus: Some(Focus { order: 1 + at, group: group() }),
+            // The one that stops stands last in the row, after those between.
+            focus: Some(Focus { order: 1 + at * 8, group: group() }),
         };
         round(scene, button, shape);
     }
