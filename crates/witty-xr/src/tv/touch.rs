@@ -143,6 +143,9 @@ fn fixed(era: Era, targets: &mut Vec<Target>) {
     }
 }
 
+/// The middle of the lip with the name and the light, under the picture of today's set (`sets/today.rs`).
+const LIP: Vec3 = Vec3::new(0.0, 0.623, 0.069);
+
 /// All of a set that a hand can find.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Touch {
@@ -237,7 +240,7 @@ impl Touch {
             }
             // It has no key that moves: one touches the lip with its name.
             Era::Today => {
-                let at = crate::sets::today::LIP;
+                let at = LIP;
                 targets.push(Target {
                     part: 0,
                     at,
