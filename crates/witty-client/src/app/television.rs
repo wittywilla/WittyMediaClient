@@ -77,6 +77,8 @@ pub fn only_shown(document: &mut Document, route: &str) {
 const LEGEND: Duration = Duration::from_secs(10);
 /// How much larger what has focus is on a television.
 const LIFT: f32 = 1.06;
+/// The same on the app's own screens, whose rows are wide: more would lay them over what stands beside them.
+pub(crate) const OWN_LIFT: f32 = 1.03;
 /// Whether this app has a menu of its own where Back has nowhere left to go. Apple TV goes to its own home there.
 const MENU: bool = !cfg!(target_os = "tvos");
 
@@ -739,7 +741,11 @@ impl Client {
             scene.far = true;
             television::at_a_distance(&mut scene, &self.theme);
             // Growing is movement, which some people ask to be spared.
-            scene.lift = if viewport.comfort.reduce_motion { 1.0 } else { LIFT };
+            scene.lift = match () {
+                () if viewport.comfort.reduce_motion => 1.0,
+                () if matches!(self.screen, Screen::Page) => LIFT,
+                () => OWN_LIFT,
+            };
         }
         let theme = screens::comfortable(&viewport.comfort, &self.theme);
         if self.television.lift > 0.0 && matches!(self.screen, Screen::Page) {

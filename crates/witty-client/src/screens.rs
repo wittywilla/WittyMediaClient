@@ -430,7 +430,8 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
             None,
             Paint::Text { text: said(field.label).into(), style: label },
         );
-        form.y += label_height + 4.0;
+        // Larger letters are read from further away, where the ring round the field stands further out.
+        form.y += label_height + (size - 16.0).max(4.0);
 
         let hidden = field.secrecy == Secrecy::Hidden;
         let shown = if hidden { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
