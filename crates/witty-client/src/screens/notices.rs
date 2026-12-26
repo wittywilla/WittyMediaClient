@@ -33,7 +33,7 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
     let widest = if viewport.tv { 17.0 } else { 22.0 };
     let width = (size * widest).min(free - margin * 2.0);
     let inner = width - size * 1.6;
-    let title = TextStyle::new(size, theme.text).bold().lines(2);
+    let title = TextStyle::new(size, theme.text).bold().lines(3);
     let body = TextStyle::new(size * 0.85, theme.text_secondary).lines(2);
     // The bell stands before the title, so that the card says what it is.
     let bell = size * 1.3;
@@ -41,7 +41,16 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
     let high = text.measure(card.title, &title, inner - beside).height;
     let low = if card.body.is_empty() { 0.0 } else { text.measure(card.body, &body, inner).height + size * 0.2 };
     let button = (size * 2.4).max(44.0);
-    let height = size * 1.6 + high + low + size * 0.6 + button;
+    // Side by side while each one's words fit, else one under the other, so none is cut.
+    let gap = size * 0.5;
+    let count = card.buttons.len().clamp(1, BUTTONS.len());
+    let each = (inner - gap * (count - 1) as f32) / count as f32;
+    let label = |ink| TextStyle::new(size * 0.9, ink).bold().centered().lines(1);
+    let plain = label(theme.text);
+    let stacked = count > 1
+        && card.buttons.iter().take(count).any(|words| text.measure(words, &plain, 10_000.0).width > each - size);
+    let rows = if stacked { count as f32 } else { 1.0 };
+    let height = size * 1.6 + high + low + size * 0.6 + button * rows + gap * (rows - 1.0);
     let x = if crate::words::mirrored() {
         viewport.insets.left + margin
     } else {
@@ -67,12 +76,13 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
         y += low;
     }
     y += size * 0.6;
-    let gap = size * 0.5;
-    let count = card.buttons.len().clamp(1, BUTTONS.len());
-    let each = (inner - gap * (count - 1) as f32) / count as f32;
     for (number, (key, words)) in BUTTONS.into_iter().zip(card.buttons.iter().copied()).enumerate() {
         let (fill, ink) = if number == 0 { (theme.accent, theme.on_accent) } else { (raised(theme), theme.text) };
-        let rect = Rect::new(left + (each + gap) * number as f32, y, each, button);
+        let rect = if stacked {
+            Rect::new(left, y + (button + gap) * number as f32, inner, button)
+        } else {
+            Rect::new(left + (each + gap) * number as f32, y, each, button)
+        };
         let paint = Paint::Box {
             fill: Fill::Solid(fill),
             radius: theme.button_radius(button, viewport.tv),
@@ -82,7 +92,7 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
         node.focus = Some(Focus { order: ORDER + number as u32, group: Some("notice".into()) });
         node.action = Some(Action::App(key));
         node.access = Some(Access::new(Role::Button, words));
-        let style = TextStyle::new(size * 0.9, ink).bold().centered().lines(1);
+        let style = label(ink);
         let line = Rect::new(rect.x, rect.y + (rect.h - size * 1.2) / 2.0, rect.w, size * 1.2);
         scene.push(&format!("{key}/label"), line, None, Paint::Text { text: words.into(), style });
     }

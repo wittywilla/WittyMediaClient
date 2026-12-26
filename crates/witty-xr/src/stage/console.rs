@@ -53,7 +53,12 @@ impl Stage {
         let spot = self.prefs.tv.spot(self.behind);
         let floor = self.telly_floor(&spot);
         let beside = self.telly.set.half_wide() * self.prefs.tv.scale() * ACROSS + BESIDE;
-        let place = Pose::new(Vec3::new(beside, 0.0, FORWARD), Quat::from_rotation_y(TURNED));
+        // The arcade cabinet is as high as the picture: it stands farther out and back, and looks in.
+        let (out, forward, turned) = match self.console.stand.model() {
+            Some(crate::consoles::Model::Cabinet) => (0.34, 0.42, -0.42),
+            _ => (0.0, FORWARD, TURNED),
+        };
+        let place = Pose::new(Vec3::new(beside + out, 0.0, forward), Quat::from_rotation_y(turned));
         spot.pose(floor).then(&place)
     }
 
@@ -407,6 +412,7 @@ fn standing(play: &Play, console: usize, games: Option<usize>, place: Mat4) -> V
         grey: 0.0,
         levels: Vec2::ZERO,
         channel: None,
+        dip: None,
         shade: 1.0,
     };
     let rack = games.map(|set| {

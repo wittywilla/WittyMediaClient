@@ -13,7 +13,7 @@ use witty_client_api::types::{
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Typefaces, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
-use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
+use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, TextMeasure, TextStyle, Theme};
 use witty_screens::scene::Theme as PageTheme;
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
@@ -642,28 +642,32 @@ impl Film {
     }
 }
 
-/// Read across a room, no words are smaller than 24 on a screen 1080 high.
-pub(crate) fn readable(scene: &mut Scene, height: f32) {
-    let least = 29.0 * height / 1296.0;
+/// Makes the words that are too small for where they are read as large as [`screens::least_letters`] says. Words that
+/// had room for all of them get the room they need now; those that go on over lines, or are cut, keep to their place.
+pub(crate) fn readable(scene: &mut Scene, viewport: &Viewport, text: &mut dyn TextMeasure) {
+    let least = screens::least_letters(viewport);
     for node in &mut scene.nodes {
-        if let Paint::Text { style, .. } = &mut node.paint
-            && style.size < least
-            // The names of keys stand in caps drawn to their size.
-            && style.family != witty_scene::Family::Mono
-        {
-            let more = least - style.size;
-            style.size = least;
-            node.rect.y -= more * 0.6;
-            node.rect.h += more * 1.3;
-            // Words that filled their place need that much more of it across as well.
-            let wider = node.rect.w * more / (least - more);
-            match style.align {
-                witty_scene::Align::Center => node.rect.x -= wider / 2.0,
-                witty_scene::Align::Right => node.rect.x -= wider,
-                _ => {}
-            }
-            node.rect.w += wider;
+        let Paint::Text { text: words, style } = &mut node.paint else { continue };
+        let larger = screens::large_enough(style, least);
+        let more = larger.size - style.size;
+        if more <= 0.0 {
+            continue;
         }
+        let mut across = |style: &TextStyle| text.measure(words, style, 10_000.0).width;
+        let needs = across(&larger);
+        // Room for a second line was left for words that were measured this large: they go on there.
+        let goes_on = style.max_lines > 1 && node.rect.h >= least * 2.2;
+        let cramped = needs > node.rect.w && !goes_on && across(style) <= node.rect.w + 1.0;
+        let wider = if cramped { needs - node.rect.w } else { 0.0 };
+        *style = larger;
+        node.rect.y -= more * 0.6;
+        node.rect.h += more * 1.3;
+        match style.align {
+            witty_scene::Align::Center => node.rect.x -= wider / 2.0,
+            witty_scene::Align::Right => node.rect.x -= wider,
+            _ => {}
+        }
+        node.rect.w += wider;
     }
 }
 
@@ -691,7 +695,7 @@ fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> 
 fn space(viewport: &Viewport, letters: u64) -> Space {
     Space {
         size: viewport.size,
-        insets: viewport.insets,
+        insets: screens::page_insets(viewport),
         text_scale: viewport.comfort.text_scale,
         min_target: if viewport.tv { 0.0 } else { viewport.comfort.min_target },
         right_to_left: crate::words::mirrored(),
@@ -856,6 +860,8 @@ pub struct Client {
     turning: Instant,
     /// Whether this is a television, as the shell last said.
     tv: bool,
+    /// A key moved about last, not a finger: what has focus is then brought into sight.
+    by_keys: bool,
     /// Where the sign-in is kept, if the system has a place.
     folder: Option<PathBuf>,
     /// The web views of modules' own views, and what the one on screen was opened as.
@@ -1145,6 +1151,7 @@ impl Client {
             viewport: None,
             turning: Instant::now(),
             tv: false,
+            by_keys: false,
             modules: crate::modview::Views::new(waker),
             module_open: None,
             gallery_under: None,
@@ -4105,6 +4112,7 @@ impl App for Client {
     }
 
     fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
+        self.by_keys = false;
         self.someone_there();
         self.live_touched();
         self.listening.pulled = None;
@@ -4112,6 +4120,9 @@ impl App for Client {
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
+        if matches!(self.screen, Screen::Disc) {
+            self.disc_stirred(ask);
+        }
         self.mouse_moved(ask);
     }
 
@@ -4160,9 +4171,7 @@ impl App for Client {
         self.draw_frame(&mut scene, &viewport);
         self.draw_bell(&mut scene, &viewport);
         self.draw_notice(&mut scene, &viewport, text);
-        if viewport.tv {
-            readable(&mut scene, viewport.size.1);
-        }
+        readable(&mut scene, &viewport, text);
         scene
     }
 
@@ -4316,6 +4325,10 @@ impl App for Client {
     }
 
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        // Under a finger a screen that has just opened stays at its top, though what a key would start at is lower.
+        if cfg!(any(target_os = "android", target_os = "ios")) && !self.tv && !self.by_keys && opens_at_top(scene, id) {
+            return;
+        }
         match self.page() {
             Some(page) => page.reveal(scene, id),
             None => scene.reveal(id),
@@ -4334,6 +4347,7 @@ impl App for Client {
         let viewport = &adjusted;
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
+        screens::drawn_for(viewport);
         self.browse();
         if std::mem::take(&mut self.letters_new) {
             match self.prefs.letters {
@@ -4406,6 +4420,7 @@ impl App for Client {
             if viewport.tv {
                 let route = self.trail.iter().find(|entry| entry.id == id).map_or("", |entry| entry.route.as_str());
                 television::only_shown(&mut document, route);
+                television::margins(&mut document, viewport);
             }
             // In a headset a ray needs room between two buttons: 16 mm, a good 11 points of its panel.
             if crate::host::in_headset()
@@ -5229,6 +5244,7 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        self.by_keys |= matches!(event, Event::Key { .. });
         let event = back_of(event);
         self.remote.stir();
         if !matches!(event, Event::Hidden | Event::Shown) {
@@ -6044,10 +6060,19 @@ fn ringed(scene: &mut Scene, id: NodeId, theme: &Theme) {
     let Some(node) = scene.node(id) else { return };
     let Paint::Box { radius, .. } = node.paint else { return };
     let (rect, scroller) = (node.rect, node.scroller);
-    let around = Rect::new(rect.x - 4.0, rect.y - 4.0, rect.w + 8.0, rect.h + 8.0);
+    // On a television it is the ring of the page's own stops: wider, further out and in the colour of the words.
+    let (out, line, ink) = if scene.far { (8.0, 4.0, theme.text) } else { (4.0, 3.0, theme.focus) };
+    let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
     let clear = Fill::Solid(witty_scene::Rgba([0; 4]));
-    let paint = Paint::Box { fill: clear, radius: radius + 4.0, border: Some((3.0, theme.focus)) };
+    let paint = Paint::Box { fill: clear, radius: radius + out, border: Some((line, ink)) };
     scene.push(&format!("ring/{}", id.0), around, scroller, paint).when = witty_scene::When::Focused(id);
+}
+
+/// Whether this is where an unscrolled screen starts focus: bringing it into sight would only hide the screen's top.
+fn opens_at_top(scene: &Scene, id: NodeId) -> bool {
+    let list = scene.node(id).and_then(|node| node.scroller).and_then(|at| scene.scrollers.get(at));
+    scene.default_focus == Some(id)
+        && list.is_some_and(|list| list.axis == witty_scene::Axis::Vertical && list.offset == 0.0)
 }
 
 /// Scrolls a page on, where what has focus would be under what covers the foot of the window.
@@ -6062,6 +6087,35 @@ fn uncover(scene: &mut Scene, id: NodeId, covered: f32) {
     if under > 0.0 {
         let most = (page.content - page.viewport.h).max(0.0);
         page.offset = (page.offset + under.min(at.y.max(0.0))).min(most);
+    }
+}
+
+#[cfg(test)]
+mod opened {
+    use witty_scene::{Axis, NodeId, Rect, Scene, Scroller};
+
+    #[test]
+    fn a_screen_just_opened_stays_at_its_top_and_a_scrolled_one_follows_focus() {
+        let mut scene = Scene::new("About", (360.0, 640.0), &witty_scene::Theme::default());
+        let list = Rect::new(0.0, 0.0, 360.0, 640.0);
+        scene.scrollers.push(Scroller {
+            id: NodeId::of("list"),
+            parent: None,
+            viewport: list,
+            axis: Axis::Vertical,
+            content: 1200.0,
+            offset: 0.0,
+            margin: 8.0,
+            reversed: false,
+            covers: witty_scene::EVERYTHING,
+        });
+        scene.push("credits", Rect::new(0.0, 900.0, 360.0, 40.0), Some(0), witty_scene::Paint::None);
+        let id = NodeId::of("credits");
+        assert!(!super::opens_at_top(&scene, id));
+        scene.default_focus = Some(id);
+        assert!(super::opens_at_top(&scene, id));
+        scene.scrollers[0].offset = 10.0;
+        assert!(!super::opens_at_top(&scene, id));
     }
 }
 

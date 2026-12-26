@@ -13,7 +13,7 @@ use crate::words::said;
 use super::{
     AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, Field, Form, LEGAL, MOST_SERVERS, OPEN_FILE, PAIR, Reach,
     SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching,
-    saved_names, signing_size,
+    safe, saved_names, signing_size,
 };
 
 /// The widest a column gets alone, in sizes of text: 640 points where the text is 16.
@@ -614,7 +614,9 @@ fn server_row(
     let beside = width >= size * 28.0;
     // One button at the row's end has what else can be done with it.
     let more_w = page.dots;
-    let card_w = width - if more.is_some() { more_w + gap } else { 0.0 };
+    // What has focus on a television grows, and its ring stands further out: neither lies over the button beside it.
+    let apart = if page.far { size } else { gap };
+    let card_w = width - if more.is_some() { more_w + apart } else { 0.0 };
     let side = size * if beside { 2.4 } else { 2.0 };
     let mark_x = x + size * 0.6;
     let at = mark_x + side + size * 0.7;
@@ -638,9 +640,12 @@ fn server_row(
     let line_words = state_line(card, |words| text.measure(words, &small, 10_000.0).width <= room);
     let line_style = TextStyle::new(small_print(size, 0.8), theme.text_secondary).lines(4);
     let line_h = text.measure(&line_words, &line_style, room).height;
-    let own_h = if card.own.is_some() { size * 1.1 } else { 0.0 };
-    let tags_h = if after_name || tags.is_empty() { 0.0 } else { size * 1.5 };
-    let mark_h = if card.reach == Reach::Unknown { 0.0 } else { size * 1.15 };
+    // Across a room the small lines are as large as the others, and take as much room.
+    let lined = |part: f32| size * if page.far { part.max(1.25) } else { part };
+    let pill_h = size * if page.far { 1.4 } else { 1.15 };
+    let own_h = if card.own.is_some() { lined(1.1) } else { 0.0 };
+    let tags_h = if after_name || tags.is_empty() { 0.0 } else { pill_h + size * 0.35 };
+    let mark_h = if card.reach == Reach::Unknown { 0.0 } else { lined(1.15) };
     let body = size * 1.35 + own_h + line_h + mark_h + tags_h;
     let high = (body + size).max(size * 3.6).max(if more.is_some() { more_w } else { 0.0 });
 
@@ -682,7 +687,7 @@ fn server_row(
     let place = Rect::new(at, under + line_h, room, mark_h);
     reaching::reach_mark(scene, text, theme, &format!("{key}/reach"), place, scroller, size, card.reach, false);
     let (mut tag_x, tag_y) =
-        if after_name { (at + name_w + gap, top + size * 0.1) } else { (at, under + line_h + mark_h + size * 0.25) };
+        if after_name { (at + name_w + gap, top + (size * 1.35 - pill_h) / 2.0) } else { (at, under + line_h + mark_h + size * 0.25) };
     for (number, (tag, wide)) in tags.into_iter().enumerate() {
         let (fill, ink) = match tag {
             Tag::InUse | Tag::LastUsed => (theme.accent, theme.on_accent),
@@ -695,10 +700,10 @@ fn server_row(
         if tag_x + wide > end + 1.0 {
             break;
         }
-        let pill = Rect::new(tag_x, tag_y, wide, size * 1.15);
+        let pill = Rect::new(tag_x, tag_y, wide, pill_h);
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: pill.h / 2.0, border: None };
         scene.push(&format!("{key}/tag/{number}"), pill, scroller, paint);
-        let inside = Rect::new(pill.x, pill.y + size * 0.1, pill.w, size * 0.95);
+        let inside = Rect::new(pill.x, pill.y + (pill.h - size * 0.95) / 2.0, pill.w, size * 0.95);
         let paint = Paint::Text { text: tag.words().to_owned(), style: tag_style(ink) };
         scene.push(&format!("{key}/tag/{number}/words"), inside, scroller, paint);
         tag_x += wide + gap;
@@ -712,7 +717,7 @@ fn server_row(
     }
 
     if let Some(key) = more {
-        let place = Rect::new(rect.right() + gap, y + (high - more_w) / 2.0, more_w, more_w);
+        let place = Rect::new(rect.right() + apart, y + (high - more_w) / 2.0, more_w, more_w);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((1.0, theme.border)) };
         let focus = page.focus();
         let node = scene.push(key, place, scroller, paint);
@@ -925,8 +930,8 @@ impl Page<'_> {
         let (words, ink) = match &read {
             Some(read) => (read.words(), if works { accent_text(theme) } else { theme.danger }),
             None if !typed.trim().is_empty() => ("Not recognized yet.".to_owned(), theme.text_secondary),
-            // A phone or tablet takes no file dropped on it, and a finger can't drag one there.
-            None if crate::picker::FILES && !tv && !finger && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) => {
+            // A phone, tablet or headset takes no file dropped on it, and a finger can't drag one there.
+            None if crate::picker::FILES && !tv && !finger && !crate::host::in_headset() && !cfg!(any(target_os = "android", target_os = "ios", target_os = "visionos")) => {
                 (DROPS.to_owned(), theme.text_secondary)
             }
             None => return bottom + size * 0.5,
@@ -947,7 +952,9 @@ impl Page<'_> {
         node.access = Some(access.typing(Keyboard::Url, Enter::default()));
         let (words, ink) = if typed.is_empty() { (TAKES, theme.text_secondary) } else { (typed, theme.text) };
         let inside = Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
-        let style = TextStyle::new(size, ink).lines(1);
+        // On a narrow phone the words for the empty field are set a little smaller rather than cut.
+        let small = if typed.is_empty() && inside.w < size * 13.5 { size * 0.82 } else { size };
+        let style = TextStyle::new(small, ink).lines(1);
         scene.push("add/typed", inside, self.scroller, Paint::Text { text: words.to_owned(), style });
     }
 }
@@ -961,7 +968,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let mut scene = Scene::new("Servers", viewport.size, theme);
     reaching::glow(&mut scene, theme);
     let insets = viewport.insets;
-    let top = insets.top + if list.back { size * 4.25 } else { 0.0 };
+    // A television's list is as tall as its screen: the way back stands on the first line of the page and scrolls with it.
+    let top = insets.top + if list.back && !viewport.tv { size * 4.25 } else { 0.0 };
     let room = if list.undo.is_some() { size * 4.2 } else { 0.0 };
     let area = Rect::new(
         insets.left,
@@ -1008,7 +1016,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     }
 
     let mut ways = vec![Press::new(reaching::ENTER_CODE, "Enter a code", Some("Type a signed-in device's code."))];
-    if witty_shell::system::can_copy() {
+    if !viewport.tv && witty_shell::system::can_copy() {
         ways.push(Press::new(reaching::PASTE, "Paste a link", Some("Use a link or code you copied.")));
     }
     if !viewport.tv {
@@ -1020,8 +1028,15 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     // The ways come first, level with the first server, so that the arrows reach across from it.
     right = page.stack(&mut scene, text, (&ways, true), (second, right, at.column)) + size * 0.5;
     right = page.note(&mut scene, text, AWAY_WORDS, Role::Text, (second, right, at.column));
+    let (mark, before) = (scene.nodes.len(), right);
     right = page.diagram(&mut scene, text, (second, right, at.column));
     right = page.promises(&mut scene, text, (second, right, at.column)) + size * 0.75;
+    // A remote scrolls only to what it can press, and nothing under this picture can be: on a television where it
+    // doesn't fit, it is left out rather than cut off. The words above say the same.
+    if viewport.tv && right + viewport.size.1 * 0.1 > area.h {
+        scene.nodes.truncate(mark);
+        right = before;
+    }
     if ways_first {
         right = then(&mut page, &mut scene, text, list, (second, right, at.column));
     }
@@ -1085,7 +1100,14 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     }
     // Drawn last, so that focus doesn't start on it.
     if list.back {
+        let first = scene.nodes.len();
         back(&mut scene, viewport, theme, size, CANCEL, true);
+        if viewport.tv {
+            for node in &mut scene.nodes[first..] {
+                node.rect.y += above - safe(viewport).insets.top;
+                node.scroller = scroller;
+            }
+        }
     }
     scene
 }
@@ -1128,7 +1150,7 @@ pub fn sign_in(
         None => page.lockup(&mut scene, text, (x, 0.0, at.width)),
     };
     let paste = "Type its address, or paste an invite link.";
-    let paste = if witty_shell::system::can_copy() && !headset { paste } else { "Type its address." };
+    let paste = if witty_shell::system::can_copy() && !headset && !viewport.tv { paste } else { "Type its address." };
     let y = page.heading(&mut scene, text, ("Connect to your server", paste), (x, y, at.width));
     let title = if headset { "Sign in with your phone" } else { "Use a code instead" };
     let code = (PAIR, title, "Approve it on a signed-in device.", !busy);
@@ -1193,8 +1215,9 @@ pub fn sign_in(
 
 /// The way back, at the top left of the window.
 pub(crate) fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, key: &'static str, works: bool) {
-    let rect =
-        Rect::new(viewport.insets.left + size * 0.75, viewport.insets.top + size * 0.75, size * 5.5, size * 2.75);
+    // A television may cut off its edges.
+    let (insets, off) = (safe(viewport).insets, if viewport.tv { 0.0 } else { size * 0.75 });
+    let rect = Rect::new(insets.left + off, insets.top + off, size * 5.5, size * 2.75);
     let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: rect.h / 2.0, border: None };
     let node = scene.push(key, rect, None, paint);
     node.focus = Some(Focus { order: 0, group: None });

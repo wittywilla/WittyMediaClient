@@ -76,6 +76,8 @@ pub struct World<'a> {
     pub room: Mat4,
     /// How light the room is, from 0 (only the film's light) to 1.
     pub lamps: f32,
+    /// How much light is left to the real room, where that is behind everything.
+    pub real: f32,
     pub glow: Glow,
     pub surfaces: &'a [Surface],
     /// The runtime shows these itself, under this picture: they are drawn as holes. The others are drawn whole.

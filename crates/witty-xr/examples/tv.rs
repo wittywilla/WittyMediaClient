@@ -103,6 +103,7 @@ fn living(folder: &Path, only: &str) {
             grey: 0.0,
             levels: Vec2::ZERO,
             channel: None,
+            dip: None,
             shade: 1.0,
         };
         painter.stand(Some((light, vec![standing])));
@@ -116,6 +117,7 @@ fn living(folder: &Path, only: &str) {
             behind: Behind::Room(Kind::Living),
             room: Mat4::IDENTITY,
             lamps,
+            real: 1.0,
             glow: Glow::default(),
             surfaces: &[],
             layered: &[],

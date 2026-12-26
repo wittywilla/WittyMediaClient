@@ -10,7 +10,7 @@ use witty_scene::{
 use witty_shell::{Hand, Pad, Viewport};
 
 use super::reaching::{buttons, form, heading, paragraph};
-use super::{base, numbered};
+use super::{base, least_letters, numbered};
 
 /// Leaves TV mode, on a computer that is in it.
 pub const LEAVE: &str = "tv/leave";
@@ -268,6 +268,8 @@ pub const fn legend_of(hand: Hand) -> &'static [(&'static str, &'static str)] {
         // On Vega the keys that arrive are the remote's.
         Hand::Keyboard if cfg!(vega) => legend_of(Hand::Remote),
         Hand::Keyboard => &[("Enter", "Select"), ("Esc", "Back"), ("Hold Enter", "Options"), ("Ctrl K", "Search")],
+        // Apple's remote has no key with OK on it.
+        Hand::Remote if cfg!(target_os = "tvos") => &[("Click", "Select"), ("Back", "Back"), ("Hold", "Options")],
         Hand::Remote => &[("OK", "Select"), ("Back", "Back"), ("Hold OK", "Options")],
         Hand::Pad(Pad::Letters | Pad::Crossed) => &[("A", "Select"), ("B", "Back"), ("X", "Options"), ("Y", "Search")],
         Hand::Pad(Pad::Shapes) => {
@@ -287,7 +289,11 @@ pub const fn keyboard_hint(hand: Hand) -> Option<&'static str> {
 }
 
 /// Across a room quiet text is made stronger, and what shades a picture under words is made deeper.
+/// What has focus wears the ring it has on the server's pages: the colour of the words, not a thin line of the accent.
 pub fn at_a_distance(scene: &mut Scene, theme: &Theme) {
+    if scene.ring.is_some() {
+        scene.ring = Some(theme.text);
+    }
     let between = |from: Rgba, to: Rgba| {
         Rgba(std::array::from_fn(|at| ((u16::from(from.0[at]) + u16::from(to.0[at])) / 2) as u8))
     };
@@ -390,7 +396,7 @@ fn strip(
     let size = base(viewport) * 0.8;
     let words: Vec<String> = keys.iter().map(|(key, does)| format!("{key}  {does}")).collect();
     let words = words.join("      ");
-    let style = TextStyle::new(size, theme.text);
+    let style = TextStyle::new(size.max(least_letters(viewport)), theme.text);
     let width = text.measure(&words, &style, viewport.size.0).width + 2.0;
     let height = size * 2.2;
     let x = viewport.size.0 - viewport.insets.right.max(size) - width - size * 2.0;
@@ -398,7 +404,8 @@ fn strip(
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: height / 2.0, border: Some((1.0, theme.border)) };
     scene.push("tv/legend", Rect::new(x, y, width + size * 2.0, height), None, paint).access =
         Some(Access::new(Role::Text, words.clone()));
-    let inside = Rect::new(x + size, y + size * 0.45, width, size * 1.3);
+    let line = style.size * 1.3;
+    let inside = Rect::new(x + size, y + (height - line) / 2.0, width, line);
     scene.push("tv/legend/words", inside, None, Paint::Text { text: words, style });
 }
 

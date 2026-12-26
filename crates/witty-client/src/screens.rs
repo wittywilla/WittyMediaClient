@@ -258,7 +258,8 @@ pub(crate) fn base(viewport: &Viewport) -> f32 {
     }
     let (wide, high) = viewport.size;
     // 18 in a window of 1440 by 900, 21.6 at 1920 by 1080.
-    (wide / 80.0).min(high / 50.0).clamp(16.0, 24.0) * viewport.comfort.text_scale
+    let least = if gazed(viewport) { 17.0 } else { 16.0 };
+    (wide / 80.0).min(high / 50.0).clamp(least, 24.0) * viewport.comfort.text_scale
 }
 
 /// The size of the text of the signing-in screens: [`base`]. A television is the same height in points whatever its
@@ -278,6 +279,14 @@ pub(crate) fn safe(viewport: &Viewport) -> Viewport {
         (insets.top, insets.bottom) = (insets.top.max(end), insets.bottom.max(end));
     }
     safe
+}
+
+/// What a server's page keeps free. A television's sides are 5% here, as on the app's own screens: the page's own margin
+/// is a little less. Above and below, the page and its line of keys keep their own.
+pub(crate) fn page_insets(viewport: &Viewport) -> witty_scene::Insets {
+    let (safe, mut insets) = (safe(viewport).insets, viewport.insets);
+    (insets.left, insets.right) = (safe.left, safe.right);
+    insets
 }
 
 /// The part of a very wide window that what is read and pressed keeps to, in its middle: as wide as a 16:9 picture of the
@@ -430,7 +439,8 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
             None,
             Paint::Text { text: said(field.label).into(), style: label },
         );
-        form.y += label_height + 4.0;
+        // Larger letters are read from further away, where the ring round the field stands further out.
+        form.y += label_height + (size - 16.0).max(4.0);
 
         let hidden = field.secrecy == Secrecy::Hidden;
         let shown = if hidden { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
@@ -708,10 +718,11 @@ pub fn who(
         // What kind of profile it is, on the edge of the picture; and the name to sign in with, when it's another one.
         if let Some(kind) = profile.kind {
             let style = TextStyle::new(size * 0.7, theme.on_accent).bold().centered();
-            let badge = Rect::new(disc.x + (avatar - size * 3.2) / 2.0, disc.bottom() - size * 0.9, size * 3.2, size * 1.2);
+            let across = (form.text.measure(kind, &style, avatar).width + size * 1.1).max(size * 3.2);
+            let badge = Rect::new(disc.x + (avatar - across) / 2.0, disc.bottom() - size * 1.15, across, size * 1.4);
             let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: badge.h / 2.0, border: None };
             form.scene.push(&format!("{key}/kind"), badge, None, paint);
-            let words = Rect::new(badge.x, badge.y + size * 0.12, badge.w, badge.h - size * 0.12);
+            let words = Rect::new(badge.x, badge.y + size * 0.22, badge.w, badge.h - size * 0.22);
             form.scene.push(&format!("{key}/kind/words"), words, None, Paint::Text { text: kind.into(), style });
         }
         if let Some(name) = profile.signs_in_as {
@@ -721,7 +732,9 @@ pub fn who(
         }
     }
     let listed_high = profiles.len().min(MOST_ROWS) as f32 * size * 4.0;
-    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * 0.6;
+    // Clear of the last tile, whose ring stands outside it.
+    let apart = if viewport.tv { 1.2 } else { 0.6 };
+    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * apart;
     // Someone signed in moves between the profiles listed, and leaves by Cancel.
     let other = [
         (OTHER, "Use another account", false, !busy),
@@ -843,8 +856,11 @@ pub fn skeleton(viewport: &Viewport, theme: &Theme) -> Scene {
     scene.pulse = Some(Pulse { ms, from, to, after_ms });
     // Under high contrast a card is the colour of the page behind it: its edge's colour shows then.
     let fill = if theme.card == theme.background { theme.border } else { theme.card };
-    let (left, top) = (viewport.insets.left + size * 2.0, viewport.insets.top + size * 2.0);
-    let right = viewport.size.0 - viewport.insets.right - size * 2.0;
+    // On a television as far in as the server's pages, so that nothing jumps when they come.
+    let side = if viewport.tv { 0.0 } else { size * 2.0 };
+    let sides = page_insets(viewport);
+    let (left, top) = (sides.left + side, viewport.insets.top + size * 2.0);
+    let right = viewport.size.0 - sides.right - side;
     let foot = viewport.size.1 - viewport.insets.bottom;
     let (card, gap) = (size * 9.0, size);
     let columns = (((right - left + gap) / (card + gap)).ceil() as usize).max(1);
@@ -3193,6 +3209,39 @@ const fn heavier(mut style: TextStyle) -> TextStyle {
     style
 }
 
+// Kept by the thread that draws, as two journeys run side by side are two devices.
+thread_local! {
+    static LEAST: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// No words are smaller than this, in points: 24 on a television's screen 1080 high, read across a room, and what can
+/// be read in a window that eyes point at. 0 where a screen is held or sat at.
+pub(crate) fn least_letters(viewport: &Viewport) -> f32 {
+    if viewport.tv {
+        TV_TEXT * viewport.size.1 / 1296.0
+    } else if gazed(viewport) {
+        13.0
+    } else {
+        0.0
+    }
+}
+
+/// Whether what is pressed is looked at, as on Apple's headset, which asks for the most room of all.
+pub(crate) fn gazed(viewport: &Viewport) -> bool {
+    viewport.comfort.min_target >= 60.0
+}
+
+/// Says how small words may be before a screen is laid out, so that they are measured as large as they are drawn.
+pub(crate) fn drawn_for(viewport: &Viewport) {
+    LEAST.set(least_letters(viewport));
+}
+
+/// The style as large as it has to be. The names of keys stand in caps drawn to their size.
+pub(crate) fn large_enough(style: &TextStyle, least: f32) -> TextStyle {
+    let small = style.size < least && style.family != witty_scene::Family::Mono;
+    TextStyle { size: if small { least } else { style.size }, ..*style }
+}
+
 struct Heavier<'a> {
     text: &'a mut dyn TextMeasure,
     bold: bool,
@@ -3201,6 +3250,7 @@ struct Heavier<'a> {
 impl TextMeasure for Heavier<'_> {
     fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> TextSize {
         let style = if self.bold { heavier(*style) } else { *style };
+        let style = large_enough(&style, LEAST.get());
         self.text.measure(text, &style, max_width)
     }
 }
@@ -3893,7 +3943,10 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let beside = slim(viewport) && matches!(bar.kind, BarKind::Continue { .. });
-    let high = size * if beside { 5.2 } else { 8.2 };
+    // Where an offer to continue names its device over the whole card: beside the picture a phone cut it.
+    let headed = !beside && matches!(bar.kind, BarKind::Continue { .. });
+    let head = if headed { size * 1.2 } else { 0.0 };
+    let high = size * if beside { 5.2 } else { 8.2 } + head;
     let rect = Rect::new(
         inset.left + size,
         height - inset.bottom.max(lift) - high - size * 0.6,
@@ -3909,7 +3962,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     node.access = Some(Access::new(Role::Region, label.clone()));
     let pad = size * 0.8;
     let side = size * 3.6;
-    let picture = Rect::new(rect.x + pad, rect.y + pad, side, side);
+    let picture = Rect::new(rect.x + pad, rect.y + pad + head, side, side);
     match bar.picture {
         Some(url) => {
             let paint = Paint::Image { url: url.to_owned(), fill: true, radius: size * 0.5, placeholder: theme.border };
@@ -3928,16 +3981,18 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
     };
-    let mut y = rect.y + pad;
+    let mut y = rect.y + pad + head;
     if matches!(bar.kind, BarKind::Continue { .. }) {
         let style = TextStyle::new(size * 0.8, theme.text_secondary);
-        scene.push(
-            "bar/label",
-            Rect::new(text_x, y - size * 0.1, text_w, size * 1.0),
-            None,
-            Paint::Text { text: label.clone(), style },
-        );
-        y += size * 0.9;
+        let at = if headed {
+            Rect::new(rect.x + pad, rect.y + pad - size * 0.1, rect.w - pad * 2.0, size * 1.0)
+        } else {
+            Rect::new(text_x, y - size * 0.1, text_w, size * 1.0)
+        };
+        scene.push("bar/label", at, None, Paint::Text { text: label.clone(), style });
+        if !headed {
+            y += size * 0.9;
+        }
     }
     let title = TextStyle::new(size, theme.text).bold();
     let node = scene.push(
