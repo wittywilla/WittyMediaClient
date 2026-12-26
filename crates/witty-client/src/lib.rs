@@ -39,6 +39,7 @@ mod here;
 mod keep;
 mod keys_page;
 mod languages;
+mod libraries;
 mod livetv;
 mod looks;
 mod modform;

@@ -375,3 +375,24 @@ fn choices_are_radio_groups_switches_have_a_state_and_letters_are_tick_boxes() {
     // A button that can't be used now says so.
     assert!(access(&sam, Role::Button, "Save").disabled);
 }
+
+#[test]
+fn a_library_is_added_by_looking_through_the_servers_folders() {
+    mock_only!();
+    let mut sam = signed_in_framed();
+    open_page(&mut sam, "Libraries", "Add a library");
+    open_page(&mut sam, "Add a library", "What do you want to add?");
+    open_page(&mut sam, "Movies", "Where is it?");
+    until_said(&mut sam, "Media");
+    open_page(&mut sam, "Media", "/srv/media");
+    until_said(&mut sam, "Recordings");
+    sam.press("Choose \u{201c}media\u{201d}");
+    sam.press("Continue with 1 folder");
+    assert!(said(&sam, "Check and add"));
+    // Back goes a step at a time, and keeps what was chosen.
+    sam.back();
+    assert!(said(&sam, "Where is it?"));
+    sam.press("Continue with 1 folder");
+    sam.press("Add library");
+    sam.waits_for("the library asked for", |sam| sam.asked("POST /api/v2/libraries") == 1);
+}

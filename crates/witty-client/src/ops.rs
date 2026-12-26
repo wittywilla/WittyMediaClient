@@ -57,6 +57,8 @@ pub enum Op {
     Notes(notes::Ask),
     /// Something the pages about how the app looks ask.
     Style(style::Ask),
+    /// The pages of the libraries, and making one.
+    Library(crate::libraries::Ask),
 }
 
 /// What the server answered.
@@ -76,6 +78,7 @@ pub enum Answer {
     Sample(Box<Sample>),
     People(people::Told),
     Style(style::Told),
+    Library(crate::libraries::Told),
     /// Nothing when the server has no such choices.
     NoteChoices(Option<Vec<notes::Choice>>),
     /// `{"person": …, "device": …}`, or nothing from a server without them.

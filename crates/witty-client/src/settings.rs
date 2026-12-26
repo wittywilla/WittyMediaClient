@@ -53,6 +53,9 @@ pub enum Page {
     /// The password asked for again, for what the server wants confirmed.
     Confirm,
     Name,
+    /// The server's libraries, and the three steps that add one.
+    Libraries,
+    AddLibrary,
     Network,
     /// Where the app opens, and the comfort settings of this device.
     Device,
@@ -98,6 +101,8 @@ impl Page {
             Self::Confirm => "Your password again",
             Self::Name => "Name and logo",
             Self::Network => "Network",
+            Self::Libraries => "Libraries",
+            Self::AddLibrary => "Add a library",
             Self::Device => "This device",
             Self::Look => "Look and theme",
             Self::FirstLook => "Choose a layout",
@@ -150,6 +155,9 @@ pub enum Field {
     Style(style::Line),
     /// The search over the settings' rows.
     Find,
+    /// A path typed on the way to adding a library, and the library's name.
+    LibraryPath,
+    LibraryName,
 }
 
 impl Field {
@@ -178,6 +186,8 @@ impl Field {
             Self::ServerName => brand::MOST_LETTERS,
             Self::Hex | Self::Stop(_) => 7,
             Self::Find => 64,
+            Self::LibraryPath => 4096,
+            Self::LibraryName => crate::libraries::MOST_NAME,
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
@@ -212,6 +222,8 @@ impl Field {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Open(Page),
+    /// Something on the pages of the libraries.
+    Library(crate::libraries::Do),
     /// The open-source credits screen.
     Credits,
     ChangePassword,
@@ -805,6 +817,7 @@ pub struct View {
     admin: bool,
     account: Option<Account>,
     people: Room,
+    shelves: crate::libraries::Shelves,
     style: style::Room,
     /// The kinds a profile is told about: asked for, and then what the server has, if anything.
     told_of: Option<Option<Vec<notes::Choice>>>,
@@ -867,6 +880,7 @@ impl View {
             admin,
             account: None,
             people: Room::new(admin),
+            shelves: Default::default(),
             style: style::Room::new(admin),
             told_of: None,
             news: notes::News::default(),
@@ -1010,7 +1024,7 @@ impl View {
     /// The pages that may be gone to. An administrator has more.
     pub fn may(&self, page: Page) -> bool {
         match page {
-            Page::Name | Page::Network | Page::Household => self.admin,
+            Page::Name | Page::Network | Page::Household | Page::Libraries | Page::AddLibrary => self.admin,
             Page::Style(page) => self.admin || !page.admins(),
             _ => true,
         }
@@ -1056,6 +1070,7 @@ impl View {
         self.fresh = true;
         self.texts.clear();
         let op = match page {
+            Page::Libraries => Some(Op::Library(crate::libraries::Ask::List)),
             Page::TwoFactor => {
                 self.two = Two::Loading;
                 Some(Op::TwoFactor)
@@ -1103,6 +1118,11 @@ impl View {
         if self.networking.restarting {
             return true;
         }
+        // The steps of adding a library are gone back through one at a time.
+        if self.page == Page::AddLibrary && self.shelves.back() {
+            (self.note, self.scrolled, self.fresh) = (None, None, true);
+            return true;
+        }
         let Some(page) = self.trail.pop() else { return false };
         // A password, a code and what was shown once aren't kept.
         self.texts.clear();
@@ -1127,6 +1147,7 @@ impl View {
             Field::Stop(at) => self.naming.stops.get(at).cloned().unwrap_or_default(),
             Field::People(line) => self.people.text(line),
             Field::Style(line) => self.style.text(line),
+            Field::LibraryPath | Field::LibraryName => self.shelves.text(field),
             _ => self.texts.get(&field).cloned().unwrap_or_default(),
         }
     }
@@ -1168,6 +1189,7 @@ impl View {
             }
             Field::People(line) => self.people.store(line, text),
             Field::Style(line) => self.style.store(line, text),
+            Field::LibraryPath | Field::LibraryName => self.shelves.store(field, text),
             _ => {
                 self.texts.insert(field, text);
             }
@@ -1186,6 +1208,8 @@ impl View {
             Page::Confirm => self.confirm_page(),
             Page::Name => self.name_page(),
             Page::Network => self.network_page(),
+            Page::Libraries => self.shelves.list(),
+            Page::AddLibrary => self.shelves.adding(self.busy == 0),
             Page::Device => self.device_page(cx),
             Page::Look => self.look_page(cx),
             Page::FirstLook => self.first_look_page(cx),
@@ -2049,6 +2073,10 @@ impl View {
                 self.style.around(style::Around { form: cx.form, look: cx.look, menu: cx.arranged });
                 return self.go(page);
             }
+            Press::Library(what) => {
+                let turn = self.shelves.press(what);
+                return self.shelved(turn);
+            }
             Press::Credits => return Effect::Credits,
             Press::Tasks(what) => return Effect::Tasks(what),
             Press::Gallery(state) => self.gallery = state,
@@ -2384,6 +2412,41 @@ impl View {
         self.run(Op::Sample(trial))
     }
 
+    /// Does what came of something on the pages of the libraries.
+    fn shelved(&mut self, turn: crate::libraries::Turn) -> Effect {
+        use crate::libraries::Turn as Shelved;
+        match turn {
+            Shelved::None => Effect::None,
+            Shelved::Ask(ask) => self.run(Op::Library(ask)),
+            Shelved::Adding => {
+                if self.page == Page::AddLibrary {
+                    (self.note, self.scrolled, self.fresh) = (None, None, true);
+                    Effect::None
+                } else {
+                    // Which libraries there are decides whether folders may go into one of them.
+                    let effect = self.go(Page::AddLibrary);
+                    match effect {
+                        Effect::None => self.run(Op::Library(crate::libraries::Ask::List)),
+                        other => other,
+                    }
+                }
+            }
+            Shelved::Say(words) => self.say(words, true),
+            Shelved::Manage => Effect::Route("/settings/libraries".into()),
+            Shelved::View(id) => Effect::Route(format!("/library/{id}")),
+            Shelved::Back => {
+                if self.page == Page::AddLibrary {
+                    self.page = self.trail.pop().unwrap_or(Page::Libraries);
+                    (self.note, self.scrolled, self.fresh) = (None, None, true);
+                }
+                match self.page {
+                    Page::Libraries => self.run(Op::Library(crate::libraries::Ask::List)),
+                    _ => Effect::None,
+                }
+            }
+        }
+    }
+
     /// Does what came of something on a page about people.
     fn turn(&mut self, turn: Turn) -> Effect {
         match turn {
@@ -2544,6 +2607,8 @@ impl View {
             | Field::Find => {
                 Effect::Next
             }
+            Field::LibraryPath => self.press(Press::Library(crate::libraries::Do::Typed), cx),
+            Field::LibraryName => self.press(Press::Library(crate::libraries::Do::Make), cx),
             Field::People(line) => {
                 let Page::People(page) = self.page else { return Effect::Next };
                 match self.people.enter_line(page, line) {
@@ -2651,6 +2716,9 @@ impl View {
                     let turn = self.people.refused(ask, &words);
                     return self.turn(turn);
                 }
+                if matches!(op, Op::Library(crate::libraries::Ask::List)) {
+                    self.shelves.list_failed();
+                }
                 if matches!(op, Op::NoteChoices) {
                     self.told_of = Some(None);
                 }
@@ -2682,6 +2750,11 @@ impl View {
             (Op::People(ask), Answer::People(told)) => {
                 let turn = self.people.told(ask, told);
                 return self.turn(turn);
+            }
+            (Op::Library(_), Answer::Library(told)) => {
+                self.fresh |= !matches!(told, crate::libraries::Told::List(_));
+                self.scrolled = None;
+                self.shelves.told(told);
             }
             (Op::Style(ask), Answer::Style(told)) => {
                 let turn = self.style.told(ask, told);

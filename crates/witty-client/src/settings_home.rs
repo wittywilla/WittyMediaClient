@@ -106,18 +106,19 @@ fn modules(wanted: &str, home: &Home<'_>) -> Vec<Item> {
         if pages.is_empty() && !commands && !module.sets {
             continue;
         }
-        if pages.is_empty() {
-            rows.push(route_tile(&module.name, &module.summary, own_page(module)));
-        } else {
-            rows.push(Item::Tile(Tile {
-                icon: settings_icons::named("Plug"),
-                tint: "#7f46b8".into(),
-                label: module.name.clone(),
-                value: module.summary.clone(),
-                press: Some(Press::Open(Page::Module(at))),
-                ..Tile::default()
-            }));
-        }
+        // What the module is for stands under its name, as on the web.
+        let press = match pages.is_empty() {
+            true => Press::Route(own_page(module)),
+            false => Press::Open(Page::Module(at)),
+        };
+        rows.push(Item::Tile(Tile {
+            icon: settings_icons::named("Plug"),
+            tint: "#7f46b8".into(),
+            label: module.name.clone(),
+            detail: module.summary.clone(),
+            press: Some(press),
+            ..Tile::default()
+        }));
         if !wanted.is_empty() {
             let found = pages.into_iter().filter(|(label, _)| label.to_lowercase().contains(wanted));
             rows.extend(found.map(|(label, to)| route_tile(&label, &module.name, to)));
@@ -243,6 +244,7 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         }
         "servers" => ("Servers on this device", server_mark(cx), Press::Servers),
         "network" => ("Network", String::new(), Press::Open(Page::Network)),
+        "libraries" => ("Libraries", String::new(), Press::Open(Page::Libraries)),
         "nameAndLogo" => ("Name and logo", cx.server_name.into(), Press::Open(Page::Name)),
         "activity" => ("Activity", String::new(), Press::Open(Page::Activity)),
         "licences" => ("About and licenses", cx.version.into(), Press::Open(Page::About)),
