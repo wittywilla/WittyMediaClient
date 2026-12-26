@@ -250,7 +250,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let title_y = y;
     // The way here, over the title.
     if !pictured && !show.over.is_empty() {
-        let style = TextStyle::new(small(viewport.tv, size, 0.8), theme.text_secondary).bold().centered().lines(1);
+        let style = TextStyle::new(lesser(viewport.tv, size, 0.8), theme.text_secondary).bold().centered().lines(1);
         let paint = Paint::Text { text: show.over.to_owned(), style };
         let at = Rect::new(x, y, width, size * 1.1);
         scene.push("pref/over", at, None, paint).access = Some(Access::new(Role::Text, show.over));
@@ -268,7 +268,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     }
     // How far along the app is, over the end of the title's line: a long title reaches to the column's edge.
     if let Some(word) = stage {
-        let style = TextStyle::new(small(viewport.tv, size, 0.7), theme.text_secondary).bold().lines(1);
+        let style = TextStyle::new(lesser(viewport.tv, size, 0.7), theme.text_secondary).bold().lines(1);
         let style = TextStyle { align: witty_scene::Align::Right, ..style };
         // Beside the way back it is as far from its edge of the window as that is from the other.
         let end = if at_top { viewport.size.0 - viewport.insets.right - size * 1.45 } else { x + width };
@@ -299,7 +299,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         (None, false) => None,
     };
     if let Some((words, ink, alert)) = said {
-        let style = TextStyle::new(small(viewport.tv, size, 0.95), ink).lines(4);
+        let style = TextStyle::new(lesser(viewport.tv, size, 0.95), ink).lines(4);
         let height = text.measure(words, &style, width).height;
         foot -= height + size * 0.6;
         let paint = Paint::Text { text: words.to_owned(), style };
@@ -737,7 +737,7 @@ impl Laying<'_> {
     fn header(&mut self, at: usize, avatar: &crate::people::avatar::Avatar, label: &str, value: &str, buttons: &[Chip]) {
         let size = self.size;
         let (pad, side, high) = (size * 1.1, size * 3.4, size * 2.4);
-        let style = TextStyle::new(small(self.tv, size, 0.9), self.theme.text).bold();
+        let style = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text).bold();
         let widths: Vec<f32> =
             buttons.iter().map(|chip| wide(self.text, &tr(&chip.words), &style) + size * 2.0).collect();
         let all = widths.iter().sum::<f32>() + size * 0.5 * buttons.len().saturating_sub(1) as f32;
@@ -761,7 +761,7 @@ impl Laying<'_> {
         let paint = Paint::Text { text: label.to_owned(), style: TextStyle::new(size * 1.2, self.theme.text).bold().lines(1) };
         self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, paint).access =
             Some(Access::new(Role::Text, format!("{label}, {value}")));
-        let style_under = TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
+        let style_under = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
         let under = Rect::new(left, name.bottom() + size * 0.1, room, size * 1.3);
         let paint = Paint::Text { text: value.to_owned(), style: style_under };
         self.scene.push(&format!("pref/item/{at}/value"), under, self.scroller, paint);
@@ -830,7 +830,7 @@ impl Laying<'_> {
             node.rect.h = height;
         }
         self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, words);
-        let style = TextStyle::new(small(self.tv, size, 0.95), self.theme.text_secondary).lines(1);
+        let style = TextStyle::new(lesser(self.tv, size, 0.95), self.theme.text_secondary).lines(1);
         let words = Paint::Text { text: format!("{}  ›", tr(value)), style };
         let under = Rect::new(left, name.bottom(), room, line);
         self.scene.push(&format!("pref/item/{at}/value"), under, self.scroller, words);
@@ -881,10 +881,10 @@ impl Laying<'_> {
                     self.top += size * 0.9;
                 }
                 self.mark(None);
-                let style = TextStyle::new(small(self.tv, size, 0.75), self.theme.text_secondary).bold().lines(2);
+                let style = TextStyle::new(lesser(self.tv, size, 0.75), self.theme.text_secondary).bold().lines(2);
                 // Small capitals at the start of the column, but over a question, which stands in its middle.
                 let (shown, style) = match self.question {
-                    true => (words.clone(), TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary).bold().centered().lines(2)),
+                    true => (words.clone(), TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary).bold().centered().lines(2)),
                     false => (words.to_uppercase(), style),
                 };
                 let key = format!("pref/item/{at}");
@@ -903,7 +903,7 @@ impl Laying<'_> {
                     Tone::Bad => self.theme.danger,
                     Tone::Good => self.theme.accent,
                 };
-                let style = TextStyle::new(small(self.tv, size, 0.95), ink).lines(60);
+                let style = TextStyle::new(lesser(self.tv, size, 0.95), ink).lines(60);
                 // What a page says first stands in the middle, under its title. Further down everything starts at the
                 // left edge, the headings and the lines beside it too, and so do quiet words.
                 let middle = *tone == Tone::Lead || *tone == Tone::Quiet && (self.question || !self.begun);
@@ -965,7 +965,7 @@ impl Laying<'_> {
                 let pad = self.scene.push(PAD, rect, self.scroller, paint);
                 pad.action = Some(Action::App(PAD));
                 pad.access = Some(Access::hidden());
-                let style = TextStyle { align: witty_scene::Align::Center, ..TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary) };
+                let style = TextStyle { align: witty_scene::Align::Center, ..TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary) };
                 let words = Paint::Text { text: "Swipe to move, tap for OK".into(), style };
                 let middle = Rect::new(0.0, self.top + size * 5.3, self.width, size * 1.4);
                 self.scene.push("pref/pad/words", middle, self.scroller, words);
@@ -1086,7 +1086,7 @@ impl Laying<'_> {
         }
         let size = self.size;
         let name = TextStyle::new(size, self.theme.text).bold();
-        let held = TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary);
+        let held = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary);
         // The square, the arrow and the room round them.
         let taken = size * 6.5 + if tile.here { size * 6.0 } else { 0.0 };
         let wanted = self.text.measure(&tr(&tile.label), &name, 10_000.0).width
@@ -1113,7 +1113,7 @@ impl Laying<'_> {
     }
 
     fn badge_width(&mut self) -> f32 {
-        let style = TextStyle::new(small(self.tv, self.size, 0.75), self.theme.on_accent).bold().lines(1);
+        let style = TextStyle::new(lesser(self.tv, self.size, 0.75), self.theme.on_accent).bold().lines(1);
         self.text.measure(&tr("This device"), &style, 10_000.0).width + self.size * 0.9
     }
 
@@ -1179,7 +1179,7 @@ impl Laying<'_> {
         let paint = Paint::Text { text: label, style };
         self.scene.push(&format!("{name}/label"), Rect::new(left, top, label_w + 2.0, line), self.scroller, paint);
         if !tile.detail.is_empty() {
-            let style = TextStyle::new(small(self.tv, size, 0.85), self.theme.text_secondary).lines(1);
+            let style = TextStyle::new(lesser(self.tv, size, 0.85), self.theme.text_secondary).lines(1);
             let paint = Paint::Text { text: tile.detail.clone(), style };
             let under = Rect::new(left, top + line + size * 0.1, room, size * 1.2);
             self.scene.push(&format!("{name}/detail"), under, self.scroller, paint);
@@ -1187,7 +1187,7 @@ impl Laying<'_> {
         let mut right = end;
         if tile.here {
             let words = tr("This device");
-            let style = TextStyle::new(small(self.tv, size, 0.75), self.theme.on_accent).bold().lines(1).centered();
+            let style = TextStyle::new(lesser(self.tv, size, 0.75), self.theme.on_accent).bold().lines(1).centered();
             let wide = self.badge_width();
             let badge = Rect::new(right - wide, self.top + (height - size * 1.3) / 2.0, wide, size * 1.3);
             let paint = Paint::Box { fill: Fill::Solid(self.theme.accent), radius: size * 0.65, border: None };
@@ -1199,7 +1199,7 @@ impl Laying<'_> {
         }
         let free = right - left - label_w - pad;
         if !tile.value.is_empty() && free > size * 2.0 {
-            let style = TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
+            let style = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
             let style = TextStyle { align: witty_scene::Align::Right, ..style };
             let value = Rect::new(right - free, self.top + (height - size * 1.2) / 2.0, free, size * 1.3);
             let paint = Paint::Text { text: tile.value.clone(), style };
@@ -1245,7 +1245,7 @@ impl Laying<'_> {
         let Some(key) = self.take() else { return };
         let pad = size * 0.9;
         let more = if value.is_empty() { "›".to_owned() } else { format!("{value}  ›") };
-        let small = TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary);
+        let small = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary);
         // What it holds takes the room it needs, up to under half; the words wrap in what is left.
         let wanted = self.text.measure(&more, &small, 10_000.0).width;
         // Where that is more than half, it goes under the words instead, and only the arrow stays beside them.
@@ -1291,7 +1291,7 @@ impl Laying<'_> {
             self.scroller,
             Paint::Text { text: label.into(), style },
         );
-        let quiet = TextStyle::new(small(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
+        let quiet = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text_secondary).lines(1);
         if let Some((words, style)) = under {
             let place = Rect::new(pad, inner.bottom(), label_room, under_h);
             let paint = Paint::Text { text: words, style };
@@ -1317,7 +1317,7 @@ impl Laying<'_> {
     /// A bar with what it says above it, a knob, and a hundred places to press.
     fn slider(&mut self, at: usize, label: &str, value: &str, range: Range) {
         let size = self.size;
-        let style = TextStyle::new(small(self.tv, size, 0.95), self.theme.text).bold().lines(1);
+        let style = TextStyle::new(lesser(self.tv, size, 0.95), self.theme.text).bold().lines(1);
         let rect = Rect::new(0.0, self.top, self.width, size * 1.3);
         let words = Paint::Text { text: format!("{label} · {value}"), style };
         self.scene.push(&format!("pref/item/{at}"), rect, self.scroller, words);
@@ -1357,8 +1357,8 @@ impl Laying<'_> {
         let size = self.size;
         let label = tr(label);
         let (height, gap) = (size * 2.6, size * 0.5);
-        let style = TextStyle::new(small(self.tv, size, 0.95), self.theme.text).bold().lines(1);
-        let small = TextStyle::new(small(self.tv, size, 0.9), self.theme.text).bold();
+        let style = TextStyle::new(lesser(self.tv, size, 0.95), self.theme.text).bold().lines(1);
+        let small = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text).bold();
         let name = wide(self.text, &label, &style);
         let all: f32 = chips.iter().map(|chip| self.inline_wide(chip, &small)).sum::<f32>()
             + gap * chips.len().saturating_sub(1) as f32;
@@ -1402,7 +1402,7 @@ impl Laying<'_> {
             let mut boxes = Vec::new();
             for slot in here {
                 let first = self.scene.nodes.len();
-                let style = TextStyle::new(small(self.tv, size, 0.8), self.theme.text_secondary).bold().centered().lines(1);
+                let style = TextStyle::new(lesser(self.tv, size, 0.8), self.theme.text_secondary).bold().centered().lines(1);
                 let words = tr(&slot.words);
                 let head = Rect::new(left + pad, top + pad, each - pad * 2.0, size * 1.2);
                 let paint = Paint::Text { text: words.to_string(), style };
@@ -1453,7 +1453,7 @@ impl Laying<'_> {
         let size = self.size;
         let (start, room) = beside.unwrap_or((0.0, self.width));
         let (height, gap) = (size * 2.6, size * 0.5);
-        let style = TextStyle::new(small(self.tv, size, 0.9), self.theme.text).bold();
+        let style = TextStyle::new(lesser(self.tv, size, 0.9), self.theme.text).bold();
         let mut left = 0.0;
         let mut line = 0;
         // Each line of them stands in the middle of the column.
@@ -1588,7 +1588,7 @@ impl Laying<'_> {
         let shape = if cards.iter().any(|card| card.wire.is_some()) { self.shape.min(1.2) } else { self.shape };
         let picture = (width - pad * 2.0, (width - pad * 2.0) * shape);
         let bold = TextStyle::new(size, self.theme.text).bold();
-        let quiet = TextStyle::new(small(self.tv, size, 0.85), self.theme.text_secondary).lines(3);
+        let quiet = TextStyle::new(lesser(self.tv, size, 0.85), self.theme.text_secondary).lines(3);
         let rows = cards.len().div_ceil(per);
         let whole = Rect::new(0.0, self.top, self.width, 0.0);
         let group = choices(self.scene, &format!("pref/choices/{at}"), whole, self.scroller, self.heading.clone());
@@ -1826,7 +1826,7 @@ impl Laying<'_> {
         if field == Field::Find {
             return self.search(at, key, label, value);
         }
-        let style = TextStyle::new(small(self.tv, size, 0.85), self.theme.text_secondary).lines(2);
+        let style = TextStyle::new(lesser(self.tv, size, 0.85), self.theme.text_secondary).lines(2);
         let label_h = self.text.measure(label, &style, self.width).height;
         let rect = Rect::new(0.0, self.top, self.width, label_h);
         self.scene.push(
@@ -1937,7 +1937,7 @@ impl Laying<'_> {
             let rect = Rect::new(x, y, wide, high);
             let key = format!("{key}/place/{at}");
             self.name_place(&key, rect, place, (server, logo), theme);
-            let style = TextStyle::new(small(self.tv, size, 0.75), self.theme.text_secondary).centered().lines(1);
+            let style = TextStyle::new(lesser(self.tv, size, 0.75), self.theme.text_secondary).centered().lines(1);
             let below = Rect::new(x, y + high + size * 0.15, wide, under);
             let paint = Paint::Text { text: tr(caption).into(), style };
             let node = self.scene.push(&format!("{key}/caption"), below, self.scroller, paint);
@@ -1997,7 +1997,7 @@ impl Laying<'_> {
                     let paint = Paint::Image { url: logo.to_owned(), fill: false, radius: side / 4.0, placeholder: surface };
                     self.scene.push(&key, at, self.scroller, paint);
                 } else {
-                    let style = TextStyle::new(small(self.tv, size, 0.8), rgba(theme.role("Frame", "brand"))).bold().centered().lines(1);
+                    let style = TextStyle::new(lesser(self.tv, size, 0.8), rgba(theme.role("Frame", "brand"))).bold().centered().lines(1);
                     let at = Rect::new(rail.x, rail.y + size * 0.4, rail.w, size * 1.1);
                     let paint = Paint::Text { text: server.mark.clone(), style };
                     self.scene.push(&key, at, self.scroller, paint);
