@@ -1,0 +1,1 @@
+- Computer packages no longer carry the folders or user name of the computer that built them, and packing stops if one does.
