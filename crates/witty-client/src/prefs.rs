@@ -208,7 +208,9 @@ impl Prefs {
             min_target: match () {
                 () if system.min_target > 0.0 => system.min_target,
                 () if cfg!(target_os = "android") && !crate::host::in_headset() => 48.0,
-                () if cfg!(any(target_os = "ios", target_os = "visionos")) || crate::host::in_headset() => 44.0,
+                // Eyes point less finely than a finger.
+                () if cfg!(target_os = "visionos") => 60.0,
+                () if cfg!(target_os = "ios") || crate::host::in_headset() => 44.0,
                 () => 0.0,
             },
             reduce_motion: self.motion.unwrap_or(system.reduce_motion),
