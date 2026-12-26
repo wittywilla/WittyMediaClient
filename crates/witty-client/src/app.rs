@@ -2872,12 +2872,18 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
-        let of = url.strip_prefix(crate::screens::music::MIRROR);
-        let mirrored = of.is_some();
-        let asked = logo_for(of.unwrap_or(&url), light(self.theme.background));
+        // Some pictures are made from another one, whose address follows what is made of it.
+        use crate::screens::music::{GLOW, MIRROR, SOFT};
+        type Made = fn(&[u8], u32, u32) -> Option<Arc<Pixmap>>;
+        let made: [(&str, Made); 3] =
+            [(MIRROR, decode_reflection), (SOFT, crate::artwork::decode_soft), (GLOW, crate::artwork::decode_glow)];
+        let (of, decode) = made
+            .into_iter()
+            .find_map(|(prefix, make)| Some((url.strip_prefix(prefix)?, make)))
+            .unwrap_or((url.as_str(), decode as Made));
+        let asked = logo_for(of, light(self.theme.background));
         self.work.picture(move || {
             let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
-            let decode = if mirrored { decode_reflection } else { decode };
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -4760,14 +4766,17 @@ impl App for Client {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
                     if carries_on {
                         // An offer nobody asked for never lies over the page: the page ends where it begins.
-                        let room = screens::bar_room(viewport, true) + here.insets.bottom;
+                        let room = screens::bar_room(viewport, true, false) + here.insets.bottom;
                         here.size.1 -= room;
                         here.insets.bottom = 0.0;
                         // Given back to the scene below, as the headset's is.
                         cut += room;
                     } else {
                         here.insets.bottom +=
-                            if folded { screens::folded_room(viewport) } else { screens::bar_room(viewport, false) };
+                            if folded { screens::folded_room(viewport) } else {
+                                let music = bar.as_ref().is_some_and(|bar| bar.extras.is_some());
+                                screens::bar_room(viewport, false, music)
+                            };
                     }
                 }
                 if cast_here {
