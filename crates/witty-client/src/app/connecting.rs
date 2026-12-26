@@ -399,6 +399,12 @@ impl State {
     }
 }
 
+/// The picture for a server's badge: its logo when this device has it, or else WittyMediaServer's.
+pub(super) fn badge_picture(artwork: &Artwork, server: Option<&str>) -> String {
+    let own = server.and_then(|server| logo_peek(artwork, server));
+    own.unwrap_or_else(|| crate::artwork::MARK.to_owned())
+}
+
 /// Where a server's logo is among the pictures, when this device has it.
 pub(super) fn logo_peek(artwork: &Artwork, server: &str) -> Option<String> {
     let url = logo_url(server);
@@ -1345,7 +1351,8 @@ impl Client {
                 Ok(Logo::None) => {
                     drop(std::fs::remove_file(at.join("logo")));
                     drop(std::fs::remove_file(&tag_file));
-                    None
+                    // In place of the one that was taken away.
+                    crate::artwork::server_mark()
                 }
                 Ok(Logo::Same) => None,
                 Err(words) => {

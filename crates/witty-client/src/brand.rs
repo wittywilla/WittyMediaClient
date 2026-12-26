@@ -90,13 +90,13 @@ pub struct Mark {
 
 impl Default for Mark {
     fn default() -> Self {
-        Self { kind: NameMarkKind::Letter, text: String::new() }
+        Self { kind: NameMarkKind::Image, text: String::new() }
     }
 }
 
 impl Mark {
-    /// What the badge shows when it holds letters, as the server works it out. The picture isn't drawn: it shows the
-    /// first letter, as the frame does.
+    /// What the badge shows when it holds letters, as the server works it out. Empty when it holds a picture: the
+    /// server's own logo, or else WittyMediaServer's. So it is for a kind a newer server says.
     pub fn shown(&self, name: &str) -> String {
         match self.kind {
             NameMarkKind::Text => self.text.trim().to_owned(),
@@ -112,7 +112,10 @@ impl Mark {
                     if out.is_empty() { name.chars().find(|c| c.is_alphanumeric()).into_iter().collect() } else { out };
                 out.to_uppercase()
             }
-            _ => name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default(),
+            NameMarkKind::Letter => {
+                name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default()
+            }
+            NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
         }
     }
 
@@ -144,7 +147,11 @@ pub struct Draft {
 impl Draft {
     /// What the server has now.
     pub fn from_settings(settings: &Settings) -> Self {
-        let mark = Mark { kind: settings.name_mark.kind, text: settings.name_mark.text.clone().unwrap_or_default() };
+        let kind = match settings.name_mark.kind {
+            NameMarkKind::Unknown => NameMarkKind::Image,
+            kind => kind,
+        };
+        let mark = Mark { kind, text: settings.name_mark.text.clone().unwrap_or_default() };
         let name = settings.server_name.clone();
         let length = name.chars().count();
         if !settings.name_spans.is_empty() {
@@ -875,7 +882,10 @@ mod tests {
         assert_eq!(mark(NameMarkKind::Initials, "").shown("Kim's TV Room"), "KTR");
         assert_eq!(mark(NameMarkKind::Initials, "").shown("WideScreenHub"), "WSH");
         assert_eq!(mark(NameMarkKind::Text, " K ").shown("x"), "K");
-        assert_eq!(mark(NameMarkKind::Image, "").shown("Zed"), "Z");
+        // A picture, and a kind a newer server says, have no letters: the logo is drawn.
+        assert_eq!(mark(NameMarkKind::Image, "").shown("Zed"), "");
+        assert_eq!(mark(NameMarkKind::Unknown, "").shown("Zed"), "");
+        assert_eq!(Mark::default().kind, NameMarkKind::Image);
         assert!(mark(NameMarkKind::Text, "").problem().is_some());
         assert!(mark(NameMarkKind::Text, "abc").problem().is_some());
         assert!(mark(NameMarkKind::Text, "ab").problem().is_none());
@@ -909,7 +919,7 @@ mod tests {
             .paint(&BTreeSet::from([0]), &Hue::Gradient { stops: vec!["#112233".into(), "#445566".into()], angle: 90 });
         let name = draft.server_name();
         assert_eq!(name.name, "Alpha Beta");
-        assert_eq!(name.mark, "A");
+        assert_eq!(name.mark, "", "a picture: the frame puts it in");
         assert_eq!(name.parts[0].color.as_ref().map(|c| c.kind.as_str()), Some("gradient"));
         assert_eq!(name.parts[0].color.as_ref().map(|c| c.stops.len()), Some(2));
         assert_eq!(name.parts.iter().map(|part| part.text.as_str()).collect::<String>(), "Alpha Beta");

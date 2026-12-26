@@ -22,8 +22,12 @@ function Run([string]$line) {
   & "$Msys\usr\bin\bash.exe" -lc $line
   if ($LASTEXITCODE) { throw "Failed: $line" }
 }
+# No folder under the home folder goes into what is built: FFmpeg and cargo's downloads are kept beside it, and C code
+# names its sources by where they are.
+$neutral = Join-Path $env:ProgramData 'witty-build'
+if (-not $env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $neutral 'cargo' }
 if (-not $FFmpeg) {
-  $folder = Join-Path $HOME '.witty-ffmpeg'
+  $folder = Join-Path $neutral 'ffmpeg'
   Run "bash scripts/ffmpeg.sh '$(Unix $folder)' >/dev/null"
   $FFmpeg = Join-Path $folder 'ffmpeg-min'
 }
@@ -31,6 +35,11 @@ $env:FFMPEG_DIR = $FFmpeg
 if (-not $env:LIBCLANG_PATH) { $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin' }
 # cargo writes its progress to stderr, which Windows PowerShell would take for a failure.
 $ErrorActionPreference = 'Continue'
+# Keeps this PC's folders out of the program. The later of two that match wins. The C runtime flag is
+# .cargo/config.toml's, which the variable would replace.
+$flags = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$HOME=/home",
+  "--remap-path-prefix=$($env:CARGO_HOME)=/cargo", "--remap-path-prefix=$((Get-Location).Path)=/build")
+$env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 cargo build --locked --release --target x86_64-pc-windows-msvc -p witty-xr
 if ($LASTEXITCODE) { throw 'The build failed.' }
 $ErrorActionPreference = 'Stop'
@@ -75,6 +84,24 @@ foreach ($file in Get-ChildItem $dist -Include *.exe, *.dll -Recurse) {
 }
 $started = Start-Process (Join-Path $dist 'witty-media-vr.exe') --version -Wait -PassThru
 if ($started.ExitCode) { throw "witty-media-vr.exe --version ended with $($started.ExitCode)" }
+# Nothing is packed while a file holds this PC's home folder or user name (also its short form), in either text
+# encoding.
+$short = Split-Path -Leaf (New-Object -ComObject Scripting.FileSystemObject).GetFolder($HOME).ShortPath
+$needles = @($HOME, $HOME.Replace('\', '/'))
+if ($short -like '*~*') { $needles += $short }
+# wittywilla is also the project's own public name, in its links and NOTICE: there only the folder gives the user away.
+if ($env:USERNAME -eq 'wittywilla') { $needles += "Users\$env:USERNAME", "Users/$env:USERNAME" }
+elseif ($env:USERNAME.Length -ge 5 -and $env:USERNAME -ne 'runneradmin') { $needles += $env:USERNAME }
+$latin = [Text.Encoding]::GetEncoding(28591)
+foreach ($file in Get-ChildItem $dist -File -Recurse) {
+  $bytes = $latin.GetString([IO.File]::ReadAllBytes($file.FullName))
+  foreach ($needle in $needles) {
+    $wide = $latin.GetString([Text.Encoding]::Unicode.GetBytes($needle))
+    if ($bytes.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $bytes.Contains($wide)) {
+      throw "$($file.Name) holds this computer's home folder or user name; nothing is packed."
+    }
+  }
+}
 $zip = Join-Path $Out "$name.zip"
 Compress-Archive -Force -Path $dist -DestinationPath $zip
 Get-ChildItem $Out -File | ForEach-Object { '{0}  {1:N0} bytes' -f $_.Name, $_.Length }
