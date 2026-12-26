@@ -290,8 +290,10 @@ fn a_librarys_filters_and_its_files_are_seen_to_from_its_title() {
 #[test]
 fn home_says_that_files_are_being_read_and_lets_an_administrator_add_a_library() {
     mock_only!();
+    // Only what can be seen is drawn, so the window is large enough for all of Home.
+    let all = Viewport { size: (2600.0, 6000.0), ..DESKTOP };
     for (name, may) in [(NAME, true), (KIDS, false)] {
-        let (mut sam, _front) = at_home(name, DESKTOP, "classic", films);
+        let (mut sam, _front) = at_home(name, all, "classic", films);
         sam.until("the news", |scene| has(scene, "Still reading your files"));
         assert_eq!(has(&sam.scene, "Add a library"), may, "{name}");
         assert_eq!(has(&sam.scene, "Manage libraries"), may, "{name}");
