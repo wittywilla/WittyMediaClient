@@ -316,7 +316,15 @@ impl Client {
             }
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
-            Effect::ApproveDevice => self.open_approve(None),
+            Effect::ApproveDevice => {
+                // Back from there is these settings again.
+                if self.api.is_some() && matches!(self.screen, Screen::Preferences(_)) {
+                    if let Screen::Preferences(view) = std::mem::replace(&mut self.screen, Screen::Loading) {
+                        self.under = Some((self.trail.len(), view));
+                    }
+                }
+                self.open_approve(None);
+            }
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
             Effect::Party(what) => self.party_do(what),
@@ -571,6 +579,14 @@ impl Client {
         let Screen::Preferences(view) = &mut self.screen else {
             unreachable!("only asked for while the settings are open")
         };
+        // Something else was on the screen: the row it was opened with has focus again.
+        if let Some(before) = before
+            && !view.fresh
+            && before.id != NodeId::of(view.page.title())
+        {
+            view.returning = view.focused;
+        }
+        let came_back = view.returning.is_some();
         // Where the list was scrolled to is only in the scene on the screen.
         let fresh = std::mem::take(&mut view.fresh);
         if let Some(before) = before
@@ -648,7 +664,7 @@ impl Client {
             chrome.paint(&mut scene, before, text);
         }
         // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
-        if fresh {
+        if fresh || came_back {
             let returning = view.returning.take().filter(|id| scene.node(*id).is_some_and(|node| node.focus.is_some()));
             scene.claim = scene.claim.or(returning).or(scene.default_focus);
         }
@@ -736,6 +752,23 @@ mod tests {
         let mut client = Client::new(&Waker::new(|| {}), Err("no movie plays in this test".into()), None);
         client.prefs = prefs;
         client
+    }
+
+    #[test]
+    fn back_from_another_screen_the_row_it_was_opened_with_has_focus() {
+        let mut client = client(Prefs::default());
+        let view = Viewport { size: (2304.0, 1296.0), scale: 1.0, insets: Insets::default(), tv: true, comfort: Comfort::USUAL };
+        let mut text = Text::default();
+        client.screen = Screen::Preferences(Box::new(View::sample(crate::settings::Page::Device)));
+        let first = client.preferences_scene(&view, None, &mut text);
+        let row = first.nodes.iter().filter(|node| node.focus.is_some()).nth(1).expect("two things to press").id;
+        let Screen::Preferences(settings) = &mut client.screen else { unreachable!() };
+        settings.focused = Some(row);
+        settings.fresh = false;
+        // Drawn again over itself, focus is left where it is.
+        assert_eq!(client.preferences_scene(&view, Some(&first), &mut text).claim, None);
+        let other = Scene::new("Another screen", view.size, &client.theme);
+        assert_eq!(client.preferences_scene(&view, Some(&other), &mut text).claim, Some(row));
     }
 
     fn drawn(client: &mut Client, system: Comfort) -> Scene {
