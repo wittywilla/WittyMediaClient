@@ -834,6 +834,8 @@ mod tests {
             (prefs.tv.stands, prefs.tv.era) = (true, Era::Nineties);
         });
         look.stand().expect("a set that stands");
+        look.stage.choose();
+        look.wait(1.0).expect("the page for an address");
         for _ in 0..40 {
             if look.stage.hosted.field().is_none() {
                 look.stage.hosted.key(witty_shell::Key::Named(witty_shell::NamedKey::Tab), None, false, Default::default());
