@@ -272,8 +272,18 @@ fn all(
     out.extend(mixing(viewport, theme, text));
     out.push(("bell".into(), bell(viewport, theme, names, text)));
     if viewport.tv {
-        out.push(("page-home".into(), tv_page(viewport, theme, names, text, "home", "")));
-        out.push(("page-movie".into(), tv_page(viewport, theme, names, text, "detail", "101")));
+        out.push(("page-home".into(), tv_page(viewport, names, text, tv_document("home", ""))));
+        out.push(("page-movie".into(), tv_page(viewport, names, text, tv_document("detail", "101"))));
+        // The pages of titles as a server makes them, with all they can hold.
+        for (name, case) in [
+            ("page-film", "detail-film-tv"),
+            ("page-facts", "detail-film-facts-tv"),
+            ("page-show", "detail-show-tv"),
+            ("page-episode", "detail-episode-tv"),
+            ("page-person", "detail-person-tv"),
+        ] {
+            out.push((name.into(), tv_page(viewport, names, text, tv_case(case))));
+        }
         for (name, view) in [("home", ""), ("games", "games"), ("consoles", "consoles"), ("console-core", "n64"), ("console-bios", "ps1"), ("game", "game")] {
             out.push((format!("world-{name}"), game_world(viewport, theme, view)));
         }
@@ -1226,13 +1236,16 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     } else {
         "desktop"
     };
-    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
     let mut menu = witty_page::parse_menu(&witty_mock_server::menu(form, "lumen").expect("a menu")).expect("a menu");
     let entry = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "notifications", "kind": "native",
         "route": "/notifications", "placement": "end", "screen": "notifications"});
     menu.items.extend(serde_json::from_value(entry).ok());
     let mut document =
         witty_page::parse(&witty_mock_server::page("home", form, "").expect("a page")).expect("a page");
+    if viewport.tv {
+        crate::app::television::margins(&mut document, viewport);
+    }
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
@@ -1317,17 +1330,15 @@ fn game_world(viewport: &Viewport, theme: &Theme, view: &str) -> Scene {
 
 fn tv_page(
     viewport: &Viewport,
-    _theme: &Theme,
     names: &witty_screens::scene::Theme,
     text: &mut Text,
-    kind: &str,
-    item: &str,
+    mut document: witty_screens::Document,
 ) -> Scene {
-    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let space = witty_page::Space { size: viewport.size, insets: screens::page_insets(viewport), ..witty_page::Space::default() };
     let menu = witty_page::parse_menu(&witty_mock_server::menu("tv", "lumen").expect("a menu")).expect("a menu");
-    let mut document = witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref())).expect("a page");
     let route = document.page.route.clone();
     crate::app::television::only_shown(&mut document, &route);
+    crate::app::television::margins(&mut document, viewport);
     let name = witty_screens::ServerName::plain("Den");
     let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
     let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
@@ -1339,6 +1350,19 @@ fn tv_page(
         chrome.paint(&mut scene, None, text);
     }
     scene
+}
+
+/// A page of the made-up server, as it answers a television.
+fn tv_document(kind: &str, item: &str) -> witty_screens::Document {
+    witty_page::parse(&movies(witty_mock_server::page(kind, "tv", item).expect("a page").as_ref())).expect("a page")
+}
+
+/// A page the page maker is tested with, as a server would send it.
+fn tv_case(id: &str) -> witty_screens::Document {
+    let case = witty_screens_assets::case(id).expect("a case");
+    let case: witty_screens::canned::Case = serde_json::from_str(case).expect("a case that reads");
+    let page = case.input.run().expect("a page").document.expect("a page");
+    witty_page::parse(&movies(&serde_json::to_vec(&page).expect("json"))).expect("a page")
 }
 
 /// Now playing, once for each look of the cover.
@@ -1503,7 +1527,7 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
     let folder = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from);
     let (chosen, sizes, some) = (listed("WITTY_THEMES"), listed("WITTY_SIZES"), listed("WITTY_SCREENS"));
     let mut text = Text::default();
-    let pictures = pictures();
+    let mut pictures = pictures();
     for id in themes::built_in_ids().filter(|id| wanted(chosen.as_ref(), id)) {
         let names = witty_screens::scene::Theme::named(id).expect("a built-in theme");
         let theme = witty_page::app_theme(&names);
@@ -1535,6 +1559,9 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
                     crate::app::readable(&mut scene, &viewport, &mut text);
                 }
                 if let Some(folder) = folder.as_ref().filter(|_| drawn) {
+                    if name.starts_with("page-") || name == "bell" {
+                        illustrate(&scene, &mut pictures);
+                    }
                     write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
                 }
             }
@@ -1543,6 +1570,19 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
         if folder.is_none() {
             break;
         }
+    }
+}
+
+/// Gives each picture of a page something made up to show.
+fn illustrate(scene: &Scene, pictures: &mut Pictures) {
+    for node in &scene.nodes {
+        let Paint::Image { url, .. } = &node.paint else { continue };
+        if url == crate::artwork::MARK {
+            continue;
+        }
+        let (wide, high) = if node.rect.h > node.rect.w { (320, 480) } else { (640, 360) };
+        let turn = url.bytes().map(u32::from).sum::<u32>();
+        pictures.insert(url.clone(), Pictures::from_rgba(wide, high, &view_of(wide, high, turn)).expect("a made-up picture"));
     }
 }
 

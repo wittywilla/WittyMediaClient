@@ -117,6 +117,7 @@ fn living(folder: &Path, only: &str) {
             behind: Behind::Room(Kind::Living),
             room: Mat4::IDENTITY,
             lamps,
+            real: 1.0,
             glow: Glow::default(),
             surfaces: &[],
             layered: &[],

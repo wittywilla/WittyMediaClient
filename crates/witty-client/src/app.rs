@@ -694,7 +694,7 @@ fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> 
 fn space(viewport: &Viewport, letters: u64) -> Space {
     Space {
         size: viewport.size,
-        insets: viewport.insets,
+        insets: screens::page_insets(viewport),
         text_scale: viewport.comfort.text_scale,
         min_target: if viewport.tv { 0.0 } else { viewport.comfort.min_target },
         right_to_left: crate::words::mirrored(),
@@ -4101,6 +4101,9 @@ impl App for Client {
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
+        if matches!(self.screen, Screen::Disc) {
+            self.disc_stirred(ask);
+        }
         self.mouse_moved(ask);
     }
 
@@ -4394,6 +4397,7 @@ impl App for Client {
             if viewport.tv {
                 let route = self.trail.iter().find(|entry| entry.id == id).map_or("", |entry| entry.route.as_str());
                 television::only_shown(&mut document, route);
+                television::margins(&mut document, viewport);
             }
             // In a headset a ray needs room between two buttons: 16 mm, a good 11 points of its panel.
             if crate::host::in_headset()
@@ -6026,9 +6030,11 @@ fn ringed(scene: &mut Scene, id: NodeId, theme: &Theme) {
     let Some(node) = scene.node(id) else { return };
     let Paint::Box { radius, .. } = node.paint else { return };
     let (rect, scroller) = (node.rect, node.scroller);
-    let around = Rect::new(rect.x - 4.0, rect.y - 4.0, rect.w + 8.0, rect.h + 8.0);
+    // On a television it is the ring of the page's own stops: wider, further out and in the colour of the words.
+    let (out, line, ink) = if scene.far { (8.0, 4.0, theme.text) } else { (4.0, 3.0, theme.focus) };
+    let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
     let clear = Fill::Solid(witty_scene::Rgba([0; 4]));
-    let paint = Paint::Box { fill: clear, radius: radius + 4.0, border: Some((3.0, theme.focus)) };
+    let paint = Paint::Box { fill: clear, radius: radius + out, border: Some((line, ink)) };
     scene.push(&format!("ring/{}", id.0), around, scroller, paint).when = witty_scene::When::Focused(id);
 }
 

@@ -41,6 +41,8 @@ pub struct Media {
     /// `clip` or `none`.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Names the clip's stream.
+    pub token: String,
     #[serde(rename = "loop")]
     pub looping: bool,
     pub duration_sec: f64,
@@ -168,6 +170,8 @@ pub struct Bdj {
     /// Where they put the film on a frame of 1920 by 1080: x, y, width, height. Empty is all of it.
     pub video: Vec<f64>,
     pub pointer: bool,
+    /// The disc's own key that may pass the short clip playing, `next` or `menu`, where its rules allow one.
+    pub skip: Option<String>,
 }
 
 /// What the disc's programs did since they were last asked.

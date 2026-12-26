@@ -122,6 +122,13 @@ fn instance(start: &Start) -> Result<(xr::Instance, xr::ExtensionSet), String> {
     want.ext_eye_gaze_interaction = have.ext_eye_gaze_interaction;
     want.ext_hp_mixed_reality_controller = have.ext_hp_mixed_reality_controller;
     want.fb_touch_controller_pro = have.fb_touch_controller_pro;
+    want.meta_touch_controller_plus = have.meta_touch_controller_plus;
+    want.ext_samsung_odyssey_controller = have.ext_samsung_odyssey_controller;
+    want.htc_vive_cosmos_controller_interaction = have.htc_vive_cosmos_controller_interaction;
+    want.htc_vive_focus3_controller_interaction = have.htc_vive_focus3_controller_interaction;
+    want.bd_controller_interaction = have.bd_controller_interaction;
+    want.bd_ultra_controller_interaction = have.bd_ultra_controller_interaction;
+    want.msft_hand_interaction = have.msft_hand_interaction;
     want.fb_passthrough = have.fb_passthrough;
     want.fb_display_refresh_rate = have.fb_display_refresh_rate;
     #[cfg(target_os = "android")]

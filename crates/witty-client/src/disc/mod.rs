@@ -22,7 +22,8 @@ mod wire;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use witty_paint::Pixmap;
@@ -71,6 +72,18 @@ const FRAME: Duration = Duration::from_millis(33);
 const PATIENCE: Duration = Duration::from_millis(400);
 /// After a poll of a disc's programs failed.
 const POLL_AGAIN: Duration = Duration::from_secs(2);
+/// The most menus Back goes up one after another before it leaves, so that a disc whose menus go round can be left.
+const MOST_RETURNS: u32 = 6;
+/// The same in a Java menu, which only knows its pop-up key: it says nothing of whether Back did something.
+const MOST_JAVA_BACKS: u32 = 3;
+/// How long a Java menu has to answer a key, and how long a second Back then leaves.
+const JAVA_ANSWERS: Duration = Duration::from_millis(900);
+const LEAVE_WITHIN: Duration = Duration::from_secs(6);
+/// A server that is busy as a clip begins, as the one before it is only just being let go of, is asked again after these.
+const BUSY: [Duration; 4] =
+    [Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)];
+const MENU_WORDS: &str = "Disc menu";
+const STARTING: &str = "Starting the disc's menu…";
 /// How long the app waits, as it closes, for the server to hear that the disc is over.
 const CLOSING: Duration = Duration::from_secs(2);
 /// Pictures of a menu fetched before they're needed: the frames of the lit button, and its neighbours'.
@@ -103,13 +116,41 @@ enum Done {
     Subtitles(Window, Option<Vec<SubEvent>>),
     Sound(i64, Option<Vec<u8>>),
     /// A disc's programs did something, and what they drew.
-    Polled {
-        poll: Box<Poll>,
-        frame: Option<(String, Arc<Pixmap>)>,
-    },
+    Polled(Box<Polled>),
+    /// The disc was asked for the menu above the one of this serial.
+    Returned(i64, Result<Box<Answer>, String>),
     /// The session is over on the server, in the module's words.
     Over(String),
     Nothing,
+}
+
+struct Polled {
+    poll: Poll,
+    frame: Option<Frame>,
+    /// The clip the programs started, with its stream, which a poll only names.
+    clip: Option<Answer>,
+}
+
+struct Frame {
+    url: String,
+    picture: Arc<Pixmap>,
+    /// There is something on it: discs keep an empty one up all through the film.
+    drawn: bool,
+}
+
+/// A key that a disc's programs were sent and may do nothing with.
+#[derive(Clone, Copy, PartialEq)]
+enum Waited {
+    Back,
+    Skip,
+}
+
+struct Waiting {
+    what: Waited,
+    until: Instant,
+    /// What was on the screen then.
+    frames: u64,
+    serial: i64,
 }
 
 enum Stage {
@@ -157,6 +198,7 @@ struct Seen {
     second: i64,
     picture: (Option<usize>, i64),
     java: Option<String>,
+    java_menu: bool,
     lines: Vec<(u64, u64)>,
     note: bool,
     frame: u32,
@@ -192,8 +234,29 @@ pub struct Deck {
     inserting: Option<Instant>,
     /// The stream that opens once the disc is in.
     held: Option<(Stream, f64)>,
-    /// What the disc's programs drew last.
+    /// What the disc's programs drew last, whether anything is on it, and how many pictures there were.
     java: Option<String>,
+    drawn: bool,
+    frames: u64,
+    /// The disc's Java menu was what the viewer is in, at the last look, and it was said.
+    java_up: bool,
+    java_said: bool,
+    /// The button on a television that had focus while the menu wasn't there yet.
+    offered: Option<&'static str>,
+    /// How many times in a row Back went to the disc, and until when the next one leaves it.
+    backs: u32,
+    leave_by: Option<Instant>,
+    /// The disc is looking for the menu above this one.
+    returning: bool,
+    waiting: Option<Waiting>,
+    /// The screen of the disc whose clip Skip was tried on.
+    passed: Option<i64>,
+    /// The stream that opened last, how often it was tried, and when it is tried again.
+    opened: Option<(Stream, f64)>,
+    tries: usize,
+    again_at: Option<Instant>,
+    /// The clip that is open, for the thread that follows the disc's programs.
+    clip: Arc<Mutex<Option<String>>>,
     polling: Option<Arc<AtomicBool>>,
     sounds: sounds::Sounds,
     loading: Option<Instant>,
@@ -224,6 +287,10 @@ pub struct Deck {
     pub elsewhere: bool,
     /// The same, for the watch party's screen.
     pub party: bool,
+    /// Back found nothing above the disc's menu, so it leaves the screen.
+    pub out: bool,
+    /// The sound is to be turned off, or on again.
+    pub hushes: bool,
 }
 
 fn button_names() -> &'static [&'static str] {
@@ -241,6 +308,79 @@ fn key_at(name: &str) -> Option<Key> {
     remote::FIRST.iter().chain(&remote::SECOND).nth(at).copied()
 }
 
+/// The disc's arrows and OK for a pointer or a finger, in the order [`draw::OverMenu`] has them.
+const PAD: [Key; 5] = [Key::Up, Key::Left, Key::Enter, Key::Right, Key::Down];
+
+fn wants(query: &route::Query, picked: &prefs::Picked, choices: &Choices) -> Wants {
+    Wants {
+        audio: query.audio.clone(),
+        subtitle: query.subtitle.clone(),
+        subtitle_language: picked.subtitle_language.clone(),
+        subtitles_off: picked.subtitles_off,
+        film: query.film || (query.start.is_none() && choices.begin == Begin::Film),
+    }
+}
+
+/// Whether this is something on the remote on the screen.
+fn on_remote(id: NodeId) -> bool {
+    key_names().iter().copied().chain([draw::PAGE, draw::REMOTE]).any(|name| NodeId::of(name) == id)
+}
+
+/// Follows what a disc's programs do until the deck is left: the module answers when something changed. `clip` names the
+/// stream that is open. A poll names another clip only once and says nothing of where its stream is, so the session is
+/// asked, and asked again, until it has said.
+fn follow(
+    link: &Link,
+    sid: &str,
+    over: &AtomicBool,
+    clip: &Mutex<Option<String>>,
+    send: &Sender<Done>,
+    wake: &dyn Fn(),
+) {
+    let gone = |words: String| {
+        let _ = send.send(Done::Over(words));
+        wake();
+    };
+    let mut since = -1;
+    while !over.load(Ordering::Relaxed) {
+        let poll = match link.poll(sid, since) {
+            Ok(poll) => poll,
+            Err(None) => {
+                std::thread::sleep(POLL_AGAIN);
+                continue;
+            }
+            Err(Some(words)) => return gone(words),
+        };
+        since = poll.change;
+        let media = poll.presentation.as_ref().and_then(|on| on.media.as_ref());
+        let named = media.filter(|media| media.is_clip() && !media.token.is_empty()).map(|media| &media.token);
+        let other =
+            named.is_some_and(|token| clip.lock().unwrap_or_else(PoisonError::into_inner).as_ref() != Some(token));
+        let mut started = None;
+        while other && started.is_none() && !over.load(Ordering::Relaxed) {
+            match link.now(sid) {
+                Ok(answer) => started = Some(answer),
+                Err(None) => std::thread::sleep(POLL_AGAIN),
+                Err(Some(words)) => return gone(words),
+            }
+        }
+        let frame = poll.frame.then(|| {
+            let url = link.java_frame(sid, poll.change);
+            let picture = link.fetch(&url).ok().and_then(|bytes| decode(&bytes, 1920, 1080))?;
+            let drawn = plan::drawn_share(picture.data_as_u8_slice()) >= plan::DRAWN_SHARE;
+            Some(Frame { url, picture, drawn })
+        });
+        let last = poll.gone;
+        if send.send(Done::Polled(Box::new(Polled { poll, frame: frame.flatten(), clip: started }))).is_err() {
+            return;
+        }
+        wake();
+        if last {
+            return;
+        }
+    }
+}
+
 fn language(pick: Option<&Pick>) -> Option<String> {
     match pick? {
         Pick::Language(language) => Some(language.clone()),
@@ -254,13 +394,7 @@ impl Deck {
         let choices = hands.discs.of(&key);
         let picked = hands.discs.picked(&key);
         let query = &route.query;
-        let wants = Wants {
-            audio: query.audio.clone(),
-            subtitle: query.subtitle.clone(),
-            subtitle_language: picked.subtitle_language.clone(),
-            subtitles_off: picked.subtitles_off,
-            film: query.film || (query.start.is_none() && choices.begin == Begin::Film),
-        };
+        let wants = wants(query, &picked, &choices);
         let inserting = query.insert && query.fx.unwrap_or(choices.insert_animation);
         let link = Link::new(api, &route.module);
         let mut deck = Self {
@@ -284,6 +418,20 @@ impl Deck {
             inserting: inserting.then_some(now),
             held: None,
             java: None,
+            drawn: false,
+            frames: 0,
+            java_up: false,
+            java_said: false,
+            offered: None,
+            backs: 0,
+            leave_by: None,
+            returning: false,
+            waiting: None,
+            passed: None,
+            opened: None,
+            tries: 0,
+            again_at: None,
+            clip: Arc::default(),
             polling: None,
             sounds: sounds::Sounds::default(),
             loading: Some(now),
@@ -304,6 +452,8 @@ impl Deck {
             keep: false,
             elsewhere: false,
             party: false,
+            out: false,
+            hushes: false,
             route,
             link,
         };
@@ -375,9 +525,10 @@ impl Deck {
     }
 
     /// What it is called: its name in the library, or what is printed on the disc.
-    pub fn heading(&self) -> &str {
-        let label = self.show.info.as_ref().map(|info| info.label.as_str()).filter(|label| !label.is_empty());
-        self.name.as_deref().filter(|name| !name.is_empty()).or(label).unwrap_or_else(|| self.kind())
+    pub fn heading(&self) -> String {
+        let label = self.show.info.as_ref().map(|info| plan::label_name(&info.label));
+        let named = |name: &String| !name.is_empty();
+        self.name.clone().filter(named).or(label.filter(named)).unwrap_or_else(|| self.kind().to_owned())
     }
 
     fn kind(&self) -> &'static str {
@@ -390,6 +541,9 @@ impl Deck {
 
     /// What plays now, under the heading.
     pub fn line(&self) -> String {
+        if self.java_menu() {
+            return MENU_WORDS.into();
+        }
         if let Some(title) = self.show.title() {
             let name = plan::title_name(title, self.show.info.as_ref());
             let scenes = match title.chapters.len() {
@@ -406,6 +560,110 @@ impl Deck {
         if self.show.is_bdj() { "Interactive feature".into() } else { format!("{} menu", self.kind()) }
     }
 
+    /// Whether the viewer is in a menu that the disc's own programs draw.
+    fn java_menu(&self) -> bool {
+        let main = self.show.info.as_ref().and_then(|info| info.main_title);
+        matches!(self.stage, Stage::On) && plan::in_java_menu(&self.show.on, main, self.drawn && self.java.is_some())
+    }
+
+    /// The disc's own key that passes the clip that plays. The disc decides: one that did nothing with it isn't asked
+    /// again for that clip.
+    fn pass_key(&self) -> Option<Key> {
+        if self.passed == Some(self.show.on.serial) || !matches!(self.stage, Stage::On) {
+            return None;
+        }
+        plan::skip_key(&self.show.on, self.drawn && self.java.is_some())
+            .map(|key| if key == "menu" { Key::Menu } else { Key::Next })
+    }
+
+    /// The disc's programs run and have drawn nothing at all yet, which can take half a minute.
+    fn starting(&self) -> bool {
+        self.java_menu() && self.java.is_none()
+    }
+
+    /// What can be done while a Java menu isn't there yet: pass the clip, or go to the film.
+    fn meanwhile(&self) -> Vec<Press> {
+        if !self.java_menu() {
+            return Vec::new();
+        }
+        let pass = self.pass_key().map(|_| Press::new(draw::PASS, "Skip", "Skip"));
+        let film = self.starting().then(|| Press::new(draw::FILM, "Play movie", "Play movie"));
+        pass.into_iter().chain(film).collect()
+    }
+
+    /// Sends the disc's own key for Skip, and looks soon whether it did anything.
+    fn pass(&mut self, hands: &mut Hands<'_>, now: Instant) {
+        let Some(key) = self.pass_key() else { return };
+        let name = if key == Key::Menu { "menu" } else { "next" };
+        self.passed = Some(self.show.on.serial);
+        self.wait_for(Waited::Skip, now);
+        let act = Act::Key { key: name.into(), position_sec: self.status.position };
+        self.run(vec![Order::Java(act)], hands, now);
+    }
+
+    fn wait_for(&mut self, what: Waited, now: Instant) {
+        let serial = self.show.on.serial;
+        self.waiting = Some(Waiting { what, until: now + JAVA_ANSWERS, frames: self.frames, serial });
+    }
+
+    /// Back in a Java menu. Blu-ray's Java knows no Back key: its pop-up key closes the menu over the film. A disc that
+    /// does nothing with it is left by a second Back. `false` when this one leaves.
+    fn java_back(&mut self, hands: &mut Hands<'_>, now: Instant) -> bool {
+        if self.leave_by.is_some_and(|by| now < by) || self.backs >= MOST_JAVA_BACKS {
+            self.stayed();
+            return false;
+        }
+        self.backs += 1;
+        self.wait_for(Waited::Back, now);
+        let orders = self.show.key(Key::Menu, &self.status, now);
+        self.run(orders, hands, now);
+        true
+    }
+
+    /// The viewer did something else than going back.
+    fn stayed(&mut self) {
+        (self.backs, self.leave_by) = (0, None);
+    }
+
+    /// Whether the disc's programs did something with the key they were sent, once they had time to.
+    fn answered(&mut self, now: Instant) {
+        let Some(waiting) = self.waiting.take_if(|waiting| waiting.until <= now) else { return };
+        if waiting.serial != self.show.on.serial {
+            return;
+        }
+        let words = match waiting.what {
+            Waited::Back if waiting.frames != self.frames => return,
+            Waited::Back => {
+                self.leave_by = Some(now + LEAVE_WITHIN);
+                "Press Back again to leave the disc."
+            }
+            Waited::Skip => "The disc doesn't skip this part.",
+        };
+        self.say = Some(words.into());
+        self.note = Some((words.into(), now + NOTE));
+    }
+
+    /// Turns the sounds beside the film off, or on again. The film's own player is the app's.
+    pub fn hush(&mut self, muted: bool) {
+        self.sounds.mute(muted);
+    }
+
+    /// The mouse moved. `true` when the screen changes with it.
+    pub fn stirred(&mut self, hands: &mut Hands<'_>, now: Instant) -> bool {
+        if !self.java_menu() || self.panel.is_some() {
+            return false;
+        }
+        let choices = self.choices(hands);
+        let away = !self.controls(&choices);
+        self.show_controls(&choices, now);
+        away
+    }
+
+    /// Whether something is over the disc that Back puts away first.
+    pub fn covered(&self) -> bool {
+        self.inserting.is_some() || self.panel.is_some() || self.card
+    }
+
     // ---- What happens -------------------------------------------------------------------------------------------
 
     fn send(&self, act: Act, told: Option<i64>) {
@@ -420,7 +678,7 @@ impl Deck {
                 Order::Open(stream, at) if self.inserting.is_some() => self.held = Some((stream, at)),
                 Order::Open(stream, at) => self.open_stream(&stream, at, hands, now),
                 Order::Close => {
-                    self.held = None;
+                    (self.held, self.opened, self.again_at) = (None, None, None);
                     if let Some(player) = &mut hands.player {
                         player.stop();
                     }
@@ -476,6 +734,10 @@ impl Deck {
     }
 
     fn open_stream(&mut self, stream: &Stream, at: f64, hands: &mut Hands<'_>, now: Instant) {
+        if self.opened.as_ref().is_none_or(|(before, _)| before.token != stream.token) {
+            self.tries = 0;
+        }
+        (self.opened, self.again_at) = (Some((stream.clone(), at)), None);
         self.loading = Some(now);
         self.blank = Blank::default();
         let url = self.link.stream(&stream.url);
@@ -500,8 +762,13 @@ impl Deck {
         let first = !matches!(self.stage, Stage::On);
         let orders = self.show.take(answer, &self.status, now);
         self.stage = Stage::On;
+        self.name_clip();
         self.run(orders, hands, now);
         self.took(serial, selected, first, now);
+    }
+
+    fn name_clip(&self) {
+        *self.clip.lock().unwrap_or_else(PoisonError::into_inner) = self.show.clip().map(str::to_owned);
     }
 
     /// After something new came: what is said of it, and where focus goes.
@@ -510,9 +777,20 @@ impl Deck {
             self.poll();
         }
         if !self.show.is_bdj() {
-            self.java = None;
+            (self.java, self.drawn) = (None, false);
         }
-        if first || self.show.on.serial != serial {
+        let java = self.java_menu();
+        if java && !self.java_said {
+            // Said once as it starts, and once when it's there.
+            self.java_said = self.java.is_some();
+            if self.java_said || !self.java_up {
+                self.say = Some(if self.java_said { MENU_WORDS.into() } else { STARTING.into() });
+            }
+        }
+        self.java_said &= java;
+        if java {
+            // Its menu's clips and loops are nothing to tell of each time.
+        } else if first || self.show.on.serial != serial {
             self.say = Some(match self.show.on.kind {
                 Kind::Title => {
                     let title = self.show.title().map(|title| plan::title_name(title, self.show.info.as_ref()));
@@ -525,6 +803,8 @@ impl Deck {
                 Kind::Stop if self.show.on.reason.is_empty() => "Playback stopped.".into(),
                 Kind::Stop => self.show.on.reason.clone(),
             });
+        }
+        if first || self.show.on.serial != serial {
             if matches!(self.panel, Some(Panel::Tracks(_) | Panel::Chapters | Panel::Titles)) {
                 self.panel = None;
             }
@@ -541,38 +821,9 @@ impl Deck {
         let Some(sid) = self.session.id() else { return };
         let over = Arc::new(AtomicBool::new(false));
         self.polling = Some(over.clone());
-        let (link, waker) = (self.link.clone(), self.waker.clone());
+        let (link, waker, clip) = (self.link.clone(), self.waker.clone(), self.clip.clone());
         let send = self.side.sender();
-        std::thread::spawn(move || {
-            let mut since = -1;
-            while !over.load(Ordering::Relaxed) {
-                let poll = match link.poll(&sid, since) {
-                    Ok(poll) => poll,
-                    Err(None) => {
-                        std::thread::sleep(POLL_AGAIN);
-                        continue;
-                    }
-                    Err(Some(words)) => {
-                        let _ = send.send(Done::Over(words));
-                        return waker.wake();
-                    }
-                };
-                since = poll.change;
-                let frame = poll.frame.then(|| {
-                    let url = link.java_frame(&sid, poll.change);
-                    let picture = link.fetch(&url).ok().and_then(|bytes| decode(&bytes, 1920, 1080))?;
-                    Some((url, picture))
-                });
-                let gone = poll.gone;
-                if send.send(Done::Polled { poll: Box::new(poll), frame: frame.flatten() }).is_err() {
-                    return;
-                }
-                waker.wake();
-                if gone {
-                    return;
-                }
-            }
-        });
+        std::thread::spawn(move || follow(&link, &sid, &over, &clip, &send, &|| waker.wake()));
     }
 
     fn finish(&mut self, done: Done, hands: &mut Hands<'_>, now: Instant) {
@@ -596,20 +847,38 @@ impl Deck {
             Done::Sound(id, Some(bytes)) => {
                 self.sounds.arrived(id, &bytes, hands.folder, hands.maker, hands.muted);
             }
-            Done::Polled { poll, frame } => {
+            Done::Returned(before, result) => {
+                self.returning = false;
+                if let Ok(answer) = result {
+                    self.take(*answer, hands, now);
+                }
+                // Nothing above this menu, or nobody to say: out of the disc.
+                self.out = self.show.on.serial == before;
+            }
+            Done::Polled(polled) => {
+                let Polled { mut poll, frame, clip } = *polled;
                 if poll.gone {
                     self.polling = None;
                 }
-                if let Some((url, picture)) = frame {
+                if let Some(Frame { url, picture, drawn }) = frame {
                     hands.art.arrived(url.clone(), picture);
-                    self.java = Some(url);
+                    (self.java, self.drawn) = (Some(url), drawn);
+                    self.frames += 1;
                 }
                 let (serial, selected) = (self.show.on.serial, self.show.selected);
-                let orders = self.show.heard(*poll, &self.status, now);
+                let mut orders = Vec::new();
+                if let Some(clip) = clip {
+                    poll.presentation = None;
+                    orders = self.show.take(clip, &self.status, now);
+                }
+                orders.extend(self.show.heard(poll, &self.status, now));
+                self.name_clip();
                 self.run(orders, hands, now);
                 self.took(serial, selected, false, now);
             }
             Done::Over(words) => {
+                // Try again opens the disc anew: this session has nothing more to say.
+                (self.session, self.polling) = (Session::default(), None);
                 self.say = Some(words.clone());
                 self.stage = Stage::Failed(words);
             }
@@ -636,8 +905,25 @@ impl Deck {
                 self.run(orders, hands, now);
                 self.status = hands.player.as_ref().map(|player| player.status()).unwrap_or_default();
             }
-            if self.show.has_clip() && self.status.state == State::Failed {
-                let error = hands.player.as_ref().and_then(|player| player.snapshot().error);
+            let error = hands.player.as_ref().and_then(|player| player.snapshot().error);
+            let unplayable = error.as_deref().is_some_and(witty_player::unplayable);
+            let failed = self.show.has_clip() && self.status.state == State::Failed;
+            if !failed {
+                self.again_at = None;
+            }
+            // It never began: its server didn't have it ready, as far as can be told.
+            let began = self.opened.as_ref().is_none_or(|(_, from)| self.status.position > from + 0.5);
+            if failed && !unplayable && !began && self.tries < BUSY.len() {
+                let at = *self.again_at.get_or_insert(now + BUSY[self.tries]);
+                self.loading.get_or_insert(now);
+                if at <= now
+                    && let Some((stream, from)) = self.opened.clone()
+                {
+                    self.tries += 1;
+                    self.open_stream(&stream, from, hands, now);
+                    self.status = hands.player.as_ref().map(|player| player.status()).unwrap_or_default();
+                }
+            } else if failed {
                 let words = match error {
                     Some(words) if witty_player::unplayable(&words) => witty_player::UNPLAYABLE,
                     _ => "The disc's picture stopped, and can't be played on.",
@@ -663,7 +949,7 @@ impl Deck {
                 changed = true;
             }
         }
-        if self.status.state != State::Loading {
+        if self.status.state != State::Loading && self.again_at.is_none() {
             self.loading = None;
         } else if self.show.has_clip() {
             self.loading.get_or_insert(now);
@@ -674,6 +960,8 @@ impl Deck {
         if self.note.as_ref().is_some_and(|(_, until)| *until <= now) {
             self.note = None;
         }
+        self.answered(now);
+        self.look_at_java();
         let up = self.show.in_menu(&self.status, now).then_some(self.show.on.serial);
         if up != self.menu_up {
             self.menu_up = up;
@@ -690,6 +978,18 @@ impl Deck {
         changed |= seen != self.seen;
         self.seen = seen;
         changed
+    }
+
+    /// A Java menu that comes up has the keys, wherever focus was. On a television, which has no pointer and no Tab, what
+    /// can be done while there is no menu yet has focus instead.
+    fn look_at_java(&mut self) {
+        let up = self.java_menu();
+        let tv = self.viewport.is_some_and(|viewport| viewport.tv);
+        let offered = self.meanwhile().first().map(|press| press.key).filter(|_| tv);
+        if up && (!self.java_up || offered != self.offered) && self.panel.is_none() && !self.remote_has_focus() {
+            self.focus = Some(NodeId::of(offered.unwrap_or(draw::PICTURE)));
+        }
+        (self.java_up, self.offered) = (up, offered);
     }
 
     /// Tells the server where the film got to: every so often, on pause, at the end and on moving to another title.
@@ -745,6 +1045,7 @@ impl Deck {
             second: if controls && self.show.title().is_some() { self.status.position as i64 } else { 0 },
             picture: (self.show.opening(now), self.show.highlight(&self.status, now).0),
             java: self.java.clone(),
+            java_menu: self.java_menu(),
             lines: lines.unwrap_or_default().iter().map(|line| (line.start.to_bits(), line.end.to_bits())).collect(),
             note: self.note.is_some(),
             frame: self.inserting.map_or(0, |since| ((now - since).as_millis() / FRAME.as_millis()) as u32 + 1),
@@ -775,6 +1076,8 @@ impl Deck {
         }
         dues.extend(self.show.due(&self.status, now));
         dues.extend(self.blank.due());
+        dues.extend(self.again_at);
+        dues.extend(self.waiting.as_ref().map(|waiting| waiting.until));
         if let Some(title) = self.show.title()
             && self.status.state == State::Playing
         {
@@ -804,6 +1107,10 @@ impl Deck {
     fn controls(&self, choices: &Choices) -> bool {
         if !matches!(self.stage, Stage::On) || self.show.on.kind == Kind::Stop {
             return matches!(self.stage, Stage::Opening);
+        }
+        // Over a disc's own menu they come when they are asked for: the disc has its own picture, and its own keys.
+        if self.java_menu() {
+            return self.controls_until.is_some() || choices.hide_after == 0;
         }
         let film = self.show.title().is_some() && self.show.has_clip() && self.status.state != State::Playing;
         // A picture that is held until the viewer goes on has nothing else on it to press.
@@ -841,9 +1148,24 @@ impl Deck {
             self.keep = true;
         }
         self.show_controls(&choices, now);
+        // A disc's menu keeps the arrows on its picture, so a television's viewer is taken to the remote.
+        if self.card && self.java_menu() && self.viewport.is_some_and(|viewport| viewport.tv) {
+            self.focus = remote::FIRST.iter().position(|key| *key == Key::Enter).map(|at| NodeId::of(key_names()[at]));
+        }
     }
 
     fn key(&mut self, key: Key, hands: &mut Hands<'_>, now: Instant) {
+        if self.java_menu() && key == Key::Return {
+            self.out |= !self.java_back(hands, now);
+            return;
+        }
+        self.stayed();
+        if self.java_menu() {
+            // A remote's Next key, or its fast forward where it has no Next, passes a clip.
+            if matches!(key, Key::Next | Key::Forward) && self.pass_key().is_some() {
+                return self.pass(hands, now);
+            }
+        }
         let before = self.show.selected;
         let orders = self.show.key(key, &self.status, now);
         self.run(orders, hands, now);
@@ -857,13 +1179,17 @@ impl Deck {
     }
 
     fn remote_has_focus(&self) -> bool {
-        self.focused.is_some_and(|id| key_names().iter().any(|name| NodeId::of(name) == id))
+        // Over a Java menu nothing but the remote has the keys that turn it and put it away.
+        self.focused.is_some_and(|id| {
+            key_names().iter().any(|name| NodeId::of(name) == id) || self.java_menu() && on_remote(id)
+        })
     }
 
     /// One of its buttons was pressed. `false` for what isn't its own.
     pub fn act(&mut self, name: &str, hands: &mut Hands<'_>, now: Instant) -> bool {
         self.status = hands.player.as_ref().map(|player| player.status()).unwrap_or_default();
         let choices = self.choices(hands);
+        self.backs = 0;
         if let Some(at) = numbered_by(name, BUTTON) {
             let button = self.show.buttons().get(at).map(|button| button.n);
             let orders = button.map(|button| self.show.pressed(button, &self.status)).unwrap_or_default();
@@ -872,6 +1198,9 @@ impl Deck {
         }
         if let Some(key) = key_at(name) {
             self.key(key, hands, now);
+            if self.java_menu() {
+                self.show_controls(&choices, now);
+            }
             return true;
         }
         if let Some(at) = numbered_by(name, CHOOSE) {
@@ -927,6 +1256,14 @@ impl Deck {
             draw::FLAT => {
                 hands.discs.pick(&self.key, prefs::Pick::ThreeD(ThreeD::Stored));
                 self.changed_3d(hands);
+                Vec::new()
+            }
+            draw::PASS => {
+                self.pass(hands, now);
+                return true;
+            }
+            draw::HUSH => {
+                self.hushes = true;
                 Vec::new()
             }
             draw::OPEN => {
@@ -991,8 +1328,11 @@ impl Deck {
     fn again(&mut self, choices: &Choices, hands: &mut Hands<'_>, now: Instant) -> bool {
         self.loading = Some(now);
         let picked = hands.discs.picked(&self.key);
+        (self.tries, self.again_at) = (0, None);
         if self.session.id().is_none() {
             self.stage = Stage::Opening;
+            self.show = Show::new(wants(&self.route.query, &picked, choices), choices.locks);
+            (self.java, self.drawn) = (None, false);
             self.open(*choices, &picked);
             return true;
         }
@@ -1182,10 +1522,32 @@ impl Deck {
         } else if self.show.popup_open {
             self.show.popup_open = false;
             self.due = Some(now);
+        } else if self.java_menu() {
+            return self.java_back(hands, now);
+        } else if self.returning {
+            // The disc is asked already.
+        } else if self.goes_up() {
+            self.backs += 1;
+            self.returning = true;
+            // As the remote's Return key does. A disc with nothing above this menu answers with the same one.
+            let Some(sid) = self.session.id() else { return false };
+            let (link, before) = (self.link.clone(), self.show.on.serial);
+            let act = Act::Key { key: "return".into(), position_sec: 0.0 };
+            self.acts.start(move || Done::Returned(before, link.act(&sid, &act).map(Box::new)));
         } else {
+            self.backs = 0;
             return false;
         }
         true
+    }
+
+    /// Whether Back asks the disc for the menu above this one.
+    fn goes_up(&self) -> bool {
+        matches!(self.stage, Stage::On)
+            && self.show.on.kind == Kind::Menu
+            && !self.show.is_bdj()
+            && self.backs < MOST_RETURNS
+            && self.session.id().is_some()
     }
 
     /// Whether it may go on in a corner: not when it never started, or is over.
@@ -1327,8 +1689,11 @@ impl Deck {
             return;
         }
         let on_picture = self.focused.is_none_or(|id| id == NodeId::of(draw::PICTURE));
-        if self.show.is_bdj() && on_picture {
+        if self.show.is_bdj() && on_picture || self.java_menu() && !self.remote_has_focus() {
             return self.key(key, hands, now);
+        }
+        if self.java_menu() {
+            return;
         }
         let film = self.show.title().is_some() && !self.show.popup_open;
         if film && matches!(direction, Direction::Left | Direction::Right) {
@@ -1377,6 +1742,9 @@ impl Deck {
         if self.panel.is_some() || matches!(direction, Direction::Next | Direction::Previous) {
             return false;
         }
+        if self.offers(from) {
+            return self.offered_beside(scene, from, direction).is_none();
+        }
         if from == NodeId::of(draw::PICTURE) {
             // In a film left and right step through it, as the picture says, with the controls up or not.
             let steps = matches!(direction, Direction::Left | Direction::Right)
@@ -1389,12 +1757,39 @@ impl Deck {
             && scene.node(NodeId::of(draw::BACK)).is_none()
     }
 
+    /// Whether this is one of the buttons for the time before a Java menu is there.
+    fn offers(&self, id: NodeId) -> bool {
+        self.meanwhile().iter().any(|press| NodeId::of(press.key) == id)
+    }
+
+    /// The one beside it. Up and down go to the disc from there.
+    fn offered_beside(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        let to = match direction {
+            Direction::Left if from == NodeId::of(draw::FILM) => draw::PASS,
+            Direction::Right if from == NodeId::of(draw::PASS) => draw::FILM,
+            _ => return None,
+        };
+        scene.node(NodeId::of(to)).map(|node| node.id)
+    }
+
     /// Where focus goes: along the disc's own links in a menu, and out of it to the controls where they lead nowhere.
     pub fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
         if matches!(direction, Direction::Next | Direction::Previous) || self.panel.is_some() {
             return None;
         }
         let there = |id: NodeId| scene.node(id).map(|node| node.id);
+        if self.java_menu() && on_remote(from) {
+            // The menu's picture is under all of it, and is no key of the remote's.
+            let near = witty_scene::spatial::nearest(scene, from, direction, false, |node| on_remote(node.id));
+            return near.or(Some(from));
+        }
+        if self.java_menu() {
+            // From what stands along the top, up and down go back to the disc.
+            let down = matches!(direction, Direction::Up | Direction::Down);
+            return self
+                .offered_beside(scene, from, direction)
+                .or_else(|| there(NodeId::of(draw::PICTURE)).filter(|_| down));
+        }
         let up = matches!(direction, Direction::Up | Direction::Left);
         let controls = || {
             let foot = [self.first_of_the_foot(), draw::RESUME, draw::SETTINGS];
@@ -1418,13 +1813,14 @@ impl Deck {
 
     /// Focus moved. In a menu that moves the disc's highlight.
     pub fn focused(&mut self, id: NodeId, hands: &mut Hands<'_>, now: Instant) -> bool {
-        self.focused = Some(id);
-        let mut changed = false;
+        let mut changed = self.focused.replace(id) != Some(id) && self.java_menu();
         if let Some(button) = self.button_of(id) {
             let orders = self.show.reach(button, &self.status, now);
-            changed = !orders.is_empty();
+            let reached = !orders.is_empty();
+            changed |= reached;
             self.run(orders, hands, now);
-            if changed {
+            if reached {
+                self.backs = 0;
                 self.waker.wake();
             }
         } else if self.controls_until.is_some() && id != NodeId::of(draw::PICTURE) {
@@ -1449,7 +1845,11 @@ impl Deck {
 
     /// A press at a place. `true` when a disc's programs took it, so nothing else is to be done with it.
     pub fn pointed(&mut self, id: NodeId, (x, y): (f32, f32), hands: &mut Hands<'_>, now: Instant) -> bool {
-        let Some(bdj) = self.show.on.bdj.as_ref().filter(|_| id == NodeId::of(draw::PICTURE)) else { return false };
+        if !self.show.is_bdj() || id != NodeId::of(draw::PICTURE) {
+            return false;
+        }
+        self.stayed();
+        let Some(bdj) = self.show.on.bdj.as_ref() else { return false };
         let choices = hands.discs.of(&self.key);
         let place = plan::frame_point(x, y, self.picture(&choices)).filter(|_| bdj.pointer && self.panel.is_none());
         match place {
@@ -1717,7 +2117,7 @@ impl Deck {
         let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
         if let Some(since) = self.inserting {
             let at = (!self.still()).then(|| (now - since).as_secs_f32());
-            draw::insert(&mut scene, viewport, theme, (self.heading(), self.kind()), at);
+            draw::insert(&mut scene, viewport, theme, (&self.heading(), self.kind()), at);
             return (scene, Vec::new());
         }
         let picture = self.picture(&choices);
@@ -1775,11 +2175,20 @@ impl Deck {
         }
         self.draw_buttons(&mut scene, theme, picture, now);
         let lit = self.show.menu().is_some_and(|menu| menu.has_highlights);
-        if !shown && (!menu || lit) {
+        let java = self.java_menu();
+        let on_picture = self.focused.is_none_or(|id| id == NodeId::of(draw::PICTURE));
+        // Over a disc's own menu, only what is the player's shows that it has focus.
+        let hidden = if java { on_picture } else { !shown && (!menu || lit) };
+        if hidden {
             scene.ring = None;
         }
         let mut floor = everything.h;
         let remote = self.remote_up(&choices);
+        if java {
+            self.draw_subtitles(&mut scene, picture, everything.h, &choices);
+            self.draw_over_java(&mut scene, viewport, theme, picture, (shown, remote), hands.muted, now);
+            return (scene, ahead);
+        }
         let as_card = self.only_card() || choices.remote_style == RemoteStyle::Sheet;
         // The subtitles go under the controls, which are only known to cover them once they're drawn.
         let under = scene.nodes.len();
@@ -1808,6 +2217,55 @@ impl Deck {
             draw::passing(&mut scene, viewport, theme, "Loading…");
         }
         (scene, ahead)
+    }
+
+    /// A Java menu has the picture to itself: over it stand only the way out, the sound, the full screen, and what helps
+    /// where the disc's own keys aren't at hand.
+    #[expect(clippy::too_many_arguments, reason = "a place, a look and what is wanted of it, used once")]
+    fn draw_over_java(
+        &self,
+        scene: &mut Scene,
+        viewport: &Viewport,
+        theme: &Theme,
+        picture: Rect,
+        (up, remote): (bool, bool),
+        muted: bool,
+        now: Instant,
+    ) {
+        let hush = if muted { ("Sound on", "Turn the sound on") } else { ("Mute", "Turn the sound off") };
+        let top = match viewport.tv {
+            // Its own remote has the sound, and it is full already.
+            true => Vec::new(),
+            false => {
+                vec![Press::new(draw::HUSH, hush.0, hush.1), Press::new(draw::FULLSCREEN, "Full screen", "Full screen")]
+            }
+        };
+        let pointer = self.show.on.bdj.as_ref().is_some_and(|bdj| bdj.pointer);
+        let pad = (!pointer && !remote && !viewport.tv).then(|| {
+            PAD.map(|key| {
+                let at = remote::FIRST.iter().position(|each| *each == key).unwrap_or_default();
+                let (words, spoken) = key.words();
+                Press::new(key_names()[at], words, spoken)
+            })
+        });
+        let shown = draw::OverMenu {
+            heading: &self.heading(),
+            line: &self.line(),
+            top,
+            up,
+            starting: self.starting().then_some(STARTING),
+            meanwhile: self.meanwhile(),
+            pad,
+        };
+        draw::over_menu(scene, viewport, theme, picture, &shown);
+        if remote {
+            self.draw_card(scene, viewport, theme, 0.0, now);
+        }
+        if let Some((words, _)) = &self.note {
+            draw::passing(scene, viewport, theme, words);
+        } else if self.waits(now) && !self.starting() {
+            draw::passing(scene, viewport, theme, "Loading…");
+        }
     }
 
     fn panel_rows(&self, panel: Panel, choices: &Choices, hands: &mut Hands<'_>) -> (&'static str, Vec<Row>) {
@@ -1857,8 +2315,9 @@ impl Deck {
         if !viewport.tv {
             top.push(Press::new(draw::FULLSCREEN, "Full screen", "Full screen"));
         }
+        let heading = self.heading();
         let shown = Controls {
-            heading: self.heading(),
+            heading: &heading,
             line: &if opening { "Loading…".to_owned() } else { self.line() },
             three_d: None,
             top,
@@ -1918,7 +2377,7 @@ impl Deck {
             Press::new(draw::STOP, "Stop", "Stop"),
         ];
         let line = self.line();
-        let (space, mut ids) = draw::mini(scene, viewport, theme, (self.heading(), &line), &presses, lift);
+        let (space, mut ids) = draw::mini(scene, viewport, theme, (&self.heading(), &line), &presses, lift);
         let picture = plan::picture_rect((space.w, space.h), self.aspect(), false).translated(space.x, space.y);
         self.draw_picture(scene, picture, now);
         let choices = self.choices(hands);
@@ -1930,5 +2389,67 @@ impl Deck {
             ids.extend(self.draw_card(scene, viewport, theme, foot, now));
         }
         ids
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc::channel;
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// A server that answers each request, in turn, with one of these, and says what it was asked.
+    fn answers(all: Vec<(u16, serde_json::Value)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", door.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for (status, body) in all {
+                let (mut stream, _) = door.accept().unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                asked.push(lines.next().unwrap().unwrap());
+                while !lines.next().unwrap().unwrap().is_empty() {}
+                let body = body.to_string();
+                let head = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\n");
+                write!(stream, "{head}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            }
+            asked
+        });
+        (address, served)
+    }
+
+    #[test]
+    fn a_clip_the_discs_programs_start_is_asked_for_until_the_session_has_said_where_its_stream_is() {
+        let clip = |token: &str| json!({"kind": "menu", "serial": 2, "media": {"type": "clip", "token": token}});
+        let (address, served) = answers(vec![
+            (200, json!({"change": 1, "presentation": clip("a")})),
+            (200, json!({"change": 2, "presentation": clip("b"), "sounds": [4]})),
+            (503, json!({"title": "Busy", "status": 503, "code": "busy"})),
+            (200, json!({"sessionId": "s", "presentation": clip("b"), "stream": {"url": "/b", "token": "b"}})),
+            (200, json!({"change": 3, "gone": true})),
+        ]);
+        let link = Link::new(Api::new(address), "wittybluray");
+        let (send, got) = channel();
+        let clip = Mutex::new(Some("a".to_owned()));
+        follow(&link, "s", &AtomicBool::new(false), &clip, &send, &|| {});
+        let polled: Vec<Polled> = got
+            .try_iter()
+            .map(|done| match done {
+                Done::Polled(polled) => *polled,
+                _ => panic!("something else came"),
+            })
+            .collect();
+        let streams: Vec<_> = polled
+            .iter()
+            .map(|one| one.clip.as_ref().and_then(|clip| Some(clip.stream.as_ref()?.url.as_str())))
+            .collect();
+        assert_eq!(streams, [None, Some("/b"), None], "the one that plays already isn't asked for");
+        assert_eq!(polled[1].poll.sounds, [4]);
+        let asked = served.join().unwrap();
+        assert!(asked[2].contains("/sessions/s ") && asked[3].contains("/sessions/s "), "{asked:?}");
     }
 }

@@ -92,6 +92,12 @@ impl Board {
         new && over.is_some()
     }
 
+    /// What a hand is on, and what that does.
+    pub fn over(&self, hand: usize) -> Option<(NodeId, Action)> {
+        let id = self.on[hand]?;
+        Some((id, self.action(id)?))
+    }
+
     /// A press of what a hand is on: what it does.
     pub fn press(&mut self, hand: usize) -> Option<Action> {
         let id = self.on[hand]?;

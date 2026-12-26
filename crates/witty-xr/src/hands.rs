@@ -64,6 +64,43 @@ impl Closes {
     }
 }
 
+/// A bare finger that pokes: it presses as its tip goes through a surface from the front, and lets go as it comes back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Poke {
+    #[default]
+    Away,
+    /// Near enough for the surface to be what the hand means.
+    Near,
+    Down,
+}
+
+impl Poke {
+    /// Takes how far in front of the surface the tip is, in metres, or `None` where it is beside it.
+    pub fn step(&mut self, before: Option<f32>) -> Self {
+        *self = match (*self, before) {
+            (_, None) => Self::Away,
+            // A finger that is found behind a surface never pressed it.
+            (Self::Away, Some(before)) if (0.0..0.06).contains(&before) => Self::Near,
+            (Self::Near, Some(before)) if before <= 0.0 => Self::Down,
+            (Self::Near, Some(before)) if before > 0.08 => Self::Away,
+            // Room between down and up; and an arm that went all the way through has let go.
+            (Self::Down, Some(before)) if before > 0.012 => Self::Near,
+            (Self::Down, Some(before)) if before < -0.15 => Self::Away,
+            (same, _) => same,
+        };
+        *self
+    }
+}
+
+/// Which hand the one pointer of the app follows: the one that `chose` last, unless it is gone or only the other is on
+/// the app's panel. A hand that `holds` something keeps it.
+pub fn leading(chose: usize, there: [bool; 2], on_app: [bool; 2], holds: [bool; 2]) -> usize {
+    let other = 1 - chose;
+    let gone = !there[chose] && there[other];
+    let elsewhere = !on_app[chose] && on_app[other] && !holds[chose];
+    if gone || elsewhere { other } else { chose }
+}
+
 /// Takes the shaking out of a ray: still when the hand is still, and quick when it moves (a one euro filter on the
 /// direction and the place).
 #[derive(Clone, Copy, Debug, Default)]
@@ -93,5 +130,36 @@ impl Steady {
 
     pub fn lost(&mut self) {
         self.at = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_poke_presses_once_and_only_from_the_front() {
+        let mut poke = Poke::default();
+        assert_eq!(poke.step(Some(-0.02)), Poke::Away, "found behind it");
+        assert_eq!(poke.step(Some(0.2)), Poke::Away);
+        let seen = [0.05, 0.01, -0.01, 0.005, -0.02, 0.02].map(|before| poke.step(Some(before)));
+        assert_eq!(seen, [Poke::Near, Poke::Near, Poke::Down, Poke::Down, Poke::Down, Poke::Near]);
+        poke.step(Some(-0.01));
+        assert_eq!(poke.step(None), Poke::Away, "slipped off its edge");
+        assert_eq!(poke.step(Some(-0.01)), Poke::Away);
+    }
+
+    #[test]
+    fn the_app_follows_whichever_hand_points_at_it() {
+        let (both, none) = ([true; 2], [false; 2]);
+        for chose in 0..2 {
+            let only = |at: usize| [at == 0, at == 1];
+            let other = 1 - chose;
+            assert_eq!(leading(chose, both, both, none), chose, "the one that chose last");
+            assert_eq!(leading(chose, both, only(other), none), other);
+            assert_eq!(leading(chose, both, only(other), only(chose)), chose, "it holds something");
+            assert_eq!(leading(chose, only(other), none, none), other, "it was put down");
+            assert_eq!(leading(chose, none, none, none), chose);
+        }
     }
 }
