@@ -1104,7 +1104,13 @@ impl Client {
             fresh_form: false,
             code: String::new(),
             api: None,
-            artwork: Artwork::default(),
+            artwork: {
+                let mut artwork = Artwork::default();
+                if let Some(mark) = crate::artwork::server_mark() {
+                    artwork.arrived(crate::artwork::MARK.to_owned(), mark);
+                }
+                artwork
+            },
             work: Work::new(waker),
             no_player: player.as_ref().err().cloned().unwrap_or_default(),
             player: player.map_err(|error| log::warn!("{error}")).ok(),
@@ -4360,9 +4366,17 @@ impl App for Client {
             let kept = self.chrome.take();
             let open = self.prefs.menu_open == Some(true);
             let menu = self.menu.clone().map(|menu| noting::belled(paging::held_open(menu, open)));
+            let mut server = self.server.clone();
+            // It didn't say what it is called: the name it is kept by gives its logo a badge to be in.
+            if server.name.is_empty()
+                && let Some(at) = self.api.as_ref().map(Api::server)
+                && let Some(saved) = self.book.list().iter().find(|saved| saved.url == at)
+            {
+                server = ServerName::plain(saved.shown());
+            }
             self.chrome = menu.and_then(|menu| match kept {
-                Some(old) => old.renewed(menu, self.server.clone(), text),
-                None => Chrome::new(menu, self.server.clone(), &frame_space, &shown, text),
+                Some(old) => old.renewed(menu, server, text),
+                None => Chrome::new(menu, server, &frame_space, &shown, text),
             });
         } else if let Some(chrome) = &mut self.chrome {
             chrome.set_look(&frame_space, &shown, text);
@@ -4816,7 +4830,7 @@ impl App for Client {
                 let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
                     let server = self.api.as_ref().map(Api::server);
-                    chrome.set_logo(server.and_then(|server| connecting::logo_peek(&self.artwork, server)));
+                    chrome.set_logo(Some(connecting::badge_picture(&self.artwork, server)));
                     chrome.paint(&mut scene, before, text);
                     if self.paging.waits {
                         paging::dot_on_you(&mut scene, chrome, self.theme.danger);

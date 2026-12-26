@@ -19,6 +19,9 @@ struct Entry {
 
 /// What the kept marks of servers begin with among the pictures: a few small ones, which stay.
 const KEPT_LOGO: &str = "local:logo:";
+/// WittyMediaServer's logo among the pictures: the badge of a server that has no picture of its own.
+pub const MARK: &str = "local:logo:built-in";
+const MARK_SVG: &[u8] = include_bytes!("../../../shared/brand/mark-server.svg");
 
 pub struct Artwork {
     pub pictures: Pictures,
@@ -100,6 +103,11 @@ const LARGEST_DRAWN: f32 = 4096.0;
 fn is_svg(bytes: &[u8]) -> bool {
     let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
     start.first() == Some(&b'<')
+}
+
+/// WittyMediaServer's logo, drawn.
+pub fn server_mark() -> Option<Arc<Pixmap>> {
+    decode_logo(MARK_SVG, 128)
 }
 
 /// Decodes a server's logo to fit a square of `side` pixels: a picture, or an SVG.
@@ -199,6 +207,15 @@ mod tests {
 
     fn picture() -> Arc<Pixmap> {
         Pictures::from_rgba(10, 10, &[255; 400]).unwrap()
+    }
+
+    #[test]
+    fn the_servers_logo_is_drawn_and_stays() {
+        let mut art = Artwork::default();
+        art.arrived(MARK.into(), server_mark().unwrap());
+        art.forget();
+        art.forget_logos();
+        assert!(art.pictures.contains(MARK));
     }
 
     #[test]
