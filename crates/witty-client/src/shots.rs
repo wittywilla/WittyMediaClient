@@ -20,7 +20,7 @@ use crate::screens::{
 use crate::settings_screens::{self, Show};
 
 /// A size: its name, the window, pixels per point, and whether it is a television.
-const SIZES: [(&str, (f32, f32), f32, bool); 12] = [
+const SIZES: [(&str, (f32, f32), f32, bool); 13] = [
     ("phone", (393.0, 852.0), 2.0, false),
     ("tablet", (820.0, 1180.0), 1.0, false),
     ("desktop", (1440.0, 900.0), 1.0, false),
@@ -35,6 +35,8 @@ const SIZES: [(&str, (f32, f32), f32, bool); 12] = [
     ("phone-small", (375.0, 667.0), 2.0, false),
     ("phone-side", (852.0, 393.0), 2.0, false),
     ("tablet-side", (1180.0, 820.0), 1.0, false),
+    // The window visionOS opens an app in. Drawn only when asked for by name, as those are.
+    ("vision", (1280.0, 720.0), 1.0, false),
 ];
 
 /// What the system keeps for itself at the edges of a phone and a tablet: the clock, the camera and the home indicator.
@@ -48,6 +50,9 @@ fn kept(size: &str) -> Insets {
     };
     Insets { top, right: side, bottom, left: side }
 }
+
+/// What a television may cut off, as the shell gives it to the app.
+const TV_EDGES: Insets = Insets { top: 65.0, right: 115.0, bottom: 65.0, left: 115.0 };
 
 fn listed(variable: &str) -> Option<Vec<String>> {
     let said = std::env::var(variable).ok().filter(|said| !said.is_empty())?;
@@ -1419,6 +1424,95 @@ fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
     scene
 }
 
+/// Whether the keys' strip stands at the foot of a screen of a television, which then ends above it.
+fn has_strip(name: &str) -> bool {
+    !["player", "page-", "world-", "live-", "playing", "music", "disc-", "video", "dim", "tvlook", "bell"].iter().any(|start| name.starts_with(start))
+}
+
+/// The screens as the app leaves them on a television with a remote in hand: above the keys' strip, larger, and with
+/// what has focus lifted.
+fn television(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+) -> Vec<(String, Scene)> {
+    use crate::screens::television as far;
+    let hand = witty_shell::Hand::Remote;
+    let mut roomy = *viewport;
+    roomy.insets.bottom = roomy.insets.bottom.max(far::legend_room(viewport, hand));
+    let with = all(&roomy, theme, names, text);
+    let without = all(viewport, theme, names, text);
+    let mut out = Vec::new();
+    for ((name, with), (_, without)) in with.into_iter().zip(without) {
+        let strip = has_strip(&name);
+        let mut scene = if strip { reaching::fits(&roomy, None, with) } else { without };
+        scene.far = true;
+        far::at_a_distance(&mut scene, theme);
+        scene.lift = if name.starts_with("page-") || name.starts_with("world-") { 1.06 } else { crate::app::television::OWN_LIFT };
+        if strip {
+            far::legend(&mut scene, viewport, theme, text, hand, false);
+        }
+        crate::app::readable(&mut scene, viewport, text);
+        out.push((name, scene));
+    }
+    out
+}
+
+/// What is wrong with a television's screen for someone holding a remote: a control no arrow leads to, and one that
+/// stands in the edge a television may cut off.
+fn faults(scene: &Scene) -> Vec<String> {
+    use witty_scene::{Direction, NodeId, step};
+    let mut faults = Vec::new();
+    let named = |id: NodeId| {
+        let node = scene.node(id).expect("a node");
+        let label = node.access.as_ref().map_or("", |access| access.label.as_str());
+        format!("{label:?} at {:.0},{:.0} {:.0}x{:.0}", node.rect.x, node.rect.y, node.rect.w, node.rect.h)
+    };
+    let mut seen: Vec<NodeId> = step(scene, None, Direction::Down).into_iter().collect();
+    let mut at = 0;
+    while at < seen.len() {
+        let mut shown = scene.clone();
+        shown.reveal(seen[at]);
+        for way in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+            if let Some(next) = step(&shown, Some(seen[at]), way).filter(|next| !seen.contains(next)) {
+                seen.push(next);
+            }
+        }
+        at += 1;
+    }
+    for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
+        if !seen.contains(&node.id) {
+            faults.push(format!("no arrow leads to {}", named(node.id)));
+        }
+        let mut shown = scene.clone();
+        shown.reveal(node.id);
+        let (place, _) = shown.on_screen(node);
+        // A bar may be easier to hit than it looks: what is hit reaches a little past what is seen.
+        let (side, end) = (TV_EDGES.left - 14.0, TV_EDGES.top - 14.0);
+        let whole = place.w >= scene.size.0 * 0.95;
+        if !whole && (place.x < side || place.right() > scene.size.0 - side || place.y < end || place.bottom() > scene.size.1 - end) {
+            faults.push(format!("in the edge that may be cut off: {}", named(node.id)));
+        }
+    }
+    faults
+}
+
+#[test]
+fn a_remote_reaches_everything_on_a_television() {
+    let names = witty_screens::scene::Theme::sample();
+    let theme = witty_page::app_theme(&names);
+    let size = (2304.0, 1296.0);
+    let viewport = Viewport { size, scale: 1.0, insets: TV_EDGES, tv: true, comfort: Comfort::default() };
+    screens::drawn_for(&viewport);
+    crate::keys_page::small(true);
+    let mut found = Vec::new();
+    for (name, scene) in television(&viewport, &theme, &names, &mut Text::default()) {
+        found.extend(faults(&scene).into_iter().map(|fault| format!("{name}: {fault}")));
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
 #[test]
 fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
     let folder = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from);
@@ -1430,24 +1524,27 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
         let theme = witty_page::app_theme(&names);
         for (size, window, scale, tv) in SIZES.iter().filter(|size| wanted(sizes.as_ref(), size.0)) {
             let headset = size.starts_with("headset");
-            if sizes.is_none() && (headset || size.ends_with("-small") || size.ends_with("-side")) {
+            let vision = *size == "vision";
+            if sizes.is_none() && (headset || vision || size.ends_with("-small") || size.ends_with("-side")) {
                 continue;
             }
             crate::host::HEADSET.store(headset, std::sync::atomic::Ordering::Relaxed);
             let viewport = Viewport {
                 size: *window,
                 scale: *scale,
-                insets: kept(size),
+                insets: if *tv { TV_EDGES } else { kept(size) },
                 tv: *tv,
-                comfort: Comfort::default(),
+                comfort: Comfort { min_target: if vision { 60.0 } else if headset { 44.0 } else { 0.0 }, ..Comfort::default() },
             };
-            for (name, mut scene) in all(&viewport, &theme, &names, &mut text) {
+            screens::drawn_for(&viewport);
+            crate::keys_page::small(*tv);
+            let shown = if *tv { television(&viewport, &theme, &names, &mut text) } else { all(&viewport, &theme, &names, &mut text) };
+            for (name, mut scene) in shown {
                 assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
-                // As the app does last of all on a television.
-                if *tv {
-                    crate::app::readable(&mut scene, window.1);
-                }
                 let drawn = some.as_ref().is_none_or(|some| some.iter().any(|start| name.starts_with(start.as_str())));
+                if vision {
+                    crate::app::readable(&mut scene, &viewport, &mut text);
+                }
                 if let Some(folder) = folder.as_ref().filter(|_| drawn) {
                     write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
                 }
