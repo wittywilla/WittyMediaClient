@@ -388,7 +388,7 @@ fn a_library_is_added_by_looking_through_the_servers_folders() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "Libraries", "Add a library");
     open_page(&mut sam, "Add a library", "What do you want to add?");
-    open_page(&mut sam, "Movies", "Where is it?");
+    open_page(&mut sam, "Movies", "Where are your movies?");
     until_said(&mut sam, "Media");
     open_page(&mut sam, "Media", "/srv/media");
     until_said(&mut sam, "Recordings");
@@ -397,7 +397,7 @@ fn a_library_is_added_by_looking_through_the_servers_folders() {
     assert!(said(&sam, "Check and add"));
     // Back goes a step at a time, and keeps what was chosen.
     sam.back();
-    assert!(said(&sam, "Where is it?"));
+    assert!(said(&sam, "Where are your movies?"));
     sam.press("Continue with 1 folder");
     sam.press("Add library");
     sam.waits_for("the library asked for", |sam| sam.asked("POST /api/v2/libraries") == 1);

@@ -130,7 +130,6 @@ pub enum Do {
     Choose(String),
     Hidden,
     Continue,
-    Step(u8),
     Watch,
     ReadOnly,
     Nfo,
@@ -303,7 +302,6 @@ impl Shelves {
                 }
                 self.step = 3;
             }
-            Do::Step(step) => self.step = step.min(self.step),
             Do::Watch => self.watch = !self.watch,
             Do::ReadOnly => self.read_only = !self.read_only,
             Do::Nfo => self.nfo = !self.nfo,
@@ -418,7 +416,12 @@ impl Shelves {
 
     fn where_page(&self, idle: bool) -> Vec<Item> {
         let kind = self.kind();
-        let mut items = self.step_line("Where is it?");
+        let question = match kind {
+            LibraryKind::Music => "Where is your music?".to_owned(),
+            LibraryKind::Unknown => "Where is it?".to_owned(),
+            _ => format!("Where are your {}?", name_of(kind).to_lowercase().replace("tv ", "TV ")),
+        };
+        let mut items = self.step_line(&question);
         items.push(Item::Text(
             "Choose one folder or several on the server. Your files stay where they are.".into(),
             Tone::Quiet,
@@ -455,8 +458,10 @@ impl Shelves {
             };
             chips.push(Chip::new(words, Press::Library(Do::Continue)).main());
         }
-        chips.push(Chip::new("Back", Press::Library(Do::Step(1))));
-        items.push(Item::Chips(chips));
+        // Back, a step at a time, is the page's own Back.
+        if !chips.is_empty() {
+            items.push(Item::Chips(chips));
+        }
 
         match &self.listing {
             None if !idle => items.push(Item::Text("Looking\u{2026}".into(), Tone::Quiet)),
@@ -526,10 +531,7 @@ impl Shelves {
             }
         }
         let words = joined.map_or_else(|| "Add library".to_owned(), |library| format!("Add to {}", library.name));
-        items.push(Item::Chips(vec![
-            Chip::new(words, Press::Library(Do::Make)).main().works(idle),
-            Chip::new("Back", Press::Library(Do::Step(2))),
-        ]));
+        items.push(Item::Chips(vec![Chip::new(words, Press::Library(Do::Make)).main().works(idle)]));
         items
     }
 
