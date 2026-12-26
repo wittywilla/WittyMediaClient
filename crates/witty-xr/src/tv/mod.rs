@@ -620,10 +620,10 @@ impl Tv {
             return room.hands[room.holder];
         }
         let index = place::index(room.behind)?;
-        let (half, thick) = Self::remote_size(touch);
+        let (_, thick) = Self::remote_size(touch);
         // One that lies on another set, or in another room, comes to lie on this set.
         let rest = choice.rest.filter(|rest| rest.room == index && rest.on.is_none_or(|on| on == *era));
-        let rest = rest.or_else(|| self.on_set(*era, touch, index, half));
+        let rest = rest.or_else(|| self.on_set(*era, touch, (choice, room), index));
         let rest = rest?;
         let up = Vec3::Y * (thick + 0.001);
         Some(match rest.on {
@@ -636,13 +636,24 @@ impl Tv {
 
     /// Where it lies until somebody puts it somewhere: on the set's top, near its front and to the right, or on the floor
     /// before a set that has no top.
-    fn on_set(&self, era: Era, touch: &Touch, room: usize, half: Vec2) -> Option<Rest> {
-        let (least, most) = touch.body;
-        let turn = 0.35;
-        let on = Vec3::new(most.x * 0.52, most.y + 0.3, (most.z - 0.13).max((least.z + most.z) / 2.0));
-        let high = self.top.as_ref().and_then(|top| top.under(on, turn, half)).filter(|high| *high > era.high() * 0.8);
-        let at = high.map_or(Vec3::new(most.x * 0.5, 0.0, most.z + 0.25), |high| on.with_y(high));
-        Some(Rest { on: Some(era), room, at: at.to_array(), turn })
+    fn on_set(&self, era: Era, touch: &Touch, (choice, room): (&Choice, &Room), index: usize) -> Option<Rest> {
+        let turn = rest::LIES;
+        if let Some(shelf) = self.top.as_ref().and_then(|top| top.shelf) {
+            return Some(Rest { on: Some(era), room: index, at: shelf.to_array(), turn });
+        }
+        let before = self.pose(choice, room).then(&Pose::new(Vec3::new(0.30, 0.05, 0.35), rest::flat(turn)));
+        let within = room.origin.inverse().then(&before);
+        let (half, _) = Self::remote_size(touch);
+        Some(self.on_room(&within, half, index, room))
+    }
+
+    /// On what the room has under a place that it sees so.
+    fn on_room(&self, within: &Pose, half: Vec2, index: usize, room: &Room) -> Rest {
+        let turn = rest::turn_of(within.turn);
+        let drawn = self.heights.as_ref().filter(|heights| room.behind == Behind::Room(heights.kind));
+        let high = drawn.and_then(|heights| heights.under(within.at, turn, half)).filter(|y| *y < within.at.y + 0.10);
+        let floor = if room.behind == Behind::Real { room.floor } else { 0.0 };
+        Rest { on: None, room: index, at: within.at.with_y(high.unwrap_or(floor)).to_array(), turn }
     }
 
     /// Where the remote is now, as the person sits.
@@ -687,12 +698,7 @@ impl Tv {
             return Some(Rest { on: Some(*era), room: index, at: from.with_y(high).to_array(), turn });
         }
         let within = room.origin.inverse().then(&held);
-        let turn = rest::turn_of(within.turn);
-        let drawn = self.heights.as_ref().filter(|heights| room.behind == Behind::Room(heights.kind));
-        let high = drawn.and_then(|heights| heights.under(within.at, turn, half)).filter(|y| *y < within.at.y + 0.10);
-        let floor = if room.behind == Behind::Real { room.floor } else { 0.0 };
-        let at = within.at.with_y(high.unwrap_or(floor));
-        Some(Rest { on: None, room: index, at: at.to_array(), turn })
+        Some(self.on_room(&within, half, index, room))
     }
 
     /// The remote has come to lie somewhere since this was last asked.
