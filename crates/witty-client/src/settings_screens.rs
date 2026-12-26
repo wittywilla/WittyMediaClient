@@ -1453,11 +1453,11 @@ impl Laying<'_> {
         let plain_words = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
         let even = (beside.is_none() && choosing && chips.len() > 1 && chips.iter().all(plain_words)).then(|| {
             let widest = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &style)).fold(0.0, f32::max);
-            let least = (widest + size * 2.1).max(size * 3.0).min(self.width);
+            let least = (widest + size * 1.9).max(size * 3.0).min(self.width);
             let fit = (((self.width + gap) / (least + gap)).floor() as usize).clamp(1, chips.len());
             // As even as the lines can be: six of which five fit are three and three.
             let per = chips.len().div_ceil(chips.len().div_ceil(fit));
-            (((self.width - gap * (per - 1) as f32) / per as f32).min(size * 11.0).max(least), per)
+            (((self.width - gap * (per - 1) as f32) / per as f32).max(least), per)
         });
         // What a line leaves over is shared out among its choices.
         let spare = beside.map_or(0.0, |_| {
