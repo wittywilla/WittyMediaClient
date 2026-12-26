@@ -20,14 +20,14 @@ use crate::board::{Board, Kit};
 use crate::cinema::{self, EYE};
 use crate::film::{self, Hints, Layout, Stereo, View};
 use crate::gaze::{Anchor, Gaze};
-use crate::hands::{Closes, Edge, Input, Steady};
+use crate::hands::{Closes, Edge, Input, Poke, Steady, leading};
 use crate::keyboard::{self, Keyboard, Purpose};
 use crate::menu::{self, Menu, Person};
 use crate::plate::{self, UNDERSTOOD};
 use crate::prefs::{Place, Prefs};
 use crate::render::{Behind, Glow, Guest, Hand, Held, World};
 use crate::sheet::{PAINT, Plain, Sheet};
-use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
+use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet, touch};
 use crate::tv::Deed;
 
 mod console;
@@ -74,8 +74,13 @@ const STILL: Duration = Duration::from_secs(3);
 /// A key held this long offers its accents, or begins to repeat.
 const HOLD: Duration = Duration::from_millis(450);
 const REPEAT: Duration = Duration::from_millis(60);
+/// The trigger held on nothing this long, or the stick held in, opens the headset's menu: every hand has it so, also one
+/// whose controller has no menu button.
+const LONG: Duration = Duration::from_millis(800);
 /// How fast a stick scrolls at its end, in points a second.
 const SCROLL: f32 = 1500.0;
+/// The tip of the first finger, of a hand's joints.
+const TIP: usize = 10;
 /// How often the walls look at the film again.
 const LOOK: Duration = Duration::from_millis(120);
 
@@ -124,6 +129,10 @@ enum Hold {
     },
     /// The television or its remote.
     Tv,
+    /// The trigger, pulled at nothing.
+    Nothing {
+        since: Instant,
+    },
     /// Something that was done as it was pressed.
     Done,
 }
@@ -143,6 +152,11 @@ struct HandState {
     second: bool,
     menu: bool,
     stick_in: bool,
+    /// Since when it is held in, until that has opened the menu.
+    stick_since: Option<Instant>,
+    /// Its finger, and what that is near.
+    poke: Poke,
+    poked: Option<Which>,
     /// The stick went over to one side and hasn't come back.
     flicked: bool,
     on: Option<(Which, Met)>,
@@ -288,6 +302,8 @@ pub struct Stage {
     walls: Option<Walls>,
     guests: Vec<(Person, bool, Board)>,
     hands: [HandState; 2],
+    /// The hand that chose something last, and the one the app's pointer follows now.
+    chose: usize,
     leads: usize,
     gaze: Gaze,
     /// The pointer's ray from looking, and whether it is the eyes'. `None` while the hands point.
@@ -477,6 +493,7 @@ impl Stage {
             walls: None,
             guests: Vec::new(),
             hands: Default::default(),
+            chose: usize::from(!prefs.left_handed),
             leads: usize::from(!prefs.left_handed),
             gaze: Gaze::default(),
             looked: None,
@@ -553,12 +570,25 @@ impl Stage {
             self.hosted.app_mut().resume_for_host();
         } else {
             self.hosted.app_mut().pause_for_host();
-            for (at, hand) in self.hands.iter_mut().enumerate() {
-                hand.hold = None;
+            for at in 0..2 {
+                self.let_go(at);
                 self.telly.set.let_go(at);
             }
             self.console_lost(0);
             self.console_lost(1);
+        }
+    }
+
+    /// What a hand held is let go of without having been chosen.
+    fn let_go(&mut self, at: usize) {
+        match self.hands[at].hold.take() {
+            Some(Hold::App) => self.hosted.cancel(),
+            Some(Hold::Key { .. }) => self.keys.release(),
+            Some(_) => {
+                self.cards.release();
+                self.bar.release();
+            }
+            None => {}
         }
     }
 
@@ -758,7 +788,8 @@ impl Stage {
                 (self.film.canvas, self.film.serial) = (Canvas::default(), None);
             }
             self.hosted.redraw();
-            self.changed = true;
+            // The row under the panel goes and comes with it.
+            (self.changed, self.cards_new) = (true, true);
         }
         if std::mem::take(&mut self.changed) {
             self.fit_app();
@@ -849,8 +880,10 @@ impl Stage {
         self.looked = looks.then(|| self.gaze.step(input.eyes.map(|eyes| back.then(&eyes)), self.head, dt));
         if !looks {
             self.gaze = Gaze::default();
-        } else if input.hands[self.leads].is_none() && input.hands[1 - self.leads].is_some() {
-            self.leads = 1 - self.leads;
+        }
+        let there = input.hands.each_ref().map(Option::is_some);
+        if looks {
+            self.leads = leading(self.chose, there, [false; 2], [false; 2]);
         }
         let (leads, on_screen) = (self.leads, self.on_screen());
         let cable = [self.tv_cable(0), self.tv_cable(1)];
@@ -859,12 +892,11 @@ impl Stage {
         let mut edges = [(None, None); 2];
         let mut taps = [[false; 4]; 2];
         for at in 0..2 {
+            if input.hands[at].is_none() {
+                self.let_go(at);
+            }
             let state = &mut self.hands[at];
             let Some(hand) = &input.hands[at] else {
-                state.steady.lost();
-                if state.hold.take().is_some_and(|hold| matches!(hold, Hold::App)) {
-                    self.hosted.cancel();
-                }
                 *state = HandState { moved: state.moved, ..HandState::default() };
                 self.telly.set.let_go(at);
                 self.telly.aim[at] = None;
@@ -894,6 +926,22 @@ impl Stage {
             boxed[at] =
                 cable[at] && !hand.is_bare() && !hand.mouse && state.on.is_none() && self.telly.aim[at].is_none();
             state.pressed = hand.select.max(if hand.first && !boxed[at] { 1.0 } else { 0.0 });
+            // A finger that comes up to something is what counts, and not where the hand points past it.
+            let tip = match &state.held {
+                Some(Held::Hand { joints }) if state.poked.is_some() || !state.select.down => Some(joints[TIP].0),
+                _ => None,
+            };
+            let near = tip.and_then(|tip| {
+                let all = places.iter().filter(|(which, ..)| state.poke == Poke::Away || state.poked == Some(*which));
+                let near = all.filter_map(|(which, pose, shape)| Some((*which, touch(tip, pose, shape)?)));
+                near.min_by(|a, b| a.1.before.abs().total_cmp(&b.1.before.abs()))
+            });
+            let poke = state.poke.step(near.map(|(_, near)| near.before));
+            let near = near.filter(|_| poke != Poke::Away);
+            state.poked = near.map(|(which, _)| which);
+            if near.is_some() {
+                state.pressed = if poke == Poke::Down { 1.0 } else { 0.0 };
+            }
             edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
             for (tap, (is, was)) in taps[at].iter_mut().zip([
                 (hand.second, &mut state.second),
@@ -918,7 +966,13 @@ impl Stage {
                     }
                 }
             };
-            state.on = state.ray.and_then(under);
+            if let Some((_, near)) = near {
+                (state.ray, state.anchor) = (Some(near.ray), None);
+            }
+            state.on = match near {
+                Some((which, near)) => Some((which, Met { uv: near.uv, far: 0.03, at: near.ray.at })),
+                None => state.ray.and_then(under),
+            };
             let ahead = state.own.map_or(state.was, |ray| ray.ahead());
             let busy =
                 state.pressed > 0.2 || hand.squeeze > 0.2 || hand.stick.length() > 0.3 || taps[at].contains(&true);
@@ -926,12 +980,16 @@ impl Stage {
                 (state.moved, state.was) = (Some(now), ahead);
             }
         }
+        if !looks {
+            let on_app = self.hands.each_ref().map(|hand| hand.on.is_some_and(|(which, _)| which == Which::App));
+            let holds = self.hands.each_ref().map(|hand| hand.hold.is_some());
+            self.leads = leading(self.chose, there, on_app, holds);
+        }
         for at in 0..2 {
             let Some(hand) = &input.hands[at] else {
                 self.console_lost(at);
-                if self.looked.is_some() {
-                    self.point(at, out);
-                }
+                // Also when it points at nothing any more: what it was on doesn't stay lit.
+                self.point(at, out);
                 continue;
             };
             let [second, menu, stick_in, first] = taps[at];
@@ -971,10 +1029,16 @@ impl Stage {
             }
             if stick_in {
                 self.recentre(self.base().then(&self.head), false);
+                self.hands[at].stick_since = Some(now);
+            } else if !hand.stick_in {
+                self.hands[at].stick_since = None;
+            } else if self.hands[at].stick_since.is_some_and(|since| now - since > LONG) {
+                self.hands[at].stick_since = None;
+                self.toggle_menu();
             }
             let (select, squeeze) = edges[at];
             if select == Some(Edge::Down) {
-                self.leads = at;
+                (self.chose, self.leads) = (at, at);
             }
             self.point(at, out);
             let on_tv = matches!(self.hands[at].hold, Some(Hold::Tv));
@@ -997,7 +1061,7 @@ impl Stage {
                 Some(Edge::Down) if self.hands[at].hold.is_none() && self.telly.aim[at].is_some() => {
                     self.tv_press(at, true, out);
                 }
-                Some(Edge::Down) if self.hands[at].hold.is_none() => self.grab(at),
+                Some(Edge::Down) if self.hands[at].hold.is_none() && self.hands[at].poked.is_none() => self.grab(at),
                 Some(Edge::Up) if matches!(self.hands[at].hold, Some(Hold::Carry { .. })) => self.hands[at].hold = None,
                 Some(Edge::Up) if self.telly.set.is_squeezed(at) => self.tv_release(at, out),
                 _ => {}
@@ -1093,17 +1157,16 @@ impl Stage {
             return;
         }
         let Some((which, met)) = self.hands[at].on else {
-            // Pointing at nothing, the trigger presses what the stick is on.
-            let focused = self.cards.focused.and_then(|id| self.cards.action(id));
+            // With the panel put away there is nothing to point at: any press brings it back.
+            if self.hidden {
+                (self.hidden, self.cards_new) = (false, true);
+                self.hands[at].hold = Some(Hold::Done);
+                return;
+            }
             // A bare hand that pinches while its person looks at the room means nothing by it.
             let idle = self.looked.is_some()
                 && self.hands[at].held.as_ref().is_some_and(|held| matches!(held, Held::Hand { .. }));
-            match focused {
-                _ if idle => {}
-                Some(action) => self.card(&action, out),
-                None => self.hosted.confirm(),
-            }
-            self.hands[at].hold = Some(Hold::Done);
+            self.hands[at].hold = Some(if idle { Hold::Done } else { Hold::Nothing { since: now } });
             return;
         };
         out.buzz[at] = out.buzz[at].max(0.35);
@@ -1138,6 +1201,8 @@ impl Stage {
                 }
             }
             Which::Bar => match self.bar.press(at).and_then(|action| bar::did(&action)) {
+                // A finger can't carry what it pushes: the pinch and the grip do.
+                Some(bar::Did::Handle) if self.hands[at].poked.is_some() => Hold::Done,
                 Some(bar::Did::Handle) => return self.grab(at),
                 Some(bar::Did::Back) => {
                     self.back();
@@ -1167,13 +1232,18 @@ impl Stage {
         self.hands[at].hold = Some(hold);
     }
 
-    fn release(&mut self, at: usize, _: &mut Out) {
+    fn release(&mut self, at: usize, out: &mut Out) {
         self.keys.release();
         self.cards.release();
         self.bar.release();
         match self.hands[at].hold.take() {
             Some(Hold::App) => self.hosted.release(),
             Some(Hold::Key { action, again: None, open: false, .. }) => self.key(&action),
+            // Pointing at nothing, the trigger presses what the stick is on.
+            Some(Hold::Nothing { .. }) => match self.cards.focused.and_then(|id| self.cards.action(id)) {
+                Some(action) => self.card(&action, out),
+                None => self.hosted.confirm(),
+            },
             _ => {}
         }
     }
@@ -1192,6 +1262,10 @@ impl Stage {
                 // Without accents it is an ordinary press, once it is let go.
                 *since = now + Duration::from_secs(3600);
                 self.keys_new = true;
+            }
+            Some(Hold::Nothing { since }) if now - *since > LONG => {
+                self.hands[at].hold = Some(Hold::Done);
+                self.toggle_menu();
             }
             Some(Hold::Slider) => {
                 let Some((Which::Menu, met)) = on else { return };
@@ -1292,10 +1366,15 @@ impl Stage {
             return;
         }
         let on = self.hands[at].on.map(|(which, _)| which);
-        if on == Some(Which::App) && !self.cinema && at == self.leads {
+        if on == Some(Which::App) && !self.cinema {
             let slow = |part: f32| part.signum() * ((part.abs() - 0.15) / 0.85).clamp(0.0, 1.0).powi(2);
             let (x, y) = (slow(stick.x), slow(stick.y));
             if x != 0.0 || y != 0.0 {
+                // Either hand scrolls what it points at, and has the pointer from then on.
+                if at != self.leads && self.hands[self.leads].hold.is_none() {
+                    (self.chose, self.leads) = (at, at);
+                    self.point(at, &mut Out::default());
+                }
                 self.hosted.scroll(x * SCROLL * dt, -y * SCROLL * dt);
             }
             return;
@@ -1351,7 +1430,8 @@ impl Stage {
         } else if self.menu_open || self.hint {
             self.close_cards();
         } else if self.hidden {
-            self.hidden = false;
+            // The row under it comes back too.
+            (self.hidden, self.cards_new) = (false, true);
         } else {
             self.hosted.back();
         }
@@ -1504,7 +1584,7 @@ impl Stage {
         }
         out.ask_eyes |= self.can.eyes && self.prefs.look_to_point && !before.look_to_point;
         if before.left_handed != self.prefs.left_handed {
-            self.leads = usize::from(!self.prefs.left_handed);
+            self.chose = usize::from(!self.prefs.left_handed);
         }
         self.changed |= before.text != self.prefs.text;
         self.prefs.save(self.folder.as_deref());

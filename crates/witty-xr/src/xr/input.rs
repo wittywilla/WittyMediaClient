@@ -119,7 +119,7 @@ fn kinds(exts: &xr::ExtensionSet) -> Vec<Kind> {
             first: [Some("input/a/click"); 2],
             second: [Some("input/b/click"); 2],
             // It has no menu button of its own: a press of the pad under the thumb is it.
-            menu: [Some("input/trackpad/force"), None],
+            menu: [Some("input/trackpad/force"); 2],
             haptic: true,
         },
         Kind {
@@ -128,7 +128,7 @@ fn kinds(exts: &xr::ExtensionSet) -> Vec<Kind> {
             squeeze: CLICK,
             stick: PAD,
             stick_in: None,
-            second: [None, PAD_IN],
+            second: [PAD_IN; 2],
             menu: [MENU; 2],
             ..NONE
         },
@@ -148,6 +148,44 @@ fn kinds(exts: &xr::ExtensionSet) -> Vec<Kind> {
     }
     if exts.ext_hp_mixed_reality_controller {
         all.push(Kind { menu: [MENU; 2], stick_in: STICK_IN, ..touch("hp/mixed_reality_controller") });
+    }
+    if exts.meta_touch_controller_plus {
+        all.push(touch("meta/touch_controller_plus"));
+    }
+    if exts.ext_samsung_odyssey_controller {
+        all.push(Kind {
+            profile: "samsung/odyssey_controller",
+            select: TRIGGER,
+            squeeze: CLICK,
+            stick: STICK,
+            stick_in: STICK_IN,
+            second: [PAD_IN; 2],
+            menu: [MENU; 2],
+            ..NONE
+        });
+    }
+    if exts.htc_vive_cosmos_controller_interaction {
+        all.push(Kind { squeeze: CLICK, ..touch("htc/vive_cosmos_controller") });
+    }
+    if exts.htc_vive_focus3_controller_interaction {
+        all.push(Kind { squeeze: CLICK, ..touch("htc/vive_focus3_controller") });
+    }
+    if exts.bd_controller_interaction {
+        all.push(Kind { menu: [MENU; 2], ..touch("bytedance/pico_neo3_controller") });
+        all.push(touch("bytedance/pico4_controller"));
+    }
+    if exts.bd_ultra_controller_interaction {
+        all.push(touch("bytedance/pico_ultra_controller_bd"));
+    }
+    // The older way to be told of bare hands, where the newer isn't there.
+    if exts.msft_hand_interaction && !exts.ext_hand_interaction {
+        all.push(Kind {
+            profile: "microsoft/hand_interaction",
+            select: "input/select/value",
+            squeeze: SQUEEZE,
+            haptic: false,
+            ..NONE
+        });
     }
     if exts.ext_hand_interaction {
         all.push(Kind {
@@ -390,6 +428,31 @@ fn looking(along: Vec3) -> Quat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whichever controller is held, and in whichever hand: back, and the menu by its button or by the stick held in.
+    #[test]
+    fn either_hand_reaches_everything() {
+        let exts = xr::ExtensionSet {
+            ext_hp_mixed_reality_controller: true,
+            ext_samsung_odyssey_controller: true,
+            fb_touch_controller_pro: true,
+            meta_touch_controller_plus: true,
+            htc_vive_cosmos_controller_interaction: true,
+            htc_vive_focus3_controller_interaction: true,
+            bd_controller_interaction: true,
+            bd_ultra_controller_interaction: true,
+            ..Default::default()
+        };
+        let all = kinds(&exts);
+        assert_eq!(all.len(), 14);
+        for kind in all.iter().filter(|kind| kind.haptic) {
+            for side in 0..2 {
+                assert!(kind.menu[side].or(kind.stick_in).is_some(), "{} {side}", kind.profile);
+                // The plainest kind has no other button: the row under the panel goes back.
+                assert!(kind.second[side].is_some() || kind.profile.starts_with("khr"), "{} {side}", kind.profile);
+            }
+        }
+    }
 
     #[test]
     fn a_hand_points_where_it_is_held() {

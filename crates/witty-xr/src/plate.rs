@@ -353,7 +353,7 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
             ("Point", &point),
             ("Trigger", "Chooses what you are pointing at."),
             ("Thumbstick", "Steps from button to button, and scrolls."),
-            ("Menu button", "On the left controller: opens the headset menu."),
+            ("Menu button", "Or hold a thumbstick in: opens the headset menu."),
         ]
     };
     let title = if hands { "Using your hands" } else { "Using your controllers" };

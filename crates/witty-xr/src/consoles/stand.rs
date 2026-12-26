@@ -102,7 +102,12 @@ pub struct Stand {
 fn takes(all: &[ShelfGame], model: Model, first: Option<&str>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = all
         .iter()
-        .map(|game| Entry { id: game.id.clone(), title: game.title.clone(), medium: Medium::from_word(&game.form), poster: game.poster.clone() })
+        .map(|game| Entry {
+            id: game.id.clone(),
+            title: game.title.clone(),
+            medium: Medium::from_word(&game.form),
+            poster: game.poster.clone(),
+        })
         .filter(|entry| model.accepts(entry.medium))
         .collect();
     if let Some(at) = first.and_then(|first| entries.iter().position(|entry| entry.id == first)) {
@@ -393,8 +398,12 @@ mod tests {
     use super::*;
 
     fn games() -> Vec<ShelfGame> {
-        let game =
-            |id: usize, form: &str| ShelfGame { id: id.to_string(), title: format!("Made Up {id}"), form: form.into(), ..Default::default() };
+        let game = |id: usize, form: &str| ShelfGame {
+            id: id.to_string(),
+            title: format!("Made Up {id}"),
+            form: form.into(),
+            ..Default::default()
+        };
         let mut games: Vec<ShelfGame> = (0..8).map(|id| game(id, "cartridge")).collect();
         games.push(game(8, "disc"));
         games
