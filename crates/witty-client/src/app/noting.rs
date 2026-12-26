@@ -196,6 +196,12 @@ impl Client {
             over
         });
         scene.nodes.append(&mut over.nodes);
+        // A page of the server's draws rings round its own stops only.
+        if scene.ring.is_none() {
+            for button in notices::BUTTONS {
+                super::ringed(scene, NodeId::of(button), &self.theme);
+            }
+        }
     }
 
     /// Back closes the card first.

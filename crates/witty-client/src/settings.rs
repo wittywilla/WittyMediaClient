@@ -1894,7 +1894,7 @@ impl View {
         let Some(first) = &self.first else { return Vec::new() };
         let mut items = Vec::new();
         if !cx.who.is_empty() {
-            items.push(Item::Heading(format!("Welcome, {}", cx.who)));
+            items.push(Item::Text(format!("Welcome, {}", cx.who), Tone::Lead));
         }
         let detail = "You can change this any time in Settings.";
         items.push(Item::Text(detail.into(), Tone::Quiet));

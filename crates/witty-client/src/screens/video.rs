@@ -284,17 +284,21 @@ pub fn mini(scene: &mut Scene, viewport: &Viewport, theme: &Theme, mini: &Mini<'
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let wide = (size * 22.0).min(width - inset.left - inset.right - size * 2.0);
-    let picture_h = wide * 9.0 / 16.0;
+    // On a phone, held either way, a large picture would cover the page it plays over: a small one, its names beside it.
+    let compact = !viewport.tv && !crate::host::in_headset() && (width < size * 34.0 || height < size * 30.0);
     let tall = size * 2.6;
     let pad = size * 0.5;
+    let picture_w = if compact { size * 7.0 } else { wide - pad * 2.0 };
+    let picture_h = if compact { picture_w * 9.0 / 16.0 } else { wide * 9.0 / 16.0 };
     let named = size * if mini.subtitle.is_some() { 2.4 } else { 1.4 };
-    let card_h = picture_h + named + tall + pad * 4.0;
+    let above = if compact { picture_h.max(named) + pad * 3.0 } else { picture_h + named + pad * 4.0 };
+    let card_h = above + tall;
     let card =
         Rect::new(width - inset.right - size - wide, height - inset.bottom.max(lift) - card_h - size * 0.6, wide, card_h);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let node = scene.push("mini", card, None, paint);
     node.access = Some(Access::new(Role::Region, format!("Playing in the corner: {}", mini.title)));
-    let picture = Rect::new(card.x + pad, card.y + pad, wide - pad * 2.0, picture_h);
+    let picture = Rect::new(card.x + pad, card.y + pad, picture_w, picture_h);
     let node = scene.push("mini/video", picture, None, Paint::Video);
     node.action = Some(Action::App(BAR_OPEN));
     node.access = Some(Access::new(Role::Button, format!("{}. Open the player", mini.title)));
@@ -305,15 +309,21 @@ pub fn mini(scene: &mut Scene, viewport: &Viewport, theme: &Theme, mini: &Mini<'
         (BAR_STOP, "Stop", "Stop", false),
     ];
     let style = TextStyle::new(size * 0.95, theme.text).bold();
-    let line = Rect::new(picture.x, picture.bottom() + pad, picture.w, size * 1.3);
+    let inner = wide - pad * 2.0;
+    let line = if compact {
+        let x = picture.right() + pad * 1.5;
+        Rect::new(x, picture.y + (picture.h - named) / 2.0, card.right() - pad - x, size * 1.3)
+    } else {
+        Rect::new(picture.x, picture.bottom() + pad, inner, size * 1.3)
+    };
     scene.push("mini/title", line, None, Paint::Text { text: mini.title.to_owned(), style });
     if let Some(subtitle) = mini.subtitle {
         let style = TextStyle::new(size * 0.8, theme.text_secondary);
         let line = Rect::new(line.x, line.y + size * 1.3, line.w, size * 1.1);
         scene.push("mini/subtitle", line, None, Paint::Text { text: subtitle.to_owned(), style });
     }
-    let row = picture.bottom() + pad * 2.0 + named;
-    let each = (picture.w - pad * 2.0) / 3.0;
+    let row = card.bottom() - pad - tall;
+    let each = (inner - pad * 2.0) / 3.0;
     let mut ids = Vec::new();
     for (at, (key, words, spoken, main)) in buttons.into_iter().enumerate() {
         let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
