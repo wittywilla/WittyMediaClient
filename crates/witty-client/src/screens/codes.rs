@@ -141,8 +141,9 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         node.focus = focus;
         node.action = (!view.busy).then_some(Action::App(name));
         node.access = Some(Access::new(Role::Button, label.as_str()));
-        let inside = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
-        let style = TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
+        let points = if label.len() == 1 { size * 1.2 } else { size * 0.9 };
+        let inside = Rect::new(rect.x, rect.y + (key_h - points * 1.25) / 2.0, rect.w, points * 1.25);
+        let style = TextStyle::new(points, theme.text).bold().centered();
         form.scene.push(&format!("{name}/label"), inside, None, Paint::Text { text: label, style });
     }
     form.y += 4.0 * (key_h + gap) + size * 0.6;

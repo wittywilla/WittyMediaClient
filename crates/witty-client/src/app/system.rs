@@ -415,6 +415,9 @@ impl Client {
             self.awake_again();
             return self.away_look_home();
         }
+        if heard == Heard::Notices {
+            return ask.refresh();
+        }
         self.someone_there();
         if self.game_heard(&heard, ask) || self.live_heard(&heard) || self.disc_heard(&heard, ask) {
             return ask.refresh();
@@ -455,7 +458,7 @@ impl Client {
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
             Heard::Paste => ask.paste(),
-            Heard::Network => {}
+            Heard::Network | Heard::Notices => {}
             Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();

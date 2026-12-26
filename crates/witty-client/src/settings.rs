@@ -209,6 +209,14 @@ impl Field {
 }
 
 /// What a button does.
+/// What the server's icon is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Logo,
+    Letters,
+    Picture,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Open(Page),
@@ -248,7 +256,7 @@ pub enum Press {
     Bold(bool),
     Colouring(Quick),
     Preset(Preset),
-    Badge(NameMarkKind),
+    Badge(Icon),
     SaveName,
     UndoName,
     // The network.
@@ -327,6 +335,9 @@ pub enum Press {
     /// A button of a page about people.
     People(people::Do),
     Style(style::Do),
+    /// Choose a file for the server's icon.
+    UploadIcon,
+    RemoveIcon,
     /// Something every film on this device goes by.
     Watching(watching::Set),
     // The account's, kept on the server.
@@ -763,6 +774,8 @@ struct Confirming {
 
 /// The server's name being edited.
 struct Naming {
+    /// "Your own picture" was chosen, though there is none yet.
+    wants_picture: bool,
     /// What the server has.
     base: Option<Settings>,
     draft: Option<Draft>,
@@ -776,7 +789,7 @@ struct Naming {
 impl Naming {
     fn new() -> Self {
         let stops = GRADIENTS[0].1.iter().map(|stop| (*stop).to_owned()).collect();
-        Self { base: None, draft: None, picked: BTreeSet::new(), angle: 90, stops, editing_stops: false }
+        Self { wants_picture: false, base: None, draft: None, picked: BTreeSet::new(), angle: 90, stops, editing_stops: false }
     }
 }
 
@@ -1158,6 +1171,8 @@ impl View {
             }
             Field::MarkText => {
                 if let Some(draft) = &mut self.naming.draft {
+                    // With nothing typed it is the initials again.
+                    draft.mark.kind = if text.is_empty() { NameMarkKind::Initials } else { NameMarkKind::Text };
                     draft.mark.text = text;
                 }
             }
@@ -1371,6 +1386,59 @@ impl View {
         items
     }
 
+    /// Whether the server has a picture of its owner's among those kept here.
+    fn own_picture(&self) -> bool {
+        self.logo != crate::artwork::MARK
+    }
+
+    /// Which of the three icons is chosen. A picture kind with no picture is the logo, and so is `letter`.
+    fn icon(&self, draft: &Draft) -> Icon {
+        match draft.mark.kind {
+            NameMarkKind::Initials | NameMarkKind::Text => Icon::Letters,
+            NameMarkKind::Image if self.own_picture() || self.naming.wants_picture => Icon::Picture,
+            _ => Icon::Logo,
+        }
+    }
+
+    /// The picture of the preview's badge, where it isn't letters.
+    fn icon_picture(&self, draft: &Draft) -> String {
+        match self.icon(draft) {
+            Icon::Picture => self.logo.clone(),
+            _ => crate::artwork::MARK.to_owned(),
+        }
+    }
+
+    fn icon_items(&self, draft: &Draft) -> Vec<Item> {
+        let chosen = self.icon(draft);
+        let choice = |icon: Icon, words: &str| Chip::new(words, Press::Badge(icon)).chosen(chosen == icon);
+        let mut items = vec![
+            Item::Heading("Server icon".into()),
+            Item::Text("Beside the name in every app and in the browser tab".into(), Tone::Quiet),
+            Item::Chips(vec![
+                choice(Icon::Logo, "WittyMediaServer logo"),
+                choice(Icon::Letters, "Letters"),
+                choice(Icon::Picture, "Your own picture"),
+            ]),
+        ];
+        match chosen {
+            Icon::Logo => {}
+            Icon::Letters => {
+                let initials = brand::Mark { kind: NameMarkKind::Initials, text: String::new() }.shown(&draft.name);
+                items.push(Item::Text(format!("Left empty, the initials are used: {initials}"), Tone::Quiet));
+                items.push(self.line(Field::MarkText, "Your own one or two characters"));
+            }
+            Icon::Picture => {
+                let own = self.own_picture();
+                let words = if own { "Replace the picture…" } else { "Upload a picture…" };
+                let upload = Chip::new(words, Press::UploadIcon).works(self.busy == 0 && crate::picker::PICTURES);
+                let remove = own.then(|| Chip::new("Remove the picture", Press::RemoveIcon).danger().works(self.busy == 0));
+                items.push(Item::Chips(std::iter::once(upload).chain(remove).collect()));
+                items.push(Item::Text("A PNG, JPEG, WebP or SVG picture up to 2 MB.".into(), Tone::Quiet));
+            }
+        }
+        items
+    }
+
     /// The name page: a preview, the name, how it's coloured, the letters, the colours and the badge.
     fn name_page(&self) -> Vec<Item> {
         let Some(draft) = &self.naming.draft else {
@@ -1379,7 +1447,7 @@ impl View {
         let picked = &self.naming.picked;
         let mut items = vec![
             Item::Heading("Preview".into()),
-            Item::Name(Box::new(draft.server_name()), self.logo.clone()),
+            Item::Name(Box::new(draft.server_name()), self.icon_picture(draft)),
             Item::Text(
                 "Every app draws it like this, in every look. Colors that follow the theme change with the theme; \
                  fixed colors stay as they are."
@@ -1387,6 +1455,9 @@ impl View {
                 Tone::Quiet,
             ),
             self.line(Field::ServerName, "Name"),
+        ];
+        items.extend(self.icon_items(draft));
+        items.extend([
             Item::Heading("Coloring".into()),
             Item::Chips(vec![
                 Chip::new("Every second word", Press::Colouring(Quick::Auto)).chosen(draft.quick == Quick::Auto),
@@ -1423,7 +1494,7 @@ impl View {
             ]),
             Item::Heading("Color".into()),
             Item::Text("Follows the theme".into(), Tone::Quiet),
-        ];
+        ]);
         let mut follows =
             vec![Chip::new("Text", Press::Paint(Hue::Text)), Chip::new("Accent", Press::Paint(Hue::Accent))];
         follows
@@ -1485,23 +1556,6 @@ impl View {
         ));
         let bold = draft.all_bold(picked);
         items.push(Item::Switch { label: "Bold".into(), on: bold, press: Press::Bold(!bold), works: true });
-        items.push(Item::Heading("Badge".into()));
-        items.push(Item::Text(
-            "The small square beside the name, where there's no room for the whole of it.".into(),
-            Tone::Quiet,
-        ));
-        let mark =
-            |kind: NameMarkKind, words: &str| Chip::new(words, Press::Badge(kind)).chosen(draft.mark.kind == kind);
-        items.push(Item::Chips(vec![
-            mark(NameMarkKind::Letter, "First letter"),
-            mark(NameMarkKind::Initials, "Initials"),
-            mark(NameMarkKind::Text, "Your own"),
-            mark(NameMarkKind::Image, "Server logo"),
-        ]));
-        items.push(Item::Chips(vec![Chip::new("Choose the logo", Press::Open(Page::Style(style::Page::Logo)))]));
-        if draft.mark.kind == NameMarkKind::Text {
-            items.push(self.line(Field::MarkText, "One or two characters"));
-        }
         let surfaces = self.surfaces();
         let hard = draft.contrast(&surfaces);
         if !hard.is_empty() {
@@ -2064,6 +2118,14 @@ impl View {
                 let turn = self.people.press(what);
                 return self.turn(turn);
             }
+            Press::UploadIcon => return Effect::Choose(style::File::Logo),
+            Press::RemoveIcon => {
+                self.naming.wants_picture = false;
+                if let Some(draft) = &mut self.naming.draft {
+                    draft.mark = brand::Mark { kind: NameMarkKind::Letter, text: String::new() };
+                }
+                return self.run(Op::Style(style::Ask::NoLogo));
+            }
             Press::Style(what) => {
                 let Page::Style(page) = self.page else { return Effect::None };
                 let turn = self.style.press(page, what);
@@ -2358,7 +2420,16 @@ impl View {
             Press::Preset(Preset::TwoTone) => draft.preset_two_tone(),
             Press::Preset(Preset::Accent) => draft.preset_accent(),
             Press::Preset(Preset::Rainbow) => draft.preset_rainbow(),
-            Press::Badge(kind) => draft.mark.kind = kind,
+            Press::Badge(icon) => {
+                self.naming.wants_picture = icon == Icon::Picture;
+                let letters = matches!(draft.mark.kind, NameMarkKind::Initials | NameMarkKind::Text);
+                match icon {
+                    Icon::Logo => draft.mark = brand::Mark { kind: NameMarkKind::Letter, text: String::new() },
+                    Icon::Letters if letters => {}
+                    Icon::Letters => draft.mark = brand::Mark { kind: NameMarkKind::Initials, text: String::new() },
+                    Icon::Picture => draft.mark = brand::Mark { kind: NameMarkKind::Image, text: String::new() },
+                }
+            }
             _ => {}
         }
     }

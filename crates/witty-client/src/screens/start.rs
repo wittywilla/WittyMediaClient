@@ -614,7 +614,9 @@ fn server_row(
     let beside = width >= size * 28.0;
     // One button at the row's end has what else can be done with it.
     let more_w = page.dots;
-    let card_w = width - if more.is_some() { more_w + gap } else { 0.0 };
+    // What has focus on a television grows, and its ring stands further out: neither lies over the button beside it.
+    let apart = if page.far { size } else { gap };
+    let card_w = width - if more.is_some() { more_w + apart } else { 0.0 };
     let side = size * if beside { 2.4 } else { 2.0 };
     let mark_x = x + size * 0.6;
     let at = mark_x + side + size * 0.7;
@@ -712,7 +714,7 @@ fn server_row(
     }
 
     if let Some(key) = more {
-        let place = Rect::new(rect.right() + gap, y + (high - more_w) / 2.0, more_w, more_w);
+        let place = Rect::new(rect.right() + apart, y + (high - more_w) / 2.0, more_w, more_w);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((1.0, theme.border)) };
         let focus = page.focus();
         let node = scene.push(key, place, scroller, paint);
