@@ -29,6 +29,10 @@ impl Saver {
 }
 
 impl Client {
+    pub(super) fn saver_up(&self) -> bool {
+        self.saver.shown.is_some()
+    }
+
     /// Somebody did something. `true` when that only put the saver away.
     pub(super) fn saver_stir(&mut self) -> bool {
         self.saver.last = Instant::now();
