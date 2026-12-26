@@ -206,21 +206,21 @@ mod tests {
     #[test]
     fn a_long_look_chooses_once() {
         let (mut dwell, here) = (Dwell::default(), facing(0.0, 0.0));
-        assert_eq!(look(&mut dwell, Some(1), here, false, 0.9), []);
-        assert_eq!(look(&mut dwell, None, here, false, 0.05), [], "a stray at its edge");
-        assert_eq!(look(&mut dwell, Some(1), here, false, 0.2), [1]);
-        assert_eq!(look(&mut dwell, Some(1), here, false, 5.0), []);
+        assert!(look(&mut dwell, Some(1), here, false, 0.9).is_empty());
+        assert!(look(&mut dwell, None, here, false, 0.05).is_empty(), "a stray at its edge");
+        assert_eq!(look(&mut dwell, Some(1), here, false, 0.2), [1_u8]);
+        assert!(look(&mut dwell, Some(1), here, false, 5.0).is_empty());
         // Something new under the same look, as on a page that just opened, isn't chosen by not moving.
-        assert_eq!(look(&mut dwell, Some(2), here, false, 5.0), []);
-        assert_eq!(look(&mut dwell, Some(2), facing(0.1, 0.0), false, 1.1), [2]);
+        assert!(look(&mut dwell, Some(2), here, false, 5.0).is_empty());
+        assert_eq!(look(&mut dwell, Some(2), facing(0.1, 0.0), false, 1.1), [2_u8]);
         look(&mut dwell, None, facing(0.4, 0.0), false, 0.5);
-        assert_eq!(look(&mut dwell, Some(2), facing(0.1, 0.0), false, 1.1), [2], "looked away and back");
+        assert_eq!(look(&mut dwell, Some(2), facing(0.1, 0.0), false, 1.1), [2_u8], "looked away and back");
     }
 
     #[test]
     fn a_key_is_chosen_over_and_over() {
         let mut dwell = Dwell::default();
-        assert_eq!(look(&mut dwell, Some(7), facing(0.0, 0.0), true, 3.2), [7, 7, 7]);
+        assert_eq!(look(&mut dwell, Some(7), facing(0.0, 0.0), true, 3.2), [7_u8; 3]);
     }
 
     #[test]

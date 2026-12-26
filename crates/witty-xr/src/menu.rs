@@ -906,11 +906,11 @@ impl Menu {
             let rect = Rect::new(RIGHT, y, COLUMN, TARGET);
             ui.button(text, &format!("screen/{item}"), rect, None, sized(words, press_of(item)));
             let under = (RIGHT + 8.0, rect.bottom() + 10.0, COLUMN - 16.0);
-            let high = ui.flow(text, &format!("screen/{item}/about"), under, about, style.clone().centered());
+            let high = ui.flow(text, &format!("screen/{item}/about"), under, about, style.centered());
             under.1 + high + GROUP
         };
         y = button(ui, text, y, "recentre", "Recenter", "Puts everything in front of you.");
-        label(ui, "screen/posture", (RIGHT, y, COLUMN), "You are", style.clone());
+        label(ui, "screen/posture", (RIGHT, y, COLUMN), "You are", style);
         let postures = [
             ("sitting", "Sitting", Posture::Sitting),
             ("standing", "Standing", Posture::Standing),
@@ -924,7 +924,7 @@ impl Menu {
             Posture::Standing => "Rooms are lower, so you stand on their floor.",
             Posture::Lying => "Everything turns to where you look, up or to the side.",
         };
-        y += ui.flow(text, "screen/posture/about", (RIGHT, y, COLUMN), about, style.clone()) + GROUP;
+        y += ui.flow(text, "screen/posture/about", (RIGHT, y, COLUMN), about, style) + GROUP;
         button(ui, text, y, "reset", "Reset", "Puts the screen and panel back as they started.");
     }
 
@@ -1096,14 +1096,14 @@ impl Menu {
         self.slider(ui, text, Slider::Vignette);
         self.slider(ui, text, Slider::Text);
         let y = PAGE + SLIDER + TO_BAR + STEPPER + GROUP;
-        label(ui, "comfort/turn", (LEFT, y, COLUMN), "Turn with the thumbstick", quiet.clone());
+        label(ui, "comfort/turn", (LEFT, y, COLUMN), "Turn with the thumbstick", quiet);
         let mut turns = vec![("turns:0".to_owned(), "Off".to_owned(), self.prefs.turns == 0)];
         turns.extend(TURNS.map(|by| (format!("turns:{by}"), format!("{by}°"), self.prefs.turns == by)));
         let turns: Vec<_> = turns.iter().map(|(item, words, on)| (item.clone(), words.as_str(), *on)).collect();
         chips(ui, text, "comfort/turns", (LEFT, y + 38.0), &turns, true);
         let about = "Point at nothing and push it left or right: you turn in one step, with no sliding.";
         let y = y + 38.0 + TARGET + 10.0;
-        ui.flow(text, "comfort/turn/about", (LEFT, y, COLUMN), about, quiet.clone().lines(3));
+        ui.flow(text, "comfort/turn/about", (LEFT, y, COLUMN), about, quiet.lines(3));
 
         let y = self.calm_mode(ui, text, TOP) + GROUP;
         // The question has the room.
@@ -1133,13 +1133,13 @@ impl Menu {
     /// What points and chooses.
     fn pointers(&self, ui: &mut Ui<'_>, text: &mut Text) {
         let quiet = TextStyle::new(SECONDARY, ui.theme.text_secondary);
-        label(ui, "comfort/hand", (LEFT, PAGE, COLUMN), "Main hand", quiet.clone());
+        label(ui, "comfort/hand", (LEFT, PAGE, COLUMN), "Main hand", quiet);
         let left = self.prefs.left_handed;
         let hands = [("hand:left".to_owned(), "Left", left), ("hand:right".to_owned(), "Right", !left)];
         chips(ui, text, "comfort/hands", (LEFT, PAGE + 38.0), &hands, true);
         let y = PAGE + 38.0 + TARGET + 10.0;
         let about = "Both hands can do everything. The TV's remote is in the other one.";
-        let y = y + ui.flow(text, "comfort/hand/about", (LEFT, y, COLUMN), about, quiet.clone().lines(2)) + GROUP;
+        let y = y + ui.flow(text, "comfort/hand/about", (LEFT, y, COLUMN), about, quiet.lines(2)) + GROUP;
         let about = "A small buzz when you point at something.";
         switch(ui, text, "buzz", (LEFT, y), "Buzz in the hand", about, self.prefs.buzz, true);
 
@@ -1150,7 +1150,7 @@ impl Menu {
         };
         let looks = self.prefs.look_to_point;
         let y = TOP + switch(ui, text, "look", (RIGHT, TOP), "Look to point", about, looks, true) + GROUP;
-        label(ui, "comfort/dwell", (RIGHT, y, COLUMN), "Choose by looking alone, after", quiet.clone());
+        label(ui, "comfort/dwell", (RIGHT, y, COLUMN), "Choose by looking alone, after", quiet);
         let mut waits = vec![("dwell:0".to_owned(), "Off".to_owned(), !self.prefs.dwells())];
         waits.extend(DWELLS.map(|long| {
             (format!("dwell:{long}"), format!("{long} s"), self.prefs.dwells() && self.prefs.dwell == long)
