@@ -32,10 +32,15 @@ pub fn server_name(info: &ServerInfo) -> ServerName {
         bold: part.bold.unwrap_or(false),
     };
     let mark = match info.mark.kind {
-        NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
-        _ => info.mark.shown.clone(),
+        NameMarkKind::Initials | NameMarkKind::Text => info.mark.shown.clone(),
+        NameMarkKind::Letter | NameMarkKind::Image | NameMarkKind::Unknown => String::new(),
     };
-    ServerName { name: info.name.clone(), parts: info.name_parts.iter().map(part).collect(), mark, ..ServerName::default() }
+    // `letter` chose WittyMediaServer's logo, though a picture of the owner's may still be kept.
+    let picture = match info.mark.kind {
+        NameMarkKind::Letter => witty_screens::LOGO.to_owned(),
+        _ => String::new(),
+    };
+    ServerName { name: info.name.clone(), parts: info.name_parts.iter().map(part).collect(), mark, picture, ..ServerName::default() }
 }
 
 /// The gradients that run at an angle WittyScreens can't draw letter by letter, by the colour that marks their text.

@@ -484,6 +484,10 @@ pub(super) enum Arrived {
         server: String,
         picture: Option<Arc<Pixmap>>,
     },
+    /// The server has no picture of its own, or it isn't wanted.
+    NoLogo {
+        server: String,
+    },
 }
 
 impl Client {
@@ -776,6 +780,7 @@ impl Client {
                     }
                 }
             }
+            Arrived::NoLogo { server } => self.artwork.remove(&logo_url(&server)),
             Arrived::Logo { server, picture } => {
                 if let Some(picture) = picture {
                     self.artwork.arrived(logo_url(&server), picture);
@@ -1326,7 +1331,8 @@ impl Client {
 
     /// The server's own mark is a picture: it is fetched when it has changed from the one kept, and kept for each server
     /// apart, so the next start shows it before the server has answered.
-    pub(super) fn fetch_logo(&mut self) {
+    /// `own`: whether the owner's picture is wanted. When WittyMediaServer's logo was chosen, a kept one makes way.
+    pub(super) fn fetch_logo(&mut self, own: bool) {
         let (Some(api), Some(folder)) = (self.api.clone(), self.folder.clone()) else { return };
         let server = api.server().to_owned();
         // The one that was kept shows until the server has another.
@@ -1335,7 +1341,8 @@ impl Client {
             let at = keep::server_folder(&folder, &server);
             let tag_file = at.join("logo.tag");
             let have = std::fs::read_to_string(&tag_file).ok().filter(|tag| !tag.is_empty());
-            let picture = match api.logo(have.as_deref()) {
+            let answer = if own { api.logo(have.as_deref()) } else { Ok(Logo::None) };
+            let picture = match answer {
                 Ok(Logo::New(bytes, tag)) => {
                     let picture = decode_logo(&bytes, 128);
                     if picture.is_some() {
@@ -1351,8 +1358,7 @@ impl Client {
                 Ok(Logo::None) => {
                     drop(std::fs::remove_file(at.join("logo")));
                     drop(std::fs::remove_file(&tag_file));
-                    // In place of the one that was taken away.
-                    crate::artwork::server_mark()
+                    return Done::Connect(Box::new(Arrived::NoLogo { server }));
                 }
                 Ok(Logo::Same) => None,
                 Err(words) => {
