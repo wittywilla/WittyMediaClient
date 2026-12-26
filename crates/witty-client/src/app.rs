@@ -95,7 +95,7 @@ mod around;
 mod saver;
 mod searching;
 mod shortcuts;
-use shortcuts::KEYS_TITLE;
+use shortcuts::{KEYS_TITLE, back_of};
 mod sharing;
 mod streams;
 mod reach;
@@ -5213,6 +5213,7 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        let event = back_of(event);
         self.remote.stir();
         if !matches!(event, Event::Hidden | Event::Shown) {
             // The first press only puts the saver away.
@@ -5416,6 +5417,11 @@ impl App for Client {
 
     fn goes_back(&self) -> bool {
         if self.keys_sheet || self.tv_goes_back() || self.cards.showing() {
+            return true;
+        }
+        // Over a first page, where Menu would otherwise leave an Apple TV: the screen saver, and a part of the page that
+        // is only shown.
+        if self.saver_up() || self.tv_part.is_some() {
             return true;
         }
         match self.screen {
