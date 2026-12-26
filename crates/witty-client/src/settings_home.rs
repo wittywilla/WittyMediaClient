@@ -426,7 +426,7 @@ mod tests {
             entry("madeup", "other", "account", false, ("page", "another-page")),
             entry("madeup", "hello", "account", false, ("command", "madeup:hello")),
             entry("madeup", "plus", "add", false, ("page", "madeup-plus")),
-            entry("madeup", "games", "account", false, ("page", "madeup-games")),
+            entry("madeup", "couch", "admin", true, ("page", "madeup-couch")),
         ]
     }
 
@@ -444,20 +444,20 @@ mod tests {
     fn a_modules_entries_are_rows_that_open_its_pages() {
         let found = routes(true, "admin", &entries());
         let to = |to: &str| found.iter().filter(|(_, route)| route == to).count();
-        for route in ["/page/wittytuner-channels", "/page/madeup-tools", "/page/madeup", "/views/madeup/home", "/page/madeup-games"] {
+        for route in ["/page/wittytuner-channels", "/page/madeup-tools", "/page/madeup", "/views/madeup/home", "/page/madeup-couch"] {
             assert_eq!(to(route), 1, "{route}: {found:?}");
         }
         assert_eq!(found.len(), 5, "no command, no add entry, nobody else's page: {found:?}");
         let labels: Vec<String> =
             tiles_with(true, "admin", FormFactor::Desktop, &entries()).into_iter().map(|tile| tile.label).collect();
-        assert!(!labels.iter().any(|label| label == "Made channels" || label == "Made games"), "they fill the menu's rows");
+        assert!(!labels.iter().any(|label| label == "Made channels" || label == "Made couch"), "they fill the menu's rows");
     }
 
     #[test]
     fn only_an_administrator_gets_an_administrators_row() {
         for (admin, role) in [(false, "adult"), (false, "kids"), (false, "guest"), (false, "admin"), (true, "adult"), (true, "newkind")] {
             let found = routes(admin, role, &entries());
-            for route in ["/page/wittytuner-channels", "/page/madeup-tools", "/page/madeup"] {
+            for route in ["/page/wittytuner-channels", "/page/madeup-tools", "/page/madeup", "/page/madeup-couch"] {
                 assert!(!found.iter().any(|(_, to)| to == route), "{admin} {role} {route}: {found:?}");
             }
             assert!(found.iter().any(|(_, to)| to == "/views/madeup/home"), "{admin} {role}");
