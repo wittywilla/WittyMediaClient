@@ -8,7 +8,7 @@ use witty_paint::{Marks, Pictures, Text, Views, render};
 use witty_scene::{Action, NodeId, Rgba, Scene, Theme};
 use witty_xr::bar;
 use witty_xr::keyboard::{self, Keyboard, Purpose};
-use witty_xr::menu::{Menu, Person, Shape, Stereo, Tab, View};
+use witty_xr::menu::{self, Menu, Person, Shape, Stereo, Tab, View};
 use witty_xr::plate;
 use witty_xr::prefs::{PANEL_WIDE, Prefs};
 use witty_xr::rooms::Kind;
@@ -152,7 +152,7 @@ fn menus(out: &mut Out<'_>, look: &str, theme: &Theme) {
     };
     let mut show = |name: &str, menu: &Menu| {
         let scene = menu.scene(theme, &mut out.text);
-        out.shot(&format!("{look}-menu-{name}"), &scene, plate::DEGREES * 1.25);
+        out.shot(&format!("{look}-menu-{name}"), &scene, plate::DEGREES * menu::LARGER);
     };
     for tab in Tab::ALL {
         let mut menu = base();
