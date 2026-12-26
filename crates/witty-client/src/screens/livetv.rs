@@ -11,6 +11,7 @@ use super::player_bar::{self as bar, Control, row_width};
 use super::video::{self, View, marks};
 use super::{
     Captions, Pill, WHITE, about_wide, base, black, column, dimmed, pill, raised, safe, seek_bar, stage, toast_over_picture,
+    watched,
 };
 use crate::engine::State;
 use crate::livetv::banner::Banner;
@@ -291,13 +292,6 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App(PICTURE));
     node.access = Some(Access::new(Role::Button, if panel { "Close" } else { "Show or hide the controls" }));
-    // Subtitles move up above whatever is at the foot.
-    let mut under = *viewport;
-    if watch.panel == Some(Panel::Mini) {
-        under.insets.bottom += mini_high(&placed(viewport));
-    }
-    let raised = watch.controls() || (!panel && (watch.banner_until.is_some() || watch.up_next()));
-    super::captions(&mut scene, &under, size, &over.captions, raised);
     bug(&mut scene, viewport, over);
 
     if !watch.started {
@@ -319,7 +313,7 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
             let wide = presses[0].wide(size);
             let inset = placed(viewport).insets;
             let spot = Spot {
-                left: width - inset.right - size * 2.0 - wide,
+                left: width - inset.right - if viewport.tv { 0.0 } else { size * 2.0 } - wide,
                 top: height - inset.bottom - size * 17.0,
                 room: wide,
                 order: 5,
@@ -331,6 +325,14 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
             scene.default_focus = Some(NodeId::of(SKIP));
         }
     }
+    // Subtitles move up above whatever is at the foot, and stand on its shade.
+    let foot = if watch.panel == Some(Panel::Mini) {
+        Some(placed(viewport).insets.bottom + mini_high(&placed(viewport)) + size)
+    } else {
+        let top = ["live/heading", "live/banner"].iter().find_map(|key| scene.node(NodeId::of(key)));
+        top.map(|node| height - node.rect.y + size)
+    };
+    super::captions(&mut scene, viewport, size, &over.captions, foot);
     number(&mut scene, viewport, over);
     if let Some((words, bad)) = over.toast {
         toast_over_picture(&mut scene, viewport, theme, words, bad);
@@ -343,7 +345,7 @@ fn number(scene: &mut Scene, viewport: &Viewport, over: &Over<'_>) {
     if over.typed.is_empty() {
         return;
     }
-    let size = base(viewport);
+    let size = watched(viewport);
     let inset = placed(viewport).insets;
     // The number large, and beside it smaller what it means so far.
     let (large, small) = (size * 1.9, size * 1.05);
@@ -376,7 +378,7 @@ fn chip(scene: &mut Scene, key: &str, rect: Rect, size: f32, words: &str) {
 
 /// On its way: which channel, over nothing yet.
 fn starting(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>) {
-    let size = base(viewport);
+    let size = watched(viewport);
     let (left, wide) = column(viewport, size * 30.0);
     let middle = viewport.size.1 / 2.0;
     dimmed(scene, viewport, "live/starting/dim");
@@ -441,7 +443,7 @@ fn foot(viewport: &Viewport, high: f32) -> Rect {
     let inset = placed.insets;
     let edge = if viewport.tv { 0.0 } else { size };
     let room = viewport.size.0 - inset.left - inset.right - edge * 2.0;
-    let wide = room.min(size * 60.0);
+    let wide = if viewport.tv { room } else { room.min(size * 60.0) };
     let x = inset.left + edge + (room - wide) / 2.0;
     Rect::new(x, viewport.size.1 - inset.bottom - edge - high, wide, high)
 }
@@ -624,10 +626,12 @@ fn lines<'a>(controls: Vec<Control<'a>>, gap: f32, room: f32) -> Vec<Vec<Control
 /// The controls, laid out as a film's: the way back and what opens something else along the top, and at the foot what is
 /// on, the line of time, the transport in the middle, and under it what else can be done.
 fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>) {
-    let size = base(viewport);
+    let size = watched(viewport);
     let (width, height) = viewport.size;
     let watch = over.watch;
     let inset = placed(viewport).insets;
+    // The banner's sizes, which this stands in the place of.
+    let (small, title_size) = if viewport.tv { (size, height / 27.0) } else { (size * 0.9, size * 1.6) };
     let phone = width < 600.0;
     // A finger needs more to hit than a pointer.
     let u = if phone { size.max(18.0) } else { size };
@@ -731,7 +735,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     ]);
     let below = if narrow && !badges.is_empty() { size * 3.0 } else { size * 1.7 };
     let track = Rect::new(left, row - u * 1.5 - u * 1.2 - below, room, 6.0);
-    let folds = if about_wide(&words, size * 0.9) > room { 2.0 } else { 1.0 };
+    let folds = if about_wide(&words, small) > room { 2.0 } else { 1.0 };
     let head_y = track.y - size * (4.8 + folds * 1.25);
 
     let shade = |from, to| Paint::Box { fill: Fill::Vertical(from, to), radius: 0.0, border: None };
@@ -758,25 +762,25 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     let style = TextStyle::new(size, WHITE.with_opacity(0.85)).bold();
     say(scene, "live/heading", Rect::new(left, head_y, room, size * 1.4), None, over.heading, style, Role::Heading);
     let title = now.map_or("No program information", |now| now.title.as_str());
-    let style = TextStyle::new(size * 1.6, WHITE).bold();
+    let style = TextStyle::new(title_size, WHITE).bold();
     say(scene, "live/title", Rect::new(left, head_y + size * 1.5, room, size * 2.2), None, title, style, Role::Text);
-    let style = TextStyle::new(size * 0.9, WHITE.with_opacity(0.85)).lines(2);
-    let at = Rect::new(left, head_y + size * 3.8, room, size * 1.25 * folds);
+    let style = TextStyle::new(small, WHITE.with_opacity(0.85)).lines(2);
+    let at = Rect::new(left, head_y + size * 3.8, room, small * 1.4 * folds);
     say(scene, "live/line", at, None, &words, style, Role::Text);
 
-    timeline(scene, theme, size, (track, head_y), over, late.as_deref());
+    timeline(scene, theme, size, (track, head_y, small), over, late.as_deref());
     let under_y = track.y + size * 1.1;
-    let style = TextStyle::new(size * 0.9, WHITE.with_opacity(0.85)).lines(1);
+    let style = TextStyle::new(small, WHITE.with_opacity(0.85)).lines(1);
     let badge_wide = match () {
         () if badges.is_empty() => 0.0,
         () if narrow => room,
-        () => (about_wide(&badges, size * 0.9) + size).min(room * 0.5),
+        () => (about_wide(&badges, small) + size).min(room * 0.5),
     };
     let next_wide = if narrow || badge_wide == 0.0 { room } else { room - badge_wide - size };
-    let at = Rect::new(left, under_y, next_wide, size * 1.25);
+    let at = Rect::new(left, under_y, next_wide, small * 1.4);
     say(scene, "live/next", at, None, &over.banner.next, style, Role::Text);
     let badge_y = if narrow { under_y + size * 1.3 } else { under_y };
-    let at = Rect::new(right - badge_wide, badge_y, badge_wide, size * 1.25);
+    let at = Rect::new(right - badge_wide, badge_y, badge_wide, small * 1.4);
     say(scene, "live/badges", at, None, &badges, TextStyle { align: Align::Right, ..style }, Role::Text);
     let under = more.into_iter().enumerate();
     let under = under.map(|(at, line)| (line, more_y + at as f32 * (chip_h + apart) + chip_h / 2.0));
@@ -809,7 +813,7 @@ fn timeline(
     scene: &mut Scene,
     theme: &Theme,
     size: f32,
-    (track, state_y): (Rect, f32),
+    (track, state_y, points): (Rect, f32, f32),
     over: &Over<'_>,
     late: Option<&str>,
 ) {
@@ -823,8 +827,8 @@ fn timeline(
         (None, When::Past { .. }) => String::new(),
     };
     let (begins, ends) = (wall(start as i64).unwrap_or_default(), wall(end as i64).unwrap_or_default());
-    let small = TextStyle::new(size * 0.9, WHITE);
-    let wide = about_wide("00:00 am", size * 0.9) + size * 0.4;
+    let small = TextStyle::new(points, WHITE);
+    let wide = about_wide("00:00 am", points) + size * 0.4;
     let middle = track.y + track.h / 2.0 - size * 0.6;
     let rect = Rect::new(track.x, middle, wide, size * 1.2);
     say(scene, "live/begins", rect, None, &begins, small, Role::Text);
@@ -854,7 +858,7 @@ fn timeline(
 
 /// Why a channel can't be watched, and every way on from there.
 fn problem(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>, refusal: &Refusal) {
-    let size = base(viewport);
+    let size = watched(viewport);
     let mut presses = Vec::new();
     if refusal.may_change() {
         presses.push(press(RETRY, "Try again", "Try again"));
@@ -1099,12 +1103,17 @@ pub struct Channels<'a> {
 /// How many rows past the edges are drawn, so that focus and a finger have somewhere to go before the next scene.
 const AHEAD: f32 = 12.0;
 
+/// How wide that is, in the size of its text: a television's text is larger.
+fn aside_wide(viewport: &Viewport) -> f32 {
+    if viewport.tv { 30.0 } else { 34.0 }
+}
+
 /// A panel at the right of the picture, as tall as what is in it: `high` is that, without its own margins.
 fn aside(scene: &mut Scene, viewport: &Viewport, theme: &Theme, name: &str, high: f32) -> Rect {
-    let size = base(viewport);
+    let size = watched(viewport);
     let placed = placed(viewport);
     let inset = placed.insets;
-    let wide = (size * 34.0).min(placed.size.0 - inset.left - inset.right - size * 2.0);
+    let wide = (size * aside_wide(viewport)).min(placed.size.0 - inset.left - inset.right - size * 2.0);
     let most = placed.size.1 - inset.top - inset.bottom - size * 2.0;
     let high = (high + size * 2.0).min(most);
     // Near the thumb on a phone.
@@ -1122,7 +1131,7 @@ fn aside(scene: &mut Scene, viewport: &Viewport, theme: &Theme, name: &str, high
 const PITCH: f32 = 5.6;
 
 /// The rows themselves, only as many as are near what can be seen.
-fn channel_rows(scene: &mut Scene, theme: &Theme, size: f32, area: Rect, list: &Channels<'_>) {
+fn channel_rows(scene: &mut Scene, theme: &Theme, size: f32, area: Rect, list: &Channels<'_>, tv: bool) {
     let pitch = size * PITCH;
     let count = list.channels.len();
     let content = (count as f32 * pitch - size * 0.4).max(1.0);
@@ -1153,7 +1162,7 @@ fn channel_rows(scene: &mut Scene, theme: &Theme, size: f32, area: Rect, list: &
     }
     for (at, channel) in list.channels.iter().enumerate().take(to).skip(from) {
         let rect = Rect::new(0.0, at as f32 * pitch, area.w, pitch - size * 0.4);
-        channel_row(scene, theme, size, (scroller, rect), list, at, channel);
+        channel_row(scene, theme, size, (scroller, rect), list, at, channel, tv);
     }
     if let Some(at) = here.filter(|at| (from..to).contains(at)) {
         scene.default_focus = Some(NodeId::of(&row_key(&list.channels[at].key)));
@@ -1162,7 +1171,7 @@ fn channel_rows(scene: &mut Scene, theme: &Theme, size: f32, area: Rect, list: &
 
 /// Draws the list down the right of the picture, only as much of it as is near what can be seen.
 pub fn channels(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Channels<'_>) {
-    let size = base(viewport);
+    let size = watched(viewport);
     let mut more = Vec::new();
     if list.every {
         more.push(press(EVERY, "Search every channel", "Search every channel"));
@@ -1172,7 +1181,7 @@ pub fn channels(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Ch
     }
     let used = placed(viewport);
     let room = used.size.0 - used.insets.left - used.insets.right - size * 4.0;
-    let under = rows_high(&more, size, room.min(size * 32.0));
+    let under = rows_high(&more, size, room.min(size * (aside_wide(viewport) - 2.0)));
     let head = size * 6.8 + if more.is_empty() { 0.0 } else { under + size * 0.6 };
     let rows = list.channels.len() as f32 * size * PITCH;
     let inner = aside(scene, viewport, theme, "Channels", head + rows.max(size * 6.0));
@@ -1227,12 +1236,12 @@ pub fn channels(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Ch
     // Where nothing is found, focus stays with the field that can change that.
     scene.default_focus = Some(NodeId::of(if list.find.is_empty() { SET } else { FIND }));
     let area = Rect::new(inner.x, inner.y + head, inner.w, inner.h - head);
-    channel_rows(scene, theme, size, area, list);
+    channel_rows(scene, theme, size, area, list, viewport.tv);
 }
 
 /// The channels watched lately, drawn as in the list of all of them.
 pub fn recent(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Channels<'_>) {
-    let size = base(viewport);
+    let size = watched(viewport);
     let head = size * 3.8;
     let rows = list.channels.len() as f32 * size * PITCH - size * 0.4;
     let inner = aside(scene, viewport, theme, "Recent channels", head + rows.max(size * 5.0));
@@ -1248,7 +1257,7 @@ pub fn recent(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Chan
     let first = list.channels.first().map(|channel| row_key(&channel.key));
     scene.default_focus = Some(NodeId::of(first.as_deref().unwrap_or(CLOSE)));
     let area = Rect::new(inner.x, inner.y + head, inner.w, inner.h - head);
-    channel_rows(scene, theme, size, area, list);
+    channel_rows(scene, theme, size, area, list, viewport.tv);
 }
 
 pub fn row_key(key: &str) -> String {
@@ -1263,6 +1272,7 @@ fn channel_row(
     list: &Channels<'_>,
     at: usize,
     channel: &Channel,
+    tv: bool,
 ) {
     let on = channel.key == list.current;
     let locked = !channel.encrypted.is_empty();
@@ -1302,12 +1312,14 @@ fn channel_row(
     let room = rect.right() - size * 0.9 - x;
     // What is known stands in the middle of the row, whether that is two lines or three.
     let high = size * if next.is_some() { 4.5 } else { 2.9 };
+    // No smaller than a television shows words at all, so that what is too long is cut at the end of its row.
+    let small = size * if tv { 0.87 } else { 0.85 };
     let top = rect.y + (rect.h - high) / 2.0;
     let mut put = |part: &str, y: f32, style: TextStyle, words: String| {
         let at = Rect::new(x, top + y, room, style.size * 1.35);
         scene.push(&format!("{key}/{part}"), at, scroller, Paint::Text { text: words, style });
     };
-    let soft = || TextStyle::new(size * 0.85, theme.text_secondary);
+    let soft = || TextStyle::new(small, theme.text_secondary);
     let star = if channel.favourite { " ★" } else { "" };
     let lock = if locked { " · Encrypted" } else { "" };
     // The number is already there, large, where there is no logo.
@@ -1328,7 +1340,7 @@ fn channel_row(
 
 /// More about the programme the picture is in, and what can be done about it.
 pub fn about(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>) {
-    let size = base(viewport);
+    let size = watched(viewport);
     let watch = over.watch;
     let (left, wide) = column(viewport, size * 46.0);
     let room = wide - size * 4.0;

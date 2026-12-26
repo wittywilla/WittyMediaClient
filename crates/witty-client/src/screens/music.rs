@@ -313,10 +313,12 @@ pub(super) fn bar(
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let high = size * 8.2;
+    // A television's 5% is all the margin there is.
+    let (inset, edge) = if viewport.tv { (super::safe(viewport).insets, 0.0) } else { (inset, size) };
     let rect = Rect::new(
-        inset.left + size,
+        inset.left + edge,
         height - inset.bottom.max(lift) - high - size * 0.6,
-        width - inset.left - inset.right - size * 2.0,
+        width - inset.left - inset.right - edge * 2.0,
         high,
     );
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
@@ -355,7 +357,8 @@ pub(super) fn bar(
         (BAR_COLLAPSE, COLLAPSE_SHAPE, "Collapse the player"),
         (BAR_STOP, STOP_SHAPE, "Stop"),
     ];
-    if bar.volume && one_row {
+    // A television's loudness is on its own remote.
+    if bar.volume && one_row && !viewport.tv {
         right.push((BAR_QUIETER, QUIETER_SHAPE, "Volume down"));
         right.push((BAR_LOUDER, LOUDER_SHAPE, "Volume up"));
     }
@@ -790,6 +793,8 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
         Some(Access::new(Role::Status, words));
 }
 
+const NOTE: &str = "outline:M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z";
+
 fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listening<'_>, finer: bool) {
     // Over something that moves the cover is small, so that it can be seen.
     let most = match now.behind {
@@ -821,6 +826,13 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     let said = format!("Cover of {}", now.title);
     let through = now.duration.filter(|all| *all > 0.0).map_or(0.0, |all| (now.position / all) as f32);
     sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn, now.out, through, now.paused));
+    // With no art a plain square says nothing: a note stands on it.
+    if now.cover.is_none() && matches!(now.art, ArtLook::Cover | ArtLook::Sleeve | ArtLook::Round) {
+        let note = side * 0.36;
+        let at = Rect::new(rect.x + (side - note) / 2.0, rect.y + (side - note) / 2.0, note, note);
+        let paint = Paint::Icon { name: NOTE.into(), color: theme.text_secondary };
+        scene.push("hear/cover/note", at, None, paint);
+    }
     if let Some(url) = reflected {
         let under = Rect::new(rect.x, rect.bottom() + side * REFLECTION_GAP, side, side * REFLECTION);
         let url = format!("{MIRROR}{url}");
@@ -1216,7 +1228,7 @@ fn karaoke(scene: &mut Scene, theme: &Theme, text: &mut dyn TextMeasure, size: f
 /// Down the right on a wide window, and over the whole of a narrow one.
 fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel: &Panel<'_>) {
     let (width, height) = viewport.size;
-    let inset = viewport.insets;
+    let inset = super::safe(viewport).insets;
     // What is under it can't be reached while it is open.
     for node in &mut scene.nodes {
         (node.focus, node.action) = (None, None);

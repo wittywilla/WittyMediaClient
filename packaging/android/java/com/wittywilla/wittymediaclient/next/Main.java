@@ -280,6 +280,10 @@ public final class Main extends NativeActivity {
     protected void onDestroy() {
         forget();
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network);
+        // The window library doesn't end its loop when the activity goes, and super.onDestroy waits for that loop:
+        // the app would freeze on its last picture. Nor can the loop be started again in this process, so the process
+        // ends here (downloads and notices run in their own), and the next activity starts in a new one.
+        android.os.Process.killProcess(android.os.Process.myPid());
         super.onDestroy();
     }
 

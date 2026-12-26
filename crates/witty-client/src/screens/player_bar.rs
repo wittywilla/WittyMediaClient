@@ -371,10 +371,11 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     let view = &playing.view;
     let inset = screens_safe(viewport).insets;
     let (left, right) = (inset.left, width - inset.right);
-    // Measured on a screen 1080 high: play 88, the others 64, 16 apart, and words of 24.
+    // Measured on a screen 1080 high: play 88, the others 64, 16 apart, words of 28, and of 24 in the buttons.
     let px = height / 1080.0;
     let (main_side, side, gap) = (88.0 * px, 64.0 * px, 16.0 * px);
     let letters = u.max(24.0 * height / 1296.0);
+    let read = letters * 1.16;
     let row = height - inset.bottom - main_side / 2.0;
 
     let shade = Rect::new(0.0, height * 0.6, width, height * 0.4);
@@ -387,7 +388,7 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
     scene.push("shade/top", Rect::new(0.0, 0.0, width, held), None, paint);
     let paint = Paint::Box { fill: Fill::Vertical(black(165), black(0)), radius: 0.0, border: None };
     scene.push("shade/under-title", Rect::new(0.0, held, width, side * 1.5), None, paint);
-    title(scene, letters * 1.3, Rect::new(left, inset.top, right - left, letters * 3.4), playing);
+    title(scene, read * 1.3, Rect::new(left, inset.top, right - left, read * 3.4), playing);
 
     let sized = |key: &str| if key == PLAY_PAUSE { main_side } else { side };
     let wide = |row: &[Key]| {
@@ -411,8 +412,8 @@ fn across_the_room(scene: &mut Scene, viewport: &Viewport, theme: &Theme, u: f32
         Some(duration) if duration > 0.0 => format!("{} / {}", clock(playing.position.min(duration)), clock(duration)),
         _ => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     };
-    let paint = Paint::Text { text: time.clone(), style: TextStyle::new(letters, WHITE) };
-    let place = Rect::new(left, row - letters * 0.65, width * 0.25, letters * 1.3);
+    let paint = Paint::Text { text: time.clone(), style: TextStyle::new(read, WHITE) };
+    let place = Rect::new(left, row - read * 0.65, width * 0.25, read * 1.3);
     scene.push("time", place, None, paint).access = Some(Access::new(Role::Text, time));
     if !view.no_bar {
         let track = Rect::new(left, row - main_side / 2.0 - letters * 1.2, right - left, letters * 0.35);

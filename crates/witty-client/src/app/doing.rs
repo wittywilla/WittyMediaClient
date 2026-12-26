@@ -207,9 +207,16 @@ impl Client {
         let from = scene.nodes.len();
         let size = screens::base(viewport);
         let theme = &self.theme;
-        let (left, width) = (viewport.insets.left + size, list.viewport.w - size * 2.0);
+        // On a television its words are as large as they are drawn there, and start where the page's do.
+        let least = screens::least_letters(viewport);
+        let sides = screens::page_insets(viewport);
+        let (left, width) = if viewport.tv {
+            (sides.left, list.viewport.w - sides.left - sides.right)
+        } else {
+            (viewport.insets.left + size, list.viewport.w - size * 2.0)
+        };
         let end = list.content.max(list.viewport.h) - bottom;
-        let small = TextStyle::new(size * 0.8, theme.text_secondary);
+        let small = TextStyle::new((size * 0.8).max(least), theme.text_secondary);
         let mut words = match &self.doing.server {
             Some(version) => format!("{} · Server {version}", self.server.name),
             None => self.server.name.clone(),
@@ -220,12 +227,13 @@ impl Client {
         let mut y = end + size;
         let version = self.doing.server.as_deref().and_then(stage).or_else(|| stage(crate::built::VERSION));
         if let Some(word) = version {
-            let bold = TextStyle::new(size * 0.7, theme.on_accent).bold().lines(1).centered();
+            let bold = TextStyle::new((size * 0.7).max(least), theme.on_accent).bold().lines(1).centered();
             let wide = text.measure(word, &bold, 1_000.0).width + size;
-            let tag = Rect::new(x, y - size * 0.1, wide, size * 1.3);
+            let tag = Rect::new(x, y - size * 0.1, wide, (size * 1.3).max(least * 1.4));
             let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: size * 0.3, border: None };
             scene.push("foot/stage", tag, Some(0), paint).access = Some(Access::new(Role::Text, word));
-            let at = Rect { y: tag.y + size * 0.2, h: size, ..tag };
+            let line = bold.size * 1.21;
+            let at = Rect { y: tag.y + (tag.h - line) / 2.0, h: line, ..tag };
             scene.push("foot/stage/words", at, Some(0), Paint::Text { text: word.into(), style: bold });
             x += wide + size * 0.6;
         }
@@ -270,7 +278,7 @@ impl Client {
             [("foot/legal", "Legal notice", LEGAL), ("foot/credits", "Open-source credits", CREDITS)].into_iter().enumerate()
         {
             let label = crate::words::tr(label);
-            let style = TextStyle::new(size * 0.85, theme.text_secondary).lines(1).centered();
+            let style = TextStyle::new((size * 0.85).max(least), theme.text_secondary).lines(1).centered();
             let wide = text.measure(&label, &style, 1_000.0).width + size * 1.6;
             let rect = Rect::new(x, y, wide, tall);
             let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: tall / 2.0, border: Some((1.0, theme.border)) };
@@ -278,9 +286,10 @@ impl Client {
             node.focus = Some(Focus { order: u32::MAX - 10 + nth as u32, group: Some("foot".into()) });
             node.action = Some(Action::Navigate(to.into()));
             node.access = Some(Access::new(Role::Button, label.clone()));
-            let at = Rect::new(x, y + (tall - size * 1.1) / 2.0, wide, size * 1.2);
+            let line = (size * 1.2).max(least * 1.21);
+            let at = Rect::new(x, y + (tall - line) / 2.0, wide, line);
             scene.push(&format!("{key}/words"), at, Some(0), Paint::Text { text: label, style });
-            x += wide + size * 0.6;
+            x += wide + size * if viewport.tv { 1.0 } else { 0.6 };
         }
         let made = scene.nodes.len() - from;
         scene.nodes[under..].rotate_right(made);

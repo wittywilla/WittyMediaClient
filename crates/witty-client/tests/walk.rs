@@ -274,6 +274,10 @@ fn a_walk_led_by_hand() {
     std::fs::create_dir_all(&pictures).unwrap();
     let made_up = std::env::var_os("WITTY_WALK_MADE_UP")
         .map(|_| witty_mock_server::Mock::start("127.0.0.1:0", None).expect("the made-up server"));
+    // Its pages have a menu round them once a look is chosen.
+    if let Some(server) = &made_up {
+        server.look("lumen");
+    }
     let accounts: serde_json::Value = match &made_up {
         Some(_) => serde_json::json!({"made-up": {"password": witty_mock_server::PASSWORD}}),
         None => serde_json::from_slice(&std::fs::read(root.join("accounts.json")).unwrap()).expect("accounts.json"),

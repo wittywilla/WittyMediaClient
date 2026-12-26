@@ -50,9 +50,6 @@ const RECENTS: usize = 8;
 const WHEEL: f32 = 30.0;
 const SWIPE: f32 = 60.0;
 
-const EARLIER: &str = "live/guide/earlier";
-const NOW: &str = "live/guide/now";
-const LATER: &str = "live/guide/later";
 
 /// What came back from the server.
 pub(super) enum Arrived {
@@ -1185,7 +1182,8 @@ impl Client {
                 let at = rows.iter().position(|row| row.chosen).or_else(|| rows.iter().position(|row| row.works))?;
                 screens::choose_name(at).map(NodeId::of)
             }
-            None => watch.controls().then(|| NodeId::of(draw::PLAY)),
+            // What opened the panel that closed, as when it is closed by Back.
+            None => watch.controls().then(|| self.sheet_from.unwrap_or(NodeId::of(draw::PLAY))),
         }
     }
 
@@ -2064,9 +2062,16 @@ impl Client {
         if places.head.w < 200.0 {
             draw::tools_button(scene, viewport, &tv);
         } else if on_preview.is_none() {
-            let each = (places.head.h * 1.6).max(places.head.w / 4.0);
-            let at = Rect::new(places.head.x + places.head.w - each, places.head.y, each, places.head.h);
-            let tools = timegrid::Button { key: draw::TOOLS, words: "⋯", spoken: "Guide menu", at };
+            // As high as the page's own time buttons it stands beside, which may be taller than the line they're on.
+            let head = places.head;
+            let beside = scene.nodes.iter().filter(|node| node.focus.is_some()).map(|node| node.rect).find(|rect| {
+                let across = rect.x >= head.x - 1.0 && rect.right() <= head.x + head.w + 1.0;
+                across && rect.y < head.y + head.h && rect.y + rect.h > head.y
+            });
+            let (y, high) = beside.map_or((head.y, head.h), |rect| (rect.y, rect.h.max(head.h)));
+            let each = (high * 1.4).max(head.w / 4.0);
+            let at = Rect::new(head.x + head.w - each, y, each, high);
+            let tools = timegrid::Button { key: draw::TOOLS, words: "•••", spoken: "Guide menu", at };
             timegrid::buttons(scene, &tv, "live/guide/times", &[tools]);
         }
         // Its box is empty while something else plays in the corner, which has the engine.
@@ -2247,13 +2252,20 @@ impl Client {
                 }
             };
         }
-        // Up from the first channel, to the times above it.
+        // Up from the first channel: to what stands above it, the page's own buttons for the time, or the menu beside
+        // them. A remote is never held in the grid.
         page.grid_slot(from)?;
-        let up = direction == Direction::Up;
-        if up && page.next(scene, from, direction).is_none_or(|to| page.grid_slot(to).is_none()) {
-            return Some(NodeId::of(NOW));
+        if direction != Direction::Up {
+            return None;
         }
-        None
+        let next = page.next(scene, from, direction).filter(|to| *to != from);
+        if next.is_some_and(|to| page.grid_slot(to).is_some()) {
+            return None;
+        }
+        next.or_else(|| page.towards(scene, rect(from)?, direction)).or_else(|| {
+            let tools = NodeId::of(draw::TOOLS);
+            scene.node(tools).map(|_| tools)
+        })
     }
 
     /// The page the highlight's programme is about, or the menu of what can be done with it.
@@ -2610,9 +2622,6 @@ impl Client {
         }
         let at = self.live.watch.as_ref().map_or(0.0, |watch| watch.at());
         match name {
-            EARLIER => self.live_shift(Shift::By(-STEP)),
-            LATER => self.live_shift(Shift::By(STEP)),
-            NOW => self.live_shift(Shift::Now),
             draw::REMINDER_DISMISS => self.live_dismiss(),
             draw::REMINDER_WATCH => {
                 if let Some(channel) = self.live.card.as_ref().map(|card| card.channel.clone()) {

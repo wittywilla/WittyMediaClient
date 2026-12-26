@@ -203,7 +203,7 @@ impl Covers {
         node.access = Some(access);
         self.node = Some(node.id);
         scene.nodes.splice(place + 1..place + 1, added);
-        ringed(scene, NodeId::of(PLAY_COVER), theme);
+        ringed(scene, NodeId::of(PLAY_COVER), theme, viewport.tv);
     }
 
     fn right_to_left(&self, viewport: &Viewport) -> bool {

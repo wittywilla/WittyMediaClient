@@ -287,8 +287,8 @@ pub fn tile_picker(
     let dim = Paint::Box { fill: Fill::Solid(black(200)), radius: 0.0, border: None };
     behind(scene, viewport, dim, "Close");
     let (width, height) = viewport.size;
-    let inset = viewport.insets;
-    let margin = size * 1.25;
+    let inset = safe(viewport).insets;
+    let margin = if viewport.tv { 0.0 } else { size * 1.25 };
     let room = (width - inset.left - inset.right - margin * 2.0).min(size * 56.0);
     let left = inset.left + (width - inset.left - inset.right - room) / 2.0;
     let (columns, tile) = across(room, size, list_of.len());
