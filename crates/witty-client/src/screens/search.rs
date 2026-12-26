@@ -5,7 +5,7 @@
 use std::sync::OnceLock;
 
 use witty_scene::{
-    Access, Action, Align, Axis, Direction, EVERYTHING, Fill, Focus, Node, NodeId, Paint, Rect, Role, Scene, Scroller,
+    Access, Action, Align, Axis, Direction, EVERYTHING, Fill, Focus, Node, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextStyle, Theme, When,
 };
 use witty_shell::Viewport;
@@ -337,7 +337,9 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
     let mut points = large;
     if words.is_empty() {
         let wide = draw.text.measure(&shown, &TextStyle::new(large, colour), ONE_LINE).width;
-        points = (large * (inside.w / wide.max(1.0)).min(1.0) * 0.99).max(size * 0.85);
+        if wide > inside.w {
+            points = (large * inside.w / wide * 0.98).max(size * 0.85);
+        }
     }
     let style = TextStyle::new(points, colour);
     let end = if words.is_empty() { 0.0 } else { draw.text.measure(&shown, &style, ONE_LINE).width.min(inside.w) };
