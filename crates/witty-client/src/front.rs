@@ -62,7 +62,10 @@ fn add_tile(node: &mut Node) -> bool {
         let tile = json!({"type": "Card", "id": "app-add-library",
             "props": {"style": "tile", "title": "Add a library", "icon": "plus"},
             "action": {"type": "navigate", "to": LIBRARIES}});
-        node.children.extend(self::node(tile));
+        // It is a stop right after the last library: a card without its place among the stops can't be chosen.
+        let after = node.children.iter().rev().find_map(|child| child.focus.clone());
+        let after = after.map(|focus| witty_screens::Focus { default: false, ..focus });
+        node.children.extend(self::node(tile).map(|tile| Node { focus: after, ..tile }));
         return true;
     }
     node.children.iter_mut().any(add_tile)

@@ -439,7 +439,9 @@ pub fn artwork_page(of: &Artwork, pictures: &Pictures, like: &Document) -> Docum
         let cards = pictures.choices.iter().enumerate().map(|(at, choice)| {
             let mut card = json!({"type": "Card", "id": format!("app-art-{at}"),
                 "props": {"style": style, "title": if choice.in_use { "In use" } else { &choice.from },
-                    "image": {"url": choice.shown}}});
+                    "image": {"url": choice.shown}},
+                // A card without its place among the stops can't be chosen.
+                "focus": {"order": at + 1, "group": "app-art"}});
             // The one in use has nothing more to do.
             if !choice.in_use {
                 card["action"] = command("app.art.use", &format!("/{}", choice.url));

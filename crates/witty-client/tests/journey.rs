@@ -2245,6 +2245,8 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     }
     // Nothing of it went to the server, in an address or in a body, and the server has no value for it.
     let everything = format!("{:?} {:?} {:?}", sam.server().seen(), sam.server().sent(), sam.server().bodies());
+    // Home asks for any title with "browse", which has "rows" in it.
+    let everything = everything.replace("/api/v2/browse?", "");
     for word in ["screenTint", "d81b60", "rows", "\"rows\""] {
         assert!(!everything.contains(word), "{word} reached the server: {everything}");
     }

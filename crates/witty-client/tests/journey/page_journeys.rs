@@ -297,6 +297,10 @@ fn home_says_that_files_are_being_read_and_lets_an_administrator_add_a_library()
         sam.until("the news", |scene| has(scene, "Still reading your files"));
         assert_eq!(has(&sam.scene, "Add a library"), may, "{name}");
         assert_eq!(has(&sam.scene, "Manage libraries"), may, "{name}");
+        if may {
+            // It is pressed, not only seen.
+            sam.press("Add a library");
+        }
     }
 }
 

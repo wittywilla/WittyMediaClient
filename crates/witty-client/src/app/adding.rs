@@ -88,7 +88,7 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         if let Some(about) = titles::about(document) {
             self.paging.adding.waiting.push(id);
-            self.work.start(move || {
+            self.aside(move || {
                 let more = api.title_more(&about);
                 came(Came::Title(about, Box::new(more)))
             });
@@ -96,8 +96,18 @@ impl Client {
             self.paging.adding.waiting.push(id);
             let kept = self.paging.adding.home.as_ref().is_some_and(|more| more.pick.is_some());
             let pick = front::has_shuffle(document) && !kept;
-            self.work.start(move || came(Came::Home(api.home_more(pick))));
+            self.aside(move || came(Came::Home(api.home_more(pick))));
         }
+    }
+
+    /// Does this on a thread of its own: it asks for one thing after another, and what is pressed meanwhile doesn't wait.
+    fn aside(&self, job: impl FnOnce() -> Done + Send + 'static) {
+        let (sender, waker) = (self.work.sender(), self.waker.clone());
+        std::thread::spawn(move || {
+            // The window may be gone by then.
+            _ = sender.send(job());
+            waker.wake();
+        });
     }
 
     /// Fills in what is known by now on the pages that wait for it.
