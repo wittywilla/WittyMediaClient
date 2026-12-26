@@ -47,6 +47,16 @@ pub fn made_for_tv() -> bool {
             || is("SteamGamepadUI", "1"))
 }
 
+/// A page made for a television keeps 5% of this one free at its sides: what stands in the margins and what is as wide as
+/// they leave, as the picture of a slideshow, go by the same line.
+pub fn margins(document: &mut Document, viewport: &Viewport) {
+    let least = screens::page_insets(viewport).left.round() as i64;
+    if let Some(layout) = document.layout.as_mut().filter(|layout| layout.safe_area.left > 0) {
+        layout.safe_area.left = layout.safe_area.left.max(least);
+        layout.safe_area.right = layout.safe_area.right.max(least);
+    }
+}
+
 /// Turns off what would change something on a page that is only shown. The note over it says so ([`Client::dressed`]).
 pub fn only_shown(document: &mut Document, route: &str) {
     fn quiet(node: &mut Node) {

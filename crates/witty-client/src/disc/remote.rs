@@ -155,15 +155,18 @@ pub fn command(key: &Pressed) -> Option<Command> {
         Pressed::Named(named) => match named {
             NamedKey::Space | NamedKey::MediaPlayPause => return Some(Command::Toggle),
             NamedKey::ContextMenu => Key::Menu,
+            // A television's remote has a key for it, and none for the player's own remote on the screen.
+            NamedKey::Info => return Some(Command::Remote),
+            NamedKey::ClosedCaptionToggle => Key::Subtitle,
             NamedKey::PageDown | NamedKey::MediaNextTrack => Key::Next,
             NamedKey::PageUp | NamedKey::MediaPreviousTrack => Key::Previous,
             NamedKey::MediaStop => Key::Stop,
             NamedKey::MediaRewind => Key::Rewind,
             NamedKey::MediaFastForward => Key::Forward,
-            NamedKey::F1 => Key::Red,
-            NamedKey::F2 => Key::Green,
-            NamedKey::F3 => Key::Yellow,
-            NamedKey::F4 => Key::Blue,
+            NamedKey::Red | NamedKey::F1 => Key::Red,
+            NamedKey::Green | NamedKey::F2 => Key::Green,
+            NamedKey::Yellow | NamedKey::F3 => Key::Yellow,
+            NamedKey::Blue | NamedKey::F4 => Key::Blue,
             _ => return None,
         },
     };
@@ -251,6 +254,8 @@ mod tests {
         assert_eq!([Key::Left.java(), Key::Enter.java()], [Some("left"), Some("enter")]);
         assert_eq!([java(typed('m')), java(typed('3')), java(typed('k'))], [Some("menu"), Some("digit3"), None]);
         assert_eq!([java(named(NamedKey::F1)), java(named(NamedKey::F4))], [Some("red"), Some("blue")]);
+        let colours = [NamedKey::Red, NamedKey::Green, NamedKey::Yellow, NamedKey::Blue].map(|key| java(named(key)));
+        assert_eq!(colours, [Some("red"), Some("green"), Some("yellow"), Some("blue")], "a television's remote");
         assert_eq!(Key::Audio.java(), None, "the player's own");
     }
 

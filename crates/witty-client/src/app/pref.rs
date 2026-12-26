@@ -316,15 +316,7 @@ impl Client {
             }
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
-            Effect::ApproveDevice => {
-                // Back from there is these settings again.
-                if self.api.is_some() && matches!(self.screen, Screen::Preferences(_)) {
-                    if let Screen::Preferences(view) = std::mem::replace(&mut self.screen, Screen::Loading) {
-                        self.under = Some((self.trail.len(), view));
-                    }
-                }
-                self.open_approve(None);
-            }
+            Effect::ApproveDevice => self.approve_from_settings(),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
             Effect::Party(what) => self.party_do(what),
@@ -336,6 +328,18 @@ impl Client {
             Effect::Next => {}
         }
         ask.refresh();
+    }
+
+    /// Connect a device, from the settings: Cancel and Back come back to them.
+    fn approve_from_settings(&mut self) {
+        match std::mem::replace(&mut self.screen, Screen::Loading) {
+            Screen::Preferences(mut view) => {
+                view.fresh = false;
+                self.under = Some((self.trail.len(), view));
+            }
+            other => self.screen = other,
+        }
+        self.open_approve(None);
     }
 
     /// Opens a page of the server from the settings, which are there again on the way back.
@@ -769,6 +773,17 @@ mod tests {
         assert_eq!(client.preferences_scene(&view, Some(&first), &mut text).claim, None);
         let other = Scene::new("Another screen", view.size, &client.theme);
         assert_eq!(client.preferences_scene(&view, Some(&other), &mut text).claim, Some(row));
+    }
+
+    #[test]
+    fn leaving_connect_a_device_comes_back_to_the_settings() {
+        let mut client = client(Prefs::default());
+        client.api = Some(Api::resume("http://127.0.0.1:9".into(), "Sam".into(), "a token".to_owned().into()));
+        client.screen = Screen::Preferences(Box::new(View::open(false).0));
+        client.approve_from_settings();
+        assert!(matches!(client.screen, Screen::Approve(_)));
+        assert!(client.connect_back());
+        assert!(matches!(client.screen, Screen::Preferences(_)));
     }
 
     fn drawn(client: &mut Client, system: Comfort) -> Scene {

@@ -234,6 +234,21 @@ fn a_locked_film_refuses_and_a_viewer_who_doesnt_obey_isnt_refused() {
 }
 
 #[test]
+fn an_answer_that_was_overtaken_is_left_and_a_program_keeps_its_own_time() {
+    let now = Instant::now();
+    let mut show = shown(film(5, "a"), now);
+    assert!(show.take(answer(menu(4)), &playing(0.0), now).is_empty());
+    assert_eq!((show.on.kind, show.on.serial), (Kind::Title, 5));
+
+    let mut java = menu(6);
+    java["presentation"]["media"]["stillSec"] = json!(0.0);
+    java["presentation"]["bdj"] = json!({});
+    show.take(answer(java), &playing(0.0), now);
+    let said = show.look(&playing(0.0), &[], after(now, 5.0));
+    assert!(!said.contains(&Order::Send(Act::Ended)), "{said:?}");
+}
+
+#[test]
 fn a_discs_programs_get_their_keys_and_the_place_each_second() {
     let now = Instant::now();
     let mut java = film(1, "a");

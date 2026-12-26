@@ -113,6 +113,15 @@ impl Link {
         self.post(&format!("{}/action", self.at(sid)), act, USUAL).map_err(|failed| failed.words)
     }
 
+    /// What the disc shows now, with its stream. `Err(Some(..))`: the session is over on the server.
+    pub fn now(&self, sid: &str) -> Result<Answer, Option<String>> {
+        let answer = self.api.within(USUAL, "GET", &self.at(sid), None).map_err(|failed| {
+            log::warn!("No word of the disc's next clip: {}", failed.words);
+            (failed.code == ENDED).then_some(failed.words)
+        })?;
+        serde_json::from_slice(&answer).map_err(|error| Some(unreadable(error)))
+    }
+
     pub fn close(&self, sid: &str, within: Duration) {
         if let Err(failed) = self.api.within(within, "DELETE", &self.at(sid), None) {
             log::warn!("The disc wasn't closed on the server: {}", failed.words);

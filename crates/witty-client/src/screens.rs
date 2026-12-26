@@ -281,6 +281,14 @@ pub(crate) fn safe(viewport: &Viewport) -> Viewport {
     safe
 }
 
+/// What a server's page keeps free. A television's sides are 5% here, as on the app's own screens: the page's own margin
+/// is a little less. Above and below, the page and its line of keys keep their own.
+pub(crate) fn page_insets(viewport: &Viewport) -> witty_scene::Insets {
+    let (safe, mut insets) = (safe(viewport).insets, viewport.insets);
+    (insets.left, insets.right) = (safe.left, safe.right);
+    insets
+}
+
 /// The part of a very wide window that what is read and pressed keeps to, in its middle: as wide as a 16:9 picture of the
 /// window's height. Only the picture itself and its shades go on to the edges.
 pub(crate) fn stage(viewport: &Viewport) -> Viewport {
@@ -724,7 +732,9 @@ pub fn who(
         }
     }
     let listed_high = profiles.len().min(MOST_ROWS) as f32 * size * 4.0;
-    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * 0.6;
+    // Clear of the last tile, whose ring stands outside it.
+    let apart = if viewport.tv { 1.2 } else { 0.6 };
+    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * apart;
     // Someone signed in moves between the profiles listed, and leaves by Cancel.
     let other = [
         (OTHER, "Use another account", false, !busy),
@@ -846,8 +856,11 @@ pub fn skeleton(viewport: &Viewport, theme: &Theme) -> Scene {
     scene.pulse = Some(Pulse { ms, from, to, after_ms });
     // Under high contrast a card is the colour of the page behind it: its edge's colour shows then.
     let fill = if theme.card == theme.background { theme.border } else { theme.card };
-    let (left, top) = (viewport.insets.left + size * 2.0, viewport.insets.top + size * 2.0);
-    let right = viewport.size.0 - viewport.insets.right - size * 2.0;
+    // On a television as far in as the server's pages, so that nothing jumps when they come.
+    let side = if viewport.tv { 0.0 } else { size * 2.0 };
+    let sides = page_insets(viewport);
+    let (left, top) = (sides.left + side, viewport.insets.top + size * 2.0);
+    let right = viewport.size.0 - sides.right - side;
     let foot = viewport.size.1 - viewport.insets.bottom;
     let (card, gap) = (size * 9.0, size);
     let columns = (((right - left + gap) / (card + gap)).ceil() as usize).max(1);
@@ -3930,7 +3943,10 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let beside = slim(viewport) && matches!(bar.kind, BarKind::Continue { .. });
-    let high = size * if beside { 5.2 } else { 8.2 };
+    // Where an offer to continue names its device over the whole card: beside the picture a phone cut it.
+    let headed = !beside && matches!(bar.kind, BarKind::Continue { .. });
+    let head = if headed { size * 1.2 } else { 0.0 };
+    let high = size * if beside { 5.2 } else { 8.2 } + head;
     let rect = Rect::new(
         inset.left + size,
         height - inset.bottom.max(lift) - high - size * 0.6,
@@ -3946,7 +3962,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     node.access = Some(Access::new(Role::Region, label.clone()));
     let pad = size * 0.8;
     let side = size * 3.6;
-    let picture = Rect::new(rect.x + pad, rect.y + pad, side, side);
+    let picture = Rect::new(rect.x + pad, rect.y + pad + head, side, side);
     match bar.picture {
         Some(url) => {
             let paint = Paint::Image { url: url.to_owned(), fill: true, radius: size * 0.5, placeholder: theme.border };
@@ -3965,16 +3981,18 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
     };
-    let mut y = rect.y + pad;
+    let mut y = rect.y + pad + head;
     if matches!(bar.kind, BarKind::Continue { .. }) {
         let style = TextStyle::new(size * 0.8, theme.text_secondary);
-        scene.push(
-            "bar/label",
-            Rect::new(text_x, y - size * 0.1, text_w, size * 1.0),
-            None,
-            Paint::Text { text: label.clone(), style },
-        );
-        y += size * 0.9;
+        let at = if headed {
+            Rect::new(rect.x + pad, rect.y + pad - size * 0.1, rect.w - pad * 2.0, size * 1.0)
+        } else {
+            Rect::new(text_x, y - size * 0.1, text_w, size * 1.0)
+        };
+        scene.push("bar/label", at, None, Paint::Text { text: label.clone(), style });
+        if !headed {
+            y += size * 0.9;
+        }
     }
     let title = TextStyle::new(size, theme.text).bold();
     let node = scene.push(
