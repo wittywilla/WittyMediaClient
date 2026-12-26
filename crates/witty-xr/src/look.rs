@@ -425,7 +425,7 @@ fn controls_and_world(look: &mut Looking) -> Result<(), String> {
     look.settle()?;
     look.take("world-home", false)?;
     let room = Kind::Living;
-    let mut see = |look: &mut Looking, name: &str, era: Era, deeds: &[Deed], behind: bool| -> Result<(), String> {
+    let see = |look: &mut Looking, name: &str, era: Era, deeds: &[Deed], behind: bool| -> Result<(), String> {
         look.prefs(|prefs| {
             (prefs.room, prefs.calm) = (room, true);
             (prefs.tv.stands, prefs.tv.era, prefs.tv.reception) = (true, era, Reception::Clean);

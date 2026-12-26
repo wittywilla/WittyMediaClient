@@ -46,7 +46,7 @@ pub(super) struct Telly {
     /// The real floor's height in the headset's own space.
     floor: Option<f32>,
     /// The hand that took the remote, when that isn't the one which usually has it.
-    holder: Option<usize>,
+    pub(super) holder: Option<usize>,
     /// For how long the hand with the remote has been closed at nothing.
     closed: Option<f32>,
     /// Two hands that pull it: how far apart they were, and how large it was.
