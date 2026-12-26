@@ -790,6 +790,8 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
         Some(Access::new(Role::Status, words));
 }
 
+const NOTE: &str = "outline:M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z";
+
 fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listening<'_>, finer: bool) {
     // Over something that moves the cover is small, so that it can be seen.
     let most = match now.behind {
@@ -821,6 +823,13 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     let said = format!("Cover of {}", now.title);
     let through = now.duration.filter(|all| *all > 0.0).map_or(0.0, |all| (now.position / all) as f32);
     sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn, now.out, through, now.paused));
+    // With no art a plain square says nothing: a note stands on it.
+    if now.cover.is_none() && matches!(now.art, ArtLook::Cover | ArtLook::Sleeve | ArtLook::Round) {
+        let note = side * 0.36;
+        let at = Rect::new(rect.x + (side - note) / 2.0, rect.y + (side - note) / 2.0, note, note);
+        let paint = Paint::Icon { name: NOTE.into(), color: theme.text_secondary };
+        scene.push("hear/cover/note", at, None, paint);
+    }
     if let Some(url) = reflected {
         let under = Rect::new(rect.x, rect.bottom() + side * REFLECTION_GAP, side, side * REFLECTION);
         let url = format!("{MIRROR}{url}");
